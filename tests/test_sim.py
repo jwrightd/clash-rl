@@ -78,3 +78,10 @@ def test_basegen_layouts_are_valid(th):
 
 def test_env_passes_gymnasium_checks():
     check_env(ClashAttackEnv(), skip_render_check=True)
+
+
+def test_layouts_are_json_serializable(tmp_path):
+    from clashrl.basegen import load_layout, save_layout
+    layout = generate_base(3, np.random.default_rng(0))
+    save_layout(layout, tmp_path / "base.json")
+    assert load_layout(tmp_path / "base.json") == layout

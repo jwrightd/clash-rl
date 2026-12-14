@@ -103,7 +103,9 @@ def generate_base(
     # Wall ring around the core's bounding box.
     if preset["walls"] > 0:
         core = np.argwhere(grid.occ)
-        (x0, y0), (x1, y1) = core.min(0) - 2, core.max(0) + 2
+        # Plain ints (not numpy) so layouts stay JSON-serializable.
+        x0, y0 = (int(v) for v in core.min(0) - 2)
+        x1, y1 = (int(v) for v in core.max(0) + 2)
         ring = [(x, y) for x in range(x0, x1 + 1) for y in (y0, y1)]
         ring += [(x, y) for y in range(y0 + 1, y1) for x in (x0, x1)]
         ring = [(x, y) for x, y in ring if grid.fits(x, y, 1)]

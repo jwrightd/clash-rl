@@ -15,7 +15,15 @@ uv run python scripts/train.py --steps 1_000_000         # train (~35 min on M4 
 uv run tensorboard --logdir runs                         # live training curves
 uv run python scripts/evaluate.py models/ppo_th3/final.zip
 uv run python scripts/watch.py --agent models/ppo_th3/final.zip
+uv run python scripts/replay.py --agent random --agent models/spatial_th3/final.zip
 ```
+
+`scripts/replay.py` records attacks tick by tick into `renders/replay.html`, a
+self-contained viewer: play/pause/scrub, step frame by frame, a destruction
+timeline with deploy markers, a clickable deploy log, and overlays (red zone,
+defense ranges, defense shots, troop targets). Add `:sampled` to a model path to
+sample its actions instead of taking the argmax, and `--fixed-base SEED` to
+replay one specific base.
 
 ## Layout
 
@@ -31,8 +39,10 @@ src/clashrl/
   policy.py             CNN feature extractor for PPO
   baselines.py          random + scripted agents to compare against
   render.py             pygame drawing
+  replay.py             record attacks -> standalone HTML replay viewer
+  replay_viewer.html    the viewer template (canvas, no dependencies)
 scripts/
-  train.py  evaluate.py  watch.py
+  train.py  evaluate.py  watch.py  replay.py
 tests/
 ```
 

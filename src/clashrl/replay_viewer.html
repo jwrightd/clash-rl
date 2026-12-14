@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>clash-rl replay</title>
+<style>
+:root {
+  --bg: #12151a; --panel: #1b2027; --panel-2: #232a33; --line: #2e3641;
+  --text: #e8ecf1; --muted: #8b96a5; --accent: #f5c93a; --good: #5fd38a; --bad: #ff6b5e;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg: #f3f5f8; --panel: #ffffff; --panel-2: #eef1f5; --line: #d8dee6;
+    --text: #18202a; --muted: #5d6877; --accent: #b8860b; --good: #1f9d55; --bad: #d63c2f;
+    color-scheme: light;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text);
+  font: 14px/1.45 ui-sans-serif, -apple-system, "SF Pro Text", "Segoe UI", sans-serif; }
+header { display: flex; align-items: center; gap: 12px; padding: 10px 16px;
+  border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+header h1 { font-size: 15px; margin: 0; font-weight: 650; letter-spacing: .2px; }
+header h1 span { color: var(--muted); font-weight: 500; }
+select, button { font: inherit; color: var(--text); background: var(--panel-2);
+  border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; cursor: pointer; }
+select { max-width: 100%; }
+button:hover, select:hover { border-color: var(--muted); }
+button.on { background: var(--accent); color: #111; border-color: var(--accent); }
+main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; padding: 16px; }
+@media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+.stage { display: flex; flex-direction: column; gap: 10px; min-width: 0; align-items: center; }
+#board { display: block; border-radius: 10px; background: #5e9440; max-width: 100%;
+  box-shadow: 0 1px 0 var(--line); touch-action: none; }
+.timeline-wrap { width: 100%; }
+#timeline { display: block; width: 100%; height: 56px; border-radius: 8px; cursor: pointer;
+  background: var(--panel); border: 1px solid var(--line); touch-action: none; }
+.controls { display: flex; align-items: center; gap: 6px; width: 100%; flex-wrap: wrap; }
+.controls .clock { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--muted); }
+.controls .speeds { display: flex; gap: 4px; }
+.controls .speeds button { padding: 5px 8px; }
+aside { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+.card h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted);
+  margin: 0 0 8px; font-weight: 600; }
+.big { display: flex; align-items: baseline; gap: 14px; }
+.big .pct { font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.stars { font-size: 22px; letter-spacing: 2px; }
+.stars .off { color: var(--line); }
+.stars .on { color: var(--accent); }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; color: var(--muted); }
+.kv b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.troops { display: grid; grid-template-columns: 14px 1fr auto; gap: 4px 8px; align-items: center; }
+.dot { width: 12px; height: 12px; border-radius: 50%; border: 1px solid #0006; }
+.toggles label { display: flex; align-items: center; gap: 8px; padding: 2px 0; cursor: pointer; }
+#log { max-height: 260px; overflow: auto; margin: 0; padding: 0; list-style: none; }
+#log li { display: flex; gap: 8px; align-items: center; padding: 4px 6px; border-radius: 6px;
+  cursor: pointer; color: var(--muted); font-variant-numeric: tabular-nums; }
+#log li:hover { background: var(--panel-2); }
+#log li.past { color: var(--text); }
+#log li.current { background: var(--panel-2); outline: 1px solid var(--accent); }
+.hint { color: var(--muted); font-size: 12px; }
+#tip { position: fixed; pointer-events: none; background: #000c; color: #fff; padding: 4px 8px;
+  border-radius: 6px; font-size: 12px; display: none; z-index: 5; white-space: nowrap; }
+.empty { padding: 40px; text-align: center; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>clash-rl <span>replay</span></h1>
+  <select id="pick" aria-label="Replay"></select>
+</header>
+<main id="app">
+  <section class="stage">
+    <canvas id="board" width="704" height="704"></canvas>
+    <div class="timeline-wrap"><canvas id="timeline" height="56"></canvas></div>
+    <div class="controls">
+      <button id="restart" title="Start (Home)">⏮</button>
+      <button id="back" title="Back 1 tick (←, Shift = 1s)">◀</button>
+      <button id="play" title="Play / pause (Space)">▶ Play</button>
+      <button id="fwd" title="Forward 1 tick (→, Shift = 1s)">▶︎|</button>
+      <div class="speeds" id="speeds"></div>
+      <span class="clock" id="clock">0.0s</span>
+    </div>
+  </section>
+  <aside>
+    <div class="card">
+      <h2>Live</h2>
+      <div class="big"><span class="pct" id="pct">0%</span><span class="stars" id="stars"></span></div>
+      <div class="kv" style="margin-top:6px">
+        <span>time</span><b id="time">0.0s</b>
+        <span>final</span><b id="final"></b>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Army</h2>
+      <div class="troops" id="army"></div>
+    </div>
+    <div class="card toggles">
+      <h2>Overlays</h2>
+      <label><input type="checkbox" id="t-red" checked> Red zone (no deploy)</label>
+      <label><input type="checkbox" id="t-range"> Defense ranges</label>
+      <label><input type="checkbox" id="t-shots" checked> Defense shots</label>
+      <label><input type="checkbox" id="t-targets"> Troop targets</label>
+      <label><input type="checkbox" id="t-drops" checked> Deploy spots</label>
+    </div>
+    <div class="card">
+      <h2>Deploys <span class="hint">· click to jump</span></h2>
+      <ul id="log"></ul>
+    </div>
+    <p class="hint">Space play/pause · ←/→ step a tick (Shift: 1 s) · Home/End · hover the map for details</p>
+  </aside>
+</main>
+<div id="tip"></div>
+<script>
+const REPLAYS = /*__REPLAY_DATA__*/null;
+
+const CAT_COLORS = { town_hall: "#d6a840", defense: "#b9443a", wall: "#8a8a94",
+  resource: "#9a72c8", other: "#8f6d4c" };
+const TROOP_COLORS = { barbarian: "#f5c93a", archer: "#ee5cb6", giant: "#f08c32", wall_breaker: "#f4f4f4" };
+const TROOP_RADIUS = { barbarian: 0.28, archer: 0.26, giant: 0.48, wall_breaker: 0.28 };
+const LABELS = { town_hall: "TH", cannon: "C", archer_tower: "AT", mortar: "M", gold_mine: "G",
+  elixir_collector: "E", gold_storage: "GS", elixir_storage: "ES", barracks: "B", army_camp: "AC",
+  builder_hut: "BH", clan_castle: "CC", laboratory: "L" };
+const SPEEDS = [0.5, 1, 2, 4, 8];
+const $ = (id) => document.getElementById(id);
+
+const st = { r: null, frame: 0, playing: false, speed: 2, acc: 0, last: 0 };
+
+function prepare(r) {
+  if (r._prep) return r;
+  const B = r.static.buildings, nB = B.length, nF = r.frames.length;
+  const hp = new Float32Array(nF * nB);
+  const cur = new Float32Array(nB).fill(1);
+  r.frames.forEach((f, i) => {
+    for (const [id, h] of f.b) cur[id] = h;
+    hp.set(cur, i * nB);
+  });
+  r._hp = hp;
+  r._byId = B;
+  // Group consecutive deploys of the same troop at the same spot.
+  const groups = [];
+  for (const d of r.deploys) {
+    const g = groups[groups.length - 1];
+    const tx = Math.floor(d.x), ty = Math.floor(d.y);
+    if (g && g.troop === d.troop && Math.abs(g.tx - tx) <= 1 && Math.abs(g.ty - ty) <= 1 && d.frame - g.lastFrame <= 3) {
+      g.n++; g.lastFrame = d.frame; g.t1 = d.t;
+    } else groups.push({ troop: d.troop, tx, ty, n: 1, frame: d.frame, lastFrame: d.frame, t0: d.t, t1: d.t });
+  }
+  r._groups = groups;
+  r._prep = true;
+  return r;
+}
+
+// ------------------------------------------------------------- board
+const board = $("board"), bctx = board.getContext("2d");
+const tl = $("timeline"), tctx = tl.getContext("2d");
+
+function fitCanvases() {
+  const dpr = window.devicePixelRatio || 1;
+  const stage = board.parentElement.getBoundingClientRect();
+  const maxH = window.innerHeight - 200;
+  const size = Math.max(280, Math.min(stage.width, maxH, 880));
+  board.style.width = board.style.height = size + "px";
+  board.width = board.height = Math.round(size * dpr);
+  const tw = tl.getBoundingClientRect().width;
+  tl.width = Math.round(tw * dpr); tl.height = Math.round(56 * dpr);
+  draw();
+}
+
+function hpAt(r, f, id) { return r._hp[f * r._byId.length + id]; }
+
+function draw() {
+  const r = st.r; if (!r) return;
+  const f = st.frame, fr = r.frames[f], N = r.static.map_size;
+  const S = board.width / N, c = bctx;
+  // grass
+  c.fillStyle = "#5e9440"; c.fillRect(0, 0, board.width, board.height);
+  c.fillStyle = "#58893c";
+  for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) if ((x + y) & 1) c.fillRect(x * S, y * S, S, S);
+
+  const B = r._byId;
+  const alive = (b) => hpAt(r, f, b.id) > 0;
+
+  if ($("t-red").checked) {
+    const red = new Uint8Array(N * N);
+    for (const b of B) if (alive(b))
+      for (let x = Math.max(0, b.x - 1); x < Math.min(N, b.x + b.size + 1); x++)
+        for (let y = Math.max(0, b.y - 1); y < Math.min(N, b.y + b.size + 1); y++) red[x * N + y] = 1;
+    c.fillStyle = "rgba(120, 30, 20, 0.22)";
+    for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) if (red[x * N + y]) c.fillRect(x * S, y * S, S, S);
+  }
+
+  // buildings
+  for (const b of B) {
+    const h = hpAt(r, f, b.id), px = b.x * S, py = b.y * S, w = b.size * S;
+    const inset = b.category === "wall" ? S * 0.08 : S * 0.12;
+    if (h <= 0) {
+      c.fillStyle = "#4f4638"; c.fillRect(px + inset, py + inset, w - 2 * inset, w - 2 * inset);
+      if (b.category !== "wall") {
+        c.strokeStyle = "#3a332a"; c.lineWidth = Math.max(1, S * 0.08);
+        c.beginPath(); c.moveTo(px + inset * 2, py + inset * 2); c.lineTo(px + w - inset * 2, py + w - inset * 2);
+        c.moveTo(px + w - inset * 2, py + inset * 2); c.lineTo(px + inset * 2, py + w - inset * 2); c.stroke();
+      }
+      continue;
+    }
+    c.fillStyle = CAT_COLORS[b.category] || "#999";
+    roundRect(c, px + inset, py + inset, w - 2 * inset, w - 2 * inset, S * 0.25); c.fill();
+    c.strokeStyle = "rgba(0,0,0,.35)"; c.lineWidth = Math.max(1, S * 0.06); c.stroke();
+    if (b.category !== "wall" && S * b.size >= 22) {
+      c.fillStyle = "rgba(255,255,255,.92)";
+      c.font = `600 ${Math.max(9, S * (b.size >= 3 ? 0.7 : 0.55))}px ui-sans-serif, -apple-system, sans-serif`;
+      c.textAlign = "center"; c.textBaseline = "middle";
+      c.fillText(LABELS[b.name] || "", px + w / 2, py + w / 2);
+    }
+    if (h < 1 && b.category !== "wall") {
+      const bw = w - 2 * inset, by = py + inset - S * 0.32;
+      c.fillStyle = "rgba(0,0,0,.55)"; c.fillRect(px + inset, by, bw, S * 0.2);
+      c.fillStyle = h > 0.5 ? "#5fd38a" : h > 0.25 ? "#f5c93a" : "#ff6b5e";
+      c.fillRect(px + inset, by, bw * h, S * 0.2);
+    }
+  }
+
+  if ($("t-range").checked) {
+    for (const b of B) if (b.category === "defense" && alive(b)) {
+      const cx = (b.x + b.size / 2) * S, cy = (b.y + b.size / 2) * S;
+      c.strokeStyle = "rgba(255, 90, 70, .55)"; c.fillStyle = "rgba(255, 90, 70, .06)";
+      c.lineWidth = Math.max(1, S * 0.07);
+      c.beginPath(); c.arc(cx, cy, b.range * S, 0, Math.PI * 2); c.fill(); c.stroke();
+      if (b.min_range > 0) {
+        c.setLineDash([S * 0.3, S * 0.3]);
+        c.beginPath(); c.arc(cx, cy, b.min_range * S, 0, Math.PI * 2); c.stroke(); c.setLineDash([]);
+      }
+    }
+  }
+
+  if ($("t-drops").checked) {
+    for (const g of r._groups) {
+      if (g.frame > f) break;
+      const x = (g.tx + 0.5) * S, y = (g.ty + 0.5) * S, rad = S * 0.55;
+      c.strokeStyle = TROOP_COLORS[g.troop]; c.lineWidth = Math.max(1.5, S * 0.12);
+      c.beginPath(); c.moveTo(x - rad, y - rad); c.lineTo(x + rad, y + rad);
+      c.moveTo(x + rad, y - rad); c.lineTo(x - rad, y + rad); c.stroke();
+    }
+  }
+
+  const troopsById = new Map(fr.tr.map((t) => [t[0], t]));
+  const types = r.static.troop_types;
+
+  if ($("t-targets").checked) {
+    c.lineWidth = Math.max(1, S * 0.05);
+    for (const t of fr.tr) {
+      const tgt = t[6] >= 0 ? B[t[6]] : t[5] >= 0 ? B[t[5]] : null;
+      if (!tgt) continue;
+      c.strokeStyle = t[6] >= 0 ? "rgba(255,255,255,.8)" : "rgba(255,255,255,.28)";
+      c.beginPath(); c.moveTo(t[2] * S, t[3] * S);
+      c.lineTo((tgt.x + tgt.size / 2) * S, (tgt.y + tgt.size / 2) * S); c.stroke();
+    }
+  }
+
+  if ($("t-shots").checked) {
+    c.strokeStyle = "rgba(255, 70, 50, .85)"; c.lineWidth = Math.max(1, S * 0.08);
+    for (const [bid, tid] of fr.sh) {
+      const b = B[bid], t = troopsById.get(tid); if (!t) continue;
+      c.beginPath(); c.moveTo((b.x + b.size / 2) * S, (b.y + b.size / 2) * S); c.lineTo(t[2] * S, t[3] * S); c.stroke();
+    }
+  }
+
+  // Troops don't collide in the sim, so groups often sit exactly on top of
+  // each other. Count stacks so "1 dot" doesn't hide 8 barbarians.
+  const stacks = new Map();
+  for (const t of fr.tr) {
+    const key = `${t[1]}:${Math.round(t[2] * 2)}:${Math.round(t[3] * 2)}`;
+    const s = stacks.get(key);
+    if (s) s.n++; else stacks.set(key, { n: 1, x: t[2], y: t[3], name: types[t[1]] });
+  }
+
+  for (const t of fr.tr) {
+    const name = types[t[1]], rad = TROOP_RADIUS[name] * S;
+    c.fillStyle = TROOP_COLORS[name];
+    c.beginPath(); c.arc(t[2] * S, t[3] * S, rad, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = "rgba(0,0,0,.7)"; c.lineWidth = Math.max(1, S * 0.07); c.stroke();
+    if (t[4] < 1) {
+      c.strokeStyle = t[4] > 0.5 ? "#5fd38a" : "#ff6b5e"; c.lineWidth = Math.max(1, S * 0.09);
+      c.beginPath(); c.arc(t[2] * S, t[3] * S, rad + S * 0.12, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * t[4]); c.stroke();
+    }
+  }
+  c.font = `700 ${Math.max(9, S * 0.6)}px ui-sans-serif, -apple-system, sans-serif`;
+  c.textAlign = "center"; c.textBaseline = "middle";
+  for (const s of stacks.values()) {
+    if (s.n < 2) continue;
+    const bx = s.x * S + TROOP_RADIUS[s.name] * S * 0.9, by = s.y * S - TROOP_RADIUS[s.name] * S * 0.9;
+    const br = Math.max(7, S * 0.42);
+    c.fillStyle = "rgba(0,0,0,.8)"; c.beginPath(); c.arc(bx, by, br, 0, Math.PI * 2); c.fill();
+    c.fillStyle = TROOP_COLORS[s.name]; c.fillText(String(s.n), bx, by + 0.5);
+  }
+
+  drawTimeline(); updatePanel();
+}
+
+function roundRect(c, x, y, w, h, rr) {
+  rr = Math.min(rr, w / 2, h / 2);
+  c.beginPath(); c.moveTo(x + rr, y); c.arcTo(x + w, y, x + w, y + h, rr); c.arcTo(x + w, y + h, x, y + h, rr);
+  c.arcTo(x, y + h, x, y, rr); c.arcTo(x, y, x + w, y, rr); c.closePath();
+}
+
+// ------------------------------------------------------------- timeline
+function drawTimeline() {
+  const r = st.r, c = tctx, W = tl.width, H = tl.height, n = r.frames.length;
+  const dpr = window.devicePixelRatio || 1, css = getComputedStyle(document.documentElement);
+  c.clearRect(0, 0, W, H);
+  const xOf = (i) => (n <= 1 ? 0 : (i / (n - 1)) * W);
+  const top = 6 * dpr, bottom = H - 14 * dpr, ph = bottom - top;
+  // 50% line
+  c.strokeStyle = css.getPropertyValue("--line"); c.lineWidth = dpr; c.setLineDash([4 * dpr, 4 * dpr]);
+  c.beginPath(); c.moveTo(0, bottom - ph * 0.5); c.lineTo(W, bottom - ph * 0.5); c.stroke(); c.setLineDash([]);
+  // destruction curve
+  c.beginPath(); c.moveTo(0, bottom);
+  r.frames.forEach((fr, i) => c.lineTo(xOf(i), bottom - ph * fr.d));
+  c.lineTo(W, bottom); c.closePath();
+  c.fillStyle = "rgba(245, 201, 58, .18)"; c.fill();
+  c.beginPath(); r.frames.forEach((fr, i) => (i ? c.lineTo : c.moveTo).call(c, xOf(i), bottom - ph * fr.d));
+  c.strokeStyle = css.getPropertyValue("--accent"); c.lineWidth = 1.5 * dpr; c.stroke();
+  // deploy ticks
+  for (const d of r.deploys) {
+    c.fillStyle = TROOP_COLORS[d.troop];
+    c.fillRect(xOf(d.frame) - dpr, H - 10 * dpr, 2 * dpr, 8 * dpr);
+  }
+  // playhead
+  c.fillStyle = css.getPropertyValue("--text");
+  c.fillRect(xOf(st.frame) - dpr, 0, 2 * dpr, H);
+}
+
+function scrubTo(ev) {
+  const rect = tl.getBoundingClientRect();
+  const p = Math.min(1, Math.max(0, (ev.clientX - rect.left) / rect.width));
+  setFrame(Math.round(p * (st.r.frames.length - 1)));
+}
+tl.addEventListener("pointerdown", (e) => { tl.setPointerCapture(e.pointerId); pause(); scrubTo(e); });
+tl.addEventListener("pointermove", (e) => { if (e.buttons) scrubTo(e); });
+
+// ------------------------------------------------------------- panel
+function starsHTML(n) {
+  return [0, 1, 2].map((i) => `<span class="${i < n ? "on" : "off"}">★</span>`).join("");
+}
+
+function updatePanel() {
+  const r = st.r, fr = r.frames[st.frame];
+  $("pct").textContent = `${(fr.d * 100).toFixed(0)}%`;
+  $("stars").innerHTML = starsHTML(fr.s);
+  $("time").textContent = `${fr.t.toFixed(1)}s`;
+  const last = r.frames[r.frames.length - 1];
+  $("clock").textContent = `${fr.t.toFixed(1)}s / ${last.t.toFixed(1)}s`;
+  const res = r.result;
+  $("final").textContent = `${(res.destruction * 100).toFixed(0)}% · ${res.stars}★ · TH ${res.th_destroyed ? "taken" : "standing"}`;
+
+  const types = r.static.troop_types, army = r.static.army;
+  const deployed = {}, aliveN = {};
+  for (const d of r.deploys) if (d.frame <= st.frame) deployed[d.troop] = (deployed[d.troop] || 0) + 1;
+  for (const t of fr.tr) aliveN[types[t[1]]] = (aliveN[types[t[1]]] || 0) + 1;
+  $("army").innerHTML = Object.keys(army).map((k) =>
+    `<span class="dot" style="background:${TROOP_COLORS[k]}"></span><span>${k.replace("_", " ")}</span>` +
+    `<b title="alive / deployed / army">${aliveN[k] || 0} / ${deployed[k] || 0} / ${army[k]}</b>`).join("") +
+    `<span></span><span class="hint">alive / deployed / army</span><span></span>`;
+
+  let current = -1;
+  r._groups.forEach((g, i) => { if (g.frame <= st.frame) current = i; });
+  [...$("log").children].forEach((li, i) => {
+    li.classList.toggle("past", i <= current);
+    li.classList.toggle("current", i === current);
+  });
+}
+
+function buildLog() {
+  const r = st.r;
+  $("log").innerHTML = r._groups.map((g) =>
+    `<li data-frame="${g.frame}"><span class="dot" style="background:${TROOP_COLORS[g.troop]}"></span>` +
+    `<span>${g.t0.toFixed(1)}s</span><span>${g.n}× ${g.troop.replace("_", " ")}</span>` +
+    `<span style="margin-left:auto">(${g.tx}, ${g.ty})</span></li>`).join("") ||
+    `<li>No troops deployed</li>`;
+  [...$("log").children].forEach((li) => li.addEventListener("click", () => { pause(); setFrame(+li.dataset.frame); }));
+}
+
+// ------------------------------------------------------------- playback
+function setFrame(i) {
+  st.frame = Math.max(0, Math.min(st.r.frames.length - 1, i));
+  draw();
+}
+function play() {
+  if (st.frame >= st.r.frames.length - 1) st.frame = 0;
+  st.playing = true; st.last = performance.now(); st.acc = 0;
+  $("play").textContent = "❚❚ Pause"; requestAnimationFrame(loop);
+}
+function pause() { st.playing = false; $("play").textContent = "▶ Play"; }
+function loop(now) {
+  if (!st.playing) return;
+  st.acc += ((now - st.last) / 1000) * st.speed; st.last = now;
+  const tick = st.r.static.tick, steps = Math.floor(st.acc / tick);
+  if (steps > 0) {
+    st.acc -= steps * tick;
+    setFrame(st.frame + steps);
+    if (st.frame >= st.r.frames.length - 1) { pause(); return; }
+  }
+  requestAnimationFrame(loop);
+}
+
+$("play").onclick = () => (st.playing ? pause() : play());
+$("restart").onclick = () => { pause(); setFrame(0); };
+$("back").onclick = () => { pause(); setFrame(st.frame - 1); };
+$("fwd").onclick = () => { pause(); setFrame(st.frame + 1); };
+$("speeds").innerHTML = SPEEDS.map((s) => `<button data-s="${s}">${s}×</button>`).join("");
+function markSpeed() { [...$("speeds").children].forEach((b) => b.classList.toggle("on", +b.dataset.s === st.speed)); }
+[...$("speeds").children].forEach((b) => b.addEventListener("click", () => { st.speed = +b.dataset.s; markSpeed(); }));
+markSpeed();
+for (const id of ["t-red", "t-range", "t-shots", "t-targets", "t-drops"]) $(id).addEventListener("change", draw);
+
+document.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "SELECT" || e.target.tagName === "INPUT") return;
+  const big = e.shiftKey ? Math.round(1 / st.r.static.tick) : 1;
+  if (e.code === "Space") { e.preventDefault(); st.playing ? pause() : play(); }
+  else if (e.key === "ArrowRight") { pause(); setFrame(st.frame + big); }
+  else if (e.key === "ArrowLeft") { pause(); setFrame(st.frame - big); }
+  else if (e.key === "Home") { pause(); setFrame(0); }
+  else if (e.key === "End") { pause(); setFrame(st.r.frames.length - 1); }
+});
+
+// hover tooltip
+const tip = $("tip");
+board.addEventListener("pointermove", (e) => {
+  const r = st.r, rect = board.getBoundingClientRect(), N = r.static.map_size;
+  const mx = ((e.clientX - rect.left) / rect.width) * N, my = ((e.clientY - rect.top) / rect.height) * N;
+  const fr = r.frames[st.frame];
+  let text = "";
+  const types = r.static.troop_types;
+  for (const t of fr.tr) {
+    if (Math.hypot(t[2] - mx, t[3] - my) < Math.max(0.6, TROOP_RADIUS[types[t[1]]] + 0.2)) {
+      const tgt = t[6] >= 0 ? "breaking a wall" : t[5] >= 0 ? `→ ${r._byId[t[5]].name.replace("_", " ")}` : "";
+      text = `${types[t[1]].replace("_", " ")} · ${(t[4] * 100).toFixed(0)}% hp ${tgt}`; break;
+    }
+  }
+  if (!text) for (const b of r._byId) {
+    if (mx >= b.x && mx < b.x + b.size && my >= b.y && my < b.y + b.size) {
+      const h = hpAt(r, st.frame, b.id);
+      text = `${b.name.replace("_", " ")} (lvl ${b.level}) · ${h > 0 ? (h * 100).toFixed(0) + "% hp" : "destroyed"}`;
+      if (b.category === "defense") text += ` · range ${b.range}${b.min_range ? ` (min ${b.min_range})` : ""}`;
+      break;
+    }
+  }
+  if (!text) { tip.style.display = "none"; return; }
+  tip.textContent = text; tip.style.display = "block";
+  tip.style.left = e.clientX + 12 + "px"; tip.style.top = e.clientY + 12 + "px";
+});
+board.addEventListener("pointerleave", () => (tip.style.display = "none"));
+
+// ------------------------------------------------------------- init
+function load(i) {
+  pause();
+  st.r = prepare(REPLAYS[i]);
+  st.frame = 0;
+  buildLog();
+  draw();
+}
+
+if (!REPLAYS || !REPLAYS.length) {
+  $("app").innerHTML = '<div class="empty">No replay data. Generate one with <code>uv run python scripts/replay.py</code>.</div>';
+} else {
+  $("pick").innerHTML = REPLAYS.map((r, i) =>
+    `<option value="${i}">${r.label} — ${(r.result.destruction * 100).toFixed(0)}%, ${r.result.stars}★</option>`).join("");
+  $("pick").addEventListener("change", (e) => load(+e.target.value));
+  st.r = prepare(REPLAYS[0]);
+  buildLog();
+  new ResizeObserver(fitCanvases).observe(document.querySelector(".stage"));
+  window.addEventListener("resize", fitCanvases);
+  fitCanvases();
+}
+</script>
+</body>
+</html>
