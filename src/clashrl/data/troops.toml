@@ -1,0 +1,81 @@
+# Troop definitions.
+#
+# Values are approximations of early Clash of Clans levels and are the main
+# thing to calibrate on the road to a 1:1 sim. `levels` is indexed from level 1.
+#
+# speed          movement speed in the game's own units (see stats.SPEED_TO_TILES)
+# range          attack range in tiles, measured to the edge of the target footprint
+# attack_speed   seconds between hits
+# targets        any | defenses | walls   (preferred target; falls back to any)
+# housing        housing space the troop uses in the army camp
+# suicide        true = explodes on first hit and dies (wall breaker)
+# splash_radius  tiles, 0 = single target
+# wall_damage_mult  damage multiplier against walls
+
+[barbarian]
+housing = 1
+speed = 16
+range = 0.4
+attack_speed = 1.0
+targets = "any"
+splash_radius = 0.0
+wall_damage_mult = 1.0
+suicide = false
+levels = [
+  { hp = 45,  dps = 9 },
+  { hp = 54,  dps = 12 },
+  { hp = 65,  dps = 15 },
+  { hp = 85,  dps = 18 },
+  { hp = 105, dps = 23 },
+]
+
+[archer]
+housing = 1
+speed = 24
+range = 3.5
+attack_speed = 1.0
+targets = "any"
+splash_radius = 0.0
+wall_damage_mult = 1.0
+suicide = false
+levels = [
+  { hp = 20, dps = 7 },
+  { hp = 23, dps = 9 },
+  { hp = 28, dps = 12 },
+  { hp = 33, dps = 16 },
+  { hp = 40, dps = 20 },
+]
+
+[giant]
+housing = 5
+speed = 12
+range = 1.0
+attack_speed = 2.0
+targets = "defenses"
+splash_radius = 0.0
+wall_damage_mult = 1.0
+suicide = false
+levels = [
+  { hp = 300, dps = 11 },
+  { hp = 360, dps = 14 },
+  { hp = 450, dps = 19 },
+  { hp = 600, dps = 24 },
+  { hp = 800, dps = 31 },
+]
+
+[wall_breaker]
+housing = 2
+speed = 24
+range = 1.0
+attack_speed = 1.0
+targets = "walls"
+splash_radius = 2.0
+wall_damage_mult = 40.0
+suicide = true
+# For suicide troops `dps` is the damage of the single explosion.
+levels = [
+  { hp = 20, dps = 6 },
+  { hp = 24, dps = 10 },
+  { hp = 29, dps = 15 },
+  { hp = 35, dps = 20 },
+]

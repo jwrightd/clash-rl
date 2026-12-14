@@ -1,0 +1,117 @@
+"""Pygame rendering of a World. Works headless (for saving PNGs) or in a window."""
+
+from __future__ import annotations
+
+import os
+
+import pygame
+
+from .world import MAP_SIZE, World
+
+TILE = 16
+HUD = 56
+SIZE = (MAP_SIZE * TILE, MAP_SIZE * TILE + HUD)
+
+COLORS = {
+    "grass": (106, 160, 72),
+    "grass_alt": (98, 152, 66),
+    "red_zone": (90, 130, 60),
+    "town_hall": (214, 168, 64),
+    "defense": (176, 64, 56),
+    "wall": (128, 128, 136),
+    "resource": (152, 112, 196),
+    "other": (140, 108, 76),
+    "rubble": (92, 84, 72),
+    "hp_bg": (40, 40, 40),
+    "hp": (88, 220, 88),
+    "text": (245, 245, 245),
+    "hud": (30, 34, 40),
+}
+TROOP_COLORS = {
+    "barbarian": (250, 210, 60),
+    "archer": (240, 90, 180),
+    "giant": (240, 140, 50),
+    "wall_breaker": (240, 240, 240),
+}
+DEFENSE_LABEL = {"cannon": "C", "archer_tower": "A", "mortar": "M"}
+
+
+class Renderer:
+    def __init__(self, headless: bool = False, fps: int = 30):
+        if headless:
+            os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+        pygame.init()
+        self.fps = fps
+        self.headless = headless
+        if headless:
+            self.screen = pygame.Surface(SIZE)
+        else:
+            self.screen = pygame.display.set_mode(SIZE)
+            pygame.display.set_caption("clash-rl")
+        self.clock = pygame.time.Clock()
+        self.font = pygame.font.SysFont("menlo", 13)
+        self.small = pygame.font.SysFont("menlo", 10, bold=True)
+
+    def draw(self, w: World, caption: str = "") -> None:
+        s = self.screen
+        s.fill(COLORS["grass"])
+        red = w.deploy_mask()
+        for x in range(MAP_SIZE):
+            for y in range(MAP_SIZE):
+                if not red[x, y]:
+                    pygame.draw.rect(s, COLORS["red_zone"], (x * TILE, y * TILE, TILE, TILE))
+                elif (x + y) % 2:
+                    pygame.draw.rect(s, COLORS["grass_alt"], (x * TILE, y * TILE, TILE, TILE))
+
+        for b in w.buildings:
+            r = pygame.Rect(b.x * TILE + 1, b.y * TILE + 1, b.size * TILE - 2, b.size * TILE - 2)
+            if not b.alive:
+                pygame.draw.rect(s, COLORS["rubble"], r)
+                continue
+            pygame.draw.rect(s, COLORS[b.stats.category], r)
+            if b.stats.is_defense:
+                cx, cy = b.center
+                lbl = self.small.render(DEFENSE_LABEL.get(b.stats.name, "D"), True, COLORS["text"])
+                s.blit(lbl, lbl.get_rect(center=(cx * TILE, cy * TILE)))
+                if b.target is not None and b.target.alive:
+                    pygame.draw.line(s, (255, 80, 80), (cx * TILE, cy * TILE),
+                                     (b.target.x * TILE, b.target.y * TILE), 1)
+            frac = b.hp / b.stats.hp
+            if frac < 1 and not b.stats.is_wall:
+                pygame.draw.rect(s, COLORS["hp_bg"], (r.x, r.y - 4, r.w, 3))
+                pygame.draw.rect(s, COLORS["hp"], (r.x, r.y - 4, int(r.w * frac), 3))
+
+        for t in w.troops:
+            if not t.alive:
+                continue
+            rad = 5 if t.stats.name == "giant" else 3
+            pos = (int(t.x * TILE), int(t.y * TILE))
+            pygame.draw.circle(s, TROOP_COLORS.get(t.stats.name, (255, 255, 255)), pos, rad)
+            pygame.draw.circle(s, (20, 20, 20), pos, rad, 1)
+
+        # HUD
+        top = MAP_SIZE * TILE
+        pygame.draw.rect(s, COLORS["hud"], (0, top, SIZE[0], HUD))
+        line1 = (f"t={w.time:5.1f}s  destruction={w.destruction * 100:5.1f}%  "
+                 f"stars={'*' * w.stars}{'.' * (3 - w.stars)}")
+        line2 = "  ".join(f"{k}:{v}" for k, v in w.army_left.items())
+        s.blit(self.font.render(line1, True, COLORS["text"]), (8, top + 6))
+        s.blit(self.font.render(line2 + ("   " + caption if caption else ""), True,
+                                COLORS["text"]), (8, top + 28))
+
+    def show(self) -> bool:
+        """Flip the window; returns False if the user closed it."""
+        if self.headless:
+            return True
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT or (event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE):
+                return False
+        pygame.display.flip()
+        self.clock.tick(self.fps)
+        return True
+
+    def save(self, path: str) -> None:
+        pygame.image.save(self.screen, path)
+
+    def close(self) -> None:
+        pygame.quit()

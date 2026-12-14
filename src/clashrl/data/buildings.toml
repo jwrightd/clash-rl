@@ -1,0 +1,111 @@
+# Building definitions.
+#
+# category   town_hall | defense | wall | resource | other
+#            Everything except walls counts toward destruction %.
+# size       footprint is size x size tiles
+# Defenses also have: dps, range, min_range, attack_speed, splash_radius,
+#            hits_ground, hits_air
+# `levels` is indexed from level 1. Values approximate early game levels.
+
+[town_hall]
+category = "town_hall"
+size = 4
+levels = [{ hp = 450 }, { hp = 1600 }, { hp = 1850 }, { hp = 2100 }, { hp = 2400 }]
+
+[cannon]
+category = "defense"
+size = 3
+range = 9.0
+min_range = 0.0
+attack_speed = 0.8
+splash_radius = 0.0
+hits_ground = true
+hits_air = false
+levels = [
+  { hp = 420, dps = 9 },
+  { hp = 470, dps = 11 },
+  { hp = 520, dps = 15 },
+  { hp = 570, dps = 19 },
+  { hp = 620, dps = 25 },
+]
+
+[archer_tower]
+category = "defense"
+size = 3
+range = 10.0
+min_range = 0.0
+attack_speed = 1.0
+splash_radius = 0.0
+hits_ground = true
+hits_air = true
+levels = [
+  { hp = 380, dps = 11 },
+  { hp = 420, dps = 15 },
+  { hp = 460, dps = 19 },
+  { hp = 500, dps = 25 },
+]
+
+[mortar]
+category = "defense"
+size = 3
+range = 11.0
+min_range = 4.0
+attack_speed = 5.0
+splash_radius = 1.5
+hits_ground = true
+hits_air = false
+levels = [
+  { hp = 400, dps = 4 },
+  { hp = 450, dps = 5 },
+  { hp = 500, dps = 6 },
+]
+
+[wall]
+category = "wall"
+size = 1
+levels = [{ hp = 300 }, { hp = 500 }, { hp = 700 }, { hp = 900 }, { hp = 1400 }]
+
+[gold_mine]
+category = "resource"
+size = 3
+levels = [{ hp = 400 }, { hp = 440 }, { hp = 480 }, { hp = 520 }, { hp = 560 }]
+
+[elixir_collector]
+category = "resource"
+size = 3
+levels = [{ hp = 400 }, { hp = 440 }, { hp = 480 }, { hp = 520 }, { hp = 560 }]
+
+[gold_storage]
+category = "resource"
+size = 3
+levels = [{ hp = 400 }, { hp = 600 }, { hp = 800 }, { hp = 1000 }]
+
+[elixir_storage]
+category = "resource"
+size = 3
+levels = [{ hp = 400 }, { hp = 600 }, { hp = 800 }, { hp = 1000 }]
+
+[barracks]
+category = "other"
+size = 3
+levels = [{ hp = 250 }, { hp = 290 }, { hp = 330 }, { hp = 370 }]
+
+[army_camp]
+category = "other"
+size = 4
+levels = [{ hp = 250 }, { hp = 270 }, { hp = 290 }]
+
+[builder_hut]
+category = "other"
+size = 2
+levels = [{ hp = 250 }]
+
+[clan_castle]
+category = "other"
+size = 3
+levels = [{ hp = 1000 }]
+
+[laboratory]
+category = "other"
+size = 3
+levels = [{ hp = 500 }, { hp = 550 }]
