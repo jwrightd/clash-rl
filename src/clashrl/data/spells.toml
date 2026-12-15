@@ -10,7 +10,7 @@
 # building in the radius. Buildings marked `lightning_immune` in buildings.toml
 # (town hall, storages, clan castle) take no damage.
 
-[lightning]
+[lightning_spell]
 housing = 1
 spell_factory = 1
 effect = "lightning"

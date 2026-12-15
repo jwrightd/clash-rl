@@ -16,10 +16,10 @@ DATA_DIR = Path(__file__).parent / "data"
 
 # Movement speed: the game files store a speed where 100 units = 1 tile per
 # second. The number shown in the game is that value / 12.5 (rounded), so one
-# tile per second is about 8 displayed units. The data files carry both; the sim
-# uses the game-file value because the displayed one is rounded.
+# tile per second is about 8 displayed units, but not exactly (the barbarian
+# shows 18 and moves 2.2 tiles/s). The data files carry both numbers; the sim
+# uses the game-file one. There is no conversion from the displayed number.
 INTERNAL_SPEED_TO_TILES = 1.0 / 100.0
-SPEED_TO_TILES = 1.0 / 8.0  # displayed speed -> tiles/s (approximate, see above)
 
 
 @dataclass(frozen=True)
@@ -162,10 +162,10 @@ def troop(name: str, level: int = 1) -> TroopStats:
     lv = raw["levels"][level - 1]
     attack_speed = float(raw["attack_speed"])
     suicide = bool(raw["suicide"])
-    # Suicide troops deal one hit: `damage`. Kept in `dps` too, as before.
-    dps = float(lv["damage"] if suicide else lv["dps"])
+    # For a suicide troop `dps` is the damage of its one explosion.
+    dps = float(lv["dps"])
     targets = raw["targets"]
-    fav = float(raw.get("favorite_damage_mult", 1.0))
+    fav = float(raw.get("wall_damage_mult" if targets == "walls" else "favorite_damage_mult", 1.0))
     return TroopStats(
         name=name,
         level=level,

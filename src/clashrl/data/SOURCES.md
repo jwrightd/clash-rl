@@ -23,6 +23,30 @@ not typed by hand. Anything that could not be confirmed there is marked
 | Hit points and sizes of the other buildings; army camp and spell factory capacity | `Gold_Mine/Home_Village`, `Elixir_Collector/Home_Village`, `Gold_Storage/Home_Village`, `Elixir_Storage/Home_Village`, `Barracks`, `Army_Camp/Home_Village`, `Laboratory`, `Spell_Factory`, `Clan_Castle`, `Hero_Hall`, `Builder's_Hut` |
 | Battle length, stars, how the damage percentage is rounded | `Multiplayer_Battles` |
 
+## Check against the project's reference tables
+
+The project keeps its own reference tables under `reference/stats/` (same wiki,
+pinned page revisions, cross-checked against a game-file extract). Every value in
+these TOML files that the reference also holds was compared with it on 2026-12-15:
+hit points, damage, ranges, attack speeds, radii, sizes, housing, speeds, trap and
+spell numbers, laboratory and town hall requirements, and for town halls 1-5 the
+count and maximum level of every building, trap, troop and spell and the camp and
+spell capacity. They agree, except where this file deliberately differs:
+
+| Value | Here | Reference | Why |
+|---|---|---|---|
+| Cannon level 2 needs town hall | 2 | 1 | The level table says 1, but the `Town_Hall` page notes that this is only in the game files and normally cannot be done before town hall 2. The reference's second source (game-file extract) also says 2. |
+| Barracks levels 2 and 3 need town hall | 2 | 1 | The `Barracks` table marks both rows "1*": in the game files, but impossible before town hall 2. The reference's second source also says 2. |
+| Archer and giant at town hall 1 | not available | level 1 | Follows from the barracks rows above. A TH1 attacker has barbarians only. |
+| Clan castle level 1 needs town hall | 3 | 2 | The reference itself counts the clan castle from town hall 3 (0 at TH1-2); the level row says 2 with a caveat (the ruin can only be rebuilt early with bought resources). |
+| Town hall level N needs town hall | N | N-1 | Same fact, different convention: here `th` is the town hall level a building level exists at. |
+
+Names follow the reference (`lightning_spell`, `air_defense`, `spring_trap`, ...).
+
+Two ranges are uncertain in the reference (wiki versus game-file extract, half a
+tile apart): wall breaker 1 versus 0.5 and balloon 0.5 versus 0. The wiki values
+are used here.
+
 ## Things that differ from older descriptions of the game
 
 These are easy to get wrong from memory or from old guides.
@@ -61,10 +85,8 @@ These are easy to get wrong from memory or from old guides.
 
 ## Notes on single values
 
-- Cannon level 2 and barracks levels 2-3 are in the game files for town hall 1 but
-  cannot normally be built before town hall 2; the data puts them at town hall 2.
-  So a TH1 attacker has barbarians only.
-- The clan castle is counted from town hall 3 (the wiki's own convention).
+- Cannon level 2 and barracks levels 2-3 are put at town hall 2, and the clan
+  castle at town hall 3; see the table above.
 - Bomb: the stat table gives a trigger radius of 1.5 tiles, the page text says
   "within 1 tile". The table value is used. The 1.5 s fuse is from the page
   (reduced from 2 s in October 2018).
@@ -109,10 +131,12 @@ wiki text.
   breaking a wall versus walking around (`WALL_PENALTY`) is a guess.
 - **Deploy area**: troops can only be dropped on the 44x44 village grid. The real
   map has an outer ring of grass around it where troops can also be dropped; its
-  width, and the 44x44 size itself, were not on the pages read (44 is the value the
-  project already used).
+  width was not found anywhere. The 44x44 size is not on the wiki pages read; the
+  reference tables take it from a 2015 news report on the update that grew the
+  village from 40x40.
 - **First hit**: a troop or defense hits the moment its target is in range, then
   once per attack period. The wiki confirms this only for the balloon.
-- **Not modeled**: clan castle defenders, heroes (the Barbarian King is available
-  to attackers from town hall 4 since May 2026), healing, the 30 s scouting timer,
-  loot.
+- **Not modeled**: clan castle defenders, heroes (since May 2026 the Barbarian King
+  is available from town hall 4, both attacking and defending; the hero hall is in
+  the data and on the bases as a plain building, the hero is not), healing, the
+  30 s scouting timer, loot.

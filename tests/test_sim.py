@@ -135,7 +135,7 @@ def test_unit_levels_per_town_hall():
     assert [lv("wall_breaker", th) for th in range(1, 6)] == [0, 0, 1, 2, 2]
     assert [lv("balloon", th) for th in range(1, 6)] == [0, 0, 0, 2, 2]
     assert [lv("wizard", th) for th in range(1, 6)] == [0, 0, 0, 0, 2]
-    assert [lv("lightning", th) for th in range(1, 6)] == [0, 0, 0, 0, 4]
+    assert [lv("lightning_spell", th) for th in range(1, 6)] == [0, 0, 0, 0, 4]
 
 
 def test_camp_and_spell_capacity_per_town_hall():
@@ -516,37 +516,37 @@ def test_lightning_damage_and_immunity():
     layout = [Placement("cannon", 20, 20, 6), Placement("gold_storage", 23, 20),
               Placement("town_hall", 20, 23), Placement("wall", 19, 21, 5),
               Placement("builder_hut", 30, 30)]
-    w = World(layout, {"lightning": 2, "barbarian": 1}, {"lightning": 4})
+    w = World(layout, {"lightning_spell": 2, "barbarian": 1}, {"lightning_spell": 4})
     cannon, storage, th, wall, hut = w.buildings
     assert not w.can_deploy("barbarian", 21, 21)
-    assert w.deploy("lightning", 21, 21)          # spells ignore the red zone
+    assert w.deploy("lightning_spell", 21, 21)          # spells ignore the red zone
     assert cannon.hp == 660 - 240                 # level 4 lightning
     assert wall.hp == 1200 - 240
     assert storage.hp == storage.stats.hp         # storages, town hall: immune
     assert th.hp == th.stats.hp
     assert hut.hp == hut.stats.hp                 # out of range
     assert len(w.troops) == 0 and len(w.spells_cast) == 1
-    assert w.army_left["lightning"] == 1
+    assert w.army_left["lightning_spell"] == 1
 
 
 def test_lightning_radius_is_two_tiles():
     # Dropped on the middle of a tile it reaches 21 tiles: a 5x5 block without corners.
     layout = [Placement("wall", 18 + i, 18 + j) for i in range(5) for j in range(5)]
     layout.append(Placement("builder_hut", 30, 30))
-    w = World(layout, {"lightning": 1})
-    w.deploy("lightning", 20, 20)
+    w = World(layout, {"lightning_spell": 1})
+    w.deploy("lightning_spell", 20, 20)
     dead = {(b.x, b.y) for b in w.buildings if not b.alive}
     assert len(dead) == 21
     assert not dead & {(18, 18), (18, 22), (22, 18), (22, 22)}
 
 
 def test_lightning_stuns_a_defense_and_makes_it_retarget():
-    w = World([Placement("cannon", 20, 20, 6)], {"giant": 1, "lightning": 1})
+    w = World([Placement("cannon", 20, 20, 6)], {"giant": 1, "lightning_spell": 1})
     spawn(w, "giant", 15.0, 21.5)
     cannon = w.buildings[0]
     w.run(0.5)
     assert cannon.target is not None
-    w.deploy("lightning", 21, 21)
+    w.deploy("lightning_spell", 21, 21)
     assert cannon.target is None
     w.step()
     assert cannon.target is None      # stunned for this tick
@@ -555,9 +555,9 @@ def test_lightning_stuns_a_defense_and_makes_it_retarget():
 
 
 def test_unused_spells_keep_the_battle_going():
-    w = World([Placement("builder_hut", 20, 20)], {"lightning": 1})
+    w = World([Placement("builder_hut", 20, 20)], {"lightning_spell": 1})
     assert not w.done                 # no troops, but a spell is still in hand
-    w.deploy("lightning", 30, 30)
+    w.deploy("lightning_spell", 30, 30)
     assert w.done
 
 
@@ -585,7 +585,7 @@ def test_sim_is_deterministic_with_air_traps_and_spells():
         i = 0
         for name, n in FULL_ARMIES[5].items():
             for _ in range(n):
-                x, y = (22, 22) if name == "lightning" else spots[i % 4]
+                x, y = (22, 22) if name == "lightning_spell" else spots[i % 4]
                 assert w.deploy(name, x, y)
                 w.step()
                 i += 1
@@ -618,15 +618,15 @@ def test_env_spaces_follow_the_data():
     for name in stats.defense_names():
         assert f"{name}_hp" in GRID_CHANNELS
     # Troop levels default to what the town hall's laboratory allows.
-    assert env.troop_levels["wizard"] == 2 and env.troop_levels["lightning"] == 4
+    assert env.troop_levels["wizard"] == 2 and env.troop_levels["lightning_spell"] == 4
     assert ClashAttackEnv(th_level=3).troop_levels["barbarian"] == 2
 
 
 def test_env_spell_action_casts_anywhere():
-    env = ClashAttackEnv(th_level=5, army={"barbarian": 1, "lightning": 1})
+    env = ClashAttackEnv(th_level=5, army={"barbarian": 1, "lightning_spell": 1})
     env.reset(seed=0)
     G2 = env.G * env.G
-    k = DEPLOY_TYPES.index("lightning")
+    k = DEPLOY_TYPES.index("lightning_spell")
     mask = env.action_masks()
     assert mask[1 + k * G2:1 + (k + 1) * G2].all()             # every cell, red zone or not
     barb = DEPLOY_TYPES.index("barbarian")
@@ -635,7 +635,7 @@ def test_env_spell_action_casts_anywhere():
     cell = (th.x + 1) // env.cell * env.G + (th.y + 1) // env.cell
     env.step(1 + k * G2 + cell)
     assert len(env.world.spells_cast) == 1 and th.hp < th.stats.hp
-    assert env.world.army_left["lightning"] == 0
+    assert env.world.army_left["lightning_spell"] == 0
     assert not env.action_masks()[1 + k * G2:1 + (k + 1) * G2].any()
 
 

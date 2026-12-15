@@ -30,7 +30,8 @@ levels = [
   { hp = 2800, th = 6 },
 ]
 
-# Level 2 is in the game files for town hall 1 but cannot normally be built before town hall 2.
+# Level 2: the level table says town hall 1, but a note on the Town Hall page says that
+# is only in the game files and normally cannot be done before town hall 2 (see SOURCES.md).
 [cannon]
 category = "defense"
 size = 3
@@ -198,7 +199,8 @@ levels = [
   { hp = 1900, th = 6 },
 ]
 
-# Levels 2 and 3 are in the game files for town hall 1 but cannot normally be built before town hall 2.
+# Levels 2 and 3: marked "1*" in the level table, in the game files for town hall 1 but
+# impossible before town hall 2 (see SOURCES.md).
 [barracks]
 category = "other"
 size = 3

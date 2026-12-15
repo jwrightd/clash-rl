@@ -11,12 +11,13 @@
 # attack_speed   seconds between hits
 # targets        any | defenses | resources | walls  (favorite target; falls back to any)
 # favorite_damage_mult  damage multiplier against the favorite target
+# wall_damage_mult      the same for a troop whose favorite target is walls
 # splash_radius  tiles around the point of impact, 0 = single target
 # suicide        true = dies on its first hit (wall breaker)
 # death_radius   radius of the damage dealt when the troop is killed (0 = none)
 # levels[].lab   laboratory level needed for that troop level (0 = no research needed)
-# levels[].dps   damage per second; damage per hit = dps * attack_speed
-# levels[].damage        damage of the single hit, for suicide troops
+# levels[].dps   damage per second; damage per hit = dps * attack_speed. For a
+#                suicide troop it is the damage of its one explosion.
 # levels[].death_damage  damage dealt around the troop when it is killed
 
 [barbarian]
@@ -104,14 +105,14 @@ flying = false
 range = 1.0
 attack_speed = 1.0
 targets = "walls"
-favorite_damage_mult = 40.0
+wall_damage_mult = 40.0
 splash_radius = 2.0
 suicide = true
 death_radius = 2.0  # UNVERIFIED (assumed equal to the damage radius)
 levels = [
-  { hp = 20, damage = 10, death_damage = 6, lab = 0 },
-  { hp = 24, damage = 20, death_damage = 9, lab = 2 },
-  { hp = 29, damage = 25, death_damage = 13, lab = 4 },
+  { hp = 20, dps = 10, death_damage = 6, lab = 0 },
+  { hp = 24, dps = 20, death_damage = 9, lab = 2 },
+  { hp = 29, dps = 25, death_damage = 13, lab = 4 },
 ]
 
 [balloon]
