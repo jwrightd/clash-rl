@@ -472,7 +472,10 @@ def compare_troops(docs: dict, rep: Report) -> list[str]:
             continue
         rep.add("troop", name, "housing", s.get("housing"), r.get("housing"))
         rep.add("troop", name, "speed", s.get("speed"), r.get("speed"), "in-game speed number")
-        if factor is not None and "speed" in s and "speed_tiles_per_second" in r:
+        if "speed_internal" in s and "speed_tiles_per_second" in r:
+            rep.add("troop", name, "speed tiles/s", round(s["speed_internal"] / 100, 4), r["speed_tiles_per_second"],
+                    "sim = speed_internal / 100; ref = internal speed / 100")
+        elif factor is not None and "speed" in s and "speed_tiles_per_second" in r:
             rep.add("troop", name, "speed tiles/s", round(s["speed"] * factor, 4), r["speed_tiles_per_second"],
                     "sim = speed x SPEED_TO_TILES; ref = internal speed / 100")
         rep.add("troop", name, "range", s.get("range"), r.get("range"))
@@ -495,6 +498,31 @@ def compare_troops(docs: dict, rep: Report) -> list[str]:
     return sorted(k for k in set(ref_all) - set(sim) if "summoned_by" not in ref_all[k])
 
 
+def compare_spells(docs: dict, rep: Report) -> list[str]:
+    path = SIM_DATA / "spells.toml"
+    ref_all = docs["spells.json"]["entries"]
+    if not path.exists():
+        return sorted(ref_all)
+    sim = tomllib.loads(path.read_text())
+    for name, s in sim.items():
+        r = ref_all.get(name)
+        if r is None:
+            rep.add("spell", name, "(whole entry)", "present", None)
+            continue
+        rep.add("spell", name, "housing", s.get("housing"), r.get("housing"))
+        if "radius" in s:
+            rep.add("spell", name, "radius", s["radius"], r.get("radius"))
+        if "stun" in s:
+            rep.add("spell", name, "stun", s["stun"], r.get("stun_time"))
+        ref_levels = r["levels"]
+        for i, lv in enumerate(s.get("levels", []), start=1):
+            rl = ref_levels[i - 1] if i <= len(ref_levels) else None
+            for key in ("damage", "heal", "duration"):
+                if key in lv:
+                    rep.add("spell", name, f"L{i} {key}", lv[key], None if rl is None else rl.get(key))
+    return sorted(set(ref_all) - set(sim))
+
+
 def compare(docs: dict, show_all: bool) -> None:
     print()
     print("=" * 72)
@@ -506,6 +534,7 @@ def compare(docs: dict, show_all: bool) -> None:
     rep = Report(show_all)
     missing_b = compare_buildings(docs, rep)
     missing_t = compare_troops(docs, rep)
+    missing_s = compare_spells(docs, rep)
     rep.print()
     n_ok, n_bad, n_noref = rep.count("ok"), rep.count("MISMATCH"), rep.count("NO-REF")
     print()
@@ -527,7 +556,7 @@ def compare(docs: dict, show_all: bool) -> None:
     print(f"  in the reference but not in the simulator (through Town Hall {top}):")
     print("    structures and traps: " + (", ".join(missing_b) or "none"))
     print("    troops: " + (", ".join(missing_t) or "none"))
-    print("    spells: " + ", ".join(docs["spells.json"]["entries"]))
+    print("    spells: " + (", ".join(missing_s) or "none"))
     print("    heroes: " + ", ".join(docs["heroes.json"]["entries"]))
     # levels the reference has within the early Town Halls that the simulator lacks
     sim_b = tomllib.loads((SIM_DATA / "buildings.toml").read_text())
