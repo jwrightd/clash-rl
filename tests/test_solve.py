@@ -118,10 +118,12 @@ def test_plan_agent_reproduces_the_plan_in_the_env(th):
     assert replay["result"]["stars"] == plan["result"]["stars"]
     assert replay["result"]["destruction"] == plan["result"]["destruction"]
     assert replay["result"]["time"] == plan["result"]["time_used"]
-    # The viewer's recorder lists troop drops (it has no entry for spell casts).
+    # The recorder lists spell casts too, flagged with "spell"; compare each kind.
     troops = [d for d in plan["deploys"] if d["troop"] not in spells_in(plan["army"])]
-    assert len(replay["deploys"]) == len(troops)
-    for shown, d in zip(replay["deploys"], troops):
+    shown_troops = [d for d in replay["deploys"] if not d.get("spell")]
+    assert len(replay["deploys"]) == len(plan["deploys"])
+    assert len(shown_troops) == len(troops)
+    for shown, d in zip(shown_troops, troops):
         assert shown["troop"] == d["troop"]
         assert (int(shown["x"]), int(shown["y"])) == (d["x"], d["y"])
         assert shown["t"] == pytest.approx(d["t"])
