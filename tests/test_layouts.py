@@ -1,0 +1,466 @@
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from clashrl import layouts as L
+from clashrl.basegen import load_layout
+from clashrl.world import MAP_SIZE, Placement, World
+
+BASES = Path(__file__).resolve().parents[1] / "bases"
+FIXTURES = sorted(BASES.glob("*.json"))
+
+
+def count(layout, name):
+    return sum(1 for p in layout if p.name == name)
+
+
+# ------------------------------------------------------------------- caps
+
+def test_caps_cover_th1_to_th10():
+    for th in range(1, 11):
+        caps = L.building_caps(th)
+        assert caps["town_hall"] == 1
+        assert all(isinstance(v, int) and v >= 0 for v in caps.values())
+        assert set(caps) == set(L.building_caps(1))   # same names at every level
+
+
+def test_caps_known_values():
+    assert [L.building_caps(th)["wall"] for th in range(1, 11)] == \
+        [0, 25, 50, 75, 100, 125, 175, 225, 250, 275]
+    assert [L.building_caps(th)["cannon"] for th in range(1, 11)] == [1, 2, 2, 2, 3, 3, 5, 5, 5, 6]
+    th4 = L.building_caps(4)
+    assert (th4["cannon"], th4["archer_tower"], th4["mortar"], th4["air_defense"]) == (2, 2, 1, 1)
+    assert (th4["bomb"], th4["spring_trap"], th4["wizard_tower"]) == (2, 2, 0)
+    th10 = L.building_caps(10)
+    assert (th10["inferno_tower"], th10["x_bow"], th10["hidden_tesla"]) == (2, 3, 4)
+    assert (th4["hero_hall"], L.building_caps(3)["hero_hall"], th4["barracks"]) == (1, 0, 1)
+
+
+def test_caps_never_shrink_with_town_hall_level():
+    for name in L.building_caps(1):
+        counts = [L.building_caps(th)[name] for th in range(1, 11)]
+        assert counts == sorted(counts), name
+
+
+@pytest.mark.parametrize("th", [0, 11, -1, 2.5, "3", True])
+def test_caps_reject_bad_town_hall_levels(th):
+    with pytest.raises(ValueError):
+        L.building_caps(th)
+
+
+def test_every_capped_building_has_levels_and_a_size():
+    for name in L.building_caps(1):
+        assert L._REAL_SIZES[name] >= 1
+        for th in range(1, 11):
+            level = L.max_building_level(name, th)
+            # Available <=> it has a level.
+            assert (level > 0) == (L.building_caps(th)[name] > 0), (name, th)
+
+
+def test_max_building_level():
+    assert L.max_building_level("town_hall", 7) == 7
+    assert L.max_building_level("cannon", 4) == 5
+    assert L.max_building_level("mortar", 2) == 0
+    assert L.max_building_level("mortar", 3) == 1
+    assert L.max_building_level("no_such_thing", 3) is None
+
+
+def test_caps_follow_the_reference_table_when_it_is_present(tmp_path, monkeypatch):
+    def entry(th, cannons):
+        return {"counts": {"buildings": {"town_hall": 1, "cannon": cannons, "moon_base": 1},
+                           "walls": 25 * (th - 1), "traps": {"bomb": 9}},
+                "max_levels": {"buildings": {"town_hall": th, "cannon": th + 1}, "traps": {"bomb": 2}}}
+    ref = tmp_path / "town_halls.json"
+    ref.write_text(json.dumps({"schema_version": 1, "entries": {str(th): entry(th, 7) for th in range(1, 11)}}))
+    monkeypatch.setattr(L, "REFERENCE_FILE", ref)
+    assert L.caps_source() == str(ref)
+    caps = L.building_caps(3)
+    assert (caps["cannon"], caps["moon_base"], caps["bomb"], caps["wall"]) == (7, 1, 9, 50)
+    assert L.max_building_level("cannon", 3) == 4
+    assert L.max_building_level("moon_base", 3) == 1          # listed without a level
+    assert caps["archer_tower"] == 1                           # not in the file: built-in number
+    assert caps["clan_castle"] == 1                            # the ruin
+
+    # A file we cannot use falls back to the built-in table.
+    for text in ("{broken", json.dumps({"schema_version": 2, "entries": {}}), json.dumps({"schema_version": 1})):
+        ref.write_text(text)
+        assert L.caps_source() == "built-in table"
+        assert L.building_caps(3)["cannon"] == 2
+    monkeypatch.setattr(L, "REFERENCE_FILE", tmp_path / "missing.json")
+    assert L.caps_source() == "built-in table"
+
+
+def test_built_in_table_matches_the_reference_table():
+    """One source of truth: if the reference table is in the repo, the
+    built-in fallback must say the same thing."""
+    if not L.REFERENCE_FILE.exists():
+        pytest.skip("reference/stats/town_halls.json is not in this checkout")
+    caps, levels = L._read_reference(L.REFERENCE_FILE)
+    assert caps == L._CAPS
+    assert levels == L._MAX_LEVELS
+
+
+def test_clan_castle_ruin_is_allowed_below_th3():
+    for th in (1, 2):
+        assert L.building_caps(th)["clan_castle"] == 1
+        layout = [Placement("town_hall", 20, 20, th), Placement("clan_castle", 30, 30, 1)]
+        assert L.validate_layout(layout) == []
+        assert all(p.name != "clan_castle" for p in L.make_base(th, "turtle", np.random.default_rng(0)))
+
+
+def test_caps_cover_every_simulated_building():
+    caps = L.building_caps(10)
+    missing = [n for n in L.sim_buildings() if n not in caps]
+    assert not missing, f"simulator buildings without a cap: {missing}"
+
+
+# --------------------------------------------------------------- fixtures
+
+def test_fixture_set_is_complete():
+    names = {p.name for p in FIXTURES}
+    for th, style in L.fixture_plan():
+        assert f"th{th}_{style}.json" in names
+    for th in L.FIXTURE_THS:
+        assert sum(1 for n in names if n.startswith(f"th{th}_")) >= 4
+    readme = (BASES / "README.md").read_text()
+    assert all(n in readme for n in names)
+
+
+@pytest.mark.parametrize("path", FIXTURES, ids=lambda p: p.stem)
+def test_fixture_is_valid(path):
+    raw = json.loads(path.read_text())
+    assert all(set(e) == {"name", "x", "y", "level"} for e in raw)   # PLAN.md format
+    th = int(path.stem[2:path.stem.index("_")])
+    assert L.validate_layout(raw) == []
+    assert L.validate_layout(raw, th) == []
+    assert L.infer_th(raw) == th
+
+    layout = load_layout(path)
+    world = World(layout, {})                       # raises on overlap / off map
+    assert sum(b.stats.category == "town_hall" for b in world.buildings) == 1
+    assert count(layout, "wall") == L.building_caps(th)["wall"]
+    assert not [w for w in L.lint_layout(layout) if "sealed" in w or "walls" in w]
+
+
+def test_fixtures_differ_from_each_other():
+    seen = {path.read_text() for path in FIXTURES}
+    assert len(seen) == len(FIXTURES)
+
+
+# ------------------------------------------------------------- generators
+
+def expected_inventory(th):
+    """What a generated base must contain: every simulated building at its
+    cap, except huts (typical count) and the clan castle ruin below TH3."""
+    caps = L.building_caps(th)
+    want = {}
+    for name in L.sim_buildings():
+        n = caps.get(name, 0)
+        if name in L._TYPICAL:
+            n = min(n, L._TYPICAL[name][th - 1])
+        if name == "clan_castle" and th < 3:
+            n = 0
+        if n:
+            want[name] = n
+    return want
+
+
+def inventory(layout):
+    got = {}
+    for p in layout:
+        got[p.name] = got.get(p.name, 0) + 1
+    return got
+
+
+@pytest.mark.parametrize("style", list(L.STYLES))
+def test_generators_give_valid_bases(style):
+    for th in L.supported_ths():
+        for seed in range(6):
+            layout = L.make_base(th, style, np.random.default_rng(seed))
+            assert L.validate_layout(layout, th) == [], (th, seed)
+            World(layout, {})
+            assert inventory(layout) == expected_inventory(th), (th, seed)
+            assert not [w for w in L.lint_layout(layout) if "sealed" in w], (th, seed)
+            for p in layout:
+                assert 1 <= p.level <= L.max_building_level(p.name, th)
+                assert type(p.x) is int and type(p.y) is int and type(p.level) is int
+
+
+def test_generators_cover_the_levels_the_sim_supports():
+    assert L.supported_ths()[:4] == [1, 2, 3, 4]
+    assert set(L.FIXTURE_THS) <= set(L.supported_ths())
+
+
+def test_generation_is_deterministic_and_seed_dependent():
+    for style in L.STYLES:
+        a = L.make_base(3, style, np.random.default_rng(5))
+        b = L.make_base(3, style, np.random.default_rng(5))
+        c = L.make_base(3, style, np.random.default_rng(6))
+        assert a == b
+        assert a != c
+
+
+def test_styles_are_structurally_different():
+    def th_center_dist(layout):
+        th = next(p for p in layout if p.name == "town_hall")
+        others = [(p.x, p.y) for p in layout if p.name not in ("town_hall", "wall", "builder_hut")]
+        cx, cy = np.mean(others, axis=0)
+        return float(np.hypot(th.x + 2 - cx, th.y + 2 - cy))
+
+    def spread_of(layout):
+        pts = np.array([(p.x, p.y) for p in layout if p.name not in ("wall", "builder_hut")])
+        return float(pts.std(axis=0).mean())
+
+    for seed in range(4):
+        bases = {s: L.make_base(4, s, np.random.default_rng(seed)) for s in L.STYLES}
+        # Farming leaves the town hall far outside, turtle keeps it in the middle.
+        assert th_center_dist(bases["farming"]) > th_center_dist(bases["turtle"]) + 6
+        # Spread covers more ground than the compact styles.
+        assert spread_of(bases["spread"]) > spread_of(bases["turtle"]) + 1
+        # Corner sits in a corner of the map.
+        xs = [p.x for p in bases["corner"]]
+        ys = [p.y for p in bases["corner"]]
+        mid = MAP_SIZE / 2
+        assert abs(np.mean(xs) - mid) > 4 and abs(np.mean(ys) - mid) > 4
+        # Funnel has doors: troops can walk up to defenses inside its ring
+        # without breaking a wall. Turtle houses every TH4 defense behind walls.
+        assert defenses_reachable_without_breaking_walls(bases["funnel"]) >= 2
+        assert defenses_reachable_without_breaking_walls(bases["turtle"]) == 0
+
+
+def defenses_reachable_without_breaking_walls(layout):
+    """How many defenses can be walked up to from the map border over free ground."""
+    world = World(layout, {})
+    blocked = np.zeros((MAP_SIZE, MAP_SIZE), dtype=bool)
+    for b in world.buildings:
+        blocked[b.x:b.x + b.size, b.y:b.y + b.size] = True
+    free = L._flood_from_border(~blocked)
+    return sum(1 for b in world.buildings if b.stats.is_defense
+               and free[max(b.x - 1, 0):b.x + b.size + 1, max(b.y - 1, 0):b.y + b.size + 1].any())
+
+
+def test_make_base_rejects_bad_arguments():
+    with pytest.raises(ValueError):
+        L.make_base(3, "castle_in_the_sky")
+    with pytest.raises(ValueError):
+        L.make_base(0, "turtle")
+    with pytest.raises(ValueError):
+        L.make_base(11, "turtle")
+
+
+# A made-up catalog with every real TH1-10 building, standing in for what the
+# simulator will know once air defenses, traps, teslas etc. are added.
+_FAKE_DEFENSES = {   # name: (splash radius, range, hits air, hits ground)
+    "cannon": (0, 9, False, True), "archer_tower": (0, 10, True, True),
+    "mortar": (1.5, 11, False, True), "air_defense": (0, 10, True, False),
+    "wizard_tower": (1, 7, True, True), "air_sweeper": (0, 15, True, False),
+    "hidden_tesla": (0, 7, True, True), "bomb_tower": (1.5, 6, False, True),
+    "x_bow": (0, 14, False, True), "inferno_tower": (0, 9, True, True),
+}
+
+
+def _fake_stats(name):
+    if name in _FAKE_DEFENSES:
+        splash, reach, air, ground = _FAKE_DEFENSES[name]
+        return SimpleNamespace(size=L._REAL_SIZES[name], category="defense", splash_radius=splash,
+                               range=reach, hits_air=air, hits_ground=ground)
+    if name == "town_hall":
+        cat = "town_hall"
+    elif name == "wall":
+        cat = "wall"
+    elif name in L._TRAPS:
+        cat = "trap"
+    elif any(k in name for k in ("mine", "collector", "drill", "storage")):
+        cat = "resource"
+    else:
+        cat = "other"
+    return SimpleNamespace(size=L._REAL_SIZES[name], category=cat)
+
+
+@pytest.fixture
+def full_catalog(monkeypatch):
+    monkeypatch.setattr(L, "sim_buildings", lambda: list(L.building_caps(1)))
+    monkeypatch.setattr(L, "_sim_stats", _fake_stats)
+    monkeypatch.setattr(L, "_sim_levels", lambda name: 20)
+
+
+@pytest.mark.parametrize("th", range(1, 11))
+def test_generators_pick_up_new_buildings(full_catalog, th):
+    """With the whole real catalog (traps, 2x2 and 4x4 buildings, up to 114
+    buildings and 275 walls) every style still builds a valid, complete base."""
+    assert L.supported_ths() == list(range(1, 11))
+    for style in L.STYLES:
+        layout = L.make_base(th, style, np.random.default_rng(th))
+        assert L.validate_layout(layout, th) == [], style
+        assert inventory(layout) == expected_inventory(th), style
+        assert not [w for w in L.lint_layout(layout) if "sealed" in w], style
+
+
+# -------------------------------------------------------------- validation
+
+def good():
+    return [Placement("town_hall", 20, 20, 3), Placement("cannon", 26, 20, 3),
+            Placement("wall", 10, 10, 1)]
+
+
+def test_valid_layout_has_no_problems():
+    assert L.validate_layout(good()) == []
+    assert L.validate_layout(good(), 3) == []
+    assert L.validate_layout([p.__dict__ for p in good()]) == []   # plain dicts work too
+
+
+def has(problems, *words):
+    return any(all(w in p for w in words) for p in problems)
+
+
+def test_validate_unknown_building():
+    problems = L.validate_layout(good() + [Placement("death_star", 1, 1, 1)])
+    assert has(problems, "unknown building", "death_star")
+
+
+def test_validate_real_building_the_sim_does_not_model(monkeypatch):
+    monkeypatch.setattr(L, "sim_buildings", lambda: ["town_hall", "cannon", "wall"])
+    layout = [Placement("town_hall", 20, 20, 10), Placement("inferno_tower", 30, 30, 1),
+              Placement("inferno_tower", 31, 31, 1)]
+    problems = L.validate_layout(layout)
+    assert has(problems, "inferno_tower", "does not model")
+    assert has(problems, "inferno_tower", "overlaps")        # real 2x2 footprint still checked
+    assert not has(problems, "unknown building")
+
+
+def test_validate_out_of_bounds():
+    for x, y in [(-1, 5), (5, -1), (MAP_SIZE - 2, 5), (5, MAP_SIZE - 2)]:
+        problems = L.validate_layout(good() + [Placement("cannon", x, y, 1)])
+        assert has(problems, "cannon", "off the"), (x, y)
+    assert L.validate_layout([Placement("town_hall", MAP_SIZE - 4, MAP_SIZE - 4, 1)]) == []
+
+
+def test_validate_overlap():
+    problems = L.validate_layout(good() + [Placement("wall", 22, 22, 1)])
+    assert has(problems, "wall at (22, 22)", "overlaps town_hall at (20, 20)")
+    touching = good() + [Placement("builder_hut", 24, 20, 1)]   # edge to edge is fine
+    assert L.validate_layout(touching) == []
+
+
+def test_validate_many_overlaps_are_summarized():
+    layout = good() + [Placement("wall", 20, 20, 1)] * 50
+    problems = L.validate_layout(layout)
+    assert has(problems, "more overlaps")
+    assert len(problems) < 40
+
+
+def test_validate_caps():
+    layout = good() + [Placement("cannon", 5, 5, 1), Placement("cannon", 5, 30, 1)]
+    assert has(L.validate_layout(layout), "3 x cannon", "TH3 allows 2")
+    assert has(L.validate_layout([Placement("town_hall", 20, 20, 2), Placement("mortar", 5, 5, 1)]),
+               "mortar", "TH2 has none")
+    walls = [Placement("wall", x, 2, 1) for x in range(26)]
+    assert has(L.validate_layout([Placement("town_hall", 20, 20, 2)] + walls), "26 x wall", "allows 25")
+    assert L.validate_layout([Placement("town_hall", 20, 20, 2)] + walls[:25]) == []
+    # The same layout judged as a different town hall level.
+    assert has(L.validate_layout(good(), 5), "town hall is level 3", "TH5")
+
+
+def test_validate_town_hall_count():
+    assert has(L.validate_layout([Placement("cannon", 5, 5, 1)]), "no town hall")
+    two = good() + [Placement("town_hall", 30, 30, 3)]
+    assert has(L.validate_layout(two), "2 town halls")
+    assert L.validate_layout([]) == ["no town hall"]
+
+
+def test_validate_levels():
+    too_high = L._sim_levels("cannon") + 1
+    problems = L.validate_layout([Placement("town_hall", 20, 20, 3), Placement("cannon", 5, 5, too_high)])
+    assert has(problems, "cannon level", "simulator only has data")
+    assert has(problems, "cannon level", "TH3 allows at most level 4")
+    assert has(L.validate_layout(good() + [Placement("mortar", 5, 5, 2)]), "mortar level 2", "at most level 1")
+    assert has(L.validate_layout(good() + [Placement("wall", 5, 5, 0)]), "level 0")
+
+
+@pytest.mark.parametrize("layout", [
+    None, 5, "town_hall", {"name": "town_hall"},
+    [5], [None], [{"name": "town_hall"}], [{"name": "town_hall", "x": "a", "y": 1}],
+    [{"name": 7, "x": 1, "y": 1}], [{"name": "town_hall", "x": 1.5, "y": 1, "level": 1}],
+    [{"name": "town_hall", "x": 1, "y": 1, "level": None}],
+])
+def test_validate_reports_garbage_instead_of_crashing(layout):
+    problems = L.validate_layout(layout)
+    assert problems and all(isinstance(p, str) for p in problems)
+
+
+def test_validate_accepts_whole_floats_and_missing_level():
+    assert L.validate_layout([{"name": "town_hall", "x": 20.0, "y": 20, "level": 1}]) == []
+    assert L.validate_layout([{"name": "town_hall", "x": 20, "y": 20}]) == []
+
+
+def test_infer_th():
+    assert L.infer_th(good()) == 3
+    assert L.infer_th([{"name": "town_hall", "x": 1, "y": 1, "level": 7}]) == 7
+    with pytest.raises(ValueError):
+        L.infer_th([Placement("cannon", 5, 5, 1)])
+    with pytest.raises(ValueError):
+        L.infer_th(good() + [Placement("town_hall", 30, 30, 3)])
+
+
+def test_basegen_layouts_only_break_caps_and_level_limits():
+    """The random generator predates the real caps (two barracks and 60+
+    walls at TH3, a level 3 mortar at TH3); nothing else about its bases
+    is wrong, and nothing in them crashes the validator."""
+    from clashrl.basegen import generate_base
+    for th in (1, 2, 3, 4):
+        for seed in range(3):
+            problems = L.validate_layout(generate_base(th, np.random.default_rng(seed)))
+            assert all(" x " in p or " level " in p for p in problems), problems
+
+
+# -------------------------------------------------------------------- lint
+
+def test_lint_finds_a_building_sealed_in_by_buildings():
+    ring = [Placement("gold_mine", 19 + 3 * i, 19 + 3 * j, 1)
+            for i in range(3) for j in range(3) if (i, j) != (1, 1)]
+    layout = [Placement("town_hall", 5, 5, 3), Placement("builder_hut", 22, 22, 1)] + ring
+    warnings = L.lint_layout(layout)
+    assert has(warnings, "builder_hut at (22, 22)", "sealed")
+    assert not has(warnings, "gold_mine", "sealed")
+    # Behind walls is fine: troops break walls.
+    walled = [Placement("town_hall", 5, 5, 3), Placement("builder_hut", 22, 22, 1)] + \
+             [Placement("wall", x, y, 1) for x, y in L._Canvas.ring(22, 22, 2, 2)]
+    assert not has(L.lint_layout(walled), "sealed")
+
+
+def test_lint_finds_deployable_ground_inside_the_base():
+    ring = [Placement("wall", x, y, 1) for x, y in L._Canvas.ring(15, 15, 8, 8)]
+    warnings = L.lint_layout([Placement("town_hall", 2, 2, 3)] + ring)
+    assert has(warnings, "deployable tiles are enclosed")
+    assert has(warnings, "of the 50 walls")
+    assert not has(L.lint_layout(good()), "enclosed")
+
+
+# --------------------------------------------------------------------- CLI
+
+def test_cli_check(tmp_path, capsys):
+    assert L.main(["check", str(FIXTURES[0])]) == 0
+    assert "ok" in capsys.readouterr().out
+    bad = tmp_path / "bad.json"
+    bad.write_text(json.dumps([{"name": "cannon", "x": 1, "y": 1, "level": 1},
+                               {"name": "dragon_nest", "x": 9, "y": 9, "level": 1}]))
+    broken = tmp_path / "broken.json"
+    broken.write_text("{not json")
+    assert L.main(["check", str(bad), str(broken), str(tmp_path / "missing.json")]) == 1
+    out = capsys.readouterr().out
+    assert "no town hall" in out and "dragon_nest" in out and "cannot read" in out
+
+
+def test_cli_export_writes_the_fixture_set(tmp_path, capsys):
+    assert L.main(["export", "--out", str(tmp_path), "--th", "2", "3"]) == 0
+    files = sorted(p.name for p in tmp_path.glob("*.json"))
+    assert files == sorted(f"th{th}_{s}.json" for th in (2, 3) for s in L.STYLES)
+    for path in tmp_path.glob("*.json"):
+        assert L.validate_layout(load_layout(path)) == []
+    assert "th3_funnel.json" in (tmp_path / "README.md").read_text()
+    again = tmp_path / "again"
+    L.export(again, [2, 3])
+    assert all((again / f).read_text() == (tmp_path / f).read_text() for f in files)
