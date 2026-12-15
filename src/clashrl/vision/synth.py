@@ -151,6 +151,19 @@ def sample_layout(rng: np.random.Generator, catalog: Catalog | None = None) -> l
 SCREEN_SIZES = [(1280, 720), (1334, 750), (1600, 900), (1920, 1080), (1560, 720), (1440, 1080)]
 
 
+def game_camera(rng: np.random.Generator, size: tuple[int, int] | None = None) -> tuple[tuple[int, int], np.ndarray]:
+    """A camera like the one in real layout screenshots: exactly affine, tile
+    height 0.75 of tile width, zoomed in so the map's corners are off screen
+    while the base in the middle and stretches of the field's edge are in view."""
+    w, h = size or SCREEN_SIZES[int(rng.integers(len(SCREEN_SIZES)))]
+    tw = (w / N) * rng.uniform(0.95, 1.35)
+    th = tw * 0.75
+    cx = w / 2 + rng.uniform(-0.04, 0.04) * w
+    cy = h / 2 + rng.uniform(-0.04, 0.04) * h
+    half_w, half_h = N * tw / 2, N * th / 2
+    return (w, h), np.array([[cx, cy - half_h], [cx + half_w, cy], [cx, cy + half_h], [cx - half_w, cy]])
+
+
 def random_camera(rng: np.random.Generator, size: tuple[int, int] | None = None) -> tuple[tuple[int, int], np.ndarray]:
     """A screen size and the pixel positions of the map's four corners.
 
@@ -265,8 +278,14 @@ def _draw_building(pa: _Painter, catalog: Catalog, p: Placement) -> None:
 
 
 def render(layout: list[Placement], corners, size: tuple[int, int],
-           rng: np.random.Generator | None = None, catalog: Catalog | None = None) -> Image.Image:
-    """Draw `layout` as seen by the camera described by `corners`."""
+           rng: np.random.Generator | None = None, catalog: Catalog | None = None,
+           game_ground: bool = False) -> Image.Image:
+    """Draw `layout` as seen by the camera described by `corners`.
+
+    `game_ground` lays the ground out the way the real game does, which is
+    what automatic grid detection relies on: a checkerboard of 2x2-tile
+    squares on the field, a clearly darker band around it, and no interface
+    boxes on top."""
     rng = rng or np.random.default_rng()
     catalog = catalog or building_catalog()
     w, h = size
@@ -276,6 +295,8 @@ def render(layout: list[Placement], corners, size: tuple[int, int],
     gh, gs, gv = rng.uniform(0.22, 0.36), rng.uniform(0.45, 0.75), rng.uniform(0.55, 0.78)
     ground = _rgb(gh, gs, gv)
     dv = rng.uniform(0.10, 0.26) * (-1 if rng.random() < 0.75 else 1)
+    if game_ground:
+        dv = -rng.uniform(0.20, 0.30)
     outside = _rgb(gh + rng.uniform(-0.06, 0.06), gs + rng.uniform(-0.15, 0.15), gv + dv)
 
     img = Image.new("RGB", (w, h), outside)
@@ -286,7 +307,8 @@ def render(layout: list[Placement], corners, size: tuple[int, int],
     # Scenery around the map (some of it right at the edge).
     for _ in range(int(rng.integers(40, 140))):
         t = rng.uniform(-14, N + 14, size=2)
-        inside = -0.3 < t[0] < N + 0.3 and -0.3 < t[1] < N + 0.3
+        margin = 3.0 if game_ground else 0.3
+        inside = -margin < t[0] < N + margin and -margin < t[1] < N + margin
         if inside:
             continue
         (c,) = pa.pts([t])
@@ -296,14 +318,16 @@ def render(layout: list[Placement], corners, size: tuple[int, int],
 
     # The map itself, with a faint checkerboard.
     d.polygon(pa.pts([(0, 0), (N, 0), (N, N), (0, N)]), fill=ground)
-    check = rng.uniform(0.0, 0.06)
+    check = rng.uniform(0.05, 0.09) if game_ground else rng.uniform(0.0, 0.06)
+    step = 2 if game_ground else 1
     if check > 0.01:
         dark = _shade(ground, 1 - check)
         grid = geom.tile_to_pixel(np.stack(np.meshgrid(np.arange(N + 1), np.arange(N + 1), indexing="ij"), -1).reshape(-1, 2).astype(float))
         grid = grid.reshape(N + 1, N + 1, 2)
-        for x in range(N):
-            for y in range(x % 2, N, 2):
-                d.polygon([tuple(grid[x, y]), tuple(grid[x + 1, y]), tuple(grid[x + 1, y + 1]), tuple(grid[x, y + 1])], fill=dark)
+        for x in range(0, N, step):
+            for y in range(step * ((x // step) % 2), N, 2 * step):
+                d.polygon([tuple(grid[x, y]), tuple(grid[x + step, y]), tuple(grid[x + step, y + step]),
+                           tuple(grid[x, y + step])], fill=dark)
 
     occ = np.zeros((N, N), dtype=bool)
     for p in layout:
@@ -333,7 +357,7 @@ def render(layout: list[Placement], corners, size: tuple[int, int],
             _draw_building(pa, catalog, it)
 
     # User-interface boxes along the screen edges.
-    for _ in range(int(rng.integers(3, 10))):
+    for _ in range(0 if game_ground else int(rng.integers(3, 10))):
         bw, bh = rng.uniform(0.04, 0.16) * w, rng.uniform(0.04, 0.10) * h
         side = int(rng.integers(4))
         x = rng.uniform(0, w - bw) if side < 2 else (0.01 * w if side == 2 else w - bw - 0.01 * w)
@@ -358,14 +382,22 @@ class SynthExample:
     layout: list[Placement]
 
 
-def make_example(seed, catalog: Catalog | None = None, size: tuple[int, int] | None = None) -> SynthExample:
+def make_example(seed, catalog: Catalog | None = None, size: tuple[int, int] | None = None,
+                 game_view: bool = False) -> SynthExample:
     """One synthetic screenshot with its exact label. `seed` may be an int or
-    a sequence of ints; the same seed always gives the same example."""
+    a sequence of ints; the same seed always gives the same example.
+    `game_view` uses the real screenshots' camera and ground pattern (zoomed
+    in, map corners off screen), with a village in the middle of the map."""
     rng = np.random.default_rng(seed)
     catalog = catalog or building_catalog()
-    layout = sample_layout(rng, catalog)
-    size, corners = random_camera(rng, size)
-    return SynthExample(render(layout, corners, size, rng, catalog), corners, layout)
+    if game_view:
+        th = int(rng.choice(sorted(basegen.TH_PRESETS)))
+        layout = [p for p in basegen.generate_base(th, rng) if p.name in catalog]
+        size, corners = game_camera(rng, size)
+    else:
+        layout = sample_layout(rng, catalog)
+        size, corners = random_camera(rng, size)
+    return SynthExample(render(layout, corners, size, rng, catalog, game_ground=game_view), corners, layout)
 
 
 def label_dict(image_name: str, corners, layout: list[Placement]) -> dict:

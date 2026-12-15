@@ -22,19 +22,20 @@ is, in principle, enough to find every other copy of it:
    brightness and contrast), a silhouette term (do the two crops have
    something standing in the same places) and a colour term (a gold wall is
    not a grey wall).
-4. Decoding. Largest footprints first; within a size the best scores first; a
-   building is accepted when its score passes the size's threshold and its
-   tiles are still free. Buildings never overlap.
+4. Decoding. Candidates above their size's threshold are taken best first
+   (bigger footprints get a small head start); a building is accepted when
+   its tiles are still free. Buildings never overlap.
 
 Limits: a building that never appears in a seed label cannot be found (it is
 simply missing from the result, and its tiles may be claimed by look-alikes);
 sprites hidden behind taller neighbours score lower; animated or state-
 dependent art (a full versus an empty storage) needs an exemplar per state.
 
-One-tile and two-tile sprites carry little evidence, so for those sizes the
-library also keeps counter-examples from the labelled pictures: the tile next
-to a building, the corner of a bigger one, trees and rocks. An anchor that
-resembles a counter-example more than any exemplar is rejected.
+A sprite alone is weak evidence (bare ground correlates a little with an army
+camp, a tree with a gold mine), so the library also keeps counter-examples
+from the labelled pictures: the tile next to a building, the corner of a
+bigger one, a window shifted off a building, trees, rocks, bare ground. An
+anchor that resembles a counter-example more than any exemplar is rejected.
 """
 
 from __future__ import annotations
@@ -123,9 +124,9 @@ COLOUR_SIGMA = 0.15      # tolerated difference in mean sprite colour (0..1 unit
 VARIANCE_SIGMA = 0.12    # colour spread across sightings that marks a pixel as background
 MIN_CONTRAST = 0.5       # crop contrast, as a fraction of the exemplar's, below which the score is scaled down
 MAX_PER_KEY = 24         # sightings kept per (name, level, variant)
+SIZE_BONUS = 0.08        # decoding head start per tile of footprint side
 EMPTY = ""               # name of the counter-examples: places where no building of that size starts
-EMPTY_SIZES = (1, 2)     # footprint sizes that get counter-examples (small sprites carry little evidence)
-MAX_EMPTY = {1: 400, 2: 250}   # counter-examples kept per picture
+MAX_EMPTY = {1: 400, 2: 250, 3: 120, 4: 60}   # counter-examples kept per picture, by footprint size
 RESCORE_FLOOR = 0.25     # anchors scoring at least this are re-scored at small shifts
 SHIFTS = tuple((dx, dy) for dx in (-2, 0, 2) for dy in (-2, 0, 2) if (dx, dy) != (0, 0))
 
@@ -208,7 +209,7 @@ class ExemplarLibrary:
     maps: dict[int, torch.Tensor] = field(default_factory=dict)           # (m, d) sprite maps
     thresholds: dict[int, float] = field(default_factory=dict)
 
-    DEFAULT_THRESHOLDS = {1: 0.35, 2: 0.475, 3: 0.425, 4: 0.375}   # from leave-one-out on the seed labels
+    DEFAULT_THRESHOLDS = {1: 0.40, 2: 0.45, 3: 0.35, 4: 0.30}   # from leave-one-out on the seed labels
 
     # ------------------------------------------------------------ building
 
@@ -266,7 +267,7 @@ class ExemplarLibrary:
                 near |= np.roll(np.roll(owner >= 0, dx, axis=0), dy, axis=1)
         rng = np.random.default_rng(len(layout))
         _, fh, fw = img.shape
-        for size in EMPTY_SIZES:
+        for size in MAX_EMPTY:
             if size not in self.keys:
                 continue
             n = N - size + 1
@@ -447,11 +448,14 @@ class ExemplarLibrary:
         return decode_candidates(cands)
 
 
-def decode_candidates(cands: list[Candidate]) -> tuple[list[Placement], list[float]]:
-    """Largest footprints first, best scores first; no two buildings overlap."""
+def decode_candidates(cands: list[Candidate], size_bonus: float = SIZE_BONUS) -> tuple[list[Placement], list[float]]:
+    """Best candidates first; a candidate is kept when its tiles are still
+    free, so no two buildings overlap. A bigger footprint gets a head start
+    of `size_bonus` per tile of side: a 3x3 match is stronger evidence than
+    an equally good 1x1 match on one of its tiles."""
     occ = np.zeros((N, N), dtype=bool)
     layout, scores = [], []
-    for c in sorted(cands, key=lambda c: (-c.size, -c.score)):
+    for c in sorted(cands, key=lambda c: -(c.score + size_bonus * c.size)):
         if c.x < 0 or c.y < 0 or c.x + c.size > N or c.y + c.size > N:
             continue
         if occ[c.x:c.x + c.size, c.y:c.y + c.size].any():
