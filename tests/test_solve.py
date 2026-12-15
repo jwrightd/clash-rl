@@ -128,6 +128,25 @@ def test_groups_from_events_round_trip():
     assert S._decode(S._groups_from_events(events), tiles) == events
 
 
+def test_groups_from_events_keep_any_deployable_tile():
+    layout = base(3)
+    army = S.default_army(3)
+    w = S.new_world(layout, army, 3, 0)
+    assert w.can_deploy(next(iter(army)), 0, 0) and w.can_deploy(next(iter(army)), 43, 0)
+    first = next(iter(army))
+    events = ((0, first, 0, 0), (7, first, 43, 0))
+    assert S._decode(S._groups_from_events(events), S._Tiles(w)) == events
+
+
+def test_robustness_is_the_same_in_a_process_pool():
+    layout = base(3)
+    plan = random_plan(layout, seed=5)
+    one = S.robustness(layout, plan, 4, workers=1)
+    two = S.robustness(layout, plan, 4, workers=2)
+    assert one == two
+    assert one["seeds"] == 4 and 0.0 <= one["three_star_rate"] <= 1.0
+
+
 def test_search_improves_over_a_random_plan():
     layout = base(3)
     th = S.th_level_of(layout)

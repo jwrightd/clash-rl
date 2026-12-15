@@ -296,10 +296,6 @@ def _outcome(w: World) -> Outcome:
     return Outcome(int(w.stars), float(w.destruction), float(w.time), float(damage))
 
 
-def _mean_score(outs: list[Outcome]) -> float:
-    return sum(o.score for o in outs) / len(outs)
-
-
 # Per-process context for pool workers: (layout, army, troop_level).
 _CTX: tuple | None = None
 
@@ -309,11 +305,16 @@ def _init_worker(layout, army, troop_level) -> None:
     _CTX = (layout, army, troop_level)
 
 
-def _eval_task(task: tuple[tuple, tuple[int, ...]]) -> list[Outcome]:
+def _simulate(ctx: tuple, task: tuple[tuple, tuple[int, ...]]) -> list[Outcome]:
+    """One plan (as deploy events) under each of the given sim seeds."""
+    layout, army, troop_level = ctx
     events, seeds = task
-    layout, army, troop_level = _CTX
     return [_outcome(_run_deploys(new_world(layout, army, troop_level, s), events))
             for s in seeds]
+
+
+def _eval_task(task: tuple[tuple, tuple[int, ...]]) -> list[Outcome]:
+    return _simulate(_CTX, task)
 
 
 class _Evaluator:
@@ -325,14 +326,11 @@ class _Evaluator:
         self.pool = None
         if self.workers > 1:
             self.pool = mp.get_context("spawn").Pool(self.workers, _init_worker, self.args)
-        else:
-            _init_worker(*self.args)
 
     def map(self, tasks: list) -> Iterable[list[Outcome]]:
         """Results in task order, lazily (so the caller can stop early)."""
         if self.pool is None:
-            _init_worker(*self.args)
-            return (_eval_task(t) for t in tasks)
+            return (_simulate(self.args, t) for t in tasks)
         return self.pool.imap(_eval_task, tasks)
 
     def close(self) -> None:
@@ -387,26 +385,30 @@ class Group:
 
 
 class _Tiles:
-    """Where the search may drop troops: deployable tiles close to the base."""
+    """Where the search may drop troops.
+
+    Any tile that is deployable at the start of the attack is allowed (such a
+    tile stays deployable, the red zone only shrinks). New groups start on the
+    tiles within `ring` of the red zone: further out only adds walking time.
+    """
 
     def __init__(self, world: World, ring: int = 3):
         ok = world.deploy_mask()
+        if not ok.any():
+            raise ValueError("this layout leaves no tile to deploy on")
         near = np.zeros_like(ok)
         blocked = ~ok
         for dx in range(-ring, ring + 1):
             for dy in range(-ring, ring + 1):
                 src = blocked[max(-dx, 0):MAP_SIZE - max(dx, 0), max(-dy, 0):MAP_SIZE - max(dy, 0)]
                 near[max(dx, 0):MAP_SIZE - max(-dx, 0), max(dy, 0):MAP_SIZE - max(-dy, 0)] |= src
-        cand = ok & near
-        if not cand.any():
-            cand = ok
-        if not cand.any():
-            raise ValueError("this layout leaves no tile to deploy on")
-        self.tiles = np.argwhere(cand)  # [K, 2]
-        # Nearest candidate tile for every map tile.
+        close = ok & near
+        self.start_tiles = np.argwhere(close if close.any() else ok)  # [K, 2]
+        # Nearest deployable tile for every map tile.
+        allowed = np.argwhere(ok)
         xs, ys = np.meshgrid(np.arange(MAP_SIZE), np.arange(MAP_SIZE), indexing="ij")
-        d = (xs[..., None] - self.tiles[:, 0]) ** 2 + (ys[..., None] - self.tiles[:, 1]) ** 2
-        self.nearest = self.tiles[d.argmin(-1)]  # [MAP, MAP, 2]
+        d = (xs[..., None] - allowed[:, 0]) ** 2 + (ys[..., None] - allowed[:, 1]) ** 2
+        self.nearest = allowed[d.argmin(-1)]  # [MAP, MAP, 2]
 
     def snap(self, x: float, y: float) -> tuple[int, int]:
         i = min(max(int(round(x)), 0), MAP_SIZE - 1)
@@ -415,7 +417,7 @@ class _Tiles:
         return int(t[0]), int(t[1])
 
     def random(self, rng: np.random.Generator) -> tuple[int, int]:
-        t = self.tiles[rng.integers(len(self.tiles))]
+        t = self.start_tiles[rng.integers(len(self.start_tiles))]
         return int(t[0]), int(t[1])
 
 
@@ -465,8 +467,8 @@ def _random_groups(army: dict[str, int], tiles: _Tiles, rng: np.random.Generator
     return out
 
 
-def _mutate(groups: list[Group], army: dict[str, int], tiles: _Tiles,
-            rng: np.random.Generator) -> list[Group]:
+def _mutate(groups: list[Group], tiles: _Tiles, rng: np.random.Generator) -> list[Group]:
+    """A copy of the plan with one change (sometimes two)."""
     groups = list(groups)
     for _ in range(1 + int(rng.random() < 0.3)):
         i = int(rng.integers(len(groups)))
@@ -575,7 +577,6 @@ def search(layout: list[Placement], army: dict[str, int], troop_level: int, *,
            population: int = 16, children: int | None = None,
            stop_when_solved: bool = True, patience: int | None = None,
            start_from: list[list[Group]] | None = None, n_random: int | None = None,
-           evaluator: _Evaluator | None = None,
            on_progress: Callable[[float, int, list[Outcome]], None] | None = None,
            ) -> SearchResult:
     """Evolutionary search for a 3-star plan. No neural net.
@@ -594,11 +595,12 @@ def search(layout: list[Placement], army: dict[str, int], troop_level: int, *,
     t0 = time.time()
     rng = np.random.default_rng(seed)
     army = {k: v for k, v in army.items() if v > 0}
+    if not army:
+        raise ValueError("the army is empty")
     sim_seeds = tuple(int(s) for s in sim_seeds)
     tiles = _Tiles(new_world(layout, army, troop_level, sim_seeds[0]))
     children = children or max(4 * max(workers, 1), 24)
-    own = evaluator is None
-    ev = evaluator or _Evaluator(layout, army, troop_level, workers)
+    ev = _Evaluator(layout, army, troop_level, workers)
 
     pop: list[tuple[tuple, list[Group], tuple, list[Outcome]]] = []
     seen: set = set()
@@ -664,16 +666,15 @@ def search(layout: list[Placement], army: dict[str, int], troop_level: int, *,
                 cands = fresh_plans(children)
             else:
                 cands = fresh_plans(max(children // 10, 1))
-            while len(cands) < children + max(children // 10, 1):
+            while pop and len(cands) < children + max(children // 10, 1):
                 # Rank-biased choice: better plans get more children.
                 a = pop[int(len(pop) * rng.random() ** 2)][1]
                 if rng.random() < 0.2 and len(pop) > 1:
                     a = _crossover(a, pop[int(rng.integers(len(pop)))][1], army, rng)
-                cands.append(_mutate(a, army, tiles, rng))
+                cands.append(_mutate(a, tiles, rng))
             done = run(cands)
     finally:
-        if own:
-            ev.close()
+        ev.close()
 
     return SearchResult(
         events=best[1] if best else None, outcomes=best[2] if best else None,

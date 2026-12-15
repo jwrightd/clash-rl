@@ -79,6 +79,8 @@ def run_solve(args, layout, name: str) -> None:
     th = args.th if args.th is not None else S.th_level_of(layout)
     army = parse_army(args.army, th)
     if army is None:
+        if th is None:
+            raise SystemExit("the layout has no town hall; give --army (and --troop-level)")
         army = S.default_army(th)
     level = args.troop_level or th or 1
     print(f"base: {name} ({len(layout)} buildings, TH{th})")
@@ -86,7 +88,7 @@ def run_solve(args, layout, name: str) -> None:
     print(f"method: {args.method}, budget {args.budget_minutes:g} min, {args.workers} workers")
 
     plan = S.solve(
-        layout, army, args.troop_level, method=args.method,
+        layout, army, level, method=args.method,
         budget_s=args.budget_minutes * 60, sim_seed=args.sim_seed, workers=args.workers,
         seed=args.seed, init=args.init, device=args.device, refine_s=args.refine_seconds,
         check_seeds=args.check_seeds, log=print if args.verbose else None)
