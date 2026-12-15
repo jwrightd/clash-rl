@@ -115,6 +115,11 @@ class Mechanics:
     wall_path_penalty: float
     # [walls]
     wall_cost_base: float
+    wall_cost_health: float
+    wall_cost_random: float
+    wall_selected_discount: float
+    wall_selected_time: float
+    wall_cost_refresh: float
 
 
 @cache
@@ -131,6 +136,11 @@ def mechanics() -> Mechanics:
         target_list_size=int(tgt["target_list_size"]),
         wall_path_penalty=float(tgt["wall_path_penalty"]),
         wall_cost_base=float(walls["cost_base"]),
+        wall_cost_health=float(walls["cost_health"]),
+        wall_cost_random=float(walls["cost_random"]),
+        wall_selected_discount=float(walls["selected_discount"]),
+        wall_selected_time=float(walls["selected_time"]),
+        wall_cost_refresh=float(walls["cost_refresh"]),
     )
 
 

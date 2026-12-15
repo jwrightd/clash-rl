@@ -97,14 +97,98 @@ def test_troops_slip_between_diagonal_walls():
     # A missing corner leaves two walls touching only diagonally: not a barrier.
     ring = [p for p in wall_ring(18, 18, 23, 23) if (p.x, p.y) != (18, 18)]
     w = World([Placement("builder_hut", 20, 20)] + ring, {"barbarian": 2})
-    slips = spawn(w, "barbarian", 16.5, 16.5)      # outside the open corner
-    breaks = spawn(w, "barbarian", 25.5, 25.5)     # outside the closed corner
+    near = spawn(w, "barbarian", 16.5, 16.5)      # outside the open corner
+    far = spawn(w, "barbarian", 25.5, 25.5)       # outside the opposite, closed corner
     w.step()
-    assert slips.blocking_wall is None
-    assert breaks.blocking_wall is not None        # the wall it has to break is chosen at once
-    assert (breaks.blocking_wall.x, breaks.blocking_wall.y) == (23, 23)
+    assert near.blocking_wall is None
+    assert far.blocking_wall is None              # a 15 tile walk round beats a healthy wall
     w.run(1.5)
-    assert 18 < slips.x < 20 and 18 < slips.y < 20   # walked in through the corner
+    assert 18 < near.x < 20 and 18 < near.y < 20  # walked in through the corner
+    w.run(30)
+    assert not w.buildings[0].alive
+    assert all(b.hp == b.stats.hp for b in w.buildings[1:])
+
+
+# ----------------------------------------------------------------- wall cost
+
+def ring_with_far_gap():
+    """A hut in a 15x15 wall ring whose only gap is on the right side. For a
+    troop on the left the way round is about 30 tiles longer than straight
+    through the wall."""
+    layout = [Placement("builder_hut", 16, 16)]
+    return layout + [p for p in wall_ring(10, 10, 24, 24) if (p.x, p.y) != (24, 17)]
+
+
+def test_full_health_wall_is_walked_around():
+    # PATH-2/PATH-3: a full-health piece costs about 40 tiles of walking.
+    w = World(ring_with_far_gap(), {"barbarian": 1})
+    barb = spawn(w, "barbarian", 8.5, 17.5)
+    w.step()
+    assert barb.blocking_wall is None
+    walked, last = 0.0, (barb.x, barb.y)
+    while w.buildings[0].hp == 250 and w.time < 40:
+        w.step()
+        walked += np.hypot(barb.x - last[0], barb.y - last[1])
+        last = (barb.x, barb.y)
+    assert 28 < walked < 40                       # the long way round, through the gap
+    assert all(b.hp == b.stats.hp for b in w.buildings[1:])
+
+
+def test_nearly_dead_wall_is_attacked_instead():
+    # The same wall at 20% health costs about 16 tiles: cheaper than the detour.
+    w = World(ring_with_far_gap(), {"barbarian": 1})
+    for b in w.buildings[1:]:
+        w._damage_building(b, 80)
+    barb = spawn(w, "barbarian", 8.5, 17.5)
+    w.step()
+    wall = barb.blocking_wall
+    assert wall is not None and wall.x == 10
+    w.run(6)
+    assert not wall.alive                         # three hits of 9 on its last 20 hit points
+    assert sum(not b.alive for b in w.buildings[1:]) == 1
+
+
+def test_wall_cost_follows_health():
+    flat = replace(stats.mechanics(), wall_cost_random=0.0)
+    w = World([Placement("builder_hut", 20, 20), Placement("wall", 10, 10, 5)], {}, mechanics=flat)
+    wall = w.buildings[1]
+    cost = lambda: w._extra[wall.cells[0]] * len(wall.cells) ** 0.5
+    assert cost() == pytest.approx(40.0)
+    w._damage_building(wall, 0.1 * wall.stats.hp)
+    assert cost() == pytest.approx(40.0)          # not re-costed for a scratch
+    w._damage_building(wall, 0.4 * wall.stats.hp)
+    assert cost() == pytest.approx(10 + 30 * 0.5)
+    w._damage_building(wall, 0.45 * wall.stats.hp)
+    assert cost() == pytest.approx(10 + 30 * 0.05)
+
+
+def test_troops_converge_on_a_wall_another_troop_chose():
+    # PATH-2: a piece some troop picked in the last 4 s is cheaper for the rest.
+    flat = replace(stats.mechanics(), wall_cost_random=0.0)
+    layout = [Placement("builder_hut", 20, 20)] + wall_ring(18, 18, 23, 23)
+
+    def second_troop_wall(with_first: bool):
+        w = World(layout, {"barbarian": 2}, mechanics=flat)
+        if with_first:
+            first = spawn(w, "barbarian", 15.5, 20.5)     # goes through the left side
+            w.step()
+            assert first.blocking_wall.x == 18
+        second = spawn(w, "barbarian", 17.5, 15.5)        # nearer to the top side
+        w.step()
+        return second.blocking_wall, w
+
+    alone, _ = second_troop_wall(False)
+    assert alone.y == 18                                  # on its own: the top side
+    joined, w = second_troop_wall(True)
+    assert joined is w.troops[0].blocking_wall            # with company: the piece already chosen
+    # The discount runs out 4 s after the last troop chose the piece.
+    cost = lambda: w._extra[joined.cells[0]] * len(joined.cells) ** 0.5
+    assert cost() == pytest.approx(10 + 30 * 0.75)
+    for t in w.troops:
+        pin(t)
+    w.run(4.2)
+    w._expire_selected()
+    assert cost() == pytest.approx(40.0)
 
 
 def test_barbarian_destroys_undefended_hut():

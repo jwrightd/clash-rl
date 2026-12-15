@@ -19,6 +19,7 @@ written down in data/SOURCES.md.
 from __future__ import annotations
 
 import math
+import random
 from dataclasses import dataclass
 
 import numpy as np
@@ -52,8 +53,13 @@ class Building:
     cooldown: float = 0.0
     target: Troop | None = None
     stun: float = 0.0   # seconds left of a lightning stun
+    # Wall state for the path search (PATH-2).
+    selected_until: float = -1.0   # a troop chose to break this piece: cheaper until then
+    cost_noise: float = 0.0        # fixed random part of the cost of crossing it
+    cost_frac: float = 1.0         # health fraction its cost was last worked out with
 
     def __post_init__(self):
+        self.is_wall = self.stats.category == "wall"
         half = self.stats.size / 2
         self.cx = self.x + half
         self.cy = self.y + half
@@ -188,7 +194,11 @@ class World:
         mechanics: Mechanics | None = None,
     ):
         self.rng = np.random.default_rng(seed)
+        # Random choices the rules call for (wall cost noise, pauses). Separate
+        # from `rng` so they do not depend on how many troops were deployed.
+        self._rnd = random.Random(seed)
         self.mechanics = m = mechanics or stats.mechanics()
+        self._wall_refresh = m.wall_cost_refresh
         self._list_size = m.target_list_size
         self._wall_path_penalty = m.wall_path_penalty
         self.time = 0.0
@@ -230,9 +240,12 @@ class World:
             for y in range(1, _CS - 1):
                 self._terr[base + y] = pathing.FREE
                 self._blank[base + y] = _INF
+        self._selected: list[Building] = []   # wall pieces with a running selection
         for b in self.buildings:
             b.cells = self._solid_cells(b)
-            wall = b.stats.is_wall
+            wall = b.is_wall
+            if wall:
+                b.cost_noise = self._rnd.uniform(0.0, m.wall_cost_random)
             for i in b.cells:
                 self._cell_occ[i] = b.id
                 if wall:
@@ -295,13 +308,41 @@ class World:
                 for y in range(b.y * _SUB, b.y1 * _SUB)]
 
     def _set_wall_cost(self, wall: Building) -> None:
-        """Write what crossing a wall piece costs the path search (PATH-2).
+        """Write what crossing a wall piece costs the path search (PATH-2):
+        more for a healthy piece, less for one a troop has already chosen.
         A straight crossing passes _SUB cells of the piece, so each carries
         that share."""
-        cost = self.mechanics.wall_cost_base / _SUB
+        m = self.mechanics
+        wall.cost_frac = frac = wall.hp / wall.stats.hp
+        health = m.wall_cost_health * frac
+        if wall.selected_until > self.time:
+            health *= 1.0 - m.wall_selected_discount
+        cost = (m.wall_cost_base + health + wall.cost_noise) / _SUB
         extra = self._extra
         for i in wall.cells:
             extra[i] = cost
+
+    def _select_wall(self, wall: Building) -> None:
+        """A troop chose to break this piece: it is cheaper for the others for
+        a while (PATH-2)."""
+        fresh = wall.selected_until <= self.time
+        wall.selected_until = self.time + self.mechanics.wall_selected_time
+        if fresh:
+            self._selected.append(wall)
+            self._set_wall_cost(wall)
+            self._fields.clear()
+
+    def _expire_selected(self) -> None:
+        """Put wall pieces whose selection ran out back to full cost."""
+        now = self.time
+        keep = []
+        for wall in self._selected:
+            if wall.selected_until > now and wall.hp > 0:
+                keep.append(wall)
+            elif wall.hp > 0:
+                self._set_wall_cost(wall)
+                self._fields.clear()
+        self._selected = keep
 
     def _add_trap(self, p: Placement) -> None:
         st = stats.building(p.name, p.level)
@@ -478,6 +519,8 @@ class World:
         of them is left, any building."""
         st = t.stats
         t.path = t.waypoint = t.blocking_wall = None
+        if self._selected:
+            self._expire_selected()
         pref = st.targets
         if pref == "walls":
             t.target = self._pick_wall_breaker_target(t)
@@ -535,15 +578,21 @@ class World:
             t.target = ranked[0][2]
             return
         t.target = best
-        t.blocking_wall = best_plan[1]
+        t.blocking_wall = wall = best_plan[1]
         t.path = best_plan[2]
         t.path_i = 0
+        if wall is not None:
+            self._select_wall(wall)
 
     def _route(self, t: Troop, target: Building) -> None:
         """Plan the walk to a target that is already chosen."""
+        if self._selected:
+            self._expire_selected()
         _, t.blocking_wall, t.path = self._plan(t, target)
         t.path_i = 0
         t.waypoint = None
+        if t.blocking_wall is not None:
+            self._select_wall(t.blocking_wall)
 
     def _plan(self, t: Troop, b: Building) -> tuple:
         """The walk of a ground troop to a building: (cost, wall, path).
@@ -814,6 +863,10 @@ class World:
         if b.hp <= 0:
             b.hp = 0.0
             self._destroy(b)
+        elif b.is_wall and b.cost_frac - b.hp / b.stats.hp >= self._wall_refresh:
+            # A weakened piece is cheaper to go through: paths may change.
+            self._set_wall_cost(b)
+            self._fields.clear()
 
     def _destroy(self, b: Building) -> None:
         b.target = None
@@ -826,7 +879,7 @@ class World:
         # Rubble is walkable at once (PATH-6), so every path may change.
         self._fields.clear()
         self._red_zone(b, -1)
-        if b.stats.is_wall:
+        if b.is_wall:
             self._terrain_version += 1
         else:
             self.destroyed_scored += 1

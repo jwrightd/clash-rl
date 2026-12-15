@@ -19,6 +19,25 @@ target_list_size = 3
 wall_path_penalty = 7.0
 
 [walls]
-# PATH-2 [likely]: what crossing one wall piece costs the path search, in tiles of
-# walking. Game data WALL_COST_BASE = 1000 (a tile of walking is 100).
+# PATH-2 / PATH-3 [likely]: what crossing one wall piece costs the path search, in
+# tiles of walking: cost_base + cost_health * (hp / max hp), so about 40 tiles for
+# a full-health piece falling to about 10 as it nears destruction. A troop walks
+# around a wall when the detour is shorter than that. Game data WALL_COST_BASE =
+# 1000 (a tile of walking is 100); the 3000 for health is from the 2017 logic.
 cost_base = 10.0
+cost_health = 30.0
+# PATH-2 [likely]: every piece also gets a fixed random extra between 0 and this
+# (0 to 255 units in the 2017 logic), which breaks ties between equal pieces.
+cost_random = 2.55
+# PATH-2 [likely]: the health part is cut by this fraction while the piece is
+# "selected", meaning some troop chose to break it within the last selected_time
+# seconds. Troops therefore converge on a piece another troop already picked.
+# Game data SELECTED_WALL_TIME = 4000.
+selected_discount = 0.25
+selected_time = 4.0
+# [sim]: paths are searched again with the new wall costs once a piece has lost
+# this fraction of its full health since its cost was last looked at (and always
+# when a piece is selected, a selection runs out, or anything is destroyed).
+# Smaller is closer to the game, which costs walls at the moment of each search,
+# and slower.
+cost_refresh = 0.25
