@@ -1,0 +1,1065 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>clash-rl base editor</title>
+<style>
+:root {
+  --bg: #12151a; --panel: #1b2027; --panel-2: #232a33; --line: #2e3641;
+  --text: #e8ecf1; --muted: #8b96a5; --accent: #f5c93a; --bad: #ff6a55; --warn: #f3b63a;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg: #f3f5f8; --panel: #ffffff; --panel-2: #eef1f5; --line: #d8dee6;
+    --text: #18202a; --muted: #5d6877; --accent: #b8860b; --bad: #c8321e; --warn: #9a6a00;
+    color-scheme: light;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+  font: 13px/1.45 ui-sans-serif, -apple-system, "SF Pro Text", "Segoe UI", sans-serif; }
+body { display: flex; flex-direction: column; overflow: hidden; }
+header { display: flex; align-items: center; gap: 8px 12px; padding: 8px 14px;
+  border-bottom: 1px solid var(--line); flex-wrap: wrap; flex: none; }
+header h1 { font-size: 15px; margin: 0 6px 0 0; font-weight: 650; letter-spacing: .2px; white-space: nowrap; }
+header h1 span { color: var(--muted); font-weight: 500; }
+.bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.bar label { display: flex; align-items: center; gap: 5px; color: var(--muted); white-space: nowrap; }
+.sep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
+select, button, input[type="text"] { font: inherit; color: var(--text); background: var(--panel-2);
+  border: 1px solid var(--line); border-radius: 8px; padding: 4px 9px; }
+select, button { cursor: pointer; }
+input[type="text"] { min-width: 0; }
+button:hover, select:hover { border-color: var(--muted); }
+button:disabled { opacity: .45; cursor: default; border-color: var(--line); }
+button.on { background: var(--accent); color: #111; border-color: var(--accent); }
+main { flex: 1; min-height: 0; display: grid; grid-template-columns: 232px minmax(0, 1fr) 290px; }
+@media (max-width: 1000px) { main { grid-template-columns: 190px minmax(0, 1fr) 240px; } }
+aside { overflow: auto; padding: 10px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+#palette { border-right: 1px solid var(--line); gap: 2px; }
+#side { border-left: 1px solid var(--line); }
+#palette h2, .card h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted);
+  margin: 8px 0 4px; font-weight: 600; }
+.card h2 { margin: 0 0 8px; }
+.pal { display: grid; grid-template-columns: 52px 1fr auto; align-items: center; gap: 8px; width: 100%;
+  text-align: left; padding: 2px 8px 2px 4px; background: transparent; border-color: transparent; }
+.pal:hover { background: var(--panel-2); border-color: var(--line); }
+.pal.on { background: var(--panel-2); border-color: var(--accent); color: var(--text); }
+.pal canvas { display: block; width: 52px; height: 44px; }
+.pal .n { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pal .n.over { color: var(--bad); font-weight: 650; }
+.pal.dim .name { color: var(--muted); }
+.pal small { display: block; color: var(--muted); font-size: 11px; }
+.stage { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: #2f5e28; }
+#board { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: default; }
+#board.pan { cursor: grab; } #board.panning { cursor: grabbing; } #board.cross { cursor: crosshair; }
+#status { position: absolute; left: 10px; bottom: 10px; background: #000b; color: #fff; padding: 4px 9px;
+  border-radius: 7px; font-size: 12px; pointer-events: none; font-variant-numeric: tabular-nums; max-width: 80%; }
+#banner { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); background: #000c; color: #fff;
+  padding: 7px 14px; border-radius: 9px; font-size: 13px; pointer-events: none; display: none; text-align: center; }
+#banner b { color: var(--accent); }
+#toast { position: absolute; right: 10px; bottom: 10px; background: #000c; color: #fff; padding: 5px 10px;
+  border-radius: 7px; font-size: 12px; pointer-events: none; opacity: 0; transition: opacity .25s; max-width: 60%; }
+#toast.show { opacity: 1; }
+#toast.err { background: #8a1f12; }
+body.dropping .stage::after { content: "Drop a layout / label JSON or a screenshot"; position: absolute; inset: 10px;
+  border: 2px dashed #fff; border-radius: 14px; display: flex; align-items: center; justify-content: center;
+  color: #fff; font-size: 18px; background: #0008; pointer-events: none; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 11px; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; color: var(--muted); align-items: center; }
+.kv b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+.row.tight { margin-top: 4px; }
+.seg { display: flex; } .seg button { border-radius: 0; flex: 1; padding: 4px 6px; }
+.seg button:first-child { border-radius: 8px 0 0 8px; } .seg button:last-child { border-radius: 0 8px 8px 0; border-left: 0; }
+.slider { display: grid; grid-template-columns: 78px 1fr; gap: 8px; align-items: center; color: var(--muted); margin-top: 6px; }
+.slider input { width: 100%; }
+#issues { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow: auto; }
+#issues li { padding: 3px 6px; border-radius: 6px; cursor: pointer; display: flex; gap: 6px; }
+#issues li:hover { background: var(--panel-2); }
+#issues li::before { content: "●"; font-size: 9px; line-height: 19px; flex: none; }
+#issues li.error::before { color: var(--bad); } #issues li.warning::before { color: var(--warn); }
+#issues li.ok { color: var(--muted); cursor: default; } #issues li.ok::before { content: "✓"; color: #5ee05a; font-size: 12px; }
+.hint { color: var(--muted); font-size: 12px; margin: 0; }
+kbd { font: 11px ui-monospace, monospace; background: var(--panel-2); border: 1px solid var(--line);
+  border-radius: 4px; padding: 0 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>clash-rl <span>base editor</span></h1>
+  <div class="bar">
+    <button id="undo" title="Undo (Ctrl/Cmd+Z)">↶ Undo</button>
+    <button id="redo" title="Redo (Ctrl/Cmd+Shift+Z)">↷ Redo</button>
+    <button id="clear" title="Remove every building (can be undone)">Clear</button>
+    <span class="sep"></span>
+    <button id="tool-select" title="Select and move (V or Esc)">Select</button>
+    <button id="tool-erase" title="Erase: click or drag over buildings (E)">Erase</button>
+    <span class="sep"></span>
+    <button id="import" title="Open a layout or screenshot-label JSON">Import…</button>
+    <input type="file" id="file-json" accept=".json,application/json" hidden>
+    <input type="text" id="name" size="12" title="File name for the exported layout" aria-label="Layout name">
+    <button id="export" title="Download the layout JSON">Export layout</button>
+    <span class="sep"></span>
+    <button id="reset-view" title="Reset zoom and pan (0)">Reset view</button>
+    <label title="Town hall level used for the building caps">Town hall <select id="th"></select></label>
+    <label title="Level given to newly placed buildings">New level <select id="newlevel"></select></label>
+    <label><input type="checkbox" id="t-grid"> Grid</label>
+    <label><input type="checkbox" id="t-levels"> Levels</label>
+  </div>
+</header>
+<main>
+  <aside id="palette" aria-label="Buildings"></aside>
+  <section class="stage" id="stage">
+    <canvas id="board"></canvas>
+    <div id="banner"></div>
+    <div id="status"></div>
+    <div id="toast"></div>
+  </section>
+  <aside id="side">
+    <div class="card">
+      <h2>Selection</h2>
+      <div id="sel-none" class="hint">Nothing selected. Pick a building on the left and click the map to place it; click a placed building to select it.</div>
+      <div id="sel-box" hidden>
+        <div class="kv">
+          <span>building</span><b id="sel-name"></b>
+          <span>tile</span><b id="sel-pos"></b>
+          <span>level</span><select id="sel-level"></select>
+        </div>
+        <div class="row">
+          <button id="sel-delete" title="Delete / Backspace">Delete</button>
+          <button id="sel-level-all" title="Give every building of this type the same level">Level → all of type</button>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Screenshot underlay</h2>
+      <div class="row tight">
+        <button id="shot-load">Load screenshot…</button>
+        <input type="file" id="file-img" accept="image/*" hidden>
+        <button id="shot-remove" hidden>Remove</button>
+      </div>
+      <p class="hint" id="shot-hint" style="margin-top:6px">Or drop an image on the page, or paste one. Then click the four corners of the map: top, right, bottom, left.</p>
+      <div id="shot-box" hidden>
+        <div class="kv" style="margin-top:8px">
+          <span>image</span><input type="text" id="shot-name" title="File name written into the label">
+          <span>corners</span><b id="shot-corners"></b>
+        </div>
+        <div class="row seg" id="shot-mode">
+          <button data-mode="trace" title="Outlines over the screenshot (T)">Over screenshot</button>
+          <button data-mode="art" title="Normal art view (T)">Art view</button>
+        </div>
+        <div class="slider"><span>Screenshot</span><input type="range" id="shot-alpha" min="0" max="1" step="0.01"></div>
+        <div class="slider"><span>Outlines</span><input type="range" id="over-alpha" min="0" max="1" step="0.01"></div>
+        <p class="hint" style="margin-top:8px">Trace the square of ground each building stands on, not its roof.</p>
+        <div class="row">
+          <button id="shot-recal" title="Click the four corners again">Re-pick corners</button>
+          <button id="shot-save" hidden title="Save the pasted image as a file next to its label">Save image</button>
+          <button id="shot-export" title="Download the screenshot label JSON">Export label</button>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <h2 id="issues-title">Issues</h2>
+      <ul id="issues"></ul>
+    </div>
+    <p class="hint">
+      <kbd>click</kbd> place · <kbd>drag</kbd> move a building, paint walls, or pan on empty ground ·
+      <kbd>Space</kbd>+drag or right-drag pans anywhere · <kbd>wheel</kbd> zoom · <kbd>Del</kbd> remove ·
+      <kbd>[</kbd> <kbd>]</kbd> level · arrows nudge · <kbd>E</kbd> erase · <kbd>Esc</kbd> select ·
+      <kbd>T</kbd> screenshot/art · <kbd>0</kbd> reset view. Work is saved in this browser automatically.
+    </p>
+  </aside>
+</main>
+<script>
+/*__INLINE:iso.js__*/
+</script>
+<script>
+/*__INLINE:logic.js__*/
+</script>
+<script>
+const DATA = /*__EDITOR_DATA__*/null;
+
+// ================================================================ setup
+const $ = (id) => document.getElementById(id);
+useCanvas($("board"));
+N = (DATA && DATA.map_size) || 44;
+const CATALOG = Object.create(null);
+for (const b of (DATA && DATA.catalog) || []) CATALOG[b.name] = b;
+const CAPS = (DATA && DATA.caps) || null;
+// Autosave slot. Pages opened from disk can share one storage area, so the key
+// carries the file's path: each built editor file keeps its own work.
+const STORE_KEY = "clashrl.editor.v1:" + location.pathname;
+const CATEGORY_ORDER = ["town_hall", "defense", "trap", "wall", "resource", "other"];
+
+const ed = {
+  items: [],              // the layout: [{name, x, y, level}]
+  sel: -1,                // index of the selected item
+  tool: { kind: "select" },  // select | erase | place (+ name)
+  hover: null,            // float tile coords under the cursor
+  th: "auto", newLevel: "max", grid: true, levels: false, name: "layout",
+};
+const hist = { undo: [], redo: [], last: "[]" };
+// Screenshot underlay. corners are image pixels, in CORNER_NAMES order.
+const shot = {
+  img: null, name: "", blob: null, pasted: false, corners: [null, null, null, null],
+  H: null, Hinv: null, mode: "art", imgAlpha: 1, overAlpha: 0.9,
+  view: { zoom: 1, panX: 0, panY: 0 }, saved: {},
+};
+let check = { issues: [], bad: new Map(), counts: {} };
+let ptr = null, spaceDown = false;
+
+const isWall = (name) => !!CATALOG[name] && CATALOG[name].category === "wall";
+const categoryOf = (name) => (CATALOG[name] ? CATALOG[name].category : "other");
+const size = (it) => sizeOf(it, CATALOG);
+const asBuilding = (it, i) => ({ id: i, name: it.name, category: categoryOf(it.name), x: it.x, y: it.y, size: size(it) });
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const stem = (s) => String(s).replace(/\.[^.\/\\]+$/, "") || "layout";
+
+// ================================================================ projection (art view or screenshot view)
+const tracing = () => shot.mode === "trace" && !!shot.img;
+const calibrating = () => tracing() && shot.corners.some((p) => !p);
+const currentView = () => (tracing() ? shot.view : view);
+function imgScale() {
+  return Math.min(board.width / shot.img.naturalWidth, board.height / shot.img.naturalHeight) * 0.96 * shot.view.zoom;
+}
+function imgToScreen(p) {
+  const s = imgScale();
+  return [board.width / 2 + shot.view.panX * DPR + (p[0] - shot.img.naturalWidth / 2) * s,
+          board.height / 2 + shot.view.panY * DPR + (p[1] - shot.img.naturalHeight / 2) * s];
+}
+function screenToImg(sx, sy) {
+  const s = imgScale();
+  return [(sx - board.width / 2 - shot.view.panX * DPR) / s + shot.img.naturalWidth / 2,
+          (sy - board.height / 2 - shot.view.panY * DPR) / s + shot.img.naturalHeight / 2];
+}
+// Tile -> canvas pixel in whichever view is showing (null before calibration).
+function tileToScreen(x, y) {
+  if (!tracing()) return iso(x, y);
+  return shot.H ? imgToScreen(applyH(shot.H, x, y)) : null;
+}
+function screenToTile(sx, sy) {
+  if (!tracing()) return unIso(sx, sy);
+  if (!shot.Hinv) return null;
+  const [ix, iy] = screenToImg(sx, sy);
+  return applyH(shot.Hinv, ix, iy);
+}
+function footprint(x, y, s) {
+  return [tileToScreen(x, y), tileToScreen(x + s, y), tileToScreen(x + s, y + s), tileToScreen(x, y + s)];
+}
+function pathPoly(pts) {
+  c.beginPath();
+  pts.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])));
+  c.closePath();
+}
+function hexA(hex, a) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+}
+function recomputeH() {
+  shot.H = shot.Hinv = null;
+  if (shot.corners.some((p) => !p)) return;
+  const obj = {};
+  CORNER_NAMES.forEach((k, i) => (obj[k] = shot.corners[i]));
+  shot.H = mapHomography(obj, N);
+  shot.Hinv = shot.H && invertH(shot.H);
+  if (!shot.Hinv) shot.H = null;
+}
+// The four corners should go clockwise on screen (top, right, bottom, left).
+function cornersLookRight() {
+  const p = shot.corners;
+  if (p.some((q) => !q)) return true;
+  for (let i = 0; i < 4; i++) {
+    const a = p[i], b = p[(i + 1) % 4], d = p[(i + 2) % 4];
+    if ((b[0] - a[0]) * (d[1] - b[1]) - (b[1] - a[1]) * (d[0] - b[0]) <= 0) return false;
+  }
+  return true;
+}
+
+// ================================================================ layout edits
+function occupant(x, y, skip = -1) {
+  for (let i = ed.items.length - 1; i >= 0; i--) {
+    if (i === skip) continue;
+    const it = ed.items[i], s = size(it);
+    if (x >= it.x && x < it.x + s && y >= it.y && y < it.y + s) return i;
+  }
+  return -1;
+}
+function areaFree(x, y, s, skip = -1) {
+  for (let i = 0; i < ed.items.length; i++) {
+    if (i === skip) continue;
+    const it = ed.items[i], t = size(it);
+    if (x < it.x + t && it.x < x + s && y < it.y + t && it.y < y + s) return false;
+  }
+  return true;
+}
+function levelFor(name) {
+  const max = CATALOG[name] ? CATALOG[name].max_level : 1;
+  return ed.newLevel === "max" ? max : clamp(+ed.newLevel || 1, 1, max);
+}
+// Where a new `name` would go if dropped at float tile (tx, ty): centered on
+// the cursor, kept on the map.
+function ghostAt(name, tile) {
+  const s = CATALOG[name] ? CATALOG[name].size : 1;
+  const x = clamp(Math.round(tile[0] - s / 2), 0, N - s), y = clamp(Math.round(tile[1] - s / 2), 0, N - s);
+  return { name, x, y, size: s, ok: areaFree(x, y, s) };
+}
+function placeAt(name, tile) {
+  const g = ghostAt(name, tile);
+  if (!g.ok) { toast("That spot is taken", true); return false; }
+  ed.items.push({ name, x: g.x, y: g.y, level: levelFor(name) });
+  ed.sel = ed.items.length - 1;
+  commit();
+  return true;
+}
+function paintWall(name, x, y) {
+  if (x < 0 || y < 0 || x >= N || y >= N || occupant(x, y) >= 0) return;
+  ed.items.push({ name, x, y, level: levelFor(name) });
+}
+function eraseAt(tile) {
+  const i = occupant(Math.floor(tile[0]), Math.floor(tile[1]));
+  if (i < 0) return;
+  ed.items.splice(i, 1);
+  ed.sel = -1;
+}
+function removeSelected() {
+  if (ed.sel < 0) return;
+  ed.items.splice(ed.sel, 1);
+  ed.sel = -1;
+  commit();
+}
+function setLevel(i, level) {
+  const it = ed.items[i]; if (!it) return;
+  const max = CATALOG[it.name] ? CATALOG[it.name].max_level : Math.max(1, level);
+  it.level = clamp(level, 1, max);
+  commit();
+}
+function nudge(dx, dy) {
+  const it = ed.items[ed.sel]; if (!it) return;
+  const s = size(it);
+  it.x = clamp(it.x + dx, 0, N - s); it.y = clamp(it.y + dy, 0, N - s);
+  commit();
+}
+
+// ---- history: a snapshot per committed change
+function commit() {
+  const snap = JSON.stringify(ed.items);
+  if (snap !== hist.last) {
+    hist.undo.push(hist.last); if (hist.undo.length > 300) hist.undo.shift();
+    hist.redo.length = 0;
+    hist.last = snap;
+  }
+  changed();
+}
+function undo() {
+  if (!hist.undo.length) return;
+  hist.redo.push(hist.last); hist.last = hist.undo.pop();
+  ed.items = JSON.parse(hist.last); ed.sel = -1; changed();
+}
+function redo() {
+  if (!hist.redo.length) return;
+  hist.undo.push(hist.last); hist.last = hist.redo.pop();
+  ed.items = JSON.parse(hist.last); ed.sel = -1; changed();
+}
+function setItems(items) { ed.items = items; ed.sel = -1; commit(); }
+
+// ---- caps
+function townHallLevel() {
+  if (ed.th !== "auto") return ed.th === "none" ? null : ed.th;
+  const th = ed.items.find((it) => categoryOf(it.name) === "town_hall");
+  return th ? String(th.level) : null;
+}
+function activeCaps() {
+  const th = townHallLevel();
+  return CAPS && th !== null && CAPS[th] ? CAPS[th] : null;
+}
+
+// Everything that depends on the layout: validation, panels, autosave, redraw.
+function changed() {
+  const th = townHallLevel(), caps = activeCaps();
+  check = validateLayout(ed.items, CATALOG, caps, N, caps ? `TH${th}` : "");
+  refreshPanels();
+  updateStatus();
+  save();
+  requestDraw();
+}
+
+// ================================================================ drawing
+let drawQueued = false;
+function requestDraw() {
+  if (drawQueued) return;
+  drawQueued = true;
+  requestAnimationFrame(() => { drawQueued = false; draw(); });
+}
+function gridLines(color, width) {
+  c.beginPath();
+  for (let i = 0; i <= N; i++) {
+    for (const [a, b] of [[tileToScreen(i, 0), tileToScreen(i, N)], [tileToScreen(0, i), tileToScreen(N, i)]]) {
+      c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]);
+    }
+  }
+  c.strokeStyle = color; c.lineWidth = width; c.stroke();
+}
+const SEVERITY_COLOR = { error: "#ff5a3d", warning: "#ffb52e" };
+
+// The building being placed or moved, if any: {name, x, y, size, ok, moving}.
+function currentGhost() {
+  if (ptr && ptr.kind === "move" && ptr.moved) {
+    const it = ed.items[ptr.idx];
+    return { name: it.name, x: ptr.pos[0], y: ptr.pos[1], size: size(it), ok: areaFree(ptr.pos[0], ptr.pos[1], size(it), ptr.idx), moving: ptr.idx };
+  }
+  if (ed.tool.kind === "place" && ed.hover && !(ptr && ptr.kind === "pan")) return ghostAt(ed.tool.name, ed.hover);
+  return null;
+}
+
+function draw() {
+  if (!board.width || !board.height) return;
+  c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1;
+  if (tracing()) drawTrace(); else drawArt();
+  updateBanner();
+}
+
+function drawArt() {
+  layoutView(true);
+  drawGround();
+  if (ed.grid) gridLines("rgba(20, 50, 10, .16)", Math.max(1, DPR * 0.75));
+  const ghost = currentGhost();
+  const list = [];
+  ed.items.forEach((it, i) => { if (!ghost || ghost.moving !== i) list.push(asBuilding(it, i)); });
+  drawBuildings(list);
+
+  // Problems and the selection are outlined on top so tall art cannot hide them.
+  c.lineJoin = "round";
+  for (const [i, sev] of check.bad) {
+    if (ghost && ghost.moving === i) continue;
+    const it = ed.items[i]; if (!it) continue;
+    pathPoly(footprint(it.x, it.y, size(it)));
+    c.fillStyle = hexA(SEVERITY_COLOR[sev], 0.3); c.fill();
+    c.strokeStyle = SEVERITY_COLOR[sev]; c.lineWidth = 2 * DPR; c.stroke();
+  }
+  if (ed.levels) {
+    for (const b of list) {
+      if (b.category === "wall") continue;
+      const [sx, sy] = iso(b.x + b.size / 2, b.y + b.size / 2, topZ(b) + 0.3);
+      outlinedText(String(ed.items[b.id].level), sx, sy, Math.max(9 * DPR, U * 0.6));
+    }
+  }
+  const sel = ed.items[ed.sel];
+  if (sel && !(ghost && ghost.moving === ed.sel)) {
+    pathPoly(footprint(sel.x, sel.y, size(sel)));
+    c.strokeStyle = "rgba(0,0,0,.55)"; c.lineWidth = 4.5 * DPR; c.stroke();
+    c.strokeStyle = "#fff"; c.lineWidth = 2.5 * DPR; c.stroke();
+  }
+  if (ghost) {
+    pathPoly(footprint(ghost.x, ghost.y, ghost.size));
+    c.fillStyle = ghost.ok ? "rgba(120, 255, 120, .35)" : "rgba(255, 70, 50, .45)"; c.fill();
+    c.strokeStyle = ghost.ok ? "#d8ffd8" : "#ff5a3d"; c.lineWidth = 2 * DPR; c.stroke();
+    c.globalAlpha = 0.7;
+    drawBuilding({ id: 0, name: ghost.name, category: categoryOf(ghost.name), x: ghost.x, y: ghost.y, size: ghost.size }, {});
+    c.globalAlpha = 1;
+  } else if (ed.tool.kind === "erase" && ed.hover) {
+    const i = occupant(Math.floor(ed.hover[0]), Math.floor(ed.hover[1]));
+    if (i >= 0) {
+      const it = ed.items[i];
+      pathPoly(footprint(it.x, it.y, size(it)));
+      c.fillStyle = "rgba(255, 70, 50, .5)"; c.fill();
+    }
+  }
+}
+
+// Screenshot view: the image, with the tile grid and every footprint projected
+// onto it through the corner homography.
+function drawTrace() {
+  const img = shot.img, s = imgScale(), [x0, y0] = imgToScreen([0, 0]);
+  c.fillStyle = "#0e1114"; c.fillRect(0, 0, board.width, board.height);
+  c.globalAlpha = shot.imgAlpha;
+  c.imageSmoothingQuality = "high";
+  c.drawImage(img, x0, y0, img.naturalWidth * s, img.naturalHeight * s);
+  c.globalAlpha = 1;
+  c.lineJoin = "round";
+
+  if (shot.H) {
+    const ghost = currentGhost();
+    c.globalAlpha = shot.overAlpha;
+    if (ed.grid) gridLines("rgba(255, 255, 255, .28)", Math.max(1, DPR * 0.6));
+    pathPoly(footprint(0, 0, N)); c.strokeStyle = "rgba(255,255,255,.9)"; c.lineWidth = 1.5 * DPR; c.stroke();
+    const a = tileToScreen(N / 2, N / 2), b = tileToScreen(N / 2 + 1, N / 2);
+    const tilePx = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    ed.items.forEach((it, i) => {
+      if (ghost && ghost.moving === i) return;
+      const sz = size(it), cat = categoryOf(it.name), col = categoryColor(cat), sev = check.bad.get(i);
+      pathPoly(footprint(it.x, it.y, sz));
+      c.fillStyle = hexA(sev ? SEVERITY_COLOR[sev] : col, cat === "wall" ? 0.4 : 0.2); c.fill();
+      c.strokeStyle = sev ? SEVERITY_COLOR[sev] : col; c.lineWidth = (cat === "wall" ? 1 : 2) * DPR; c.stroke();
+      if (i === ed.sel) { c.strokeStyle = "#fff"; c.lineWidth = 3 * DPR; c.stroke(); }
+      const fs = Math.min(tilePx * sz * 0.34, 20 * DPR);
+      if (cat !== "wall" && fs >= 7 * DPR) {
+        const [lx, ly] = tileToScreen(it.x + sz / 2, it.y + sz / 2);
+        outlinedText(shortLabel(it.name) + (ed.levels ? ` ${it.level}` : ""), lx, ly, fs);
+      }
+    });
+    if (ghost) {
+      pathPoly(footprint(ghost.x, ghost.y, ghost.size));
+      c.fillStyle = ghost.ok ? "rgba(120, 255, 120, .4)" : "rgba(255, 70, 50, .5)"; c.fill();
+      c.strokeStyle = ghost.ok ? "#d8ffd8" : "#ff5a3d"; c.lineWidth = 2 * DPR; c.stroke();
+      const [lx, ly] = tileToScreen(ghost.x + ghost.size / 2, ghost.y + ghost.size / 2);
+      outlinedText(shortLabel(ghost.name), lx, ly, Math.max(8 * DPR, Math.min(tilePx * ghost.size * 0.34, 20 * DPR)));
+    } else if (ed.tool.kind === "erase" && ed.hover) {
+      const i = occupant(Math.floor(ed.hover[0]), Math.floor(ed.hover[1]));
+      if (i >= 0) {
+        pathPoly(footprint(ed.items[i].x, ed.items[i].y, size(ed.items[i])));
+        c.fillStyle = "rgba(255, 70, 50, .55)"; c.fill();
+      }
+    }
+    c.globalAlpha = 1;
+  }
+
+  // Corner handles (always fully opaque: they are what you drag).
+  const placed = shot.corners.map((p) => p && imgToScreen(p));
+  if (!shot.H) {
+    c.beginPath();
+    placed.filter(Boolean).forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])));
+    c.strokeStyle = "rgba(255,255,255,.8)"; c.lineWidth = 1.5 * DPR; c.setLineDash([6 * DPR, 5 * DPR]); c.stroke(); c.setLineDash([]);
+  }
+  placed.forEach((p, i) => {
+    if (!p) return;
+    c.beginPath(); c.arc(p[0], p[1], 7 * DPR, 0, Math.PI * 2);
+    c.fillStyle = "rgba(245, 201, 58, .35)"; c.fill();
+    c.strokeStyle = "#111"; c.lineWidth = 3.5 * DPR; c.stroke();
+    c.strokeStyle = "#f5c93a"; c.lineWidth = 2 * DPR; c.stroke();
+    c.beginPath(); c.moveTo(p[0] - 3 * DPR, p[1]); c.lineTo(p[0] + 3 * DPR, p[1]);
+    c.moveTo(p[0], p[1] - 3 * DPR); c.lineTo(p[0], p[1] + 3 * DPR); c.strokeStyle = "#fff"; c.lineWidth = DPR; c.stroke();
+    const off = [[0, -18], [22, 0], [0, 18], [-22, 0]][i];
+    outlinedText(CORNER_NAMES[i], p[0] + off[0] * DPR, p[1] + off[1] * DPR, 12 * DPR);
+  });
+}
+
+function updateBanner() {
+  const el = $("banner");
+  let text = "";
+  if (calibrating()) {
+    const i = shot.corners.findIndex((p) => !p);
+    text = `Click the <b>${CORNER_NAMES[i].toUpperCase()}</b> corner of the map diamond (${i + 1}/4)`;
+  } else if (tracing() && !shot.H) text = "These corners do not form a usable diamond: drag them or re-pick";
+  else if (tracing() && !cornersLookRight()) text = "Corner order looks wrong (expected top, right, bottom, left): drag them or re-pick";
+  if (el.innerHTML !== text) el.innerHTML = text;
+  el.style.display = text ? "block" : "none";
+}
+
+// ================================================================ panels
+const palEls = {};
+function drawIcon(cv, b) {
+  const dpr = window.devicePixelRatio || 1;
+  cv.width = Math.round(52 * dpr); cv.height = Math.round(44 * dpr);
+  const saved = [TW, TH, U, OX, OY];
+  const s = b.size, h = topZ(b) + 0.2;
+  TW = Math.min((cv.width * 0.94) / s, (cv.height * 0.92 * 2) / (s + h)); TH = TW / 2; U = TW;
+  OX = cv.width / 2; OY = cv.height * 0.97 - s * TH;
+  try { withContext(cv.getContext("2d"), () => drawBuilding({ id: 0, name: b.name, category: b.category, x: 0, y: 0, size: s }, {})); }
+  finally { [TW, TH, U, OX, OY] = saved; }
+}
+function buildPalette() {
+  const groups = new Map();
+  for (const b of Object.values(CATALOG)) {
+    if (!groups.has(b.category)) groups.set(b.category, []);
+    groups.get(b.category).push(b);
+  }
+  const order = [...CATEGORY_ORDER.filter((k) => groups.has(k)), ...[...groups.keys()].filter((k) => !CATEGORY_ORDER.includes(k))];
+  const root = $("palette");
+  root.innerHTML = "";
+  for (const cat of order) {
+    const h = document.createElement("h2"); h.textContent = NICE(cat); root.appendChild(h);
+    for (const b of groups.get(cat)) {
+      const btn = document.createElement("button");
+      btn.className = "pal"; btn.dataset.name = b.name;
+      btn.title = `${NICE(b.name)} · ${b.size}×${b.size} · levels 1-${b.max_level}`;
+      const cv = document.createElement("canvas"); drawIcon(cv, b);
+      const mid = document.createElement("span");
+      mid.innerHTML = `<span class="name"></span><small>${b.size}×${b.size}</small>`;
+      mid.querySelector(".name").textContent = NICE(b.name);
+      const n = document.createElement("span"); n.className = "n";
+      btn.append(cv, mid, n);
+      btn.addEventListener("click", () => setTool(ed.tool.kind === "place" && ed.tool.name === b.name ? { kind: "select" } : { kind: "place", name: b.name }));
+      root.appendChild(btn);
+      palEls[b.name] = { btn, n };
+    }
+  }
+  if (!Object.keys(CATALOG).length) root.innerHTML = '<p class="hint">No building catalog in this build.</p>';
+}
+function setTool(tool) {
+  ed.tool = tool;
+  if (tool.kind !== "select") ed.sel = -1;
+  refreshPanels(); requestDraw();
+}
+function refreshPanels() {
+  const caps = activeCaps(), counts = check.counts;
+  for (const [name, el] of Object.entries(palEls)) {
+    const have = counts[name] || 0, cap = caps ? caps[name] : undefined;
+    el.n.textContent = caps ? `${have} / ${cap === undefined ? "–" : cap}` : String(have);
+    el.n.classList.toggle("over", !!caps && have > (cap || 0));
+    el.btn.classList.toggle("dim", !!caps && !cap);
+    el.btn.classList.toggle("on", ed.tool.kind === "place" && ed.tool.name === name);
+  }
+  $("tool-select").classList.toggle("on", ed.tool.kind === "select");
+  $("tool-erase").classList.toggle("on", ed.tool.kind === "erase");
+  $("undo").disabled = !hist.undo.length; $("redo").disabled = !hist.redo.length;
+  $("clear").disabled = !ed.items.length;
+
+  const it = ed.items[ed.sel];
+  $("sel-none").hidden = !!it; $("sel-box").hidden = !it;
+  if (it) {
+    const info = CATALOG[it.name], max = info ? info.max_level : Math.max(1, it.level), s = size(it);
+    $("sel-name").textContent = NICE(it.name) + (info ? "" : " (unknown)");
+    $("sel-pos").textContent = `(${it.x}, ${it.y}) · ${s}×${s}`;
+    const top = Math.max(max, it.level);
+    $("sel-level").innerHTML = Array.from({ length: top }, (_, i) => `<option value="${i + 1}">${i + 1}${i + 1 > max ? " (too high)" : ""}</option>`).join("");
+    $("sel-level").value = String(it.level);
+    $("sel-level-all").textContent = `Level → all ${counts[it.name] || 1} ${NICE(it.name)}${(counts[it.name] || 1) > 1 ? "s" : ""}`;
+  }
+
+  const errors = check.issues.filter((q) => q.severity === "error").length;
+  $("issues-title").textContent = check.issues.length
+    ? `Issues · ${errors} error${errors === 1 ? "" : "s"}, ${check.issues.length - errors} warning${check.issues.length - errors === 1 ? "" : "s"}`
+    : "Issues";
+  const ul = $("issues");
+  ul.innerHTML = "";
+  if (!check.issues.length) {
+    const li = document.createElement("li"); li.className = "ok";
+    li.textContent = ed.items.length ? `${ed.items.length} buildings, no problems found` : "Empty layout";
+    ul.appendChild(li);
+  }
+  const order = { error: 0, warning: 1 };
+  [...check.issues].sort((a, b) => order[a.severity] - order[b.severity]).slice(0, 200).forEach((q) => {
+    const li = document.createElement("li"); li.className = q.severity; li.textContent = q.msg;
+    li.addEventListener("click", () => {
+      if (!q.idx.length) return;
+      ed.tool = { kind: "select" }; ed.sel = q.idx[q.idx.length - 1];
+      const t = ed.items[ed.sel]; centerOn(t.x + size(t) / 2, t.y + size(t) / 2);
+      refreshPanels(); requestDraw();
+    });
+    ul.appendChild(li);
+  });
+
+  // Screenshot card.
+  const has = !!shot.img;
+  $("shot-box").hidden = !has; $("shot-remove").hidden = !has; $("shot-hint").hidden = has;
+  if (has) {
+    if (document.activeElement !== $("shot-name")) $("shot-name").value = shot.name;
+    const n = shot.corners.filter(Boolean).length;
+    $("shot-corners").textContent = n < 4 ? `${n} of 4 picked` : shot.H ? "set (drag to adjust)" : "not usable";
+    for (const b of $("shot-mode").children) b.classList.toggle("on", b.dataset.mode === shot.mode);
+    $("shot-alpha").value = shot.imgAlpha; $("over-alpha").value = shot.overAlpha;
+    $("shot-export").disabled = !shot.H;
+    $("shot-save").hidden = !(shot.pasted && shot.blob);
+  }
+  board.className = spaceDown ? "pan" : calibrating() || ed.tool.kind !== "select" ? "cross" : "";
+}
+function centerOn(tx, ty) {
+  if (tracing() && !shot.H) return;
+  if (!tracing()) layoutView(true);
+  const p = tileToScreen(tx, ty), v = currentView();
+  v.panX += (board.width / 2 - p[0]) / DPR; v.panY += (board.height / 2 - p[1]) / DPR;
+}
+let toastTimer = 0;
+function toast(msg, isError = false) {
+  const el = $("toast");
+  el.textContent = msg; el.className = "show" + (isError ? " err" : "");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => (el.className = ""), isError ? 4500 : 2500);
+}
+function updateStatus() {
+  let text = `${ed.items.length} building${ed.items.length === 1 ? "" : "s"}`;
+  if (ed.hover) {
+    const x = Math.floor(ed.hover[0]), y = Math.floor(ed.hover[1]);
+    if (x >= 0 && y >= 0 && x < N && y < N) {
+      text += ` · tile (${x}, ${y})`;
+      const i = occupant(x, y);
+      if (i >= 0) text += ` · ${NICE(ed.items[i].name)} lvl ${ed.items[i].level}`;
+    }
+  }
+  if (ed.tool.kind === "place") text += ` · placing ${NICE(ed.tool.name)} (Esc to stop)`;
+  else if (ed.tool.kind === "erase") text += " · erasing (Esc to stop)";
+  $("status").textContent = text;
+}
+
+// ================================================================ pointer
+function mouse(e) {
+  const rect = board.getBoundingClientRect();
+  return [(e.clientX - rect.left) * DPR, (e.clientY - rect.top) * DPR];
+}
+function hitCorner(sx, sy) {
+  let best = -1, bestD = 12 * DPR;
+  shot.corners.forEach((p, i) => {
+    if (!p) return;
+    const q = imgToScreen(p), d = Math.hypot(q[0] - sx, q[1] - sy);
+    if (d < bestD) { bestD = d; best = i; }
+  });
+  return best;
+}
+board.addEventListener("contextmenu", (e) => e.preventDefault());
+board.addEventListener("pointerdown", (e) => {
+  board.setPointerCapture(e.pointerId);
+  const [sx, sy] = mouse(e), v = currentView();
+  ptr = { x0: e.clientX, y0: e.clientY, panX: v.panX, panY: v.panY, moved: false, kind: "pan" };
+  if (e.button !== 0 || spaceDown) return;
+  if (tracing()) {
+    const h = hitCorner(sx, sy);
+    if (h >= 0) { ptr.kind = "corner"; ptr.corner = h; return; }
+    if (calibrating()) { ptr.kind = "calib"; return; }
+  }
+  const tile = screenToTile(sx, sy);
+  if (!tile) return;
+  const fx = Math.floor(tile[0]), fy = Math.floor(tile[1]);
+  if (ed.tool.kind === "erase") { ptr.kind = "erase"; eraseAt(tile); changedLive(); return; }
+  if (ed.tool.kind === "place") {
+    if (isWall(ed.tool.name)) {
+      ptr.kind = "paint"; ptr.last = [fx, fy];
+      paintWall(ed.tool.name, fx, fy); changedLive();
+    } else ptr.kind = "place";
+    return;
+  }
+  const hit = occupant(fx, fy);
+  if (hit >= 0) {
+    const it = ed.items[hit];
+    ed.sel = hit;
+    ptr.kind = "move"; ptr.idx = hit; ptr.off = [tile[0] - it.x, tile[1] - it.y]; ptr.pos = [it.x, it.y];
+    refreshPanels(); requestDraw();
+  } else ptr.deselect = true;
+});
+// During a drag-paint or drag-erase: revalidate and redraw, but commit (one
+// undo step) only when the pointer is released.
+function changedLive() {
+  const caps = activeCaps();
+  check = validateLayout(ed.items, CATALOG, caps, N, caps ? `TH${townHallLevel()}` : "");
+  refreshPanels(); updateStatus(); requestDraw();
+}
+board.addEventListener("pointermove", (e) => {
+  const [sx, sy] = mouse(e);
+  const tile = screenToTile(sx, sy);
+  ed.hover = tile;
+  updateStatus();
+  if (!ptr || !e.buttons) { requestDraw(); return; }
+  const dx = e.clientX - ptr.x0, dy = e.clientY - ptr.y0;
+  if (Math.abs(dx) + Math.abs(dy) > 3) ptr.moved = true;
+  if (ptr.kind === "corner") {
+    shot.corners[ptr.corner] = screenToImg(sx, sy); recomputeH();
+  } else if (ptr.kind === "move") {
+    if (ptr.moved && tile) {
+      const it = ed.items[ptr.idx], s = size(it);
+      ptr.pos = [clamp(Math.round(tile[0] - ptr.off[0]), 0, N - s), clamp(Math.round(tile[1] - ptr.off[1]), 0, N - s)];
+    }
+  } else if (ptr.kind === "paint") {
+    if (tile) {
+      const fx = Math.floor(tile[0]), fy = Math.floor(tile[1]);
+      if (fx !== ptr.last[0] || fy !== ptr.last[1]) {
+        for (const [x, y] of lineTiles(ptr.last[0], ptr.last[1], fx, fy)) paintWall(ed.tool.name, x, y);
+        ptr.last = [fx, fy]; changedLive();
+      }
+    }
+  } else if (ptr.kind === "erase") {
+    if (tile) { const n = ed.items.length; eraseAt(tile); if (ed.items.length !== n) changedLive(); }
+  } else if (ptr.moved) {
+    // pan, or a click-tool gesture that turned into a drag
+    if (ptr.kind !== "pan") ptr.kind = "pan";
+    const v = currentView();
+    v.panX = ptr.panX + dx; v.panY = ptr.panY + dy;
+    board.classList.add("panning");
+  }
+  requestDraw();
+});
+function endPointer(e) {
+  if (!ptr) return;
+  const p = ptr; ptr = null;
+  board.classList.remove("panning");
+  const [sx, sy] = mouse(e);
+  if (p.kind === "calib" && !p.moved) {
+    const i = shot.corners.findIndex((q) => !q);
+    if (i >= 0) { shot.corners[i] = screenToImg(sx, sy); recomputeH(); cornersChanged(); }
+  } else if (p.kind === "corner") cornersChanged();
+  else if (p.kind === "place" && !p.moved) {
+    const tile = screenToTile(sx, sy);
+    if (tile) placeAt(ed.tool.name, tile);
+  } else if (p.kind === "move") {
+    const it = ed.items[p.idx];
+    if (p.moved && it && (it.x !== p.pos[0] || it.y !== p.pos[1])) { it.x = p.pos[0]; it.y = p.pos[1]; commit(); }
+  } else if (p.kind === "paint" || p.kind === "erase") commit();
+  else if (p.kind === "pan" && !p.moved && p.deselect && ed.sel >= 0) { ed.sel = -1; refreshPanels(); }
+  requestDraw();
+}
+board.addEventListener("pointerup", endPointer);
+board.addEventListener("pointercancel", endPointer);
+board.addEventListener("pointerleave", () => { if (!ptr) { ed.hover = null; updateStatus(); requestDraw(); } });
+board.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  const rect = board.getBoundingClientRect();
+  if (tracing()) wheelZoom(shot.view, e, rect, 0.5, 16); else wheelZoom(view, e, rect, 0.6, 6);
+  requestDraw();
+}, { passive: false });
+function resetView() {
+  view.zoom = 1; view.panX = view.panY = 0;
+  shot.view.zoom = 1; shot.view.panX = shot.view.panY = 0;
+  requestDraw();
+}
+
+// ================================================================ keyboard
+document.addEventListener("keydown", (e) => {
+  const tag = e.target.tagName;
+  if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+  const mod = e.ctrlKey || e.metaKey, k = e.key;
+  if (mod && (k === "z" || k === "Z")) { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+  if (mod && (k === "y" || k === "Y")) { e.preventDefault(); redo(); return; }
+  if (mod || e.altKey) return;
+  if (e.code === "Space") { e.preventDefault(); if (!spaceDown) { spaceDown = true; refreshPanels(); } return; }
+  if (k === "Delete" || k === "Backspace") { e.preventDefault(); removeSelected(); }
+  else if (k === "Escape" || k === "v" || k === "V") setTool({ kind: "select" });
+  else if (k === "e" || k === "E") setTool(ed.tool.kind === "erase" ? { kind: "select" } : { kind: "erase" });
+  else if (k === "0") resetView();
+  else if (k === "t" || k === "T") { if (shot.img) setMode(shot.mode === "trace" ? "art" : "trace"); }
+  else if (k === "g" || k === "G") { ed.grid = !ed.grid; $("t-grid").checked = ed.grid; save(); requestDraw(); }
+  else if (k === "]" || k === "+" || k === "=") { if (ed.sel >= 0) setLevel(ed.sel, ed.items[ed.sel].level + 1); }
+  else if (k === "[" || k === "-") { if (ed.sel >= 0) setLevel(ed.sel, ed.items[ed.sel].level - 1); }
+  else if (k.startsWith("Arrow") && ed.sel >= 0) {
+    e.preventDefault();
+    const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[k];
+    nudge(d[0], d[1]);
+  }
+});
+document.addEventListener("keyup", (e) => { if (e.code === "Space" && spaceDown) { spaceDown = false; refreshPanels(); } });
+// Buttons keep keyboard focus after a click, and Space/Enter would then press
+// them again instead of panning: hand the focus back to the page.
+document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("button"); if (b) b.blur(); });
+
+// ================================================================ import / export
+function download(name, data, type = "application/json") {
+  const blob = data instanceof Blob ? data : new Blob([data], { type });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+function okToExport() {
+  const errors = check.issues.filter((q) => q.severity === "error").length;
+  return !errors || confirm(`This layout has ${errors} error${errors === 1 ? "" : "s"} (overlaps or off-map buildings); the simulator will reject it. Export anyway?`);
+}
+// One building per line, the way a hand-edited layout file reads best.
+function layoutText(items) {
+  const rows = serializeLayout(items).map((d) => " " + JSON.stringify(d));
+  return rows.length ? `[\n${rows.join(",\n")}\n]\n` : "[]\n";
+}
+function exportLayout() {
+  if (!okToExport()) return;
+  download(`${stem(ed.name || "layout")}.json`, layoutText(ed.items));
+  toast(`Exported ${ed.items.length} buildings`);
+}
+function cornersObject() {
+  const obj = {};
+  CORNER_NAMES.forEach((k, i) => (obj[k] = shot.corners[i]));
+  return obj;
+}
+function labelText() {
+  const label = makeLabel(shot.name, cornersObject(), ed.items);
+  const corners = CORNER_NAMES.map((k) => `${JSON.stringify(k)}: ${JSON.stringify(label.corners[k])}`).join(", ");
+  const rows = label.layout.map((d) => "  " + JSON.stringify(d));
+  return `{"image": ${JSON.stringify(label.image)},\n "corners": {${corners}},\n "layout": [${rows.length ? "\n" + rows.join(",\n") + "\n " : ""}]}\n`;
+}
+function exportLabel() {
+  if (!shot.img || !shot.H) { toast("Load a screenshot and pick its four corners first", true); return; }
+  if (!okToExport()) return;
+  download(`${stem(shot.name)}.json`, labelText());
+  toast(`Exported label for ${shot.name}`);
+}
+function importText(text, source = "") {
+  let parsed;
+  try { parsed = parseLayoutJSON(JSON.parse(text)); }
+  catch (err) { toast(`Could not read ${source || "that JSON"}: ${err.message}`, true); return false; }
+  setItems(parsed.layout);
+  if (source) { ed.name = stem(source); $("name").value = ed.name; }
+  if (parsed.image && parsed.corners) {
+    // A screenshot label: remember its corners for when that image is loaded.
+    shot.saved[parsed.image] = CORNER_NAMES.map((k) => parsed.corners[k]);
+    if (shot.img && shot.name === parsed.image) { shot.corners = shot.saved[parsed.image].map((p) => [...p]); recomputeH(); }
+  }
+  save(); refreshPanels(); requestDraw();
+  toast(`Imported ${parsed.layout.length} buildings` + (source ? ` from ${source}` : "") +
+    (parsed.image && !(shot.img && shot.name === parsed.image) ? ` · load ${parsed.image} to see its corners` : ""));
+  return true;
+}
+function takeFile(file) {
+  if (!file) return;
+  if (file.type.startsWith("image/") || /\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name)) setImage(file, file.name, false);
+  else file.text().then((text) => importText(text, file.name));
+}
+
+// ================================================================ screenshot underlay
+function setImage(blob, name, pasted) {
+  const url = typeof blob === "string" ? blob : URL.createObjectURL(blob);
+  const img = new Image();
+  img.onload = () => {
+    shot.img = img; shot.name = name; shot.pasted = pasted; shot.blob = typeof blob === "string" ? null : blob;
+    const known = shot.saved[name];
+    shot.corners = known ? known.map((p) => [...p]) : [null, null, null, null];
+    shot.view.zoom = 1; shot.view.panX = shot.view.panY = 0;
+    shot.mode = "trace";
+    recomputeH(); refreshPanels(); requestDraw();
+    toast(known ? `Loaded ${name} with its saved corners` : `Loaded ${name}: now click the four map corners`);
+  };
+  img.onerror = () => toast(`Could not load ${name} as an image`, true);
+  img.src = url;
+}
+function removeImage() {
+  shot.img = null; shot.blob = null; shot.mode = "art"; shot.corners = [null, null, null, null]; shot.H = shot.Hinv = null;
+  refreshPanels(); requestDraw();
+}
+function setMode(mode) { shot.mode = mode; ed.hover = null; refreshPanels(); requestDraw(); }
+function cornersChanged() {
+  if (shot.corners.every(Boolean)) shot.saved[shot.name] = shot.corners.map((p) => [...p]);
+  save(); refreshPanels();
+}
+function renameImage(name) {
+  name = name.trim(); if (!name || name === shot.name) return;
+  if (shot.saved[shot.name]) { shot.saved[name] = shot.saved[shot.name]; delete shot.saved[shot.name]; }
+  shot.name = name; save();
+}
+
+document.addEventListener("paste", (e) => {
+  if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+  const cd = e.clipboardData; if (!cd) return;
+  for (const item of cd.items) {
+    if (item.type.startsWith("image/")) {
+      const file = item.getAsFile(); if (!file) continue;
+      const stamp = new Date().toISOString().slice(0, 19).replace(/[-:T]/g, "");
+      e.preventDefault(); setImage(file, `screenshot_${stamp}.png`, true); return;
+    }
+  }
+  const text = cd.getData("text");
+  if (text && /^\s*[\[{]/.test(text)) { e.preventDefault(); importText(text, ""); }
+});
+let dragDepth = 0;
+document.addEventListener("dragenter", (e) => { e.preventDefault(); dragDepth++; document.body.classList.add("dropping"); });
+document.addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove("dropping"); } });
+document.addEventListener("dragover", (e) => e.preventDefault());
+document.addEventListener("drop", (e) => {
+  e.preventDefault(); dragDepth = 0; document.body.classList.remove("dropping");
+  for (const file of e.dataTransfer.files) takeFile(file);
+});
+
+// ================================================================ autosave
+let saveTimer = 0;
+function save() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 150); }
+function saveNow() {
+  clearTimeout(saveTimer);
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify({
+      v: 1, build: (DATA && DATA.build) || "", items: ed.items, name: ed.name, th: ed.th, newLevel: ed.newLevel,
+      grid: ed.grid, levels: ed.levels, corners: shot.saved, imgAlpha: shot.imgAlpha, overAlpha: shot.overAlpha,
+    }));
+  } catch (err) { /* storage unavailable or full: the editor still works, it just does not persist */ }
+}
+function restore() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(STORE_KEY) || "null"); } catch (err) { saved = null; }
+  if (saved && saved.v === 1) {
+    for (const k of ["th", "newLevel", "grid", "levels"]) if (saved[k] !== undefined) ed[k] = saved[k];
+    if (saved.corners && typeof saved.corners === "object") shot.saved = saved.corners;
+    if (Number.isFinite(saved.imgAlpha)) shot.imgAlpha = saved.imgAlpha;
+    if (Number.isFinite(saved.overAlpha)) shot.overAlpha = saved.overAlpha;
+  }
+  // A layout baked in with --layout wins the first time each build is opened;
+  // after that the autosave (your edits) wins.
+  const embedded = DATA && Array.isArray(DATA.layout) && !(saved && saved.build === DATA.build);
+  let items = [], name = "layout";
+  try {
+    if (embedded) { items = parseLayoutJSON(DATA.layout).layout; name = stem(DATA.layout_name || "layout"); }
+    else if (saved && Array.isArray(saved.items)) { items = parseLayoutJSON(saved.items).layout; name = saved.name || "layout"; }
+  } catch (err) { items = []; }
+  ed.items = items; ed.name = name;
+  hist.last = JSON.stringify(ed.items);
+}
+
+// ================================================================ wiring
+$("undo").onclick = undo; $("redo").onclick = redo;
+$("clear").onclick = () => setItems([]);
+$("tool-select").onclick = () => setTool({ kind: "select" });
+$("tool-erase").onclick = () => setTool(ed.tool.kind === "erase" ? { kind: "select" } : { kind: "erase" });
+$("import").onclick = () => $("file-json").click();
+$("file-json").onchange = (e) => { takeFile(e.target.files[0]); e.target.value = ""; };
+$("export").onclick = exportLayout;
+$("name").oninput = (e) => { ed.name = e.target.value; save(); };
+$("reset-view").onclick = resetView;
+$("th").onchange = (e) => { ed.th = e.target.value; changed(); };
+$("newlevel").onchange = (e) => { ed.newLevel = e.target.value; save(); };
+$("t-grid").onchange = (e) => { ed.grid = e.target.checked; save(); requestDraw(); };
+$("t-levels").onchange = (e) => { ed.levels = e.target.checked; save(); requestDraw(); };
+$("sel-level").onchange = (e) => setLevel(ed.sel, +e.target.value);
+$("sel-delete").onclick = removeSelected;
+$("sel-level-all").onclick = () => {
+  const it = ed.items[ed.sel]; if (!it) return;
+  for (const q of ed.items) if (q.name === it.name) q.level = it.level;
+  commit();
+};
+$("shot-load").onclick = () => $("file-img").click();
+$("file-img").onchange = (e) => { const f = e.target.files[0]; if (f) setImage(f, f.name, false); e.target.value = ""; };
+$("shot-remove").onclick = removeImage;
+$("shot-name").onchange = (e) => renameImage(e.target.value);
+for (const b of $("shot-mode").children) b.onclick = () => setMode(b.dataset.mode);
+$("shot-alpha").oninput = (e) => { shot.imgAlpha = +e.target.value; save(); requestDraw(); };
+$("over-alpha").oninput = (e) => { shot.overAlpha = +e.target.value; save(); requestDraw(); };
+$("shot-recal").onclick = () => {
+  shot.corners = [null, null, null, null]; delete shot.saved[shot.name];
+  recomputeH(); setMode("trace"); save();
+};
+$("shot-save").onclick = () => { if (shot.blob) download(shot.name, shot.blob); };
+$("shot-export").onclick = exportLabel;
+window.addEventListener("beforeunload", saveNow);
+
+function fitCanvas() {
+  DPR = window.devicePixelRatio || 1;
+  const rect = $("stage").getBoundingClientRect();
+  board.width = Math.max(1, Math.round(rect.width * DPR)); board.height = Math.max(1, Math.round(rect.height * DPR));
+  ground = null;
+  draw();
+}
+
+// Optional start state from the URL hash, mostly for scripted checks:
+//   #underlay=<image url>&corners=x,y,x,y,x,y,x,y   (top, right, bottom, left)
+function applyHash() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  const url = h.get("underlay");
+  if (!url) return;
+  const name = h.get("name") || url.split(/[\/\\]/).pop().split("?")[0];
+  const nums = (h.get("corners") || "").split(",").map(Number);
+  if (nums.length === 8 && nums.every(Number.isFinite)) shot.saved[name] = [0, 1, 2, 3].map((i) => [nums[2 * i], nums[2 * i + 1]]);
+  setImage(url, name, false);
+}
+
+function init() {
+  restore();
+  $("name").value = ed.name;
+  $("t-grid").checked = ed.grid; $("t-levels").checked = ed.levels;
+  const maxLevel = Math.max(1, ...Object.values(CATALOG).map((b) => b.max_level));
+  $("newlevel").innerHTML = '<option value="max">max</option>' +
+    Array.from({ length: maxLevel }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join("");
+  $("newlevel").value = String(ed.newLevel);
+  if ($("newlevel").value !== String(ed.newLevel)) { ed.newLevel = "max"; $("newlevel").value = "max"; }
+  if (CAPS) {
+    $("th").innerHTML = '<option value="auto">auto</option><option value="none">no caps</option>' +
+      Object.keys(CAPS).map((k) => `<option value="${k}">TH${k}</option>`).join("");
+    $("th").value = String(ed.th);
+    if ($("th").value !== String(ed.th)) { ed.th = "auto"; $("th").value = "auto"; }
+  } else {
+    $("th").innerHTML = '<option value="none">caps unavailable</option>';
+    $("th").disabled = true;
+    $("th").parentElement.title = "Building caps are not available in this build";
+  }
+  buildPalette();
+  changed();
+  updateStatus();
+  new ResizeObserver(fitCanvas).observe($("stage"));
+  fitCanvas();
+  applyHash();
+}
+init();
+</script>
+</body>
+</html>
