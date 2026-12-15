@@ -14,7 +14,8 @@ Action: Discrete(1 + n_deploy_types * G * G)
 The map is divided into a G x G deploy grid (default 22 -> 2x2 tile cells) to
 keep the action space small. Invalid actions are masked out via
 `action_masks()`, which sb3-contrib's MaskablePPO uses automatically. A troop
-lands on the center of the deployable tile nearest the middle of its cell.
+lands near the center of the deployable tile nearest the middle of its cell
+(`env_tap_scatter` in data/mechanics.toml says how near).
 
 In the game troops can also be dropped on a ring 3 tiles wide around the
 44 x 44 map. `deploy_ring=True` adds it: the grid layers and the deploy grid
@@ -118,6 +119,7 @@ class ClashAttackEnv(gym.Env):
         assert self.size % self.cell == 0
         self.G = self.size // self.cell
         self.wait_ticks = int(round(wait_seconds / TICK))
+        self.tap_scatter = stats.mechanics().env_tap_scatter
         self.star_bonus = star_bonus
         self.fixed_layout = fixed_layout
         # Train on a finite set of bases: layouts from seeds 0..base_pool-1.
@@ -165,6 +167,10 @@ class ClashAttackEnv(gym.Env):
             k, cell = divmod(action - 1, self.G * self.G)
             name = DEPLOY_TYPES[k]
             tile = self._cell_tile(cell, name)
+            if tile is not None and name not in SPELL_TYPES and self.tap_scatter > 0.0:
+                # Tap near the center of the tile (see mechanics.toml).
+                dx, dy = self.np_random.uniform(-self.tap_scatter, self.tap_scatter, size=2)
+                tile = (tile[0] + 0.5 + float(dx), tile[1] + 0.5 + float(dy))
             if tile is None or not w.deploy(name, *tile):
                 # Masking should prevent this; treat as a wait if it happens.
                 self._advance(self.wait_ticks)

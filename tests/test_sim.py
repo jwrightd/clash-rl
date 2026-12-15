@@ -1383,16 +1383,22 @@ def test_env_spaces_follow_the_data():
     assert ClashAttackEnv(th_level=3).troop_levels["barbarian"] == 2
 
 
-def test_env_drops_troops_on_tile_centers():
-    env = ClashAttackEnv(th_level=3)
-    env.reset(seed=0)
-    name = next(iter(env.army))
-    cell = int(np.flatnonzero(env._cell_mask())[0])
-    x, y = env._cell_tile(cell)
-    env.step(1 + DEPLOY_TYPES.index(name) * env.G * env.G + cell)
-    troop = env.world.troops[0]
-    # one tick of walking away from the center of tile (x, y)
-    assert np.hypot(troop.x - (x + 0.5), troop.y - (y + 0.5)) <= troop.stats.speed * TICK + 1e-9
+def test_env_taps_near_the_center_of_a_tile():
+    scatter = stats.mechanics().env_tap_scatter
+    assert 0.0 <= scatter < 0.5                      # stays inside the tile
+    points = []
+    for seed in (0, 0, 1):
+        env = ClashAttackEnv(th_level=3)
+        env.reset(seed=seed)
+        name = next(iter(env.army))
+        cell = int(np.flatnonzero(env._cell_mask())[0])
+        x, y = env._cell_tile(cell)
+        env.world.step = lambda: None                # look before the troop walks off
+        env.step(1 + DEPLOY_TYPES.index(name) * env.G * env.G + cell)
+        troop = env.world.troops[0]
+        assert abs(troop.x - (x + 0.5)) <= scatter and abs(troop.y - (y + 0.5)) <= scatter
+        points.append((troop.x, troop.y))
+    assert points[0] == points[1] != points[2]       # by the seed of the episode
 
 
 def test_env_with_the_deploy_ring():
@@ -1414,7 +1420,7 @@ def test_env_with_the_deploy_ring():
     assert mask[1 + k * 625] and mask[1 + k * 625 + 624]
     obs, *_ = env.step(1 + k * 625)
     troop = env.world.troops[0]
-    assert np.hypot(troop.x + 2.5, troop.y + 2.5) <= troop.stats.speed * TICK + 1e-9
+    assert np.hypot(troop.x + 2.5, troop.y + 2.5) <= troop.stats.speed * TICK + 0.5
     assert obs["grid"][GRID_CHANNELS.index("barbarian")].sum() > 0
     # The plain agents play it to the end.
     for agent in (RandomAgent(seed=0), FunnelAgent()):

@@ -167,6 +167,10 @@ Simplified or assumed:
   the attacker and reaches buildings by their footprint.
 - **Deployment rate** (MAP-11): the environment drops one unit per 0.1 s tick. The
   game has no limit in its logic; the rate of a held finger was not found.
+- **Where the environment taps**: its deploy action names a 2x2-tile cell, which
+  the game does not have. It taps the center of a tile in the cell, give or take
+  0.2 tiles (`env_tap_scatter`). The ring around the map is only offered to the
+  agent with `ClashAttackEnv(deploy_ring=True)`.
 - **Not modeled**: clan castle defenders, heroes (since May 2026 the Barbarian King
   is available from town hall 4, both attacking and defending; the hero hall is in
   the data and on the bases as a plain building, the hero is not), healing, the

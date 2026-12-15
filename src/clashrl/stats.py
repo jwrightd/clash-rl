@@ -143,6 +143,7 @@ class Mechanics:
     wb_death_radius: float
     # [geometry]
     deploy_ring: int
+    env_tap_scatter: float
     core_inset: float
     core_inset_override: tuple[tuple[str, float], ...]
     # [combat]
@@ -208,6 +209,7 @@ def mechanics() -> Mechanics:
         wb_blast_radius=float(wb["blast_radius"]),
         wb_death_radius=float(wb["death_radius"]),
         deploy_ring=int(raw["map"]["deploy_ring"]),
+        env_tap_scatter=float(raw["map"]["env_tap_scatter"]),
         core_inset=float(geo["core_inset"]),
         core_inset_override=tuple((n, float(v)) for n, v in geo.get("core_inset_override", {}).items()),
         windup_cap=float(combat["windup_cap"]),

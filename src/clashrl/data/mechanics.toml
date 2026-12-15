@@ -96,6 +96,14 @@ death_radius = 1.5
 # can always be dropped on it, so the deployable area runs from -3 to 47.
 # A whole number of tiles.
 deploy_ring = 3
+# [sim] Not a game rule. The environment's deploy action names a cell of tiles,
+# not a point, and the game has no such cells: the environment taps the center
+# of a tile in the cell, give or take this many tiles each way (0 = always the
+# exact center). MAP-9 itself is exact: World.deploy puts the troop on the point
+# it is given. Without any scatter every troop sent to one cell would stand on
+# one point for the whole attack, because the offsets the game adds to where a
+# troop stands from its second target on (TGT-6) are not modeled.
+env_tap_scatter = 0.2
 
 [geometry]
 # U-6 [likely]: only the core of a building is solid: its footprint shrunk by
