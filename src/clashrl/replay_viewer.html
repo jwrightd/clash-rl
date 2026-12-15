@@ -899,6 +899,7 @@ function fitCanvases() {
 function load(i, frame = 0) {
   pause();
   st.ri = i; st.r = prepareReplay(REPLAYS[i]); N = st.r.static.map_size || 44;
+  if ($("pick").value !== String(i)) $("pick").value = String(i);
   buildLog();
   st.frame = Math.max(0, Math.min(st.r.frames.length - 1, frame));
 }
