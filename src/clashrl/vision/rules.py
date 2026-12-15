@@ -132,7 +132,8 @@ def decode_with_rules(cands: list[Candidate], rules: TownHallRules, thresholds: 
     if rules.th is not None and second_pass < 1.0:
         for c in order:
             thr = thresholds.get(c.size, 0.45)
-            if c.score >= second_pass * thr and counts.get(c.name, 0) < rules.expected(c.name) and _free(occ, c):
+            if c.name != "wall" and c.score >= second_pass * thr \
+                    and counts.get(c.name, 0) < rules.expected(c.name) and _free(occ, c):
                 take(c)
                 out.notes.append(f"{c.name} at ({c.x}, {c.y}): weak match ({c.score:.2f}) accepted because "
                                  f"TH{rules.th} has {rules.expected(c.name)} and fewer were found")
@@ -164,7 +165,7 @@ def choose_town_hall(maps: MatchMaps, thresholds: dict[int, float], levels: list
     for th in levels:
         rules = TownHallRules.for_level(th)
         cands = maps.candidates(floor, rules.allows)
-        dec = decode_with_rules(cands, rules, thresholds)
+        dec = decode_with_rules(cands, rules, thresholds, second_pass=1.0)
         sprite = max((c.score for c in cands if c.name == "town_hall"), default=0.0)
         kept = {(p.name, p.x, p.y) for p in dec.layout}
         lost = sum(s for p, s in zip(strong.layout, strong.scores) if (p.name, p.x, p.y) not in kept)
