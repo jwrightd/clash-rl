@@ -90,6 +90,13 @@ blast_radius = 0.8
 # reaching a wall (game data DieDamageRadius).
 death_radius = 1.5
 
+[map]
+# MAP-2 [likely]: the level is the 44 x 44 buildable square plus a ring this
+# many tiles wide on every side. Nothing can be built on the ring and troops
+# can always be dropped on it, so the deployable area runs from -3 to 47.
+# A whole number of tiles.
+deploy_ring = 3
+
 [geometry]
 # U-6 [likely]: only the core of a building is solid: its footprint shrunk by
 # this much on every side. Ground troops walk through the rim, so two buildings

@@ -6,15 +6,17 @@ import os
 
 import pygame
 
-from .world import MAP_SIZE, World
+from .world import LEVEL_SIZE, MAP_SIZE, RING, World
 
 TILE = 16
 HUD = 56
-SIZE = (MAP_SIZE * TILE, MAP_SIZE * TILE + HUD)
+EDGE = RING * TILE   # the ring around the map where troops can be dropped too
+SIZE = (LEVEL_SIZE * TILE, LEVEL_SIZE * TILE + HUD)
 
 COLORS = {
     "grass": (106, 160, 72),
     "grass_alt": (98, 152, 66),
+    "ring": (84, 124, 60),
     "red_zone": (90, 130, 60),
     "town_hall": (214, 168, 64),
     "defense": (176, 64, 56),
@@ -61,17 +63,19 @@ class Renderer:
 
     def draw(self, w: World, caption: str = "") -> None:
         s = self.screen
-        s.fill(COLORS["grass"])
+        s.fill(COLORS["ring"])
+        o = EDGE
+        pygame.draw.rect(s, COLORS["grass"], (o, o, MAP_SIZE * TILE, MAP_SIZE * TILE))
         red = w.deploy_mask()
         for x in range(MAP_SIZE):
             for y in range(MAP_SIZE):
                 if not red[x, y]:
-                    pygame.draw.rect(s, COLORS["red_zone"], (x * TILE, y * TILE, TILE, TILE))
+                    pygame.draw.rect(s, COLORS["red_zone"], (o + x * TILE, o + y * TILE, TILE, TILE))
                 elif (x + y) % 2:
-                    pygame.draw.rect(s, COLORS["grass_alt"], (x * TILE, y * TILE, TILE, TILE))
+                    pygame.draw.rect(s, COLORS["grass_alt"], (o + x * TILE, o + y * TILE, TILE, TILE))
 
         for b in w.buildings:
-            r = pygame.Rect(b.x * TILE + 1, b.y * TILE + 1, b.size * TILE - 2, b.size * TILE - 2)
+            r = pygame.Rect(o + b.x * TILE + 1, o + b.y * TILE + 1, b.size * TILE - 2, b.size * TILE - 2)
             if not b.alive:
                 pygame.draw.rect(s, COLORS["rubble"], r)
                 continue
@@ -79,10 +83,10 @@ class Renderer:
             if b.stats.is_defense:
                 cx, cy = b.center
                 lbl = self.small.render(DEFENSE_LABEL.get(b.stats.name, "D"), True, COLORS["text"])
-                s.blit(lbl, lbl.get_rect(center=(cx * TILE, cy * TILE)))
+                s.blit(lbl, lbl.get_rect(center=(o + cx * TILE, o + cy * TILE)))
                 if b.target is not None and b.target.alive:
-                    pygame.draw.line(s, (255, 80, 80), (cx * TILE, cy * TILE),
-                                     (b.target.x * TILE, b.target.y * TILE), 1)
+                    pygame.draw.line(s, (255, 80, 80), (o + cx * TILE, o + cy * TILE),
+                                     (o + b.target.x * TILE, o + b.target.y * TILE), 1)
             frac = b.hp / b.stats.hp
             if frac < 1 and not b.stats.is_wall:
                 pygame.draw.rect(s, COLORS["hp_bg"], (r.x, r.y - 4, r.w, 3))
@@ -91,34 +95,34 @@ class Renderer:
         # Traps: this is the developer's view, so hidden (armed) ones are drawn too.
         for trap in w.traps:
             color = TRAP_COLORS[trap.state]
-            cx, cy = int(trap.px * TILE), int(trap.py * TILE)
+            cx, cy = o + int(trap.px * TILE), o + int(trap.py * TILE)
             pygame.draw.line(s, color, (cx - 4, cy - 4), (cx + 4, cy + 4), 2)
             pygame.draw.line(s, color, (cx - 4, cy + 4), (cx + 4, cy - 4), 2)
 
         for cast in w.spells_cast:
             if w.time - cast.time <= SPELL_FLASH:
-                pygame.draw.circle(s, (255, 255, 120), (int(cast.x * TILE), int(cast.y * TILE)),
+                pygame.draw.circle(s, (255, 255, 120), (o + int(cast.x * TILE), o + int(cast.y * TILE)),
                                    int(cast.radius * TILE), 2)
 
         # Shots in flight: a dot, with a ring where a splash shot will land.
         for p in getattr(w, "projectiles", ()):
-            pos = (int(p.x * TILE), int(p.y * TILE))
+            pos = (o + int(p.x * TILE), o + int(p.y * TILE))
             pygame.draw.circle(s, (30, 30, 30), pos, 3 if p.splash > 0 else 2)
             if p.splash > 0:
-                pygame.draw.circle(s, (255, 170, 60), (int(p.target_x * TILE), int(p.target_y * TILE)),
-                                   int(p.splash * TILE), 1)
+                land = (o + int(p.target_x * TILE), o + int(p.target_y * TILE))
+                pygame.draw.circle(s, (255, 170, 60), land, int(p.splash * TILE), 1)
 
         # Ground troops first, air troops on top (drawn with a white ring).
         for t in sorted(w.troops, key=lambda t: t.stats.flying):
             if not t.alive:
                 continue
             rad = TROOP_RADIUS.get(t.stats.name, 3)
-            pos = (int(t.x * TILE), int(t.y * TILE))
+            pos = (o + int(t.x * TILE), o + int(t.y * TILE))
             pygame.draw.circle(s, TROOP_COLORS.get(t.stats.name, (255, 255, 255)), pos, rad)
             pygame.draw.circle(s, (255, 255, 255) if t.stats.flying else (20, 20, 20), pos, rad, 1)
 
         # HUD
-        top = MAP_SIZE * TILE
+        top = LEVEL_SIZE * TILE
         pygame.draw.rect(s, COLORS["hud"], (0, top, SIZE[0], HUD))
         line1 = (f"t={w.time:5.1f}s  destruction={w.destruction * 100:5.1f}%  "
                  f"stars={'*' * w.stars}{'.' * (3 - w.stars)}")

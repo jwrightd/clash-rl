@@ -228,7 +228,8 @@ def catch_up(field: Field, log: list[tuple[int, list[int]]], s: int) -> None:
 def line_clear(terr: list[int], s: int, x0: float, y0: float, x1: float, y1: float) -> bool:
     """Is the straight line between two points free of walls and blocked cells?
 
-    Coordinates are in cells (tile coordinate times SUB). Every cell the line
+    Coordinates are in cells, counted from the first cell inside the border
+    (not negative). Every cell the line
     passes through is looked at except the one it starts in. A line through
     the exact corner where two cells meet also looks at one of the two cells
     beside the corner, so it errs on the side of "not clear".

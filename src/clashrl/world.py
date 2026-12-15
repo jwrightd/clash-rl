@@ -34,7 +34,14 @@ ATTACK_DURATION = 180.0  # a real attack lasts 3 minutes
 _EPS = 1e-9
 _S = pathing.stride(MAP_SIZE)   # stride of the flat padded tile grids
 _SUB = pathing.SUB              # path cells per tile side
-_CS = pathing.stride(MAP_SIZE * _SUB)   # stride of the flat padded path grids
+# MAP-2: troops can be dropped, and walk, on a ring of tiles around the map.
+# The path grid and the trap grid cover that ring too; position (x, y) is in
+# path cell (int((x + RING) * _SUB), int((y + RING) * _SUB)), plus the border.
+RING = stats.mechanics().deploy_ring
+LEVEL_SIZE = MAP_SIZE + 2 * RING
+_CS = pathing.stride(LEVEL_SIZE * _SUB)   # stride of the flat padded path grids
+_PAD = RING * _SUB + 1                    # path cells before tile 0, border included
+_TS = LEVEL_SIZE                          # stride of the trap grids (no border)
 _STEP, _DIAG = pathing.STEP, pathing.DIAG
 _INF = math.inf
 
@@ -366,7 +373,7 @@ class World:
     @staticmethod
     def _solid_cells(b: Building) -> list[int]:
         """Flat indices of the path cells a building's core (or a wall) fills."""
-        return [(x + 1) * _CS + y + 1
+        return [(x + _PAD) * _CS + y + _PAD
                 for x in range(round(b.kx0 * _SUB), round(b.kx1 * _SUB))
                 for y in range(round(b.ky0 * _SUB), round(b.ky1 * _SUB))]
 
@@ -424,7 +431,7 @@ class World:
         traps = [t for t in self.traps if (t.stats.hits_air if air else t.stats.hits_ground)]
         if not traps:
             return None
-        grid: list = [None] * (_S * _S)
+        grid: list = [None] * (_TS * _TS)
         for trap in traps:
             r = trap.stats.trigger_radius
             for x in range(max(int(trap.cx - r), 0), min(int(trap.cx + r), MAP_SIZE - 1) + 1):
@@ -433,7 +440,7 @@ class World:
                     dx = max(x - trap.cx, 0.0, trap.cx - (x + 1))
                     dy = max(y - trap.cy, 0.0, trap.cy - (y + 1))
                     if dx * dx + dy * dy <= r * r:
-                        i = (x + 1) * _S + y + 1
+                        i = (x + RING) * _TS + y + RING
                         if grid[i] is None:
                             grid[i] = []
                         grid[i].append(trap)
@@ -485,17 +492,32 @@ class World:
             return True
         return False
 
-    def deploy_mask(self, name: str | None = None) -> np.ndarray:
+    def deploy_mask(self, name: str | None = None, ring: bool = False) -> np.ndarray:
         """Bool grid [x, y] of tiles where a troop may be deployed right now.
-        Spells (pass their name) can be dropped anywhere."""
+        Spells (pass their name) can be dropped anywhere. With `ring` the grid
+        also covers the ring of tiles around the map (MAP-2), which is always
+        deployable: index [x + RING, y + RING]."""
         if name is not None and stats.is_spell(name):
-            return np.ones((MAP_SIZE, MAP_SIZE), dtype=bool)
-        return self.no_deploy == 0
+            size = LEVEL_SIZE if ring else MAP_SIZE
+            return np.ones((size, size), dtype=bool)
+        if not ring:
+            return self.no_deploy == 0
+        mask = np.ones((LEVEL_SIZE, LEVEL_SIZE), dtype=bool)
+        mask[RING:-RING or None, RING:-RING or None] = self.no_deploy == 0
+        return mask
 
-    def can_deploy(self, name: str, x: int, y: int) -> bool:
-        if self.army_left.get(name, 0) <= 0 or not (0 <= x < MAP_SIZE and 0 <= y < MAP_SIZE):
+    def can_deploy(self, name: str, x: float, y: float) -> bool:
+        """May `name` be dropped at (x, y)? A whole number means that tile;
+        any other number is the exact point."""
+        if self.army_left.get(name, 0) <= 0:
             return False
-        return stats.is_spell(name) or self.no_deploy[x, y] == 0
+        if not (-RING <= x < MAP_SIZE + RING and -RING <= y < MAP_SIZE + RING):
+            return False
+        if stats.is_spell(name):
+            return True                    # MAP-10: anywhere on the level
+        if not (0 <= x < MAP_SIZE and 0 <= y < MAP_SIZE):
+            return True                    # MAP-2: the ring is always open
+        return self.no_deploy[int(x), int(y)] == 0
 
     def result(self) -> AttackResult:
         return AttackResult(
@@ -509,21 +531,26 @@ class World:
 
     # ------------------------------------------------------------- actions
 
-    def deploy(self, name: str, x: int, y: int) -> bool:
-        """Drop one troop, or cast one spell, on tile (x, y). Returns False if
-        not allowed."""
+    def deploy(self, name: str, x: float, y: float) -> bool:
+        """Drop one troop, or cast one spell, at (x, y). Returns False if not
+        allowed. Whole numbers name a tile and mean its center; any other
+        number is the exact point, and the troop appears exactly there
+        (MAP-9: no snapping and no random offset)."""
         if not self.can_deploy(name, x, y):
             return False
+        if isinstance(x, (int, np.integer)):
+            x = x + 0.5
+        if isinstance(y, (int, np.integer)):
+            y = y + 0.5
+        x, y = float(x), float(y)
         self.army_left[name] -= 1
         self._units_left -= 1
         level = self.troop_levels.get(name, 1)
         if stats.is_spell(name):
-            self._cast(stats.spell(name, level), x + 0.5, y + 0.5)
+            self._cast(stats.spell(name, level), x, y)
             return True
         st = stats.troop(name, level)
-        # Small jitter so stacked troops are visually distinct.
-        jx, jy = self.rng.uniform(0.3, 0.7, size=2)
-        t = Troop(id=len(self.troops), stats=st, x=x + jx, y=y + jy, hp=st.hp,
+        t = Troop(id=len(self.troops), stats=st, x=x, y=y, hp=st.hp,
                   deployed_at=self.time, search_at=self.time)
         self.troops.append(t)
         self._live.append(t)
@@ -679,7 +706,7 @@ class World:
             field = self._fields[fkey] = pathing.Field(self._blank, b.cells, len(self._path_log))
         elif field.seen != len(self._path_log):
             pathing.catch_up(field, self._path_log, _CS)
-        q = (int(t.x * _SUB) + 1) * _CS + int(t.y * _SUB) + 1
+        q = (int((t.x + RING) * _SUB) + 1) * _CS + int((t.y + RING) * _SUB) + 1
         # Ranged troops stop as soon as they are in range, so their plans
         # depend on the range; melee troops share one plan per cell.
         r = t.stats.range
@@ -722,8 +749,8 @@ class World:
                         path.append(j)
                     if ranged:
                         # Center of cell j: can the troop shoot from there?
-                        cx = (j // _CS - 0.5) / _SUB
-                        cy = (j % _CS - 0.5) / _SUB
+                        cx = (j // _CS - _PAD + 0.5) / _SUB
+                        cy = (j % _CS - _PAD + 0.5) / _SUB
                         dx = b.kx0 - cx
                         if dx < 0.0:
                             dx = cx - b.kx1
@@ -748,7 +775,7 @@ class World:
         if d <= back:
             return True
         f = (1.0 - back / d) * _SUB
-        x0, y0 = px * _SUB, py * _SUB
+        x0, y0 = (px + RING) * _SUB, (py + RING) * _SUB
         return pathing.line_clear(self._terr, _CS, x0, y0, x0 + (gx - px) * f, y0 + (gy - py) * f)
 
     def _sees(self, t: Troop, b: Building) -> bool:
@@ -925,7 +952,7 @@ class World:
             grid = self._ground_trap_grid
         # Traps are only looked at where a troop has just moved to.
         if grid is not None:
-            traps = grid[(int(t.x) + 1) * _S + int(t.y) + 1]
+            traps = grid[int(t.x + RING) * _TS + int(t.y + RING)]
             if traps is not None:
                 self._check_traps(t, traps)
 
@@ -948,8 +975,8 @@ class World:
                 t.path = path = None
                 break
             c = path[i]
-            wx = (c // _CS - 0.5) / _SUB
-            wy = (c % _CS - 0.5) / _SUB
+            wx = (c // _CS - _PAD + 0.5) / _SUB
+            wy = (c % _CS - _PAD + 0.5) / _SUB
             dx, dy = wx - t.x, wy - t.y
             d = math.sqrt(dx * dx + dy * dy)
             if d > budget:
@@ -1232,7 +1259,7 @@ class World:
     def _trip_traps(self, t: Troop) -> None:
         grid = self._air_trap_grid if t.stats.flying else self._ground_trap_grid
         if grid is not None:
-            traps = grid[(int(t.x) + 1) * _S + int(t.y) + 1]
+            traps = grid[int(t.x + RING) * _TS + int(t.y + RING)]
             if traps is not None:
                 self._check_traps(t, traps)
 

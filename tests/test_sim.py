@@ -7,6 +7,7 @@ from gymnasium.utils.env_checker import check_env
 
 from clashrl import pathing, stats
 from clashrl.basegen import generate_base
+from clashrl.baselines import FunnelAgent, RandomAgent, run_episode
 from clashrl.env import (CHALLENGE_ARMIES, DEPLOY_TYPES, FULL_ARMIES, GRID_CHANNELS,
                          ClashAttackEnv)
 from clashrl.world import TICK, World, Placement
@@ -57,6 +58,58 @@ def test_destroying_building_frees_red_zone():
     w = World([Placement("builder_hut", 20, 20)], {"barbarian": 1})
     w._damage_building(w.buildings[0], 1e9)
     assert w.can_deploy("barbarian", 20, 20)
+
+
+def test_troop_appears_exactly_where_it_is_dropped():
+    # MAP-9: no snapping and no random offset. A whole number is a tile and
+    # means its center.
+    w = World([Placement("cannon", 20, 20)], {"barbarian": 3, "lightning_spell": 1})
+    assert w.deploy("barbarian", 5.25, 7.8) and (w.troops[-1].x, w.troops[-1].y) == (5.25, 7.8)
+    assert w.deploy("barbarian", 5, 7) and (w.troops[-1].x, w.troops[-1].y) == (5.5, 7.5)
+    assert w.deploy("barbarian", np.int64(5), np.int64(7)) and (w.troops[-1].x, w.troops[-1].y) == (5.5, 7.5)
+    assert not w.can_deploy("barbarian", 19.9, 19.9)       # a point in the red zone
+    assert w.deploy("lightning_spell", 21.25, 21.75)
+    assert (w.spells_cast[-1].x, w.spells_cast[-1].y) == (21.25, 21.75)
+
+
+def test_ring_around_the_map_is_always_deployable():
+    # MAP-2: 3 tiles beyond the 44 x 44 on every side, whatever stands at the edge.
+    from clashrl.world import LEVEL_SIZE, RING
+    assert (RING, LEVEL_SIZE) == (3, 50)
+    layout = [Placement("builder_hut", 0, 20), Placement("wall", 43, 43)]
+    w = World(layout, {"barbarian": 4, "archer": 1})
+    assert not w.can_deploy("barbarian", 0, 19) and not w.can_deploy("barbarian", 43, 42)
+    for x, y in [(-1, 20), (-3, -3), (46, 46), (-0.01, 21.0), (46.99, 10.0), (20, -3), (44, 44)]:
+        assert w.can_deploy("barbarian", x, y), (x, y)
+    for x, y in [(-4, 20), (47, 20), (20, -3.01), (20.0, 47.0)]:
+        assert not w.can_deploy("barbarian", x, y), (x, y)
+    mask = w.deploy_mask()
+    full = w.deploy_mask(ring=True)
+    assert mask.shape == (44, 44) and full.shape == (50, 50)
+    assert (full[3:-3, 3:-3] == mask).all() and full.sum() == mask.sum() + 50 * 50 - 44 * 44
+    # Dropped out there, troops walk in and fight as usual.
+    assert w.deploy("barbarian", -2.5, 21.0) and w.deploy("barbarian", 46, 46)
+    assert w.deploy("archer", -3, -3)
+    assert (w.troops[1].x, w.troops[1].y) == (46.5, 46.5)
+    w.run(60)
+    assert w.destruction == 1.0
+
+
+def test_troops_walk_round_walls_through_the_ring():
+    # A wall across the whole map, edge to edge: the way round is over the ring.
+    layout = [Placement("builder_hut", 30, 20)] + [Placement("wall", 20, y) for y in range(22)]
+    layout += [Placement("wall", 20, y) for y in range(22, 44)]
+    w = World(layout, {"barbarian": 1}, mechanics=replace(stats.mechanics(), wall_cost_base=100.0))
+    barb = spawn(w, "barbarian", 16.5, 3.5)
+    hut = w.buildings[0]
+    ys = []
+
+    def arrived():
+        ys.append(barb.y)
+        return hut.hp < hut.stats.hp
+    walked(w, barb, arrived)
+    assert min(ys) < 0.0 and hut.hp < hut.stats.hp
+    assert all(b.hp == b.stats.hp for b in w.buildings[1:])
 
 
 def test_stars():
@@ -211,8 +264,8 @@ def test_path_fields_keep_up_with_the_map():
             field = fields[b.id]
             pathing.catch_up(field, w._path_log, _CS)
             for _ in range(3):
-                x, y = (int(v) for v in rng.integers(0, 2 * 44, 2))
-                q = (x + 1) * _CS + y + 1
+                x, y = (int(v) for v in rng.integers(1, _CS - 1, 2))
+                q = x * _CS + y
                 got = pathing.settle(field, w._extra, _CS, q)
                 assert got == pytest.approx(cheapest(w, b.cells, q))
                 # the parent pointers lead to the building at that cost
@@ -1328,6 +1381,52 @@ def test_env_spaces_follow_the_data():
     # Troop levels default to what the town hall's laboratory allows.
     assert env.troop_levels["wizard"] == 2 and env.troop_levels["lightning_spell"] == 4
     assert ClashAttackEnv(th_level=3).troop_levels["barbarian"] == 2
+
+
+def test_env_drops_troops_on_tile_centers():
+    env = ClashAttackEnv(th_level=3)
+    env.reset(seed=0)
+    name = next(iter(env.army))
+    cell = int(np.flatnonzero(env._cell_mask())[0])
+    x, y = env._cell_tile(cell)
+    env.step(1 + DEPLOY_TYPES.index(name) * env.G * env.G + cell)
+    troop = env.world.troops[0]
+    # one tick of walking away from the center of tile (x, y)
+    assert np.hypot(troop.x - (x + 0.5), troop.y - (y + 0.5)) <= troop.stats.speed * TICK + 1e-9
+
+
+def test_env_with_the_deploy_ring():
+    env = ClashAttackEnv(th_level=3, deploy_ring=True)
+    check_env(env, skip_render_check=True)
+    obs, _ = env.reset(seed=0)
+    assert env.G == 25 and obs["grid"].shape[1:] == (50, 50)
+    assert env.action_space.n == 1 + len(DEPLOY_TYPES) * 25 * 25
+    deployable = obs["grid"][GRID_CHANNELS.index("deployable")]
+    assert deployable[:3].all() and deployable[:, -3:].all()
+    assert (deployable[3:-3, 3:-3] == env.world.deploy_mask()).all()
+    th = next(b for b in env.world.buildings if b.stats.name == "town_hall")
+    layer = obs["grid"][GRID_CHANNELS.index("town_hall_hp")]
+    assert layer[th.x + 3, th.y + 3] == 1.0 and layer.sum() == th.size ** 2
+    # Cell 0 is the corner of the ring: the troop lands on the center of tile
+    # (-3, -3) and has walked for one tick since.
+    k = DEPLOY_TYPES.index("barbarian")
+    mask = env.action_masks()
+    assert mask[1 + k * 625] and mask[1 + k * 625 + 624]
+    obs, *_ = env.step(1 + k * 625)
+    troop = env.world.troops[0]
+    assert np.hypot(troop.x + 2.5, troop.y + 2.5) <= troop.stats.speed * TICK + 1e-9
+    assert obs["grid"][GRID_CHANNELS.index("barbarian")].sum() > 0
+    # The plain agents play it to the end.
+    for agent in (RandomAgent(seed=0), FunnelAgent()):
+        result = run_episode(env, agent, seed=1)
+        assert 0.0 <= result["destruction"] <= 1.0
+
+
+def test_env_without_the_ring_is_the_44_grid():
+    env = ClashAttackEnv(th_level=3)
+    obs, _ = env.reset(seed=0)
+    assert env.G == 22 and env.ring == 0 and obs["grid"].shape[1:] == (44, 44)
+    assert env.action_space.n == 1 + len(DEPLOY_TYPES) * 22 * 22
 
 
 def test_env_spell_action_casts_anywhere():

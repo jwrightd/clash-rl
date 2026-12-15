@@ -13,7 +13,12 @@ Action: Discrete(1 + n_deploy_types * G * G)
                     (sim advances one tick, roughly the speed of a human tap)
 The map is divided into a G x G deploy grid (default 22 -> 2x2 tile cells) to
 keep the action space small. Invalid actions are masked out via
-`action_masks()`, which sb3-contrib's MaskablePPO uses automatically.
+`action_masks()`, which sb3-contrib's MaskablePPO uses automatically. A troop
+lands on the center of the deployable tile nearest the middle of its cell.
+
+In the game troops can also be dropped on a ring 3 tiles wide around the
+44 x 44 map. `deploy_ring=True` adds it: the grid layers and the deploy grid
+then cover the whole 50 x 50 level (grid [C, 50, 50], G = 25).
 
 The unit and channel lists are built from the data files, so a troop, spell or
 defense added there shows up here without code changes. Read the sizes from
@@ -33,7 +38,7 @@ from gymnasium import spaces
 
 from . import stats
 from .basegen import generate_base
-from .world import MAP_SIZE, TICK, Placement, World
+from .world import MAP_SIZE, RING, TICK, Placement, World
 
 TROOP_TYPES = stats.troop_names()        # ground and air troops
 SPELL_TYPES = stats.spell_names()
@@ -89,6 +94,7 @@ class ClashAttackEnv(gym.Env):
         fixed_layout: list[Placement] | None = None,
         base_pool: int | None = None,
         render_mode: str | None = None,
+        deploy_ring: bool = False,
     ):
         super().__init__()
         assert MAP_SIZE % deploy_grid == 0
@@ -103,8 +109,14 @@ class ClashAttackEnv(gym.Env):
                 self.troop_levels[name] = max(1, stats.max_level_at_th(kind, name, th_level))
             else:
                 self.troop_levels[name] = max(1, min(troop_level, stats.max_level(kind, name)))
-        self.G = deploy_grid
+        # `deploy_grid` counts cells across the 44-tile map; with the ring the
+        # same cells go on over it. `size` is the side of the grid layers,
+        # `ring` how many tiles they start before tile 0.
         self.cell = MAP_SIZE // deploy_grid
+        self.ring = RING if deploy_ring else 0
+        self.size = MAP_SIZE + 2 * self.ring
+        assert self.size % self.cell == 0
+        self.G = self.size // self.cell
         self.wait_ticks = int(round(wait_seconds / TICK))
         self.star_bonus = star_bonus
         self.fixed_layout = fixed_layout
@@ -118,7 +130,7 @@ class ClashAttackEnv(gym.Env):
         self.on_tick = None
 
         self.observation_space = spaces.Dict({
-            "grid": spaces.Box(0.0, 1.0, (len(GRID_CHANNELS), MAP_SIZE, MAP_SIZE), np.float32),
+            "grid": spaces.Box(0.0, 1.0, (len(GRID_CHANNELS), self.size, self.size), np.float32),
             "vec": spaces.Box(0.0, 1.0, (len(DEPLOY_TYPES) + 3,), np.float32),
         })
         self.action_space = spaces.Discrete(1 + len(DEPLOY_TYPES) * self.G * self.G)
@@ -215,17 +227,22 @@ class ClashAttackEnv(gym.Env):
     def _cell_mask(self) -> np.ndarray:
         """Bool [G*G]: cells containing at least one deployable tile."""
         c = self.cell
-        ok = self.world.deploy_mask().reshape(self.G, c, self.G, c).any(axis=(1, 3))
+        ok = self._tile_mask().reshape(self.G, c, self.G, c).any(axis=(1, 3))
         return ok.reshape(-1)
+
+    def _tile_mask(self) -> np.ndarray:
+        """Bool [size, size]: tiles a troop can be dropped on."""
+        return self.world.deploy_mask(ring=True) if self.ring else self.world.deploy_mask()
 
     def _cell_tile(self, cell: int, name: str | None = None) -> tuple[int, int] | None:
         """A deployable tile inside a deploy cell (closest to the cell center).
         For a spell (pass its name) it is simply the cell's middle tile."""
         gx, gy = divmod(cell, self.G)
         c = self.cell
+        r = self.ring
         if name in SPELL_TYPES:
-            return gx * c + (c - 1) // 2, gy * c + (c - 1) // 2
-        mask = self.world.deploy_mask()
+            return gx * c + (c - 1) // 2 - r, gy * c + (c - 1) // 2 - r
+        mask = self._tile_mask()
         best, best_d = None, np.inf
         for i in range(c):
             for j in range(c):
@@ -233,7 +250,7 @@ class ClashAttackEnv(gym.Env):
                 if mask[x, y]:
                     d = (i - (c - 1) / 2) ** 2 + (j - (c - 1) / 2) ** 2
                     if d < best_d:
-                        best, best_d = (x, y), d
+                        best, best_d = (x - r, y - r), d
         return best
 
     def _threat_maps(self) -> tuple[np.ndarray, np.ndarray]:
@@ -241,10 +258,10 @@ class ClashAttackEnv(gym.Env):
         alive = tuple(b.id for b in self.world.buildings if b.alive and b.stats.is_defense)
         if self._threat is not None and self._threat[0] == alive:
             return self._threat[1]
-        xs = np.arange(MAP_SIZE) + 0.5
+        xs = np.arange(self.size) + 0.5 - self.ring
         gx, gy = np.meshgrid(xs, xs, indexing="ij")
-        ground = np.zeros((MAP_SIZE, MAP_SIZE), np.float32)
-        air = np.zeros((MAP_SIZE, MAP_SIZE), np.float32)
+        ground = np.zeros((self.size, self.size), np.float32)
+        air = np.zeros((self.size, self.size), np.float32)
         for b in self.world.buildings:
             if b.alive and b.stats.is_defense:
                 cx, cy = b.center
@@ -261,19 +278,20 @@ class ClashAttackEnv(gym.Env):
 
     def _obs(self) -> dict:
         w = self.world
-        grid = np.zeros((len(GRID_CHANNELS), MAP_SIZE, MAP_SIZE), np.float32)
+        r, last = self.ring, self.size - 1
+        grid = np.zeros((len(GRID_CHANNELS), self.size, self.size), np.float32)
         ch = _CHANNEL_INDEX
         for b in w.buildings:
             if not b.alive:
                 continue
-            grid[_building_channel(b.stats), b.x:b.x1, b.y:b.y1] = b.hp / b.stats.hp
+            grid[_building_channel(b.stats), b.x + r:b.x1 + r, b.y + r:b.y1 + r] = b.hp / b.stats.hp
         # Traps are deliberately absent: the attacker cannot see them.
-        grid[ch["deployable"]] = w.deploy_mask()
+        grid[ch["deployable"]] = self._tile_mask()
         grid[ch["threat_ground"]], grid[ch["threat_air"]] = self._threat_maps()
         for t in w.troops:
             if t.alive:
-                x = min(int(t.x), MAP_SIZE - 1)
-                y = min(int(t.y), MAP_SIZE - 1)
+                x = min(max(int(t.x + r), 0), last)
+                y = min(max(int(t.y + r), 0), last)
                 grid[ch[t.stats.name], x, y] += 0.2
         np.clip(grid, 0.0, 1.0, out=grid)
 
