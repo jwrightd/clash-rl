@@ -377,75 +377,123 @@ class ExemplarLibrary:
             weights[idx] *= torch.exp(-var / (2 * VARIANCE_SIGMA ** 2)).clamp_min(0.05)
         return crops, maps, weights.clamp_min(1e-3)
 
-    def match(self, image, corners) -> dict[int, tuple[np.ndarray, np.ndarray]]:
-        """Best exemplar at every anchor tile, per footprint size.
+    def match_groups(self, image, corners) -> "MatchMaps":
+        """Score every anchor tile against every exemplar, per footprint size,
+        and keep the best exemplar of each (name, level) separately.
 
-        Returns {size: (score, index)} where both arrays are (44, 44) indexed
-        [x, y]; `index` points into `self.keys[size]`. Anchors whose crop is
-        not wholly inside the picture, and anchors that resemble a
-        counter-example more than any exemplar, get score -1. Every anchor is scored
-        once in place; the promising ones are scored again a couple of pixels
-        off in each direction, to forgive small errors in the grid."""
+        Anchors whose crop is not wholly inside the picture keep score -1.
+        Every anchor is scored once in place; the promising ones are scored
+        again a couple of pixels off in each direction, to forgive small
+        errors in the grid."""
         src = to_tensor(image)
         src = torch.cat([src, torch.ones_like(src[:1])])           # 4th channel: "inside the picture"
         img = to_iso_frame(src, MapGeometry(corners), self.frame)
         img, inside = img[:3], img[3:]
         ground = ground_colour(img)
         img = with_sprite_map(torch.nn.functional.avg_pool2d(img[None], 3, stride=1, padding=1)[0], ground)
-        out = {}
+        out = MatchMaps()
         for size in self.keys:
             templates, maps, weights = self.templates(size)
+            groups = sorted({(k.name, k.level) for k in self.keys[size] if k.name != EMPTY})
+            if not groups:
+                continue
+            gindex = {g: i for i, g in enumerate(groups)}
+            # counter-examples go to an extra last column
+            gid = torch.tensor([gindex.get((k.name, k.level), len(groups)) for k in self.keys[size]])
             n = N - size + 1
             gx, gy = np.meshgrid(np.arange(n), np.arange(n), indexing="ij")
             xs, ys = gx.ravel(), gy.ravel()
-            best = torch.full((len(xs),), -1.0)
-            arg = torch.zeros(len(xs), dtype=torch.long)
-            worst = torch.full((len(xs),), -1.0)             # best counter-example
-            empty = torch.tensor([k.name == EMPTY for k in self.keys[size]])
+            best = torch.full((len(xs), len(groups) + 1), -1.0)
 
             def score(sel: np.ndarray, shift) -> None:
                 for start in range(0, len(sel), 256):
                     idx = sel[start:start + 256]
                     patches, patch_maps = split_crops(extract(img, self.frame, size, xs[idx], ys[idx], shift))
                     sims = similarity(patches, patch_maps, templates, maps, weights)
-                    if empty.any():
-                        worst[idx] = torch.maximum(worst[idx], sims[:, empty].max(dim=1).values)
-                        sims[:, empty] = -1.0
-                    b, a = sims.max(dim=1)
-                    better = b > best[idx]
-                    best[idx] = torch.where(better, b, best[idx])
-                    arg[idx] = torch.where(better, a, arg[idx])
+                    per = torch.full((len(idx), len(groups) + 1), -1.0)
+                    per.scatter_reduce_(1, gid[None, :].expand(len(idx), -1), sims, "amax", include_self=True)
+                    best[idx] = torch.maximum(best[idx], per)
 
             seen = extract(inside.expand(3, -1, -1), self.frame, size, xs, ys).mean(dim=1) > 0.995
             score(np.nonzero(seen.numpy())[0], (0, 0))
-            near = np.nonzero((best >= RESCORE_FLOOR).numpy())[0]
+            near = np.nonzero((best[:, :-1].max(dim=1).values >= RESCORE_FLOOR).numpy())[0]
             for shift in SHIFTS:
                 score(near, shift)
-            best[worst >= best] = -1.0                       # looks more like "nothing here"
-            score_map = np.full((N, N), -1.0, dtype=np.float32)
-            index_map = np.zeros((N, N), dtype=np.int64)
-            score_map[xs, ys] = best.numpy()
-            index_map[xs, ys] = arg.numpy()
-            out[size] = (score_map, index_map)
+            score_map = np.full((N, N, len(groups)), -1.0, dtype=np.float32)
+            empty_map = np.full((N, N), -1.0, dtype=np.float32)
+            score_map[xs, ys] = best[:, :-1].numpy()
+            empty_map[xs, ys] = best[:, -1].numpy()
+            out.groups[size], out.scores[size], out.empty[size] = groups, score_map, empty_map
+        return out
+
+    def match(self, image, corners) -> dict[int, tuple[np.ndarray, np.ndarray]]:
+        """Best (name, level) at every anchor tile, per footprint size.
+
+        Returns {size: (score, index)} where both arrays are (44, 44) indexed
+        [x, y]; `index` points into `match_groups(...).groups[size]`. Anchors
+        that resemble a counter-example more than any exemplar get score -1."""
+        maps = self.match_groups(image, corners)
+        out = {}
+        for size, score in maps.scores.items():
+            best, arg = score.max(axis=2), score.argmax(axis=2)
+            best[maps.empty[size] >= best] = -1.0            # looks more like "nothing here"
+            out[size] = (best, arg)
         return out
 
     def candidates(self, image, corners, floor: float = 0.3) -> list[Candidate]:
-        cands = []
-        for size, (score, index) in self.match(image, corners).items():
-            for x, y in zip(*np.nonzero(score >= floor)):
-                key = self.keys[size][int(index[x, y])]
-                cands.append(Candidate(float(score[x, y]), key.name, key.level, int(x), int(y), size))
-        return cands
+        return self.match_groups(image, corners).candidates(floor)
 
     def threshold(self, size: int) -> float:
         return self.thresholds.get(size, self.DEFAULT_THRESHOLDS.get(size, 0.45))
 
+    def all_thresholds(self, overrides: dict[int, float] | None = None) -> dict[int, float]:
+        return {**{s: self.threshold(s) for s in self.keys}, **(overrides or {})}
+
+    def town_hall_levels(self) -> list[int]:
+        """Town hall levels the library has an exemplar of."""
+        return sorted({k.level for keys in self.keys.values() for k in keys if k.name == "town_hall"})
+
     def parse(self, image, corners, thresholds: dict[int, float] | None = None) -> tuple[list[Placement], list[float]]:
-        """Screenshot + map corners -> (layout, score of each placement)."""
-        thr = {**{s: self.threshold(s) for s in self.keys}, **(thresholds or {})}
+        """Screenshot + map corners -> (layout, score of each placement).
+        `parse_with_rules` in `rules.py` does the same with the game's
+        per-town-hall limits applied; this is the plain decode."""
+        thr = self.all_thresholds(thresholds)
         cands = [c for c in self.candidates(image, corners, floor=min(thr.values(), default=0.3))
                  if c.score >= thr[c.size]]
         return decode_candidates(cands)
+
+
+@dataclass
+class MatchMaps:
+    """What `ExemplarLibrary.match_groups` found: per footprint size, the score
+    of every (name, level) at every anchor tile, and of the best counter-example."""
+
+    groups: dict[int, list[tuple[str, int]]] = field(default_factory=dict)
+    scores: dict[int, np.ndarray] = field(default_factory=dict)     # (44, 44, groups) indexed [x, y, g]; -1 = not scored
+    empty: dict[int, np.ndarray] = field(default_factory=dict)      # (44, 44): best counter-example
+
+    def levels(self, name: str) -> list[int]:
+        return sorted({lv for groups in self.groups.values() for n, lv in groups if n == name})
+
+    def candidates(self, floor: float = 0.3, allowed=None) -> list[Candidate]:
+        """One candidate per anchor and building name: its best-scoring level.
+
+        `allowed(name, level)` restricts which exemplars may be used (the
+        levels a town hall permits). An anchor where the best counter-example
+        scores at least as well as a name is not a candidate for that name."""
+        cands = []
+        for size, groups in self.groups.items():
+            score, empty = self.scores[size], self.empty[size]
+            by_name: dict[str, list[int]] = {}
+            for g, (name, level) in enumerate(groups):
+                if allowed is None or allowed(name, level):
+                    by_name.setdefault(name, []).append(g)
+            for name, gs in by_name.items():
+                sub = score[:, :, gs]
+                best, arg = sub.max(axis=2), sub.argmax(axis=2)
+                for x, y in zip(*np.nonzero((best >= floor) & (best > empty))):
+                    cands.append(Candidate(float(best[x, y]), name, groups[gs[int(arg[x, y])]][1], int(x), int(y), size))
+        return cands
 
 
 def decode_candidates(cands: list[Candidate], size_bonus: float = SIZE_BONUS) -> tuple[list[Placement], list[float]]:
