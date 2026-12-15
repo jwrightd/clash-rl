@@ -103,39 +103,70 @@ These are easy to get wrong from memory or from old guides.
 | Spring trap `delay = 0.6` s | `buildings.toml` | The wiki only says there is "a short activation delay", that speed-32 troops cross the trap unharmed and speed-24 troops sometimes do. 0.6 s with a 1 tile radius reproduces both. |
 | Air bomb `speed = 3.0` tiles/s | `buildings.toml` | Not on the wiki. Known only to be slower than a speed-32 troop (4 tiles/s). |
 | Air bomb `delay = 0.0` s | `buildings.toml` | The time it takes to rise is not given. |
-| Wall breaker `death_radius = 2.0` | `troops.toml` | The wiki gives the damage when a wall breaker is killed but not its radius; assumed equal to the normal blast radius. |
+| Wall breaker `blast_radius = 0.8`, `death_radius = 1.5` | `mechanics.toml` | The wiki's 2 tiles does not match the game data; the sim uses the radii `reference/mechanics.md` recommends (PATH-8) in place of the two values in `troops.toml`. |
+| Projectile speeds, first-hit delays, core sizes | `mechanics.toml` | Not in the reference stat tables. Each has its rule ID and confidence next to it. |
 
-## Rules the sim simplifies or assumes
+## Rules the sim follows, simplifies or assumes
 
-These are behaviors, not numbers. Each is the simplest version consistent with the
-wiki text.
+These are behaviors, not numbers. The rules themselves are written down, with
+their sources and how sure each one is, in `reference/mechanics.md`; the rule
+IDs below (TGT-4, PATH-2, ...) are from there. Every constant a rule needs is
+in `mechanics.toml`, next to its rule ID and confidence, so a recorded attack
+that disagrees can be matched by changing a number.
 
-- **Shots land instantly.** Real projectiles travel (a mortar shell takes over a
-  second at long range, so fast troops can outrun it). No travel speeds were found.
+Followed:
+
+- **Target choice** (TGT-3, TGT-4): the 3 nearest candidates by straight line,
+  then the one with the cheapest walk, where a walk costs its length plus 7 tiles
+  per wall piece on it. A candidate already in range wins outright. Favorite
+  targets narrow the candidates first.
+- **Wall cost** (PATH-2, PATH-3): going through a wall piece costs 10 tiles plus
+  up to 30 by its health, plus a small random amount fixed per piece; a piece a
+  troop has chosen is cheaper for the next 4 s; wall breakers pay half.
+- **Looking again** (PATH-5, TGT-7, U-9): when a wall piece falls the troops
+  working on walls look again; a troop out of range of its target for 6 s gives it
+  up; after a target dies a troop pauses 0.2 to 1.0 s before the next search.
+  Units look for targets at most every 0.5 s.
+- **Shots travel** (DEF-4, DEF-5, U-11): cannon, archer tower and air defense
+  shots follow their target and are wasted if it dies first; mortar and wizard
+  tower shots land where the target stood when they were fired, so they can miss,
+  and only hurt the layer (ground or air) of that target.
+- **Wind-up** (U-8, DEF-3): the first hit comes one attack period (at most 1.5 s)
+  after the target is in range, the balloon's after 0.75 s.
+- **Wall breakers** (PATH-7, PATH-8): go for the wall on the way to the nearest
+  building walls are in the way of, among the 50 nearest within 25 tiles; more
+  than 30 of them at once fall back to the nearest wall piece that has two
+  neighbors. The blast is centered on the wall piece.
+- **Building cores** (U-6, U-7): only the footprint less half a tile on every
+  side is solid (the army camp: a full tile; walls: the whole tile). Ground troops
+  measure range and "nearest" to the core, air troops center to center.
+- **Straight lines** (PATH-1): a troop with nothing in the way walks straight.
+- **Deploy area** (MAP-2, MAP-9): the 44x44 map plus a ring 3 tiles wide; a troop
+  appears exactly where it is dropped. The 44x44 size is not on the wiki pages
+  read; the reference tables take it from a 2015 news report on the update that
+  grew the village from 40x40.
+
+Simplified or assumed:
+
+- **Projectile speeds** are estimates (`mechanics.toml`); the reference tables do
+  not carry them. Troops' own ranged attacks land instantly.
+- **Range half tile** (DEF-1, U-7): the 2017 logic adds half a tile to the reach of
+  a defense and of an air troop. Not confirmed for the current game, so both are
+  switches in `mechanics.toml`, off.
+- **Where a troop stands** (TGT-6): it stops as soon as it is in range on its way
+  to the nearest point of the target; attack positions spread around a building
+  are not modeled, so troops can stand on the same spot.
+- **Paths** are searched on a half-tile grid and walked cell to cell until the
+  straight line is clear. A path search uses the wall costs of the moment it
+  started; a piece is costed again when it has lost a quarter of its health.
 - **No knockback** from mortar shells or bombs.
-- **Range** of a troop is measured to the edge of the target's footprint; range of
-  a defense from its center to the troop. "Nearest target" is straight-line
-  distance. None of these is stated on the wiki.
-- **Wall breakers** lock onto the nearest building that walls are in the way of,
-  meaning the cheapest walk to it (by the same path costs every ground troop uses)
-  breaks a wall, and blow up on the first wall on that walk. When a wall goes down
-  they check again. With no such building they hit the nearest building. The real
-  rule (walls of at least three connected segments that fully or partially enclose
-  a building) is more detailed.
 - **Spring trap** that springs after everyone has run past stays armed.
 - **Air bomb** chases the troop that triggered it, or flies to where that troop died.
-- **Lightning** lands the moment it is cast, at the center of the chosen tile.
+- **Lightning** lands the moment it is cast.
 - **Splash from troops** is centered on the point of the target's footprint nearest
-  the attacker.
-- **Pathing**: buildings block movement over their whole footprint; the cost of
-  breaking a wall versus walking around (`WALL_PENALTY`) is a guess.
-- **Deploy area**: troops can only be dropped on the 44x44 village grid. The real
-  map has an outer ring of grass around it where troops can also be dropped; its
-  width was not found anywhere. The 44x44 size is not on the wiki pages read; the
-  reference tables take it from a 2015 news report on the update that grew the
-  village from 40x40.
-- **First hit**: a troop or defense hits the moment its target is in range, then
-  once per attack period. The wiki confirms this only for the balloon.
+  the attacker and reaches buildings by their footprint.
+- **Deployment rate** (MAP-11): the environment drops one unit per 0.1 s tick. The
+  game has no limit in its logic; the rate of a held finger was not found.
 - **Not modeled**: clan castle defenders, heroes (since May 2026 the Barbarian King
   is available from town hall 4, both attacking and defending; the hero hall is in
   the data and on the bases as a plain building, the hero is not), healing, the

@@ -6,14 +6,19 @@ env.py is a thin wrapper around it.
 
 Coordinates: tile (x, y) covers [x, x+1) x [y, y+1). A building at (x, y)
 with size s covers tiles x..x+s-1, y..y+s-1. Troops have float positions.
-Grids are indexed [x, y].
+Grids are indexed [x, y]. Buildings stand on tiles 0..43; troops can also be
+dropped, and walk, on a ring RING tiles wide around them (-3 to 47).
 
-Two layers. Ground troops walk, are stopped by walls and buildings, and set
-off ground traps. Air troops fly in a straight line over everything and set
-off air traps. A defense or trap only ever touches the layers it can hit.
+Two layers. Ground troops walk, are stopped by walls and by the solid core of
+a building (its footprint less a rim they can walk through), and set off
+ground traps. Air troops fly in a straight line over everything and set off
+air traps. A defense or trap only ever touches the layers it can hit.
 
-Where the numbers and rules come from, and which ones are simplified, is
-written down in data/SOURCES.md.
+The rules of behavior (who targets what, what a wall costs, how shots travel,
+when the first hit lands) follow reference/mechanics.md; comments name its
+rule IDs (TGT-4, PATH-2, ...). Their constants are in data/mechanics.toml.
+Where the numbers come from, and which rules are simplified, is written down
+in data/SOURCES.md.
 """
 
 from __future__ import annotations
@@ -1343,7 +1348,7 @@ class World:
         self.spells_cast.append(SpellCast(sp.name, sp.level, px, py, self.time, sp.radius))
         if sp.effect == "lightning":
             # One bolt: full damage to every building and wall in the radius.
-            # ASSUMPTION: it lands the moment it is cast.
+            # Simplification: it lands the moment it is cast.
             for b in self._buildings_near(px, py, sp.radius):
                 if b.stats.lightning_immune:
                     continue

@@ -7,7 +7,9 @@
 # speed_internal game-file speed; the sim uses speed_internal / 100 tiles per second
 # flying         true = air troop: ignores walls and ground pathing, is only hit by
 #                things that can hit air, and never triggers ground traps
-# range          attack range in tiles, measured to the edge of the target footprint
+# range          attack range in tiles: for a ground troop to the solid core of the
+#                target (its footprint less half a tile, see mechanics.toml), for
+#                an air troop to its center
 # attack_speed   seconds between hits
 # targets        any | defenses | resources | walls  (favorite target; falls back to any)
 # favorite_damage_mult  damage multiplier against the favorite target
