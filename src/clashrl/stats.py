@@ -43,6 +43,7 @@ class TroopStats:
     death_radius: float = 0.0
     barracks: int = 1   # barracks level that unlocks the troop
     lab: int = 0        # laboratory level this troop level needs
+    windup: float = 0.0   # seconds from coming into range to the first hit
 
     @property
     def is_spell(self) -> bool:
@@ -94,6 +95,7 @@ class BuildingStats:
     # How a defense's shot flies (data/mechanics.toml). Speed 0 = hits at once.
     projectile_speed: float = 0.0
     projectile_homing: bool = True
+    windup: float = 0.0   # seconds from picking a target to the first shot
 
     @property
     def is_defense(self) -> bool:
@@ -116,6 +118,9 @@ class Mechanics:
     # [targeting]
     target_list_size: int
     wall_path_penalty: float
+    search_interval: float
+    retarget_delay_min: float
+    retarget_delay_max: float
     # [walls]
     wall_cost_base: float
     wall_cost_health: float
@@ -123,8 +128,19 @@ class Mechanics:
     wall_selected_discount: float
     wall_selected_time: float
     wall_cost_refresh: float
+    # [combat]
+    windup_cap: float
+    # [first_attack_delay]: unit name -> seconds
+    first_attack_delay: tuple[tuple[str, float], ...] = ()
     # [projectiles]: defense name -> (speed, homing)
     projectiles: tuple[tuple[str, float, bool], ...] = ()
+
+    def windup(self, name: str, attack_speed: float) -> float:
+        """Seconds between a unit coming into range and its first hit (U-8)."""
+        for n, delay in self.first_attack_delay:
+            if n == name:
+                return delay
+        return min(attack_speed, self.windup_cap)
 
     def projectile(self, name: str) -> tuple[float, bool]:
         for n, speed, homing in self.projectiles:
@@ -142,16 +158,21 @@ def _load(filename: str) -> dict:
 @cache
 def mechanics() -> Mechanics:
     raw = _load("mechanics.toml")
-    tgt, walls = raw["targeting"], raw["walls"]
+    tgt, walls, combat = raw["targeting"], raw["walls"], raw["combat"]
     return Mechanics(
         target_list_size=int(tgt["target_list_size"]),
         wall_path_penalty=float(tgt["wall_path_penalty"]),
+        search_interval=float(tgt["search_interval"]),
+        retarget_delay_min=float(tgt["retarget_delay_min"]),
+        retarget_delay_max=float(tgt["retarget_delay_max"]),
         wall_cost_base=float(walls["cost_base"]),
         wall_cost_health=float(walls["cost_health"]),
         wall_cost_random=float(walls["cost_random"]),
         wall_selected_discount=float(walls["selected_discount"]),
         wall_selected_time=float(walls["selected_time"]),
         wall_cost_refresh=float(walls["cost_refresh"]),
+        windup_cap=float(combat["windup_cap"]),
+        first_attack_delay=tuple((n, float(v)) for n, v in raw.get("first_attack_delay", {}).items()),
         projectiles=tuple((n, float(v["speed"]), bool(v["homing"]))
                           for n, v in raw.get("projectiles", {}).items()),
     )
@@ -232,6 +253,7 @@ def troop(name: str, level: int = 1) -> TroopStats:
         death_radius=float(raw.get("death_radius", 0.0)),
         barracks=int(raw.get("barracks", 1)),
         lab=int(lv.get("lab", 0)),
+        windup=mechanics().windup(name, attack_speed),
     )
 
 
@@ -289,6 +311,7 @@ def building(name: str, level: int = 1) -> BuildingStats:
         speed=float(raw.get("speed", 0.0)),
         projectile_speed=shot_speed,
         projectile_homing=shot_homing,
+        windup=mechanics().windup(name, attack_speed),
     )
 
 

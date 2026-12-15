@@ -53,6 +53,8 @@ class Building:
     cooldown: float = 0.0
     target: Troop | None = None
     stun: float = 0.0   # seconds left of a lightning stun
+    windup: float = 0.0     # seconds until the first shot at a newly picked target (DEF-3)
+    search_at: float = 0.0  # earliest time of the next look for a target (DEF-2)
     # Wall state for the path search (PATH-2).
     selected_until: float = -1.0   # a troop chose to break this piece: cheaper until then
     cost_noise: float = 0.0        # fixed random part of the cost of crossing it
@@ -101,7 +103,11 @@ class Troop:
     y: float
     hp: float
     target: Building | None = None
-    cooldown: float = 0.0
+    cooldown: float = 0.0   # seconds until it can hit again; equals attack_speed on the tick of a hit
+    windup: float = 0.0     # seconds until the first hit on what it just came into range of (U-8)
+    engaged: Building | None = None   # what it is winding up on or hitting
+    search_at: float | None = 0.0     # when it will next look for a target (None = not waiting)
+    last_search: float = -1e9
     blocking_wall: Building | None = None  # wall in our path we have to break first
     waypoint: tuple[float, float] | None = None   # where a walking ground troop is heading
     path: list[int] | None = None   # path cells still to walk (shared, never modified)
@@ -222,6 +228,7 @@ class World:
         self._rnd = random.Random(seed)
         self.mechanics = m = mechanics or stats.mechanics()
         self._wall_refresh = m.wall_cost_refresh
+        self._search_interval = m.search_interval
         self._list_size = m.target_list_size
         self._wall_path_penalty = m.wall_path_penalty
         self.time = 0.0
@@ -483,7 +490,7 @@ class World:
         # Small jitter so stacked troops are visually distinct.
         jx, jy = self.rng.uniform(0.3, 0.7, size=2)
         t = Troop(id=len(self.troops), stats=st, x=x + jx, y=y + jy, hp=st.hp,
-                  deployed_at=self.time)
+                  deployed_at=self.time, search_at=self.time)
         self.troops.append(t)
         self._live.append(t)
         (self._air if st.flying else self._ground).append(t)
@@ -545,7 +552,9 @@ class World:
         """Choose a target and the way to it. Favorite targets first; if none
         of them is left, any building."""
         st = t.stats
-        t.path = t.waypoint = t.blocking_wall = None
+        t.path = t.waypoint = t.blocking_wall = t.engaged = None
+        t.search_at = None
+        t.last_search = self.time
         if self._selected:
             self._expire_selected()
         pref = st.targets
@@ -722,28 +731,37 @@ class World:
     # -------------------------------------------------------------- troops
 
     def _update_troop(self, t: Troop) -> None:
-        target = t.target
+        cd = t.cooldown - TICK
+        if cd < _EPS:
+            cd = 0.0
+        t.cooldown = cd
         st = t.stats
-        if target is None or target.hp <= 0:
+        if t.search_at is not None:
+            # Standing idle until it is time to look for a target.
+            if self.time + _EPS < t.search_at:
+                return
             self._search(t)
             target = t.target
             if target is None:
+                t.search_at = self.time + self._search_interval
                 return
-        elif st.targets == "walls" and t.terrain_seen != self._terrain_version:
-            # A wall went down somewhere: look again for a building that is
-            # still walled off.
-            self._search(t)
+        else:
             target = t.target
+            if target.hp <= 0:
+                # U-9: a short idle pause after the target is destroyed.
+                m = self.mechanics
+                self._search_after(t, self._rnd.uniform(m.retarget_delay_min, m.retarget_delay_max))
+                return
+            if st.targets == "walls" and t.terrain_seen != self._terrain_version:
+                # A wall went down somewhere: look again for a building that
+                # is still walled off.
+                self._search(t)
+                target = t.target
         wall = t.blocking_wall
         if wall is not None and wall.hp <= 0:
             # The wall in the way is gone: plan the rest of the walk.
             self._route(t, target)
             wall = t.blocking_wall
-
-        cd = t.cooldown - TICK
-        if cd < _EPS:
-            cd = 0.0
-        t.cooldown = cd
 
         # In range of what it is after (the wall in the way, else the target)?
         victim = wall or target
@@ -760,11 +778,25 @@ class World:
                 dy = 0.0
         r = st.range
         if dx * dx + dy * dy <= r * r:
-            t.waypoint = None
-            if cd <= 0.0:
-                self._troop_attack(t, victim)
-                t.cooldown = st.attack_speed
+            if t.engaged is not victim:
+                # U-8: just came into range. The first hit lands one wind-up later.
+                t.engaged = victim
+                t.windup = st.windup
+                t.waypoint = None
+                return
+            w = t.windup
+            if w > 0.0:
+                w -= TICK
+                if w > _EPS:
+                    t.windup = w
+                    return
+                t.windup = 0.0
+            elif cd > 0.0:
+                return
+            self._troop_attack(t, victim)
+            t.cooldown = st.attack_speed
             return
+        t.engaged = None
 
         if st.flying:
             self._step_toward(t, target.cx, target.cy, st.speed * TICK)
@@ -777,6 +809,12 @@ class World:
             traps = grid[(int(t.x) + 1) * _S + int(t.y) + 1]
             if traps is not None:
                 self._check_traps(t, traps)
+
+    def _search_after(self, t: Troop, delay: float) -> None:
+        """Make a troop drop what it is doing and look for a target after
+        `delay` seconds, but not sooner than the search interval allows (U-9)."""
+        t.search_at = max(self.time + delay, t.last_search + self._search_interval)
+        t.blocking_wall = t.path = t.waypoint = t.engaged = None
 
     def _walk(self, t: Troop, victim: Building) -> None:
         """Move a ground troop one tick along its path, then straight at what
@@ -955,16 +993,21 @@ class World:
         rmax = st.range * st.range
         rmin = st.min_range * st.min_range
 
-        # Defenses stick to their target until it dies or leaves range.
+        # Defenses stick to their target until it dies or leaves range (DEF-2).
         if tgt is not None:
             if tgt.hp <= 0:
-                tgt = None
+                tgt = b.target = None
             else:
                 dx, dy = tgt.x - cx, tgt.y - cy
                 d = dx * dx + dy * dy
                 if d > rmax or d < rmin:
-                    tgt = None
+                    tgt = b.target = None
         if tgt is None:
+            # Look for the nearest troop in range, at most once per interval.
+            now = self.time
+            if now + _EPS < b.search_at:
+                return
+            b.search_at = now + self._search_interval
             best = math.inf
             for pool in b.pools:
                 for t in pool:
@@ -973,11 +1016,25 @@ class World:
                         d = dx * dx + dy * dy
                         if d < best and rmin <= d <= rmax:
                             best, tgt = d, t
+            if tgt is None:
+                return
             b.target = tgt
+            # DEF-3: the first shot at a new target comes one wind-up later.
+            # Splash defenses in the middle of their cycle keep their rhythm.
+            b.windup = 0.0 if st.splash_radius > 0 and cd > 0.0 else st.windup
+            return
 
-        if tgt is not None and cd <= 0.0:
-            self._fire(b, tgt)
-            b.cooldown = st.attack_speed
+        w = b.windup
+        if w > 0.0:
+            w -= TICK
+            if w > _EPS:
+                b.windup = w
+                return
+            b.windup = 0.0
+        elif cd > 0.0:
+            return
+        self._fire(b, tgt)
+        b.cooldown = st.attack_speed
 
     def _fire(self, b: Building, tgt: Troop) -> None:
         """Launch a defense's shot at a troop (DEF-4)."""
@@ -1130,5 +1187,6 @@ class World:
                 if b.hp > 0 and b.stats.is_defense:
                     b.stun = sp.stun
                     b.target = None
+                    b.search_at = 0.0   # it looks for a target as soon as the stun ends
         else:
             raise ValueError(f"unknown spell effect {sp.effect!r}")

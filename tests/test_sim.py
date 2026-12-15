@@ -86,7 +86,7 @@ def test_troops_walk_through_a_gap_instead_of_breaking_walls():
     layout += [p for p in wall_ring(18, 18, 23, 23) if (p.x, p.y) != (18, 21)]
     w = World(layout, {"barbarian": 1})
     barb = spawn(w, "barbarian", 15.5, 19.5)
-    while w.buildings[0].alive and w.time < 30:
+    while w.buildings[0].alive and w.time < 40:
         w.step()
         assert barb.blocking_wall is None
     assert not w.buildings[0].alive
@@ -340,19 +340,71 @@ def test_basegen_respects_town_hall_caps(th):
 
 # --------------------------------------------------------------- attack timing
 
-def test_attack_period_is_exact():
-    # A level 1 barbarian hits once per second for 9 damage.
+def hit_times(w, building, seconds):
+    """Times (start of the tick) at which a building lost hit points."""
+    times = []
+    for _ in range(int(round(seconds / TICK))):
+        before, now = building.hp, w.time
+        w.step()
+        if building.hp < before:
+            times.append(round(now, 1))
+    return times
+
+
+def test_first_hit_lands_one_windup_after_arriving():
+    # U-8: a level 1 barbarian standing in range hits after 1 s, then once per second.
     w = World([Placement("builder_hut", 20, 20)], {"barbarian": 1})
     spawn(w, "barbarian", 19.8, 21.0)
     hut = w.buildings[0]
-    hits = []
-    for _ in range(45):
-        before = hut.hp
+    assert hit_times(w, hut, 4.5) == [1.0, 2.0, 3.0, 4.0]
+    assert hut.hp == 250 - 4 * 9
+
+
+def test_windup_is_capped_and_then_the_attack_period_takes_over():
+    # A giant hits every 2 s, but the first hit comes 1.5 s after it arrives.
+    w = World([Placement("cannon", 20, 20)], {"giant": 1})
+    spawn(w, "giant", 19.5, 21.5)
+    assert hit_times(w, w.buildings[0], 8) == [1.5, 3.5, 5.5, 7.5]
+
+
+def test_balloon_drops_its_first_bomb_early():
+    # U-8 / AIR-2: 0.75 s after arriving (rounded up to a tick), then every 3 s.
+    w = World([Placement("cannon", 20, 20)], {"balloon": 1})
+    spawn(w, "balloon", 21.5, 21.5)
+    assert stats.troop("balloon").windup == 0.75
+    assert hit_times(w, w.buildings[0], 8) == [0.8, 3.8, 6.8]
+
+
+def test_windup_starts_when_the_troop_arrives():
+    w = World([Placement("builder_hut", 20, 20)], {"barbarian": 1})
+    barb = spawn(w, "barbarian", 15.0, 21.0)
+    hut = w.buildings[0]
+    arrived = None
+    while hut.hp == 250:
+        if arrived is None and hut.dist_to(barb.x, barb.y) <= barb.stats.range:
+            arrived = w.time
         w.step()
-        if hut.hp < before:
-            hits.append((w.time, before - hut.hp))
-    assert [round(t, 1) for t, _ in hits] == [0.1, 1.1, 2.1, 3.1, 4.1]
-    assert all(d == 9 for _, d in hits)
+    assert w.time - TICK == pytest.approx(arrived + 1.0)
+
+
+def test_troop_pauses_after_destroying_its_target():
+    # U-9: idle for 0.2 to 1.0 s before it looks for the next target.
+    pauses = []
+    for seed in range(8):
+        layout = [Placement("builder_hut", 20, 20, 1), Placement("builder_hut", 26, 20)]
+        w = World(layout, {"barbarian": 1}, seed=seed)
+        barb = spawn(w, "barbarian", 19.8, 21.0)
+        w.buildings[0].hp = 9.0
+        while w.buildings[0].alive:
+            w.step()
+        killed, pos = w.time, (barb.x, barb.y)
+        assert barb.target is w.buildings[0]            # nothing new chosen yet
+        while (barb.x, barb.y) == pos:
+            w.step()
+        assert barb.target is w.buildings[1]
+        pauses.append(w.time - TICK - killed)
+    assert all(0.2 - 1e-6 <= p <= 1.0 + TICK for p in pauses)
+    assert max(pauses) - min(pauses) > 0.2              # it is random
 
 
 def test_cooldown_equals_attack_speed_on_the_tick_of_a_shot():
@@ -369,18 +421,78 @@ def test_cooldown_equals_attack_speed_on_the_tick_of_a_shot():
             fired.append(tick)
         if g.hp < before:
             hit.append(tick)
-    assert fired == [0, 8, 16, 24, 32]   # every 0.8 s, starting on the first tick
+    # DEF-3: first shot one wind-up (0.8 s) after picking the target, then every 0.8 s.
+    assert fired == [8, 16, 24, 32]
     assert hit == [f + 5 for f in fired]
 
 
+def test_troop_cooldown_equals_attack_speed_only_on_the_tick_of_a_hit():
+    w = World([Placement("builder_hut", 20, 20)], {"barbarian": 1})
+    barb = spawn(w, "barbarian", 19.8, 21.0)
+    hut = w.buildings[0]
+    for _ in range(45):
+        before = hut.hp
+        w.step()
+        assert (barb.cooldown == barb.stats.attack_speed) == (hut.hp < before)
+
+
+def fire_ticks(w, defense, seconds):
+    times = []
+    for _ in range(int(round(seconds / TICK))):
+        now = w.time
+        w.step()
+        if defense.cooldown == defense.stats.attack_speed:
+            times.append(round(now, 1))
+    return times
+
+
+def test_mortar_winds_up_once_then_keeps_its_rhythm():
+    # DEF-3: 1.5 s to the first shell, then one per 5 s, also across a change of target.
+    w = World([Placement("mortar", 20, 20)], {"giant": 2})
+    a = pin(spawn(w, "giant", 29.5, 21.5))
+    pin(spawn(w, "giant", 30.5, 21.5))
+    mortar = w.buildings[0]
+    assert fire_ticks(w, mortar, 3.0) == [1.5]
+    w._damage_troop(a, 1e9)                       # the target dies in the middle of the cycle
+    assert fire_ticks(w, mortar, 9.0) == [6.5, 11.5]
+
+
+def test_cannon_winds_up_again_on_a_new_target():
+    w = World([Placement("cannon", 20, 20)], {"giant": 2})
+    a = pin(spawn(w, "giant", 15.0, 21.5))
+    pin(spawn(w, "giant", 14.5, 21.5))
+    cannon = w.buildings[0]
+    assert fire_ticks(w, cannon, 2.0) == [0.8, 1.6]
+    w._damage_troop(a, 1e9)
+    # Picks the other giant on the next tick (2.0), fires 0.8 s later, not at 2.4.
+    assert fire_ticks(w, cannon, 2.0) == [2.8, 3.6]
+
+
+def test_idle_defense_looks_for_targets_twice_a_second():
+    # DEF-2: a troop that appears in range is noticed at the next search.
+    w = World([Placement("cannon", 20, 20)], {"giant": 1})
+    cannon = w.buildings[0]
+    w._alive = 1                                  # make the cannon search with nobody there
+    w.run(0.2)
+    w._alive = 0
+    pin(spawn(w, "giant", 15.0, 21.5))            # appears at 0.2, between two searches
+    assert fire_ticks(w, cannon, 2.0) == [1.3, 2.1]   # seen at 0.5, first shot 0.8 s later
+
+
 # --------------------------------------------------------------- projectiles
+
+def run_until_shot(w, limit=10.0):
+    """Step until a projectile is in the air; returns it."""
+    while not w.projectiles and w.time < limit:
+        w.step()
+    return w.projectiles[0]
+
 
 def test_shots_in_flight_are_listed_for_the_replay():
     w = World([Placement("mortar", 20, 20)], {"barbarian": 1})
     pin(spawn(w, "barbarian", 29.5, 21.5))
     assert w.projectiles == []
-    w.step()
-    (shell,) = w.projectiles
+    shell = run_until_shot(w)
     assert shell.kind == "mortar" and shell.splash == 1.5
     assert (shell.target_x, shell.target_y) == (29.5, 21.5)
     assert shell.y == 21.5 and 21.5 < shell.x < 23.0      # just left the mortar, 5 tiles/s
@@ -406,10 +518,12 @@ def test_mortar_shell_misses_a_troop_that_walked_on():
     # A troop that stands still is hit.
     w = World(layout, {"goblin": 1})
     stander = pin(spawn(w, "goblin", 21.5, 28.5))
-    w.run(1.3)
-    assert stander.hp == stander.stats.hp           # the shell is still in the air
+    fired = run_until_shot(w).fired_at
+    w.run(1.2)
+    assert stander.hp == stander.stats.hp           # 7 tiles at 5 tiles/s: still in the air
     w.run(0.3)
     assert stander.hp == stander.stats.hp - 20
+    assert fired == pytest.approx(1.5)
 
 
 def test_cannonball_follows_its_target():
@@ -425,8 +539,7 @@ def test_single_target_shot_at_a_dead_unit_is_wasted():
     w = World([Placement("cannon", 20, 20)], {"archer": 2})
     a = pin(spawn(w, "archer", 12.6, 21.5))
     b = pin(spawn(w, "archer", 12.6, 21.5))
-    w.run(0.3)
-    (ball,) = w.projectiles
+    ball = run_until_shot(w)
     assert ball.target is a
     w._damage_troop(a, 1e9)
     w.step()
@@ -439,9 +552,9 @@ def test_splash_shell_still_lands_after_its_target_died():
     w = World([Placement("mortar", 20, 20)], {"barbarian": 2})
     a = pin(spawn(w, "barbarian", 29.5, 21.5))
     b = pin(spawn(w, "barbarian", 30.0, 21.5))
-    w.run(0.5)
+    run_until_shot(w)
     w._damage_troop(a, 1e9)
-    w.run(1.5)
+    w.run(1.7)
     assert b.hp == b.stats.hp - 20
 
 
@@ -519,14 +632,14 @@ def test_wizard_tower_splash_stays_on_the_layer_of_its_target():
     giant = pin(spawn(w, "giant", 26.0, 21.5))          # the nearest: gets shot at
     other = pin(spawn(w, "giant", 26.5, 21.9))
     balloon = pin(spawn(w, "balloon", 26.5, 21.5))
-    w.run(3)
+    w.run(4)
     assert giant.hp < giant.stats.hp and giant.hp == other.hp
     assert (giant.stats.hp - giant.hp) % 14.3 == pytest.approx(0, abs=1e-6)
     assert balloon.hp == balloon.stats.hp
     # With only the balloon in range, the balloon is what gets hit.
     w = World([Placement("wizard_tower", 20, 20)], {"balloon": 1})
     balloon = pin(spawn(w, "balloon", 26.5, 21.5))
-    w.run(3)
+    w.run(4)
     assert balloon.hp < balloon.stats.hp
 
 

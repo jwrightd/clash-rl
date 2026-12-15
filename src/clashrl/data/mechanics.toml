@@ -18,6 +18,15 @@ target_list_size = 3
 # piece its path crosses. Hard-coded 3584 units (7 tiles) in the 2017 logic.
 wall_path_penalty = 7.0
 
+# U-9 / DEF-2 [likely]: a unit looks for a target at most once per this many
+# seconds. A defense with nothing in range therefore notices a troop that walks
+# in up to this much later.
+search_interval = 0.5
+# U-9 [likely]: after its target is destroyed a troop stands idle for a random
+# time between these two before it looks for the next one.
+retarget_delay_min = 0.2
+retarget_delay_max = 1.0
+
 [walls]
 # PATH-2 / PATH-3 [likely]: what crossing one wall piece costs the path search, in
 # tiles of walking: cost_base + cost_health * (hp / max hp), so about 40 tiles for
@@ -41,6 +50,20 @@ selected_time = 4.0
 # Smaller is closer to the game, which costs walls at the moment of each search,
 # and slower.
 cost_refresh = 0.25
+
+[combat]
+# U-8 / DEF-3 [likely]: the first hit on a new target lands one wind-up after the
+# unit comes into range (a defense: after it picks the target), then hits repeat
+# at the attack interval. The wind-up is the whole interval, but at most this
+# long: barbarian 1.0 s, giant 1.5 s then every 2.0 s, cannon 0.8 s, mortar 1.5 s
+# then every 5 s. Splash defenses keep their rhythm when they change target
+# instead of winding up again (RESTART_ATTACK_TIMER_ON_AREA_DAMAGE_TURRETS false).
+windup_cap = 1.5
+
+# U-8 / AIR-2 [likely]: units whose first hit on a new target comes sooner than a
+# full wind-up (game data NewTargetAttackDelay), in seconds.
+[first_attack_delay]
+balloon = 0.75
 
 # DEF-4 [likely]: shots travel. Speed in tiles per second and whether the shot
 # follows its target, from the game data table projectiles.csv (Speed,
