@@ -151,12 +151,15 @@ class ClashAttackEnv(gym.Env):
             layout = self._pool_cache[s]
         else:
             layout = generate_base(self.th_level, self.np_random)
-        self.world = World(layout, self.army, self.troop_levels,
-                           seed=int(self.np_random.integers(1 << 31)))
+        self.world = World(layout, self.army, self.troop_levels, seed=self._world_seed())
         self._threat = None
         self._prev_destruction = 0.0
         self._prev_stars = 0
         return self._obs(), self._info()
+
+    def _world_seed(self) -> int:
+        """Seed for the next episode's simulator. Subclasses may pin it."""
+        return int(self.np_random.integers(1 << 31))
 
     def step(self, action: int):
         w = self.world

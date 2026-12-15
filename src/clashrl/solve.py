@@ -78,7 +78,7 @@ def make_plan(army: dict[str, int], troop_level: Levels, sim_seed: int,
         "troop_level": troop_level,
         "sim_seed": int(sim_seed),
         "deploys": [{"t": _seconds(_tick(d["t"])), "troop": str(d["troop"]),
-                     "x": int(d["x"]), "y": int(d["y"])} for d in deploys],
+                     "x": _coord(d["x"]), "y": _coord(d["y"])} for d in deploys],
         "result": result,
     }
 
@@ -179,8 +179,14 @@ def _run_deploys(w: World, deploys: Iterable[tuple[int, str, int, int]],
     return w
 
 
-def _plan_events(plan: dict) -> list[tuple[int, str, int, int]]:
-    events = [(_tick(d["t"]), d["troop"], int(d["x"]), int(d["y"])) for d in plan["deploys"]]
+def _coord(v):
+    """A deploy coordinate as the sim reads it: a whole number names a tile
+    (its center), a float is the exact point."""
+    return int(v) if isinstance(v, (int, np.integer)) else float(v)
+
+
+def _plan_events(plan: dict) -> list[tuple[int, str, float, float]]:
+    events = [(_tick(d["t"]), d["troop"], _coord(d["x"]), _coord(d["y"])) for d in plan["deploys"]]
     # Stable: deploys on the same tick keep the order they were written in.
     return sorted(events, key=lambda e: e[0])
 
@@ -236,23 +242,22 @@ class PlanRecordingEnv(ClashAttackEnv):
         self.sim_seed: int | None = None
         self.deploys: list[dict] = []
 
+    def _world_seed(self) -> int:
+        self.sim_seed = (super()._world_seed() if self._pinned_sim_seed is None
+                         else int(self._pinned_sim_seed))
+        return self.sim_seed
+
     def reset(self, *, seed: int | None = None, options: dict | None = None):
         out = super().reset(seed=seed, options=options)
         w = self.world
-        self.sim_seed = (int(self.np_random.integers(1 << 31))
-                         if self._pinned_sim_seed is None else int(self._pinned_sim_seed))
-        # The world's seed is only used for the landing spot inside the tile,
-        # at deploy time, so swapping the generator now is the same as having
-        # built the world with this seed.
-        w.rng = np.random.default_rng(self.sim_seed)
         self.deploys = deploys = []
         inner = w.deploy
 
-        def deploy(name: str, x: int, y: int) -> bool:
+        def deploy(name: str, x: float, y: float) -> bool:
             ok = inner(name, x, y)
             if ok:
                 deploys.append({"t": _seconds(_tick(w.time)), "troop": name,
-                                "x": int(x), "y": int(y)})
+                                "x": _coord(x), "y": _coord(y)})
             return ok
 
         w.deploy = deploy

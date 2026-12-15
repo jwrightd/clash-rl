@@ -55,7 +55,10 @@ Corners are the pixel positions of tile corners (0,0), (44,0), (44,44), (0,44).
 ```
 
 **Attack plan** (written by the solver): everything needed to replay the attack
-exactly. `x, y` is the tile the troop is dropped on, `t` is seconds from start.
+exactly. `x, y` is where the unit is dropped: a whole number names a tile (its
+center), a decimal is the exact point. `t` is seconds from start. A spell is a
+deploy whose `troop` is the spell's name. `troop_level` is one level for all
+units or a `{name: level}` table. `sim_seed` is the simulator's seed.
 
 ```json
 {"army": {"giant": 4, "archer": 20}, "troop_level": 3, "sim_seed": 0,

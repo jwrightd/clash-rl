@@ -85,14 +85,16 @@ def test_env_episode_replays_exactly(th):
         assert len(plan["deploys"]) == used
 
 
-def test_recorded_deploys_are_tiles_and_tick_times():
+def test_recorded_deploys_are_points_on_the_map_and_tick_times():
     layout = base(2)
     env = S._make_env(layout, *defaults(layout))
     plan = play(env, RandomAgent(3), 3)["plan"]
     times = [d["t"] for d in plan["deploys"]]
     assert times == sorted(times)
     for d in plan["deploys"]:
-        assert isinstance(d["x"], int) and isinstance(d["y"], int)
+        # The env taps an exact point near the tile's center; the plan keeps it.
+        assert isinstance(d["x"], (int, float)) and isinstance(d["y"], (int, float))
+        assert -3 <= d["x"] <= 47 and -3 <= d["y"] <= 47
         assert d["troop"] in plan["army"]
         assert abs(d["t"] / TICK - round(d["t"] / TICK)) < 1e-6
 
