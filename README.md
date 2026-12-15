@@ -1,49 +1,88 @@
 # clash-rl
 
-A Clash of Clans–style attack simulator, plus a reinforcement learning agent
-that teaches itself to attack bases. The long-term goal is a 1:1 recreation of
-the real attack mechanics. The other goal is learning RL by building it.
+Give it a screenshot of a Clash of Clans base, and it rebuilds the base in a
+simulator that follows the real attack rules, then searches for an attack that
+3-stars it. That is the goal; [PLAN.md](PLAN.md) has the milestones and where
+each one stands. The other goal is learning reinforcement learning by building it.
+
+```
+screenshot -> parser -> layout.json -> simulator <-> solver -> plan.json + replay
+```
+
+It covers Town Hall 1 to 5 today and grows one town hall at a time. All art in
+the viewer and editor is original and drawn in code. No game assets are in
+this repository, and screenshots stay out of it (`data/screenshots/` is ignored).
 
 ## Quickstart
 
 ```bash
-uv sync                                                  # install deps (Python 3.12)
-uv run pytest                                            # sim + env tests
-uv run python scripts/watch.py --agent random            # watch a random attacker
+uv sync                                                  # install (Python 3.12)
+uv run pytest                                            # all tests
+
+# attack a base
+uv run python scripts/solve.py --layout bases/th3_spread.json --army full
+uv run python scripts/replay.py --agent random --layout bases/th5_compartment.json --army full
+
+# build or fix a base by hand in the browser
+uv run python scripts/editor.py --layout bases/th4_compartment.json
+
+# read a base from a screenshot (put screenshots in data/screenshots/ first)
+uv run python scripts/train_parser.py --labels data/labels --exemplars models/exemplars.pt
+uv run python scripts/parse_screenshot.py data/screenshots/base.jpg --out layout.json --overlay check.png
+
+# reinforcement learning
+uv run python scripts/train.py --steps 1_000_000         # train a general attacker
 uv run python scripts/evaluate.py                        # baseline scores
-uv run python scripts/train.py --steps 1_000_000         # train (~35 min on M4 Pro)
-uv run tensorboard --logdir runs                         # live training curves
-uv run python scripts/evaluate.py models/ppo_th3/final.zip
-uv run python scripts/watch.py --agent models/ppo_th3/final.zip
-uv run python scripts/replay.py --agent random --agent models/spatial_th3/final.zip
+uv run tensorboard --logdir runs                         # training curves
+
+# data checks
+uv run python scripts/check_reference.py                 # sim data vs reference tables
+uv run python -m clashrl.layouts check bases/*.json      # are these legal bases?
 ```
 
-`scripts/replay.py` records attacks tick by tick into `renders/replay.html`, a
-self-contained viewer with an isometric, Clash-style look (original art drawn in
-code, no game assets): play/pause/scrub, zoom/pan, step frame by frame, a destruction
-timeline with deploy markers, a clickable deploy log, and overlays (red zone,
-defense ranges, defense shots, troop targets). Add `:sampled` to a model path to
-sample its actions instead of taking the argmax, and `--fixed-base SEED` to
-replay one specific base.
+- **`scripts/solve.py`** searches for a 3-star attack on one base and writes
+  `plan.json` (every drop, replayable exactly), the layout and a replay into
+  `renders/solve_NAME/`.
+- **`scripts/replay.py`** records attacks into a self-contained HTML viewer with
+  an isometric look: play, scrub, zoom, a destruction timeline, a deploy log, and
+  overlays for the red zone, defense ranges, shots, targets and hidden traps.
+- **`scripts/editor.py`** opens a browser editor that places buildings and traps
+  on the 44x44 map and checks them against the town hall's limits.
+- **`scripts/parse_screenshot.py`** finds the map grid in a screenshot on its
+  own, matches buildings against labelled examples in `data/labels/`, and writes
+  a layout plus an overlay picture to check it by eye.
+
+## Where it stands
+
+| Part | State |
+|---|---|
+| Simulator | Town Hall 1-5: 7 troops, lightning spell, 5 defenses, 3 traps, air units. All 311 compared stats match the reference tables (`scripts/check_reference.py`, enforced by a test). Rules follow `reference/mechanics.md`; `src/clashrl/data/SOURCES.md` lists each rule and how sure it is. Heroes and clan castle troops are not in yet. |
+| Screenshot parser | Works end to end on real screenshots with no clicks. On 7 labelled Town Hall 3-5 screenshots, each tested with its own examples held out: 90% of buildings found on the right tile with the right type, 95% of what it reports is right. The target is 95% found. |
+| Solver | Finds and replays 3-star plans by search. Its measurements predate the latest rule changes, which made attacks harder, and are being redone. |
+| General RL attacker | Trained on random bases it barely beats random play on bases it has not seen (see below). The plan is to use it as a starting point for the per-base solver, not as the solver. |
 
 ## Layout
 
 ```
 src/clashrl/
-  data/troops.toml      every troop number (hp, dps, speed, range, ...) per level
-  data/buildings.toml   every building number per level
-  stats.py              loads the TOML into typed stats
+  data/                 every troop, building, spell and rule number (TOML) + SOURCES.md
+  stats.py              loads the data into typed stats
   world.py              the simulation engine: no RL in here
-  pathing.py            flow-field pathfinding (walls, gaps, obstacles)
-  basegen.py            random base layouts per town hall level, JSON save/load
+  pathing.py            walking cost and paths (walls, gaps, building cores)
+  layouts.py            town hall limits, layout checks, realistic base styles
+  basegen.py            random base layouts, JSON save/load
   env.py                Gymnasium wrapper: observations, actions, reward, masking
   policy.py             CNN feature extractor for PPO
   baselines.py          random + scripted agents to compare against
-  render.py             pygame drawing
+  solve.py              per-base attack search, plan files, plan replay
+  vision/               screenshot parser: grid detection, matcher, labels, overlay
   replay.py             record attacks -> standalone HTML replay viewer
-  replay_viewer.html    the viewer template (canvas, no dependencies)
-scripts/
-  train.py  evaluate.py  watch.py  replay.py
+  replay_viewer.html, editor.html, web/    viewer and editor (canvas, no dependencies)
+scripts/                train, evaluate, watch, replay, editor, solve,
+                        parse_screenshot, train_parser, check_reference, generalization
+bases/                  28 realistic bases, Town Hall 1-5, six styles each
+data/labels/            labelled screenshots (labels only, no pictures)
+reference/              sourced stat tables through Town Hall 10 and the rules spec
 tests/
 ```
 
@@ -53,80 +92,62 @@ and data files. RL work happens in env/policy/training.
 
 ## How the sim works
 
-- 44×44 tile map (same as the real village), fixed 0.1 s ticks, 3-minute attack.
+- 44x44 tile map, fixed 0.1 s ticks, 3-minute attack.
 - **Red zone:** you can't deploy on or within 1 tile of a live building.
   Destroyed buildings free their area.
-- **Troop AI:** each troop picks the nearest building matching its preference
-  (giants → defenses, wall breakers → walls, others → anything), then walks a
-  flow field to it. Walls are passable at an extra cost, so troops use a nearby
-  gap but break through if the detour is long. A troop that walks into a wall
-  attacks it.
-- **Defenses:** they lock onto the nearest troop in range (mortars have a minimum
-  range and splash) and stay on it until it dies or leaves range.
+- **Troop AI:** a troop looks at the 3 nearest buildings of the kind it prefers
+  (giants and balloons: defenses, goblins: resources, wall breakers: walls) and
+  takes the one that is cheapest to walk to. Walls can be walked through at a
+  cost that falls as the wall loses health, so troops use a gap when one is near
+  and break through when the detour is long. Attacks have a wind-up, and troops
+  pause briefly after a kill.
+- **Defenses:** they lock onto the nearest troop in range. Shots travel; mortar
+  and wizard tower shells land where the target stood, so moving troops can
+  dodge them. Splash punishes clumped troops.
+- **Traps** are hidden until triggered. **Spells** are cast like a deploy.
 - **Scoring:** destruction % counts buildings, not HP, and walls don't count.
   Stars come from 50%, the town hall, and 100%.
+
+Every tunable rule constant is in `src/clashrl/data/mechanics.toml` with its
+rule ID and confidence.
 
 ## The RL setup
 
 | | |
 |---|---|
-| **Observation** | 12 map layers (walls, HP of each building type, where you can deploy, a defense "threat" heatmap, troop density per type) + a vector (troops left, time left, destruction, stars) |
-| **Action** | `wait 1s`, or `deploy troop k into cell c`. The map is split into a 22×22 grid of deploy cells → 1937 discrete actions |
-| **Masking** | invalid actions (red zone, troops you've run out of) get probability 0 via `MaskablePPO` |
-| **Reward** | Δdestruction (sums to 0–1) + 0.25 per star |
-| **Episode** | one attack on a freshly generated base. Once the army is fully deployed, the rest plays out instantly |
+| **Observation** | 19 map layers (walls, building health by type, where you can deploy, ground and air threat, troop density per type) + a vector of 11 numbers (units left, time left, destruction, stars) |
+| **Action** | `wait 1s`, or `deploy unit k into cell c`. The map is split into a 22x22 grid of deploy cells, with 8 unit kinds at Town Hall 5: 3873 discrete actions |
+| **Masking** | invalid actions (red zone, units you've run out of) get probability 0 via `MaskablePPO` |
+| **Reward** | change in destruction (sums to 0-1) + 0.25 per star |
+| **Episode** | one attack. Once the army is fully deployed, the rest plays out instantly |
 | **Algorithm** | PPO (sb3-contrib `MaskablePPO`) with a small CNN |
 
-**Balance note:** with a full TH3 army, even random deployment 3-stars, so the
-default army is deliberately small (`CHALLENGE_ARMIES` in env.py). How you deploy
-has to matter, or there's nothing to learn.
+The env's default army is deliberately small (`CHALLENGE_ARMIES` in env.py) so
+that how you deploy matters; `FULL_ARMIES` fills the camps.
 
-## Results
+## Results from the first version of the sim
 
-Evaluated on 100 bases never seen in training (`scripts/evaluate.py`, seeds 10000+).
+These numbers are from the first, simpler rule set (Town Hall 3, four troops,
+two defenses). They are kept for what they taught; the models no longer fit the
+current environment. Evaluated on 100 bases never seen in training.
 
-| agent | destruction | stars | 3★ rate | town hall taken |
-|---|---|---|---|---|
-| random | 65.2% | 1.03 | 0% | 8% |
-| funnel (scripted: everything at one spot) | 10.6% | 0.40 | 2% | 33% |
-| flat PPO, 215k steps (stopped) | ~67% | 1.04 | 0% | — |
-| spatial PPO, 1M steps, sampled actions | 70.8% | 1.09 | 0% | 9% |
-| spatial PPO, 1M steps, argmax actions | 49.2% | 0.68 | 2% | 15% |
-| fixed-base PPO, 300k steps, on its own base | 100% | 3.00 | 100% | 100% |
-| fixed-base PPO, 300k steps, on unseen bases (sampled) | 57.0% | 0.96 | 0% | 21% |
+| agent | destruction | stars | 3★ rate |
+|---|---|---|---|
+| random | 65.2% | 1.03 | 0% |
+| funnel (scripted: everything at one spot) | 10.6% | 0.40 | 2% |
+| spatial PPO, 1M steps, sampled actions | 70.8% | 1.09 | 0% |
+| spatial PPO, 1M steps, argmax actions | 49.2% | 0.68 | 2% |
+| fixed-base PPO, 300k steps, on its own base | 100% | 3.00 | 100% |
+| fixed-base PPO, 300k steps, on unseen bases (sampled) | 57.0% | 0.96 | 0% |
 
-What we learned so far:
-- **Flat policy: no learning.** Explained variance stayed around 0. The critic
-  couldn't predict returns, and the 256-wide bottleneck couldn't express spatial
-  choices. Logs are in `runs/flat_attempt/`.
-- **Spatial policy: slow, real learning.** It beats random, but only a little after 1M steps.
-- **Argmax is worse than sampling.** The greedy policy has learned a sensible troop
-  *order* (giants → wall breakers → archers → barbarians) but drops everything on
-  one cell, which the mortar's splash punishes. Spreading out only happens through
-  the policy's randomness. It hasn't learned to spread troops on purpose yet.
-- **Sanity check passed, generalization failed.** Trained on one fixed base
-  (`--fixed-base 7`), the agent 3-stars it every time, so the pipeline can learn.
-  On unseen bases the same agent is *worse* than random: it memorized one layout.
-- Open next steps: train longer (5–10M), reward shaping, curriculum from fixed
-  bases to random ones, more base diversity per batch.
-
-## Roadmap to a 1:1 attack sim
-
-The engine is written so that most of this is data entry plus small, isolated
-mechanics. Search the code for `ASSUMPTION` and `TODO(fidelity)` to find
-every known simplification.
-
-- [ ] Calibrate every stat in `data/*.toml` against the wiki, all levels
-- [ ] Movement speed conversion (`stats.SPEED_TO_TILES`) from real footage
-- [ ] Real tick rate, plus first-attack delays and projectile travel time
-- [ ] Exact targeting rules (the real game's "nearest", retarget timing, the giant/defense preference)
-- [ ] Wall pathing cost (`pathing.WALL_PENALTY`) matched to real behavior around gaps
-- [ ] Whether walls create a red zone, per-TH wall caps
-- [ ] Traps (bombs, spring traps), clan castle defending troops
-- [ ] Air troops/defenses (balloons, minions, air defense), then spells
-- [ ] Heroes and abilities
-- [ ] Import real base layouts (layouts are already plain JSON: `basegen.save_layout` / `load_layout`)
-- [ ] Golden tests: record real attacks (troop drop times/places → result) and assert the sim matches
+- **One base can be learned, a general attacker is hard.** Trained on one fixed
+  base the agent 3-stars it every time; on unseen bases the same agent is worse
+  than random. That is why the solver works per base.
+- **Argmax is worse than sampling.** The greedy policy learned a sensible troop
+  order but drops everything on one cell, which splash punishes.
+- A longer experiment (`scripts/generalization.py`: 1, 10, 100, 1000 or unlimited
+  training bases) is running; so far the gap between training bases and unseen
+  bases closes by 1000 bases, with both barely above random.
 
 ## RL learning path
 
@@ -143,7 +164,7 @@ Suggested order, each step a self-contained project:
    understand advantages, GAE, clipping and entropy.
 5. **Better architecture:** a fully-convolutional policy that outputs a logit
    *per map cell* (like AlphaStar/MuZero spatial heads) instead of a flat
-   1937-way layer. It should learn much faster.
+   layer with thousands of outputs. It should learn much faster.
 6. **Curriculum:** TH1 → TH4, growing army, harder bases. Generalization tests
    on unseen layouts.
 7. **Self-play:** a second agent that *builds* bases to beat the attacker.
