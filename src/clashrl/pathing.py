@@ -3,11 +3,11 @@
 The search runs on a grid of half-tile cells, because only the core of a
 building is solid (its footprint less a half-tile rim) while walls fill their
 whole tile. For each target building there is one
-`Field`: a reverse Dijkstra from the target outward, so every troop heading
-for that building shares one search. A field is filled lazily: `settle` runs
-the search only until the cell that was asked about is final, and picks up
-where it stopped when a farther cell is asked about later. Most questions come
-from troops standing close to the building, so most fields stay small.
+`Field`: a search from the target outward, so every troop heading for that
+building shares one search. A field is filled lazily: `settle` runs the search
+(A*, aimed at the cell that was asked about) only until that cell is final,
+and picks up where it stopped when another cell is asked about later. Troops
+of a group ask from the same side, so most fields stay small.
 
 Cell rules:
   * free cells:      cost of the step (STEP straight, DIAG diagonal)
@@ -19,6 +19,12 @@ Cell rules:
   * diagonal steps:  always allowed when the destination can be entered. In the
                      real game troops slip between two walls that only touch at
                      a corner, so a diagonal line of walls closes nothing.
+
+Fields are kept when the map changes. Everything that happens in a battle
+makes walking cheaper (a building or wall is destroyed, a wall is damaged or
+chosen by a troop), and a search that is already under way can take a cheaper
+cell in by looking at its neighbors again; `catch_up` does that. Only a wall
+getting more expensive again needs fresh fields.
 
 Grids are flat lists with a one-cell border of blocked cells, so the loops need
 no bounds checks: index `(cx + 1) * stride + (cy + 1)`.
@@ -44,37 +50,105 @@ def stride(cells: int) -> int:
     return cells + 2
 
 
+# How far (in cells) a question may be from the point a field's search is
+# aimed at before the search is aimed again.
+REFOCUS = 2 * SUB
+
+_COORDS: dict[int, tuple[list[int], list[int]]] = {}
+
+
+def coords(s: int) -> tuple[list[int], list[int]]:
+    """(cell x, cell y) of every flat index of a grid with stride `s`."""
+    if s not in _COORDS:
+        _COORDS[s] = ([i // s for i in range(s * s)], [i % s for i in range(s * s)])
+    return _COORDS[s]
+
+
 class Field:
     """Walking cost from every cell to one building, filled on demand.
 
     dist[i]    cost from cell i to the building (INF = not reached yet,
                NO_ENTRY = blocked). The building's own cells are 0.
     parent[i]  the next cell on the cheapest way from i to the building.
+    heap       cells still to look at, as (cost + estimate of the rest of the
+               way to the focus, cost, cell).
+    focus      the cell the search is aimed at (fx, fy are its coordinates).
     plans      scratch space for the caller: results already worked out from
                this field, by start cell.
+    seen       how many entries of the caller's change log are worked in.
     """
 
-    __slots__ = ("dist", "parent", "heap", "plans")
+    __slots__ = ("dist", "parent", "heap", "plans", "seen", "goals", "fx", "fy")
 
-    def __init__(self, template: list[float], goals: list[int]):
+    def __init__(self, template: list[float], goals: list[int], seen: int = 0):
+        self.seen = seen
         self.dist = dist = template[:]
         self.parent = [-1] * len(dist)
         for g in goals:
             dist[g] = 0.0
-        self.heap = [(0.0, g) for g in goals]
+        self.goals = goals
+        self.heap: list[tuple[float, float, int]] = []
+        self.fx = self.fy = -1
         self.plans: dict = {}
+
+
+def _aim(field: Field, s: int, qx: int, qy: int) -> None:
+    """Point the search of a field at cell (qx, qy): re-sort what is still to
+    look at by how promising it is for getting there."""
+    xs, ys = coords(s)
+    dist = field.dist
+    k = DIAG - STEP
+    if field.fx < 0:
+        entries = [(0.0, g) for g in field.goals]
+    else:
+        entries = [(g, i) for _, g, i in field.heap if g <= dist[i]]
+    heap = []
+    for g, i in entries:
+        dx = xs[i] - qx
+        if dx < 0:
+            dx = -dx
+        dy = ys[i] - qy
+        if dy < 0:
+            dy = -dy
+        heap.append((g + (dx * STEP + dy * k if dx > dy else dy * STEP + dx * k), g, i))
+    heapq.heapify(heap)
+    field.heap = heap
+    field.fx, field.fy = qx, qy
 
 
 def settle(field: Field, extra: list[float], s: int, q: int) -> float:
     """Run the search until the cost of cell `q` is final, and return it
-    (INF if there is no way, NO_ENTRY if `q` itself is blocked)."""
-    dist, parent, heap = field.dist, field.parent, field.heap
-    pop, push = heapq.heappop, heapq.heappush
+    (INF if there is no way, NO_ENTRY if `q` itself is blocked).
+
+    The search is A*: it works toward the field's focus first, so a question
+    from one side of the map does not fill in the other side. A question near
+    the focus reuses it with some slack in the stopping rule; one farther away
+    moves the focus.
+    """
+    dist = field.dist
+    if dist[q] < 0.0:
+        return dist[q]
+    xs, ys = coords(s)
+    qx, qy = xs[q], ys[q]
     step, diag = STEP, DIAG
+    k = diag - step
+    fx, fy = field.fx, field.fy
+    dx = qx - fx if qx > fx else fx - qx
+    dy = qy - fy if qy > fy else fy - qy
+    if fx < 0 or dx > REFOCUS or dy > REFOCUS:
+        _aim(field, s, qx, qy)
+        fx, fy = qx, qy
+        slack = 0.0
+    else:
+        # Estimates are for the focus; for q they can be off by the distance
+        # between the two.
+        slack = dx * step + dy * k if dx > dy else dy * step + dx * k
+    parent, heap = field.parent, field.heap
+    pop, push = heapq.heappop, heapq.heappush
     orth = (s, -s, 1, -1)
     diags = (s + 1, s - 1, -s + 1, -s - 1)
-    while heap and heap[0][0] < dist[q]:
-        cost, i = pop(heap)
+    while heap and heap[0][0] < dist[q] + slack:
+        _, cost, i = pop(heap)
         if cost > dist[i]:
             continue
         # A troop coming the other way steps INTO cell i: breaking a wall
@@ -86,12 +160,104 @@ def settle(field: Field, extra: list[float], s: int, q: int) -> float:
             if c < dist[j]:
                 dist[j] = c
                 parent[j] = i
-                push(heap, (c, j))
+                dx = xs[j] - fx
+                if dx < 0:
+                    dx = -dx
+                dy = ys[j] - fy
+                if dy < 0:
+                    dy = -dy
+                push(heap, (c + (dx * step + dy * k if dx > dy else dy * step + dx * k), c, j))
         c = cost + diag
         for off in diags:
             j = i + off
             if c < dist[j]:
                 dist[j] = c
                 parent[j] = i
-                push(heap, (c, j))
+                dx = xs[j] - fx
+                if dx < 0:
+                    dx = -dx
+                dy = ys[j] - fy
+                if dy < 0:
+                    dy = -dy
+                push(heap, (c + (dx * step + dy * k if dx > dy else dy * step + dx * k), c, j))
     return dist[q]
+
+
+OPENED = 0    # change log: cells that were blocked can now be walked through
+CHEAPER = 1   # change log: wall cells that cost less than before (or nothing)
+
+
+def catch_up(field: Field, log: list[tuple[int, list[int]]], s: int) -> None:
+    """Work the map changes since `field.seen` into a field. The cells whose
+    surroundings got cheaper go back on the heap; the next `settle` spreads
+    the improvement as far as it reaches."""
+    dist = field.dist
+    again = []
+    around = (s, -s, 1, -1, s + 1, s - 1, -s + 1, -s - 1)
+    for kind, cells in log[field.seen:]:
+        if kind == OPENED:
+            for i in cells:
+                if dist[i] < 0.0:
+                    dist[i] = INF
+            for i in cells:
+                for off in around:
+                    j = i + off
+                    if 0.0 <= dist[j] < INF:
+                        again.append(j)
+        else:
+            for i in cells:
+                if 0.0 <= dist[i] < INF:
+                    again.append(i)
+    field.seen = len(log)
+    field.plans.clear()
+    if again and field.fx >= 0:
+        xs, ys = coords(s)
+        fx, fy, k = field.fx, field.fy, DIAG - STEP
+        heap = field.heap
+        for i in again:
+            dx = xs[i] - fx
+            if dx < 0:
+                dx = -dx
+            dy = ys[i] - fy
+            if dy < 0:
+                dy = -dy
+            g = dist[i]
+            heapq.heappush(heap, (g + (dx * STEP + dy * k if dx > dy else dy * STEP + dx * k), g, i))
+
+
+def line_clear(terr: list[int], s: int, x0: float, y0: float, x1: float, y1: float) -> bool:
+    """Is the straight line between two points free of walls and blocked cells?
+
+    Coordinates are in cells (tile coordinate times SUB). Every cell the line
+    passes through is looked at except the one it starts in. A line through
+    the exact corner where two cells meet also looks at one of the two cells
+    beside the corner, so it errs on the side of "not clear".
+    """
+    ix, iy = int(x0), int(y0)
+    n = abs(int(x1) - ix) + abs(int(y1) - iy)
+    if n == 0:
+        return True
+    dx, dy = x1 - x0, y1 - y0
+    if dx > 0.0:
+        step_x, t_x, d_x = s, (ix + 1 - x0) / dx, 1.0 / dx
+    elif dx < 0.0:
+        step_x, t_x, d_x = -s, (ix - x0) / dx, -1.0 / dx
+    else:
+        step_x, t_x, d_x = 0, INF, 0.0
+    if dy > 0.0:
+        step_y, t_y, d_y = 1, (iy + 1 - y0) / dy, 1.0 / dy
+    elif dy < 0.0:
+        step_y, t_y, d_y = -1, (iy - y0) / dy, -1.0 / dy
+    else:
+        step_y, t_y, d_y = 0, INF, 0.0
+    i = (ix + 1) * s + iy + 1
+    for _ in range(n):
+        if t_x < t_y:
+            t_x += d_x
+            i += step_x
+        else:
+            t_y += d_y
+            i += step_y
+        if terr[i]:
+            return False
+    return True

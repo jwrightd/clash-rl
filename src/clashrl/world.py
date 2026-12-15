@@ -342,10 +342,10 @@ class World:
         self.town_hall_destroyed = False
         self.troops_lost = 0
 
-        # Path fields by target building id and wall cost class. Thrown away
-        # whenever a building or wall goes down or a wall is costed again,
-        # because every path can change then.
+        # Path fields by target building id and wall cost class, and the log
+        # of map changes they have to catch up with (see pathing.catch_up).
         self._fields: dict[int, pathing.Field] = {}
+        self._path_log: list[tuple[int, list[int]]] = []
         self._terrain_version = 0   # counts destroyed walls
 
     # ------------------------------------------------------------------ setup
@@ -394,7 +394,7 @@ class World:
         if fresh:
             self._selected.append(wall)
             self._set_wall_cost(wall)
-            self._fields.clear()
+            self._path_log.append((pathing.CHEAPER, wall.cells))
 
     def _expire_selected(self) -> None:
         """Put wall pieces whose selection ran out back to full cost."""
@@ -404,8 +404,10 @@ class World:
             if wall.selected_until > now and wall.hp > 0:
                 keep.append(wall)
             elif wall.hp > 0:
+                # Dearer again: the one change fields cannot catch up with.
                 self._set_wall_cost(wall)
                 self._fields.clear()
+                self._path_log.clear()
         self._selected = keep
 
     def _add_trap(self, p: Placement) -> None:
@@ -641,6 +643,8 @@ class World:
         t.path_i = 0
         if wall is not None:
             self._select_wall(wall)
+            if self._sees(t, wall):
+                t.path = None
 
     def _route(self, t: Troop, target: Building) -> None:
         """Plan the walk to a target that is already chosen."""
@@ -660,11 +664,21 @@ class World:
         wall   the first wall piece the walk runs into, or None (PATH-4)
         path   the cells to walk through, up to that wall or to the building
         """
+        # PATH-1: with nothing solid on the straight line there is nothing to
+        # search. `path` None means "walk straight at it".
+        px, py = t.x, t.y
+        gx = min(max(px, b.kx0), b.kx1)
+        gy = min(max(py, b.ky0), b.ky1)
+        d = math.sqrt((gx - px) ** 2 + (gy - py) ** 2)
+        if self._line_clear(px, py, gx, gy, d, t.stats.range):
+            return (d, None, None)
         cls = self._cost_class.get(t.stats.name, 0)
         fkey = b.id * 8 + cls
         field = self._fields.get(fkey)
         if field is None:
-            field = self._fields[fkey] = pathing.Field(self._blank, b.cells)
+            field = self._fields[fkey] = pathing.Field(self._blank, b.cells, len(self._path_log))
+        elif field.seen != len(self._path_log):
+            pathing.catch_up(field, self._path_log, _CS)
         q = (int(t.x * _SUB) + 1) * _CS + int(t.y * _SUB) + 1
         # Ranged troops stop as soon as they are in range, so their plans
         # depend on the range; melee troops share one plan per cell.
@@ -727,6 +741,24 @@ class World:
         field.plans[key] = plan
         return plan
 
+    def _line_clear(self, px: float, py: float, gx: float, gy: float, d: float, r: float) -> bool:
+        """Can a troop at (px, py) walk straight toward the point (gx, gy) on
+        the edge of a core, `d` away, until it is within range `r` of it?"""
+        back = r - 0.1 if r > 0.1 else 1e-6     # where the walk ends, short of the core
+        if d <= back:
+            return True
+        f = (1.0 - back / d) * _SUB
+        x0, y0 = px * _SUB, py * _SUB
+        return pathing.line_clear(self._terr, _CS, x0, y0, x0 + (gx - px) * f, y0 + (gy - py) * f)
+
+    def _sees(self, t: Troop, b: Building) -> bool:
+        """Is the straight walk from a troop to a building (or wall) clear?"""
+        px, py = t.x, t.y
+        gx = min(max(px, b.kx0), b.kx1)
+        gy = min(max(py, b.ky0), b.ky1)
+        d = math.sqrt((gx - px) ** 2 + (gy - py) ** 2)
+        return self._line_clear(px, py, gx, gy, d, t.stats.range)
+
     def _search_wall_breaker(self, t: Troop) -> bool:
         """PATH-7: a wall breaker goes for the wall on the way to the nearest
         building that walls are in the way of. Its `target` is that building
@@ -768,7 +800,7 @@ class World:
                 if plan[1] is not None:
                     t.target = b
                     t.blocking_wall = plan[1]
-                    t.path = plan[2]
+                    t.path = None if self._sees(t, plan[1]) else plan[2]
                     t.path_i = 0
                     self._select_wall(plan[1])
                     return True
@@ -940,9 +972,15 @@ class World:
                 dy = wy - victim.ky1
                 if dy < 0.0:
                     dy = 0.0
-            if dx * dx + dy * dy < r2:
+            d2 = dx * dx + dy * dy
+            if d2 < r2:
                 t.waypoint = None
                 return
+            # PATH-1: from here the rest of the way may be a straight line.
+            gx = min(max(wx, victim.kx0), victim.kx1)
+            gy = min(max(wy, victim.ky0), victim.ky1)
+            if self._line_clear(wx, wy, gx, gy, math.sqrt(d2), r):
+                t.path = path = None
         t.waypoint = None
         if budget > _EPS:
             # The path is walked (or there never was one): the last stretch
@@ -1022,7 +1060,7 @@ class World:
         elif b.is_wall and b.cost_frac - b.hp / b.stats.hp >= self._wall_refresh:
             # A weakened piece is cheaper to go through: paths may change.
             self._set_wall_cost(b)
-            self._fields.clear()
+            self._path_log.append((pathing.CHEAPER, b.cells))
 
     def _destroy(self, b: Building) -> None:
         b.target = None
@@ -1032,8 +1070,8 @@ class World:
             terr[i] = pathing.FREE
             blank[i] = _INF
             extra[i] = 0.0
-        # Rubble is walkable at once (PATH-6), so every path may change.
-        self._fields.clear()
+        # Rubble is walkable at once (PATH-6), so paths may change.
+        self._path_log.append((pathing.CHEAPER if b.is_wall else pathing.OPENED, b.cells))
         self._red_zone(b, -1)
         if b.is_wall:
             self._terrain_version += 1

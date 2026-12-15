@@ -21,6 +21,16 @@ def spawn(w: World, name: str, x: float, y: float):
     return t
 
 
+def walked(w, troop, until):
+    """Step until `until()` is true; returns how far the troop moved."""
+    dist, last = 0.0, (troop.x, troop.y)
+    while not until() and not w.done:
+        w.step()
+        dist += float(np.hypot(troop.x - last[0], troop.y - last[1]))
+        last = (troop.x, troop.y)
+    return dist
+
+
 def pin(t):
     """Stop a troop from walking away so a test can reason about distances."""
     t.stats = replace(t.stats, speed=0.0)
@@ -109,17 +119,119 @@ def test_troops_slip_between_diagonal_walls():
     assert all(b.hp == b.stats.hp for b in w.buildings[1:])
 
 
+def test_open_ground_is_walked_in_a_straight_line():
+    # PATH-1: with nothing in the way a troop walks the straight line to the
+    # nearest point of the building, not a path along the grid.
+    w = World([Placement("gold_storage", 30, 20)], {"barbarian": 1})
+    barb = spawn(w, "barbarian", 6.3, 9.1)
+    store = w.buildings[0]
+    start, goal = (barb.x, barb.y), (30.5, 20.5)       # the nearest corner of the core
+    ux, uy = goal[0] - start[0], goal[1] - start[1]
+    straight = float(np.hypot(ux, uy))
+    off = []
+
+    def arrived():
+        off.append(abs((barb.x - start[0]) * uy - (barb.y - start[1]) * ux) / straight)
+        return store.hp < store.stats.hp
+    dist = walked(w, barb, arrived)
+    assert max(off) < 1e-6
+    assert straight - 0.4 - 0.2 < dist < straight - 0.4 + 0.2
+    assert barb.path is None
+
+
+def test_path_turns_into_a_straight_line_once_the_way_is_clear():
+    # A long wall between troop and hut: round the end of it on the grid, then
+    # straight at the hut.
+    layout = [Placement("builder_hut", 26, 20)] + [Placement("wall", 20, y) for y in range(10, 32)]
+    w = World(layout, {"barbarian": 1})
+    barb = spawn(w, "barbarian", 14.5, 14.5)
+    hut = w.buildings[0]
+    w.step()
+    assert barb.path is not None and barb.blocking_wall is None
+    seen_straight = []
+
+    def arrived():
+        if barb.path is None and not seen_straight:
+            seen_straight.append((barb.x, barb.y))
+        return hut.hp < hut.stats.hp
+    dist = walked(w, barb, arrived)
+    assert seen_straight and seen_straight[0][0] < 22.0      # as soon as it is past the wall
+    assert all(b.hp == b.stats.hp for b in w.buildings[1:])
+    # round the wall's end at (20, 10) in two straight stretches, give or take the grid
+    shortest = float(np.hypot(5.5, 4.5) + np.hypot(6.5, 10.5)) - 0.4
+    assert shortest - 0.3 < dist < shortest + 1.5
+
+
+def test_line_clear():
+    s = pathing.stride(8)
+    terr = [pathing.FREE] * (s * s)
+    terr[(3 + 1) * s + 3 + 1] = pathing.WALL          # the cell [3,4) x [3,4)
+    clear = lambda *line: pathing.line_clear(terr, s, *line)
+    assert clear(0.5, 0.5, 7.5, 0.5) and clear(0.5, 2.9, 7.5, 2.9) and clear(1.2, 5.5, 1.2, 0.5)
+    assert not clear(0.5, 3.5, 7.5, 3.5) and not clear(7.5, 3.5, 0.5, 3.5)
+    assert not clear(3.5, 0.5, 3.5, 7.5) and not clear(0.5, 0.5, 7.5, 7.5)
+    assert not clear(0.5, 3.5, 3.2, 3.5)              # ends inside it
+    assert clear(3.5, 3.5, 7.5, 3.5)                  # the starting cell is not looked at
+    assert clear(0.5, 0.5, 2.9, 2.9) and clear(0.5, 4.5, 2.5, 7.5)
+
+
+def test_path_fields_keep_up_with_the_map():
+    # Fields are searched toward whoever asks and kept while buildings and
+    # walls fall. Whatever was asked before, the answer has to be the cost of
+    # the cheapest path on the map as it is now.
+    import heapq
+    from clashrl.world import _CS
+
+    def cheapest(w, goals, q):
+        dist = w._blank[:]
+        heap = [(0.0, g) for g in goals]
+        for g in goals:
+            dist[g] = 0.0
+        moves = [(o, pathing.STEP) for o in (_CS, -_CS, 1, -1)]
+        moves += [(o, pathing.DIAG) for o in (_CS + 1, _CS - 1, -_CS + 1, -_CS - 1)]
+        while heap:
+            cost, i = heapq.heappop(heap)
+            if cost > dist[i]:
+                continue
+            cost += w._extra[i]
+            for off, step in moves:
+                if cost + step < dist[i + off]:
+                    dist[i + off] = cost + step
+                    heapq.heappush(heap, (cost + step, i + off))
+        return dist[q]
+
+    rng = np.random.default_rng(3)
+    w = World(generate_base(5, rng), {"barbarian": 1}, seed=3)
+    targets = [b for b in w.buildings if b.stats.name in ("town_hall", "mortar", "gold_storage")]
+    fields = {b.id: pathing.Field(w._blank, b.cells) for b in targets}
+    others = [b for b in w.buildings if b not in targets]
+    checked = 0
+    for _ in range(8):
+        for b in targets:
+            field = fields[b.id]
+            pathing.catch_up(field, w._path_log, _CS)
+            for _ in range(3):
+                x, y = (int(v) for v in rng.integers(0, 2 * 44, 2))
+                q = (x + 1) * _CS + y + 1
+                got = pathing.settle(field, w._extra, _CS, q)
+                assert got == pytest.approx(cheapest(w, b.cells, q))
+                # the parent pointers lead to the building at that cost
+                if 0.0 < got < pathing.INF:
+                    i, total = q, 0.0
+                    while field.parent[i] >= 0:
+                        j = field.parent[i]
+                        total += (pathing.STEP if abs(j - i) in (1, _CS) else pathing.DIAG) + w._extra[j]
+                        i = j
+                    assert field.dist[i] == 0.0 and total == pytest.approx(got)
+                checked += 1
+        for _ in range(6):                             # knock things down or weaken walls
+            b = others[int(rng.integers(len(others)))]
+            if b.hp > 0:
+                w._damage_building(b, b.stats.hp * float(rng.choice([0.3, 0.6, 5.0])))
+    assert checked >= 72
+
+
 # ------------------------------------------------------------- building cores
-
-def walked(w, troop, until):
-    """Step until `until()` is true; returns how far the troop moved."""
-    dist, last = 0.0, (troop.x, troop.y)
-    while not until() and not w.done:
-        w.step()
-        dist += float(np.hypot(troop.x - last[0], troop.y - last[1]))
-        last = (troop.x, troop.y)
-    return dist
-
 
 def test_core_sizes():
     # U-6: the solid core is the footprint less half a tile on every side; the
@@ -373,16 +485,17 @@ def test_target_already_in_range_wins_without_moving():
 
 def test_only_the_nearest_candidates_are_compared():
     # Three walled huts are nearer than the open one. With a list of 3 the open
-    # hut is never looked at; with a list of 4 it wins.
-    layout = [Placement("builder_hut", 14, 20), Placement("builder_hut", 14, 16),
-              Placement("builder_hut", 14, 24), Placement("builder_hut", 1, 20)]
-    layout += wall_ring(12, 14, 17, 27)
+    # hut is never looked at; with a list of 4 it wins. (The huts are spaced so
+    # that the random part of the wall cost cannot change the order.)
+    layout = [Placement("builder_hut", 14, 20), Placement("builder_hut", 14, 14),
+              Placement("builder_hut", 14, 26), Placement("builder_hut", 1, 20)]
+    layout += wall_ring(12, 12, 17, 29)
     w = World(layout, {"barbarian": 1})
-    barb = spawn(w, "barbarian", 9.5, 21.0)
+    barb = spawn(w, "barbarian", 10.5, 21.0)
     w.step()
     assert barb.target is w.buildings[0] and barb.blocking_wall is not None
     w = World(layout, {"barbarian": 1}, mechanics=replace(stats.mechanics(), target_list_size=4))
-    barb = spawn(w, "barbarian", 9.5, 21.0)
+    barb = spawn(w, "barbarian", 10.5, 21.0)
     w.step()
     assert barb.target is w.buildings[3]
 
@@ -874,7 +987,7 @@ def test_wall_breaker_judges_walls_like_pathing_does():
         layout = [Placement("builder_hut", 10, 20), Placement("builder_hut", 32, 20)]
         layout += [p for p in wall_ring(25, 13, 40, 28) if (p.x, p.y) != gap]
         w = World(layout, {"wall_breaker": 1})
-        w.deploy("wall_breaker", 7, 21)
+        spawn(w, "wall_breaker", 8.5, 21.5)        # within 25 tiles of the hut inside
         w.step()
         return w.troops[0], w
     # A gap on the far side is a long way round: the walls still count.
