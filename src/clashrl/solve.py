@@ -1,15 +1,16 @@
 """Solve one base: find an attack that 3-stars it and write it down as a plan.
 
-The deliverable is a *plan*, not a policy: a list of "drop this troop on this
-tile at this time". On a fixed base the simulator is deterministic given the
-deploys and the sim seed (the seed only decides where inside its tile each
-troop lands, see `World.deploy`). So any 3-star attack seen at any point,
-whether in a PPO rollout or in a search, is already a complete answer. Every
-method here records the deploys of each attack it tries and keeps the best.
+The deliverable is a *plan*, not a policy: a list of "drop this troop (or
+spell) on this tile at this time". On a fixed base the simulator is
+deterministic given the deploys and the sim seed (the seed only decides where
+inside its tile each troop lands, see `World.deploy`). So any 3-star attack
+seen at any point, whether in a PPO rollout or in a search, is already a
+complete answer. Every method here records the deploys of each attack it tries
+and keeps the best.
 
 Two ways to look for a plan:
 
-search  No neural net. An evolutionary search over small sets of troop
+search  No neural net. An evolutionary search over small sets of unit
         groups ("8 archers along this line, starting at 4.0 s"), scored by
         running the simulator directly, in parallel.
 ppo     A per-base MaskablePPO agent (optionally warm-started from a general
@@ -21,7 +22,11 @@ Plan format (see PLAN.md):
      "deploys": [{"t": 0.0, "troop": "giant", "x": 5, "y": 21}, ...],
      "result": {"destruction": 1.0, "stars": 3, "time_used": 141.2}}
 
-`solve` adds one extra key, "solver", with how the plan was found.
+A spell is a deploy like any other, with the spell's name as "troop".
+"troop_level" is either one number for the whole army (clipped to what each
+unit has) or a dict of unit name -> level; the solver writes the dict when it
+used the env's default levels, which differ per unit. `solve` adds one extra
+key, "solver", with how the plan was found.
 """
 
 from __future__ import annotations
@@ -56,14 +61,21 @@ def result_dict(r: AttackResult) -> dict:
             "time_used": float(r.time_used)}
 
 
-def make_plan(army: dict[str, int], troop_level: int, sim_seed: int,
+Levels = int | dict[str, int]   # one level for every unit, or one per unit
+
+
+def make_plan(army: dict[str, int], troop_level: Levels, sim_seed: int,
               deploys: Iterable[dict], result: AttackResult | dict | None = None) -> dict:
     """Build a plan dict in the shared format, with plain JSON types."""
     if isinstance(result, AttackResult):
         result = result_dict(result)
+    if isinstance(troop_level, dict):
+        troop_level = {str(k): int(v) for k, v in troop_level.items()}
+    else:
+        troop_level = int(troop_level)
     return {
         "army": {str(k): int(v) for k, v in army.items()},
-        "troop_level": int(troop_level),
+        "troop_level": troop_level,
         "sim_seed": int(sim_seed),
         "deploys": [{"t": _seconds(_tick(d["t"])), "troop": str(d["troop"]),
                      "x": int(d["x"]), "y": int(d["y"])} for d in deploys],
@@ -120,22 +132,35 @@ def describe_plan(plan: dict) -> list[str]:
 
 
 def th_level_of(layout: list[Placement]) -> int | None:
-    """Town hall level of a layout (None if it has no town hall)."""
-    for p in layout:
-        if stats.building(p.name, p.level).category == "town_hall":
-            return p.level
-    return None
+    """Town hall level of a layout (None if it does not have exactly one)."""
+    from .layouts import infer_th
+    try:
+        return int(infer_th(layout))
+    except ValueError:
+        return None
 
 
-def troop_levels_for(army: dict[str, int], troop_level: int) -> dict[str, int]:
-    """One level for the whole army, clipped per troop (as the env does)."""
-    return {name: min(troop_level, stats.max_level("troop", name)) for name in army}
+def unit_levels(army: dict[str, int], troop_level: Levels) -> dict[str, int]:
+    """The level of each unit in the army: a dict is taken as written, a
+    single number applies to everything, clipped per unit (as the env does)."""
+    out = {}
+    for name in army:
+        top = stats.max_level("spell" if stats.is_spell(name) else "troop", name)
+        level = troop_level.get(name, 1) if isinstance(troop_level, dict) else troop_level
+        out[name] = max(1, min(int(level), top))
+    return out
 
 
-def new_world(layout: list[Placement], army: dict[str, int], troop_level: int,
+def default_levels(th_level: int, army: dict[str, int]) -> dict[str, int]:
+    """The levels the env gives this army at a town hall when none are asked for."""
+    levels = ClashAttackEnv(th_level=th_level, army=dict(army)).troop_levels
+    return {name: int(levels.get(name, 1)) for name in army}
+
+
+def new_world(layout: list[Placement], army: dict[str, int], troop_level: Levels,
               sim_seed: int) -> World:
     army = {k: v for k, v in army.items() if v > 0}
-    return World(layout, army, troop_levels_for(army, troop_level), seed=sim_seed)
+    return World(layout, army, unit_levels(army, troop_level), seed=sim_seed)
 
 
 def _run_deploys(w: World, deploys: Iterable[tuple[int, str, int, int]],
@@ -166,7 +191,7 @@ def replay_plan(layout: list[Placement], plan: dict, sim_seed: int | None = None
 
     Deploys happen at the plan's times with the plan's sim seed (or `sim_seed`
     to try the same deploys under a different one). With `strict`, a deploy
-    the sim refuses (red zone, troop not in the army) raises ValueError.
+    the sim refuses (red zone, unit not in the army) raises ValueError.
     """
     seed = plan["sim_seed"] if sim_seed is None else sim_seed
     w = new_world(layout, plan["army"], plan["troop_level"], seed)
@@ -201,8 +226,8 @@ class PlanRecordingEnv(ClashAttackEnv):
     """`ClashAttackEnv` that knows its sim seed and writes down every deploy.
 
     When an episode ends, `info["plan"]` holds that episode as a plan, so the
-    plan survives the trip back from a subprocess env. `sim_seed=None` draws
-    a new sim seed every episode; a number pins it.
+    plan survives the trip back from a subprocess env. Spells are deploys too.
+    `sim_seed=None` draws a new sim seed every episode; a number pins it.
     """
 
     def __init__(self, *args, sim_seed: int | None = None, **kwargs):
@@ -242,17 +267,18 @@ class PlanRecordingEnv(ClashAttackEnv):
 
     def plan(self) -> dict:
         """The current episode so far, as a plan."""
-        # The env clips the level per troop; the highest one in the army
-        # gives the same clipped levels back in `troop_levels_for`.
-        level = max((self.troop_levels.get(name, 1) for name in self.army), default=1)
-        return make_plan(self.army, level, self.sim_seed, self.deploys, self.world.result())
+        levels = {name: self.troop_levels.get(name, 1) for name in self.army}
+        return make_plan(self.army, levels, self.sim_seed, self.deploys, self.world.result())
 
 
-def _make_env(layout: list[Placement], army: dict[str, int], troop_level: int,
+def _make_env(layout: list[Placement], army: dict[str, int], troop_level: Levels,
               sim_seed: int | None = None, **kwargs) -> PlanRecordingEnv:
-    th = th_level_of(layout) or troop_level
-    return PlanRecordingEnv(th_level=th, army=dict(army), troop_level=troop_level,
-                            fixed_layout=layout, sim_seed=sim_seed, **kwargs)
+    army = {k: v for k, v in army.items() if v > 0}
+    e = PlanRecordingEnv(th_level=th_level_of(layout) or 1, army=army, troop_level=1,
+                         fixed_layout=layout, sim_seed=sim_seed, **kwargs)
+    # The same levels `new_world` uses, so env episodes and replays agree.
+    e.troop_levels = {**e.troop_levels, **unit_levels(army, troop_level)}
+    return e
 
 
 def plan_env(layout: list[Placement], plan: dict) -> PlanRecordingEnv:
@@ -384,79 +410,123 @@ class Group:
     gap: int = 1
 
 
-class _Tiles:
-    """Where the search may drop troops.
+class _Zone:
+    """The tiles one kind of unit may be dropped on, and where to start looking."""
 
-    Any tile that is deployable at the start of the attack is allowed (such a
-    tile stays deployable, the red zone only shrinks). New groups start on the
-    tiles within `ring` of the red zone: further out only adds walking time.
-    """
-
-    def __init__(self, world: World, ring: int = 3):
-        ok = world.deploy_mask()
+    def __init__(self, world: World, ok: np.ndarray, ring: int):
         if not ok.any():
             raise ValueError("this layout leaves no tile to deploy on")
-        near = np.zeros_like(ok)
-        blocked = ~ok
-        for dx in range(-ring, ring + 1):
-            for dy in range(-ring, ring + 1):
-                src = blocked[max(-dx, 0):MAP_SIZE - max(dx, 0), max(-dy, 0):MAP_SIZE - max(dy, 0)]
-                near[max(dx, 0):MAP_SIZE - max(-dx, 0), max(dy, 0):MAP_SIZE - max(-dy, 0)] |= src
-        close = ok & near
-        self.start_tiles = np.argwhere(close if close.any() else ok)  # [K, 2]
-        # Nearest deployable tile for every map tile.
+        self.free = bool(ok.all())
+        if self.free:
+            # Goes anywhere (a spell): start on buildings, defenses first.
+            scored = [b for b in world.buildings if not b.stats.is_wall]
+            picks = scored + 2 * [b for b in scored if b.stats.is_defense]
+            start = [(int(b.center[0]), int(b.center[1])) for b in picks]
+            self.start_tiles = np.array(start) if start else np.argwhere(ok)
+        else:
+            # Tiles within `ring` of the red zone: further out only adds walking.
+            near = np.zeros_like(ok)
+            blocked = ~ok
+            for dx in range(-ring, ring + 1):
+                for dy in range(-ring, ring + 1):
+                    src = blocked[max(-dx, 0):MAP_SIZE - max(dx, 0),
+                                  max(-dy, 0):MAP_SIZE - max(dy, 0)]
+                    near[max(dx, 0):MAP_SIZE - max(-dx, 0),
+                         max(dy, 0):MAP_SIZE - max(-dy, 0)] |= src
+            self.start_tiles = np.argwhere(ok & near if (ok & near).any() else ok)  # [K, 2]
+        # Nearest allowed tile for every map tile.
         allowed = np.argwhere(ok)
         xs, ys = np.meshgrid(np.arange(MAP_SIZE), np.arange(MAP_SIZE), indexing="ij")
         d = (xs[..., None] - allowed[:, 0]) ** 2 + (ys[..., None] - allowed[:, 1]) ** 2
         self.nearest = allowed[d.argmin(-1)]  # [MAP, MAP, 2]
 
-    def snap(self, x: float, y: float) -> tuple[int, int]:
+
+class _Tiles:
+    """Where the search may drop each unit.
+
+    Any tile that is allowed at the start of the attack can be used (such a
+    tile stays allowed: the red zone only shrinks). The sim says which tiles
+    those are per unit, so spells, which go anywhere, need no special case.
+    """
+
+    def __init__(self, world: World, names: Iterable[str], ring: int = 3):
+        zones: dict[bytes, _Zone] = {}
+        self.zone: dict[str, _Zone] = {}
+        for name in names:
+            ok = np.asarray(world.deploy_mask(name), dtype=bool)
+            key = ok.tobytes()
+            if key not in zones:
+                zones[key] = _Zone(world, ok, ring)
+            self.zone[name] = zones[key]
+
+    def snap(self, name: str, x: float, y: float) -> tuple[int, int]:
         i = min(max(int(round(x)), 0), MAP_SIZE - 1)
         j = min(max(int(round(y)), 0), MAP_SIZE - 1)
-        t = self.nearest[i, j]
+        t = self.zone[name].nearest[i, j]
         return int(t[0]), int(t[1])
 
-    def random(self, rng: np.random.Generator) -> tuple[int, int]:
-        t = self.start_tiles[rng.integers(len(self.start_tiles))]
+    def random(self, name: str, rng: np.random.Generator) -> tuple[int, int]:
+        start = self.zone[name].start_tiles
+        t = start[rng.integers(len(start))]
         return int(t[0]), int(t[1])
 
 
 def _decode(groups: list[Group], tiles: _Tiles) -> tuple[tuple[int, str, int, int], ...]:
     """Groups -> (tick, troop, x, y) deploys, at most one per tick (the pace
-    of the env, and about what a person can tap)."""
-    raw = []
-    for gi, g in enumerate(groups):
-        for i in range(g.n):
-            f = i / (g.n - 1) if g.n > 1 else 0.0
-            x, y = tiles.snap(g.ax + f * (g.bx - g.ax), g.ay + f * (g.by - g.ay))
-            raw.append((g.tick + i * g.gap, gi, i, g.troop, x, y))
-    raw.sort()
-    out, prev = [], -1
-    start = raw[0][0] if raw else 0
-    for tick, _, _, troop, x, y in raw:
-        tick = max(tick - start, prev + 1)
-        prev = tick
-        out.append((tick, troop, x, y))
+    of the env, and about what a person can tap).
+
+    When two groups want the same tick, the one that started first goes on
+    and the other waits, so a group is dropped in one go where it can be.
+    """
+    order = sorted(range(len(groups)), key=lambda gi: (groups[gi].tick, gi))
+    sent = {gi: 0 for gi in order}
+    left = sum(g.n for g in groups)
+    if not left:
+        return ()
+    start = now = groups[order[0]].tick
+    out = []
+    while left:
+        for gi in order:
+            g = groups[gi]
+            i = sent[gi]
+            if i < g.n and g.tick + i * g.gap <= now:
+                f = i / (g.n - 1) if g.n > 1 else 0.0
+                x, y = tiles.snap(g.troop, g.ax + f * (g.bx - g.ax), g.ay + f * (g.by - g.ay))
+                out.append((now - start, g.troop, x, y))
+                sent[gi] += 1
+                left -= 1
+                now += 1
+                break
+        else:
+            # Nobody is due yet: skip ahead to the next drop.
+            now = min(groups[gi].tick + sent[gi] * groups[gi].gap
+                      for gi in order if sent[gi] < groups[gi].n)
     return tuple(out)
 
 
 def _random_groups(army: dict[str, int], tiles: _Tiles, rng: np.random.Generator) -> list[Group]:
-    """A random but plausible attack: a few entry points, each troop type
+    """A random but plausible attack: a few entry points, each unit type
     split over one or two of them, groups sent one after another."""
-    anchors = [tiles.random(rng) for _ in range(int(rng.choice([1, 1, 2, 2, 3, 4])))]
+    n_anchors = int(rng.choice([1, 1, 2, 2, 3, 4]))
+    # Units that share a deploy zone share the entry points.
+    anchors: dict[int, list[tuple[int, int]]] = {}
     groups = []
     for troop in rng.permutation(list(army)):
+        troop = str(troop)
+        zone = tiles.zone[troop]
+        if id(zone) not in anchors:
+            anchors[id(zone)] = [tiles.random(troop, rng) for _ in range(n_anchors)]
         n = army[troop]
         parts = [n]
-        if n > 1 and len(anchors) > 1 and rng.random() < 0.5:
+        if n > 1 and n_anchors > 1 and rng.random() < 0.5:
             k = int(rng.integers(1, n))
             parts = [k, n - k]
         for part in parts:
-            ax, ay = anchors[rng.integers(len(anchors))]
+            ax, ay = anchors[id(zone)][rng.integers(n_anchors)]
             bx, by = ax, ay
-            if part > 1 and rng.random() < 0.5:
-                bx, by = tiles.snap(ax + rng.normal(0, 4), ay + rng.normal(0, 4))
-            groups.append(Group(str(troop), int(part), ax, ay, bx, by, 0, 1))
+            if part > 1 and not zone.free and rng.random() < 0.5:
+                bx, by = tiles.snap(troop, ax + rng.normal(0, 4), ay + rng.normal(0, 4))
+            groups.append(Group(troop, int(part), ax, ay, bx, by, 0, 1))
     order = rng.permutation(len(groups))
     tick, out = 0, []
     for i in order:
@@ -478,10 +548,10 @@ def _mutate(groups: list[Group], tiles: _Tiles, rng: np.random.Generator) -> lis
         if op == "nudge":      # slide the whole group a little
             s = rng.choice([1.5, 4.0])
             dx, dy = rng.normal(0, s, 2)
-            ax, ay = tiles.snap(g.ax + dx, g.ay + dy)
+            ax, ay = tiles.snap(g.troop, g.ax + dx, g.ay + dy)
             groups[i] = replace(g, ax=ax, ay=ay, bx=g.bx + ax - g.ax, by=g.by + ay - g.ay)
         elif op == "jump":     # move it somewhere else entirely
-            ax, ay = tiles.random(rng)
+            ax, ay = tiles.random(g.troop, rng)
             groups[i] = replace(g, ax=ax, ay=ay, bx=g.bx + ax - g.ax, by=g.by + ay - g.ay)
         elif op == "join":     # move it to where another group goes in
             o = groups[int(rng.integers(len(groups)))]
@@ -490,7 +560,7 @@ def _mutate(groups: list[Group], tiles: _Tiles, rng: np.random.Generator) -> lis
             if (g.ax, g.ay) != (g.bx, g.by) and rng.random() < 0.4:
                 groups[i] = replace(g, bx=g.ax, by=g.ay)
             else:
-                bx, by = tiles.snap(g.bx + rng.normal(0, 4), g.by + rng.normal(0, 4))
+                bx, by = tiles.snap(g.troop, g.bx + rng.normal(0, 4), g.by + rng.normal(0, 4))
                 groups[i] = replace(g, bx=bx, by=by)
         elif op == "retime":
             d = int(round(rng.normal(0, rng.choice([5, 30, 100]))))
@@ -504,7 +574,7 @@ def _mutate(groups: list[Group], tiles: _Tiles, rng: np.random.Generator) -> lis
         elif op == "split" and g.n > 1:
             k = int(rng.integers(1, g.n))
             groups[i] = replace(g, n=k)
-            ax, ay = tiles.snap(g.ax + rng.normal(0, 4), g.ay + rng.normal(0, 4))
+            ax, ay = tiles.snap(g.troop, g.ax + rng.normal(0, 4), g.ay + rng.normal(0, 4))
             groups.append(replace(g, n=g.n - k, ax=ax, ay=ay, bx=g.bx + ax - g.ax,
                                   by=g.by + ay - g.ay,
                                   tick=max(g.tick + int(round(rng.normal(0, 20))), 0)))
@@ -571,7 +641,7 @@ def _rank(outs: list[Outcome]) -> tuple[int, float]:
     return (int(outs[0].stars == 3), sum(o.score for o in outs) / len(outs))
 
 
-def search(layout: list[Placement], army: dict[str, int], troop_level: int, *,
+def search(layout: list[Placement], army: dict[str, int], troop_level: Levels, *,
            budget_s: float = 60.0, max_evals: int | None = None,
            sim_seeds: Iterable[int] = (0,), workers: int = 1, seed: int = 0,
            population: int = 16, children: int | None = None,
@@ -598,7 +668,7 @@ def search(layout: list[Placement], army: dict[str, int], troop_level: int, *,
     if not army:
         raise ValueError("the army is empty")
     sim_seeds = tuple(int(s) for s in sim_seeds)
-    tiles = _Tiles(new_world(layout, army, troop_level, sim_seeds[0]))
+    tiles = _Tiles(new_world(layout, army, troop_level, sim_seeds[0]), army)
     children = children or max(4 * max(workers, 1), 24)
     ev = _Evaluator(layout, army, troop_level, workers)
 
@@ -704,7 +774,7 @@ def _plan_rank(result: dict) -> tuple:
     return (result["stars"], result["destruction"], -result["time_used"])
 
 
-def ppo_search(layout: list[Placement], army: dict[str, int], troop_level: int, *,
+def ppo_search(layout: list[Placement], army: dict[str, int], troop_level: Levels, *,
                budget_s: float = 180.0, max_steps: int | None = None, init: str | None = None,
                n_envs: int = 5, device: str = "auto", seed: int = 0,
                sim_seed: int | None = None, stop_at_3_star: bool = True,
@@ -813,12 +883,16 @@ def default_army(th_level: int) -> dict[str, int]:
 
 
 def solve(layout: list[Placement], army: dict[str, int] | None = None,
-          troop_level: int | None = None, method: str = "auto", budget_s: float = 300.0, *,
+          troop_level: Levels | None = None, method: str = "auto", budget_s: float = 300.0, *,
           sim_seed: int = 0, workers: int = 5, seed: int = 0, init: str | None = None,
           device: str = "auto", refine_s: float = 15.0, refine_seeds: int = 5,
           check_seeds: int = 20, log: Callable[[str], None] | None = None) -> dict:
     """Find a plan that 3-stars `layout` with `army`. Returns a plan dict.
 
+    army     unit name -> count, spells included. Default: the env's default
+             army for the layout's town hall.
+    troop_level  one level for every unit, or a dict per unit. Default: the
+             env's default levels for the layout's town hall.
     method   "search": evolutionary plan search in the simulator.
              "ppo": per-base MaskablePPO (`init` = model to warm-start from).
              "auto": search first; if it has not found 3 stars after half the
@@ -844,12 +918,15 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
     army = {k: int(v) for k, v in army.items() if v > 0}
     if not army:
         raise ValueError("the army is empty")
-    known = getattr(env_mod, "TROOP_TYPES", None)
+    known = getattr(env_mod, "DEPLOY_TYPES", None) or getattr(env_mod, "TROOP_TYPES", None)
     for name in army:
         if known is not None and name not in known:
-            raise ValueError(f"unknown troop {name!r} (the env knows: {', '.join(known)})")
+            raise ValueError(f"unknown unit {name!r} (the env knows: {', '.join(known)})")
     if troop_level is None:
-        troop_level = th or 1
+        if th is None:
+            raise ValueError("the layout has no town hall, so there are no default "
+                             "troop levels; pass troop_level")
+        troop_level = default_levels(th, army)
     say = log or (lambda msg: None)
     t0 = time.time()
     workers = max(int(workers), 1)

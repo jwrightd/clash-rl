@@ -21,13 +21,23 @@ def strong_army(n: int = 20) -> dict[str, int]:
     return {name: n for name in env_mod.TROOP_TYPES[:2]}
 
 
-def random_plan(layout, seed: int = 0, sim_seed: int = 0) -> dict:
-    """An arbitrary plan for the env's default army (not a good one)."""
+def defaults(layout) -> tuple[dict, dict]:
+    """The env's default army and unit levels for a layout's town hall."""
     th = S.th_level_of(layout)
     army = S.default_army(th)
-    tiles = S._Tiles(S.new_world(layout, army, th, sim_seed))
+    return army, S.default_levels(th, army)
+
+
+def spells_in(army: dict) -> list[str]:
+    return [name for name in army if name in getattr(env_mod, "SPELL_TYPES", [])]
+
+
+def random_plan(layout, seed: int = 0, sim_seed: int = 0) -> dict:
+    """An arbitrary plan for the env's default army (not a good one)."""
+    army, levels = defaults(layout)
+    tiles = S._Tiles(S.new_world(layout, army, levels, sim_seed), army)
     groups = S._random_groups(army, tiles, np.random.default_rng(seed))
-    plan = S.make_plan(army, th, sim_seed, S._events_to_deploys(S._decode(groups, tiles)))
+    plan = S.make_plan(army, levels, sim_seed, S._events_to_deploys(S._decode(groups, tiles)))
     plan["result"] = S.result_dict(S.replay_plan(layout, plan))
     return plan
 
@@ -48,14 +58,16 @@ def test_replay_plan_is_deterministic():
     b = S.replay_plan(layout, plan)
     assert a == b
     assert S.result_dict(a) == plan["result"]
-    assert a.troops_deployed == len(plan["deploys"])
+    spells = sum(d["troop"] in spells_in(plan["army"]) for d in plan["deploys"])
+    assert a.troops_deployed == len(plan["deploys"]) - spells
 
 
-def test_env_episode_replays_exactly():
-    layout = base(3)
-    th = S.th_level_of(layout)
+@pytest.mark.parametrize("th", [3, 5])
+def test_env_episode_replays_exactly(th):
+    layout = base(th)
+    army, levels = defaults(layout)
     for seed, pinned in [(0, None), (1, None), (2, 5)]:
-        env = S._make_env(layout, S.default_army(th), th, sim_seed=pinned)
+        env = S._make_env(layout, army, levels, sim_seed=pinned)
         info = play(env, RandomAgent(seed), seed)
         plan = info["plan"]
         if pinned is not None:
@@ -67,12 +79,15 @@ def test_env_episode_replays_exactly():
         r = S.replay_plan(layout, plan)
         assert S.result_dict(r) == plan["result"]
         assert r.time_used == info["time"]
-        assert r.troops_deployed == len(plan["deploys"])
+        assert r.troops_deployed == len(env.world.troops)
+        # Every unit that left the attacker's hand is in the plan, spells too.
+        used = sum(army.values()) - env.world.troops_remaining_to_deploy
+        assert len(plan["deploys"]) == used
 
 
 def test_recorded_deploys_are_tiles_and_tick_times():
     layout = base(2)
-    env = S._make_env(layout, S.default_army(2), 2)
+    env = S._make_env(layout, *defaults(layout))
     plan = play(env, RandomAgent(3), 3)["plan"]
     times = [d["t"] for d in plan["deploys"]]
     assert times == sorted(times)
@@ -95,15 +110,18 @@ def test_plan_json_round_trip(tmp_path):
     assert S.result_dict(S.replay_plan(layout, loaded)) == plan["result"]
 
 
-def test_plan_agent_reproduces_the_plan_in_the_env():
-    layout = base(3)
+@pytest.mark.parametrize("th", [3, 5])
+def test_plan_agent_reproduces_the_plan_in_the_env(th):
+    layout = base(th)
     plan = random_plan(layout, seed=2, sim_seed=11)
     replay = S.record_plan(layout, plan, "test")
     assert replay["result"]["stars"] == plan["result"]["stars"]
     assert replay["result"]["destruction"] == plan["result"]["destruction"]
     assert replay["result"]["time"] == plan["result"]["time_used"]
-    assert len(replay["deploys"]) == len(plan["deploys"])
-    for shown, d in zip(replay["deploys"], plan["deploys"]):
+    # The viewer's recorder lists troop drops (it has no entry for spell casts).
+    troops = [d for d in plan["deploys"] if d["troop"] not in spells_in(plan["army"])]
+    assert len(replay["deploys"]) == len(troops)
+    for shown, d in zip(replay["deploys"], troops):
         assert shown["troop"] == d["troop"]
         assert (int(shown["x"]), int(shown["y"])) == (d["x"], d["y"])
         assert shown["t"] == pytest.approx(d["t"])
@@ -123,19 +141,50 @@ def test_groups_from_events_round_trip():
     layout = base(3)
     plan = random_plan(layout, seed=4)
     events = tuple(S._plan_events(plan))
-    th = S.th_level_of(layout)
-    tiles = S._Tiles(S.new_world(layout, plan["army"], th, 0))
+    tiles = S._Tiles(S.new_world(layout, plan["army"], plan["troop_level"], 0), plan["army"])
     assert S._decode(S._groups_from_events(events), tiles) == events
 
 
 def test_groups_from_events_keep_any_deployable_tile():
     layout = base(3)
-    army = S.default_army(3)
-    w = S.new_world(layout, army, 3, 0)
-    assert w.can_deploy(next(iter(army)), 0, 0) and w.can_deploy(next(iter(army)), 43, 0)
+    army, levels = defaults(layout)
+    w = S.new_world(layout, army, levels, 0)
     first = next(iter(army))
+    assert w.can_deploy(first, 0, 0) and w.can_deploy(first, 43, 0)
     events = ((0, first, 0, 0), (7, first, 43, 0))
-    assert S._decode(S._groups_from_events(events), S._Tiles(w)) == events
+    assert S._decode(S._groups_from_events(events), S._Tiles(w, army)) == events
+
+
+def test_one_level_for_the_whole_army_is_clipped_per_unit():
+    layout = base(3)
+    plan = random_plan(layout)
+    as_number = dict(plan, troop_level=99)
+    as_dict = dict(plan, troop_level=S.unit_levels(plan["army"], 99))
+    assert all(v >= 1 for v in as_dict["troop_level"].values())
+    assert S.replay_plan(layout, as_number) == S.replay_plan(layout, as_dict)
+
+
+def test_spells_are_planned_like_any_other_deploy():
+    spell_ths = [th for th, army in env_mod.FULL_ARMIES.items() if spells_in(army)]
+    if not spell_ths:
+        pytest.skip("no army with a spell")
+    layout = base(spell_ths[0])
+    army, levels = defaults(layout)
+    spells = spells_in(army)
+    if not spells:
+        army = dict(env_mod.FULL_ARMIES[spell_ths[0]])
+        levels = S.default_levels(spell_ths[0], army)
+        spells = spells_in(army)
+    r = S.search(layout, army, levels, max_evals=3, workers=1, seed=0)
+    cast = [e for e in r.events if e[1] in spells]
+    assert len(cast) == sum(army[name] for name in spells)
+    assert len(r.events) == sum(army.values())
+    # A spell may land on a building, where no troop can be dropped.
+    w = S.new_world(layout, army, levels, 0)
+    assert all(w.can_deploy(name, x, y) for _, name, x, y in r.events)
+    plan = S.make_plan(army, levels, 0, S._events_to_deploys(r.events))
+    res = S.replay_plan(layout, plan)   # strict: every deploy was accepted
+    assert (res.stars, res.destruction) == (r.outcome.stars, r.outcome.destruction)
 
 
 def test_robustness_is_the_same_in_a_process_pool():
@@ -149,19 +198,18 @@ def test_robustness_is_the_same_in_a_process_pool():
 
 def test_search_improves_over_a_random_plan():
     layout = base(3)
-    th = S.th_level_of(layout)
-    army = S.default_army(th)
+    army, levels = defaults(layout)
     # Same solver seed: the single evaluation is the first random plan the
     # longer search tries, so this compares "one random plan" with "search".
-    first = S.search(layout, army, th, max_evals=1, workers=1, seed=3)
-    longer = S.search(layout, army, th, max_evals=60, workers=1, seed=3)
+    first = S.search(layout, army, levels, max_evals=1, workers=1, seed=3)
+    longer = S.search(layout, army, levels, max_evals=60, workers=1, seed=3)
     assert first.evaluations == 1
     assert longer.evaluations <= 60
     assert longer.outcome.score >= first.outcome.score
     if not first.solved:
         assert longer.outcome.score > first.outcome.score
     # What the search reports is what replaying its plan gives.
-    plan = S.make_plan(army, th, 0, S._events_to_deploys(longer.events))
+    plan = S.make_plan(army, levels, 0, S._events_to_deploys(longer.events))
     r = S.replay_plan(layout, plan)
     assert (r.stars, r.destruction, r.time_used) == (
         longer.outcome.stars, longer.outcome.destruction, longer.outcome.time_used)
@@ -192,7 +240,7 @@ def test_solve_uses_the_env_default_army():
     layout = base(1, seed=1)
     plan = S.solve(layout, method="search", budget_s=1.0, workers=1, refine_s=0, check_seeds=0)
     assert plan["army"] == S.default_army(1)
-    assert plan["troop_level"] == 1
+    assert plan["troop_level"] == S.default_levels(1, plan["army"])
     assert S.result_dict(S.replay_plan(layout, plan)) == plan["result"]
 
 

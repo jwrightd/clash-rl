@@ -1,23 +1,28 @@
 """Find an attack that 3-stars one base, and write it down as a plan.
 
-    uv run python scripts/solve.py --layout path/to/layout.json
+    uv run python scripts/solve.py --layout bases/th3_turtle.json
     uv run python scripts/solve.py --layout base.json --army "giant=4,archer=20" --troop-level 3
-    uv run python scripts/solve.py --base-seed 7 --th 3            # a generated base
-    uv run python scripts/solve.py --base-seed 7 --method ppo --init models/spatial_th3/final.zip
+    uv run python scripts/solve.py --layout base.json --army full   # the env's full army
+    uv run python scripts/solve.py --base-seed 7 --th 3             # a generated base
+    uv run python scripts/solve.py --layout base.json --method ppo --init model.zip
+
+The town hall level is read from the layout; the army and the troop levels
+default to the env's defaults for that town hall.
 
 Writes, into --out (default renders/solve_NAME):
-    plan.json     the attack: which troop on which tile at what time
+    plan.json     the attack: which troop or spell on which tile at what time
     layout.json   the base it was solved on
     replay.html   the attack in the replay viewer
 
 Other modes:
     --replay-plan plan.json   re-run an existing plan on --layout, no solving
-    --benchmark               compare the methods on a set of generated bases
+    --benchmark               compare the methods on a set of bases
 """
 
 from __future__ import annotations
 
 import argparse
+import glob
 import json
 import time
 import webbrowser
@@ -54,6 +59,21 @@ def army_text(army: dict[str, int]) -> str:
     return ", ".join(f"{n} {name}" for name, n in army.items())
 
 
+def levels_text(levels) -> str:
+    if isinstance(levels, dict):
+        return "levels " + ", ".join(f"{name} {lv}" for name, lv in levels.items())
+    return f"level {levels}"
+
+
+def setup(args, layout, th: int | None) -> tuple[dict[str, int], object]:
+    """The army and unit levels to attack with, from the flags or the env's defaults."""
+    if th is None and (args.army in (None, "full") or args.troop_level is None):
+        raise SystemExit("the layout has no town hall; give --army, --troop-level or --th")
+    army = parse_army(args.army, th) or S.default_army(th)
+    levels = args.troop_level if args.troop_level is not None else S.default_levels(th, army)
+    return army, levels
+
+
 def write_outputs(out: Path, layout, plan: dict, label: str) -> Path:
     out.mkdir(parents=True, exist_ok=True)
     S.save_plan(plan, out / "plan.json")
@@ -77,14 +97,9 @@ def print_plan(plan: dict) -> None:
 
 def run_solve(args, layout, name: str) -> None:
     th = args.th if args.th is not None else S.th_level_of(layout)
-    army = parse_army(args.army, th)
-    if army is None:
-        if th is None:
-            raise SystemExit("the layout has no town hall; give --army (and --troop-level)")
-        army = S.default_army(th)
-    level = args.troop_level or th or 1
-    print(f"base: {name} ({len(layout)} buildings, TH{th})")
-    print(f"army: {army_text(army)} (level {level})")
+    army, level = setup(args, layout, th)
+    print(f"base: {name} ({len(layout)} buildings and traps, TH{th})")
+    print(f"army: {army_text(army)} ({levels_text(level)})")
     print(f"method: {args.method}, budget {args.budget_minutes:g} min, {args.workers} workers")
 
     plan = S.solve(
@@ -115,7 +130,8 @@ def run_solve(args, layout, name: str) -> None:
               f"other sim seeds (mean destruction {r['mean_destruction'] * 100:.0f}%)")
     print(f"total time: {info['seconds']:.1f}s")
     if not info["solved"]:
-        print("NOT SOLVED: this is the best attack found, not a 3-star.")
+        print("NOT SOLVED: this is the best attack found, not a 3-star. The army may be "
+              "too weak for this base (try a bigger one, e.g. --army full).")
 
     out = Path(args.out or f"renders/solve_{name}")
     res = plan["result"]
@@ -148,17 +164,23 @@ def run_replay(args, layout, name: str) -> None:
 
 def run_benchmark(args) -> None:
     """Each method on each base, stopping at the first 3-star (no refining)."""
-    th = args.th if args.th is not None else 3
     cap = args.cap_seconds
-    seeds = [int(s) for s in args.bench_seeds.split(",")]
     methods = args.bench_methods.split(",")
-    army = parse_army(args.army, th) or S.default_army(th)
-    level = args.troop_level or th
-    print(f"TH{th}, army: {army_text(army)} (level {level}), cap {cap:g}s, "
-          f"{args.workers} workers")
+    bases = []
+    for pattern in args.bench_layouts or []:
+        for path in sorted(glob.glob(pattern)) or [pattern]:
+            bases.append((Path(path).stem, load_layout(path)))
+    for seed in (args.bench_seeds.split(",") if args.bench_seeds else []):
+        th = args.th if args.th is not None else 3
+        bases.append((f"th{th}_seed{seed}", generate_base(th, np.random.default_rng(int(seed)))))
+    if not bases:
+        raise SystemExit("give --bench-layouts and/or --bench-seeds")
+    print(f"cap {cap:g}s per attempt, {args.workers} workers, army: "
+          f"{args.army or 'env default'}")
     rows = []
-    for base in seeds:
-        layout = generate_base(th, np.random.default_rng(base))
+    for name, layout in bases:
+        th = args.th if args.th is not None else S.th_level_of(layout)
+        army, level = setup(args, layout, th)
         for m in methods:
             t0 = time.time()
             if m == "search":
@@ -181,7 +203,7 @@ def run_benchmark(args) -> None:
                        "best": r.plan["result"] if r.plan else None,
                        "work": f"{r.timesteps} steps, {r.episodes} episodes"}
                 plan = r.plan
-            row.update(base=base, method=m, seconds=time.time() - t0)
+            row.update(base=name, th=th, army=army, method=m, seconds=time.time() - t0)
             if plan and args.check_seeds:
                 row["three_star_rate_other_seeds"] = S.robustness(
                     layout, plan, args.check_seeds, workers=args.workers,
@@ -190,7 +212,7 @@ def run_benchmark(args) -> None:
             b = row["best"]
             first = f"{row['seconds_to_3_star']:7.1f}s" if row["solved"] else "    none"
             rate = row.get("three_star_rate_other_seeds")
-            print(f"base {base:6d}  {m:9s} first 3-star {first}   best {b['stars']} stars "
+            print(f"{name:18s} {m:9s} first 3-star {first}   best {b['stars']} stars "
                   f"{b['destruction'] * 100:3.0f}% in {b['time_used']:5.1f}s   "
                   f"ran {row['seconds']:6.1f}s  ({row['work']})"
                   + (f"   other seeds: {rate * 100:.0f}% 3-star" if rate is not None else ""),
@@ -199,8 +221,7 @@ def run_benchmark(args) -> None:
         out = Path(args.out)
         out.mkdir(parents=True, exist_ok=True)
         (out / "benchmark.json").write_text(json.dumps(
-            {"th": th, "army": army, "troop_level": level, "cap_seconds": cap,
-             "workers": args.workers, "rows": rows}, indent=1))
+            {"cap_seconds": cap, "workers": args.workers, "rows": rows}, indent=1))
         print(f"wrote {out / 'benchmark.json'}")
 
 
@@ -214,9 +235,11 @@ def main(argv: list[str] | None = None) -> None:
                    help="town hall level (for --base-seed; default 3. With --layout it is "
                         "read from the layout)")
     p.add_argument("--army", default=None,
-                   help='"giant=4,archer=20", or "full" for the env\'s full army '
-                        "(default: the env's default army for this town hall)")
-    p.add_argument("--troop-level", type=int, default=None, help="default: the town hall level")
+                   help='"giant=4,archer=20,lightning_spell=1", or "full" for the env\'s full '
+                        "army (default: the env's default army for this town hall)")
+    p.add_argument("--troop-level", type=int, default=None,
+                   help="one level for every troop and spell (default: the env's levels "
+                        "for this town hall)")
     p.add_argument("--method", default="auto", choices=["auto", "ppo", "search"])
     p.add_argument("--budget-minutes", type=float, default=5.0,
                    help="time limit for finding a 3-star plan")
@@ -237,8 +260,11 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--replay-plan", default=None, metavar="PLAN.json",
                    help="replay this plan on the base instead of solving")
     p.add_argument("--benchmark", action="store_true",
-                   help="compare methods on generated bases (see --bench-*)")
-    p.add_argument("--bench-seeds", default="7,10000,10001,10002,10003,10004")
+                   help="compare methods on a set of bases (see --bench-*)")
+    p.add_argument("--bench-layouts", nargs="*", metavar="LAYOUT.json",
+                   help='layout files or globs, e.g. "bases/th3_*.json"')
+    p.add_argument("--bench-seeds", default=None,
+                   help="comma list of seeds of generated bases (with --th, default 3)")
     p.add_argument("--bench-methods", default="search,ppo",
                    help="comma list of: search, ppo, ppo-init (needs --init)")
     p.add_argument("--cap-seconds", type=float, default=180.0, help="per attempt, for --benchmark")
