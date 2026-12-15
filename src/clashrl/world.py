@@ -1,4 +1,4 @@
-"""The attack simulation: a fixed-timestep world of buildings and troops.
+"""The attack simulation: a fixed-timestep world of buildings, traps and troops.
 
 This module knows nothing about reinforcement learning. It is a game engine
 you can drive by hand (see scripts/watch.py), and the RL environment in
@@ -7,21 +7,34 @@ env.py is a thin wrapper around it.
 Coordinates: tile (x, y) covers [x, x+1) x [y, y+1). A building at (x, y)
 with size s covers tiles x..x+s-1, y..y+s-1. Troops have float positions.
 Grids are indexed [x, y].
+
+Two layers. Ground troops walk, are stopped by walls and buildings, and set
+off ground traps. Air troops fly in a straight line over everything and set
+off air traps. A defense or trap only ever touches the layers it can hit.
+
+Where the numbers and rules come from, and which ones are simplified, is
+written down in data/SOURCES.md.
 """
 
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 import numpy as np
 
 from . import pathing, stats
-from .stats import BuildingStats, TroopStats
+from .stats import BuildingStats, SpellStats, TroopStats
 
 MAP_SIZE = 44          # the real village is 44x44 tiles
 TICK = 0.1             # seconds per simulation step
 ATTACK_DURATION = 180.0  # a real attack lasts 3 minutes
+
+_EPS = 1e-9
+_S = pathing.stride(MAP_SIZE)   # stride of the flat padded grids
+
+# Trap states.
+ARMED, TRIGGERED, SPENT = "armed", "triggered", "spent"
 
 
 @dataclass(eq=False)
@@ -34,6 +47,14 @@ class Building:
     # Defense state.
     cooldown: float = 0.0
     target: Troop | None = None
+    stun: float = 0.0   # seconds left of a lightning stun
+
+    def __post_init__(self):
+        half = self.stats.size / 2
+        self.cx = self.x + half
+        self.cy = self.y + half
+        self.x1 = self.x + self.stats.size
+        self.y1 = self.y + self.stats.size
 
     @property
     def size(self) -> int:
@@ -45,8 +66,7 @@ class Building:
 
     @property
     def center(self) -> tuple[float, float]:
-        half = self.size / 2
-        return self.x + half, self.y + half
+        return self.cx, self.cy
 
     def tiles(self) -> list[tuple[int, int]]:
         s = self.size
@@ -54,9 +74,13 @@ class Building:
 
     def dist_to(self, px: float, py: float) -> float:
         """Distance from a point to the nearest edge of this footprint."""
-        dx = max(self.x - px, 0.0, px - (self.x + self.size))
-        dy = max(self.y - py, 0.0, py - (self.y + self.size))
+        dx = max(self.x - px, 0.0, px - self.x1)
+        dy = max(self.y - py, 0.0, py - self.y1)
         return math.hypot(dx, dy)
+
+    def nearest_point(self, px: float, py: float) -> tuple[float, float]:
+        """The point of this footprint closest to (px, py)."""
+        return min(max(px, self.x), self.x1), min(max(py, self.y), self.y1)
 
 
 @dataclass(eq=False)
@@ -71,15 +95,66 @@ class Troop:
     blocking_wall: Building | None = None  # wall in our path we are breaking
     waypoint: tuple[float, float] | None = None
     deployed_at: float = 0.0
+    terrain_seen: int = -1   # wall layout version a wall breaker last planned on
+    ejected: bool = False    # thrown off the map by a spring trap
 
     @property
     def alive(self) -> bool:
         return self.hp > 0
 
+    @property
+    def flying(self) -> bool:
+        return self.stats.flying
+
+
+@dataclass(eq=False)
+class Trap:
+    """A hidden trap. Not a building: it has no hit points, blocks nothing,
+    makes no red zone and does not count toward destruction."""
+    id: int
+    stats: BuildingStats
+    x: int
+    y: int
+    state: str = ARMED
+    timer: float = 0.0
+    target: Troop | None = None
+    triggered_at: float | None = None
+    px: float = 0.0   # current position (an air bomb moves once triggered)
+    py: float = 0.0
+
+    def __post_init__(self):
+        self.cx = self.x + 0.5
+        self.cy = self.y + 0.5
+        self.px, self.py = self.cx, self.cy
+
+    @property
+    def armed(self) -> bool:
+        return self.state == ARMED
+
+    @property
+    def revealed(self) -> bool:
+        """The attacker cannot see a trap until something sets it off."""
+        return self.state != ARMED
+
+    @property
+    def center(self) -> tuple[float, float]:
+        return self.cx, self.cy
+
+
+@dataclass
+class SpellCast:
+    """One spell the attacker dropped (kept for replays)."""
+    name: str
+    level: int
+    x: float
+    y: float
+    time: float
+    radius: float
+
 
 @dataclass
 class Placement:
-    """One building in a base layout. Layouts are plain data so they can be
+    """One building or trap in a base layout. Layouts are plain data so they can be
     saved as JSON, generated randomly, or (eventually) imported from real bases."""
     name: str
     x: int
@@ -108,10 +183,13 @@ class World:
         self.rng = np.random.default_rng(seed)
         self.time = 0.0
         self.buildings: list[Building] = []
+        self.traps: list[Trap] = []
         self.troops: list[Troop] = []
+        self.spells_cast: list[SpellCast] = []
         self.army_left: dict[str, int] = dict(army)
         self.army_total: dict[str, int] = dict(army)
         self.troop_levels = troop_levels or {}
+        self._units_left = sum(self.army_left.values())
 
         # Per-tile grids.
         self.occupant = np.full((MAP_SIZE, MAP_SIZE), -1, dtype=np.int32)
@@ -120,16 +198,45 @@ class World:
         self.no_deploy = np.zeros((MAP_SIZE, MAP_SIZE), dtype=np.int32)
 
         for p in layout:
-            self._add_building(p)
+            if not stats.building(p.name, p.level).is_trap:
+                self._add_building(p)
+        for p in layout:
+            if stats.building(p.name, p.level).is_trap:
+                self._add_trap(p)
 
-        self.total_scored = sum(1 for b in self.buildings if not b.stats.is_wall)
+        # Flat padded mirrors of the grids for the hot loops (see pathing.py).
+        self._terr: list[int] = pathing.pad(self.terrain)
+        occ = np.full((MAP_SIZE + 2, MAP_SIZE + 2), -1, dtype=np.int32)
+        occ[1:-1, 1:-1] = self.occupant
+        self._occ: list[int] = occ.ravel().tolist()
+
+        # Live units, kept as lists so nothing has to skip the dead.
+        self._live: list[Troop] = []      # deploy order
+        self._ground: list[Troop] = []
+        self._air: list[Troop] = []
+        self._alive = 0
+        self._dirty = False
+        self._scored = [b for b in self.buildings if not b.stats.is_wall]
+        self._defenses = [b for b in self._scored if b.stats.is_defense]
+        self._resources = [b for b in self._scored if b.stats.resource_target]
+        for b in self._defenses:
+            b.pools = ((self._ground,) if b.stats.hits_ground else ()) + \
+                      ((self._air,) if b.stats.hits_air else ())
+
+        # Tile -> armed traps whose trigger circle touches that tile.
+        self._ground_trap_grid = self._build_trap_grid(False)
+        self._air_trap_grid = self._build_trap_grid(True)
+        self._active_traps: list[Trap] = []
+
+        self.total_scored = len(self._scored)
         self.destroyed_scored = 0
         self.town_hall_destroyed = False
         self.troops_lost = 0
 
-        # Flow-field cache: building id -> (terrain_version, dist grid).
-        self._fields: dict[int, tuple[int, np.ndarray]] = {}
+        # Flow-field cache: building id -> (terrain_version, dist list).
+        self._fields: dict[int, tuple[int, list[float]]] = {}
         self._terrain_version = 0
+        self._regions_cache: tuple | None = None
 
     # ------------------------------------------------------------------ setup
 
@@ -146,9 +253,38 @@ class World:
         self.terrain[p.x:p.x + s, p.y:p.y + s] = pathing.WALL if st.is_wall else pathing.BLOCKED
         self._red_zone(b, +1)
 
+    def _add_trap(self, p: Placement) -> None:
+        st = stats.building(p.name, p.level)
+        if not (0 <= p.x < MAP_SIZE and 0 <= p.y < MAP_SIZE):
+            raise ValueError(f"{p.name} at ({p.x}, {p.y}) is off the map")
+        if self.occupant[p.x, p.y] != -1:
+            raise ValueError(f"{p.name} at ({p.x}, {p.y}) overlaps a building")
+        if any(t.x == p.x and t.y == p.y for t in self.traps):
+            raise ValueError(f"{p.name} at ({p.x}, {p.y}) overlaps another trap")
+        self.traps.append(Trap(id=len(self.traps), stats=st, x=p.x, y=p.y))
+
+    def _build_trap_grid(self, air: bool) -> list | None:
+        traps = [t for t in self.traps if (t.stats.hits_air if air else t.stats.hits_ground)]
+        if not traps:
+            return None
+        grid: list = [None] * (_S * _S)
+        for trap in traps:
+            r = trap.stats.trigger_radius
+            for x in range(max(int(trap.cx - r), 0), min(int(trap.cx + r), MAP_SIZE - 1) + 1):
+                for y in range(max(int(trap.cy - r), 0), min(int(trap.cy + r), MAP_SIZE - 1) + 1):
+                    # Nearest point of the tile to the trap's center.
+                    dx = max(x - trap.cx, 0.0, trap.cx - (x + 1))
+                    dy = max(y - trap.cy, 0.0, trap.cy - (y + 1))
+                    if dx * dx + dy * dy <= r * r:
+                        i = (x + 1) * _S + y + 1
+                        if grid[i] is None:
+                            grid[i] = []
+                        grid[i].append(trap)
+        return grid
+
     def _red_zone(self, b: Building, delta: int) -> None:
-        # You cannot deploy on a building or within 1 tile of it.
-        # ASSUMPTION: walls create a red zone too. Check against the real game.
+        # You cannot deploy on a building or wall, or within 1 tile of one.
+        # Traps make no red zone.
         x0, y0 = max(b.x - 1, 0), max(b.y - 1, 0)
         x1, y1 = min(b.x + b.size + 1, MAP_SIZE), min(b.y + b.size + 1, MAP_SIZE)
         self.no_deploy[x0:x1, y0:y1] += delta
@@ -160,9 +296,15 @@ class World:
         return self.destroyed_scored / max(self.total_scored, 1)
 
     @property
+    def destruction_percent(self) -> int:
+        """Overall damage as the game shows it: a whole percent, rounded up."""
+        n = max(self.total_scored, 1)
+        return (100 * self.destroyed_scored + n - 1) // n
+
+    @property
     def stars(self) -> int:
         s = 0
-        if self.destruction >= 0.5:
+        if self.destruction_percent >= 50:
             s += 1
         if self.town_hall_destroyed:
             s += 1
@@ -172,29 +314,31 @@ class World:
 
     @property
     def troops_remaining_to_deploy(self) -> int:
-        return sum(self.army_left.values())
+        """Units still in the attacker's hand (troops and spells)."""
+        return self._units_left
 
     @property
     def done(self) -> bool:
-        if self.time >= ATTACK_DURATION - 1e-9:
+        if self.time >= ATTACK_DURATION - _EPS:
             return True
         if self.destroyed_scored == self.total_scored:
             return True
-        if self.troops_remaining_to_deploy == 0 and not any(t.alive for t in self.troops):
+        # Unused spells keep the battle going even with every troop dead.
+        if self._units_left == 0 and self._alive == 0:
             return True
         return False
 
-    def deploy_mask(self) -> np.ndarray:
-        """Bool grid [x, y] of tiles where a troop may be deployed right now."""
+    def deploy_mask(self, name: str | None = None) -> np.ndarray:
+        """Bool grid [x, y] of tiles where a troop may be deployed right now.
+        Spells (pass their name) can be dropped anywhere."""
+        if name is not None and stats.is_spell(name):
+            return np.ones((MAP_SIZE, MAP_SIZE), dtype=bool)
         return self.no_deploy == 0
 
     def can_deploy(self, name: str, x: int, y: int) -> bool:
-        return (
-            self.army_left.get(name, 0) > 0
-            and 0 <= x < MAP_SIZE
-            and 0 <= y < MAP_SIZE
-            and self.no_deploy[x, y] == 0
-        )
+        if self.army_left.get(name, 0) <= 0 or not (0 <= x < MAP_SIZE and 0 <= y < MAP_SIZE):
+            return False
+        return stats.is_spell(name) or self.no_deploy[x, y] == 0
 
     def result(self) -> AttackResult:
         return AttackResult(
@@ -209,29 +353,47 @@ class World:
     # ------------------------------------------------------------- actions
 
     def deploy(self, name: str, x: int, y: int) -> bool:
-        """Drop one troop on tile (x, y). Returns False if not allowed."""
+        """Drop one troop, or cast one spell, on tile (x, y). Returns False if
+        not allowed."""
         if not self.can_deploy(name, x, y):
             return False
         self.army_left[name] -= 1
-        st = stats.troop(name, self.troop_levels.get(name, 1))
+        self._units_left -= 1
+        level = self.troop_levels.get(name, 1)
+        if stats.is_spell(name):
+            self._cast(stats.spell(name, level), x + 0.5, y + 0.5)
+            return True
+        st = stats.troop(name, level)
         # Small jitter so stacked troops are visually distinct.
         jx, jy = self.rng.uniform(0.3, 0.7, size=2)
-        self.troops.append(
-            Troop(id=len(self.troops), stats=st, x=x + jx, y=y + jy, hp=st.hp,
+        t = Troop(id=len(self.troops), stats=st, x=x + jx, y=y + jy, hp=st.hp,
                   deployed_at=self.time)
-        )
+        self.troops.append(t)
+        self._live.append(t)
+        (self._air if st.flying else self._ground).append(t)
+        self._alive += 1
+        self._trip_traps(t)   # dropped right on top of one
         return True
 
     def step(self) -> None:
         """Advance the simulation by one tick."""
         if self.done:
             return
-        for t in self.troops:
-            if t.alive:
-                self._update_troop(t)
-        for b in self.buildings:
-            if b.alive and b.stats.is_defense:
-                self._update_defense(b)
+        if self._dirty:
+            self._live[:] = [t for t in self._live if t.hp > 0]
+            self._ground[:] = [t for t in self._ground if t.hp > 0]
+            self._air[:] = [t for t in self._air if t.hp > 0]
+            self._dirty = False
+        update = self._update_troop
+        for t in self._live:
+            if t.hp > 0:
+                update(t)
+        update = self._update_defense
+        for b in tuple(self._defenses):   # a crashing balloon can destroy one mid-loop
+            if b.hp > 0:
+                update(b)
+        if self._active_traps:
+            self._update_traps()
         self.time = round(self.time + TICK, 6)
 
     def run(self, seconds: float) -> None:
@@ -240,72 +402,154 @@ class World:
                 break
             self.step()
 
-    # ----------------------------------------------------------- troops
+    # ----------------------------------------------------------- targeting
+
+    def _nearest(self, pool: list[Building], px: float, py: float) -> Building | None:
+        # ASSUMPTION: "nearest" = straight-line distance to footprint edge.
+        best, best_d = None, math.inf
+        for b in pool:
+            dx = b.x - px
+            if dx < 0.0:
+                dx = px - b.x1
+                if dx < 0.0:
+                    dx = 0.0
+            dy = b.y - py
+            if dy < 0.0:
+                dy = py - b.y1
+                if dy < 0.0:
+                    dy = 0.0
+            d = dx * dx + dy * dy
+            if d < best_d:
+                best, best_d = b, d
+        return best
 
     def _pick_target(self, t: Troop) -> Building | None:
+        """Favorite target first; if none is left, any building."""
         pref = t.stats.targets
-        pool: list[Building] = []
+        if pref == "walls":
+            return self._pick_wall_breaker_target(t)
+        pool = None
         if pref == "defenses":
-            pool = [b for b in self.buildings if b.alive and b.stats.is_defense]
-        elif pref == "walls":
-            pool = [b for b in self.buildings if b.alive and b.stats.is_wall]
-        if not pool:
-            pool = [b for b in self.buildings if b.alive and not b.stats.is_wall]
-        if not pool:
-            return None
-        # ASSUMPTION: "nearest" = straight-line distance to footprint edge.
-        return min(pool, key=lambda b: b.dist_to(t.x, t.y))
+            pool = self._defenses
+        elif pref == "resources":
+            pool = self._resources
+        return self._nearest(pool or self._scored, t.x, t.y)
+
+    def _regions(self) -> tuple[list[int], dict[int, set[int]]]:
+        """(walkable-area label per tile, building id -> labels touching it)."""
+        key = (self._terrain_version, self.destroyed_scored)
+        if self._regions_cache is not None and self._regions_cache[0] == key:
+            return self._regions_cache[1], self._regions_cache[2]
+        labels = pathing.regions_flat(self._terr, _S)
+        touching: dict[int, set[int]] = {}
+        for b in self._scored:
+            seen = set()
+            for x in range(b.x - 1, b.x1 + 1):
+                for y in range(b.y - 1, b.y1 + 1):
+                    seen.add(labels[(x + 1) * _S + y + 1])
+            seen.discard(-1)
+            touching[b.id] = seen
+        self._regions_cache = (key, labels, touching)
+        return labels, touching
+
+    def _pick_wall_breaker_target(self, t: Troop) -> Building | None:
+        """A wall breaker locks onto the nearest building it cannot walk to
+        without breaking a wall, and blows up on the first wall on the way.
+        With nothing walled off it goes for the nearest building."""
+        t.terrain_seen = self._terrain_version
+        labels, touching = self._regions()
+        here = labels[(int(t.x) + 1) * _S + int(t.y) + 1]
+        walled = [b for b in self._scored if here not in touching[b.id]]
+        return self._nearest(walled or self._scored, t.x, t.y)
+
+    # -------------------------------------------------------------- troops
 
     def _update_troop(self, t: Troop) -> None:
-        if t.target is None or not t.target.alive:
-            t.target = self._pick_target(t)
+        target = t.target
+        if target is None or target.hp <= 0:
+            target = t.target = self._pick_target(t)
             t.waypoint = None
-            if t.target is None:
-                return
-        if t.blocking_wall is not None and not t.blocking_wall.alive:
             t.blocking_wall = None
+            if target is None:
+                return
+        wall = t.blocking_wall
+        if wall is not None and wall.hp <= 0:
+            wall = t.blocking_wall = None
 
-        t.cooldown = max(0.0, t.cooldown - TICK)
+        cd = t.cooldown - TICK
+        if cd < _EPS:
+            cd = 0.0
+        t.cooldown = cd
+        st = t.stats
 
-        victim = None
-        if t.blocking_wall is not None:
-            victim = t.blocking_wall
-        elif t.target.dist_to(t.x, t.y) <= t.stats.range:
-            victim = t.target
+        victim = wall
+        if victim is None:
+            # Distance to the edge of the target's footprint.
+            px, py = t.x, t.y
+            dx = target.x - px
+            if dx < 0.0:
+                dx = px - target.x1
+                if dx < 0.0:
+                    dx = 0.0
+            dy = target.y - py
+            if dy < 0.0:
+                dy = py - target.y1
+                if dy < 0.0:
+                    dy = 0.0
+            r = st.range
+            if dx * dx + dy * dy <= r * r:
+                victim = target
 
         if victim is not None:
             t.waypoint = None
-            if t.cooldown <= 0:
+            if cd <= 0.0:
                 self._troop_attack(t, victim)
-                t.cooldown = t.stats.attack_speed
+                t.cooldown = st.attack_speed
             return
 
-        self._move(t)
+        if st.flying:
+            self._step_toward(t, target.cx, target.cy, st.speed * TICK)
+            grid = self._air_trap_grid
+        else:
+            self._move(t)
+            grid = self._ground_trap_grid
+        # Traps are only looked at where a troop has just moved to.
+        if grid is not None:
+            traps = grid[(int(t.x) + 1) * _S + int(t.y) + 1]
+            if traps is not None:
+                self._check_traps(t, traps)
 
-    def _field(self, b: Building) -> np.ndarray:
+    def _field(self, b: Building) -> list[float]:
         cached = self._fields.get(b.id)
         if cached is not None and cached[0] == self._terrain_version:
             return cached[1]
-        dist = pathing.compute_flow_field(self.terrain, b.tiles())
+        goals = [(x + 1) * _S + y + 1 for x in range(b.x, b.x1) for y in range(b.y, b.y1)]
+        dist = pathing.flow_field_flat(self._terr, _S, goals)
         self._fields[b.id] = (self._terrain_version, dist)
         return dist
 
     def _move(self, t: Troop) -> None:
-        budget = t.stats.speed * TICK
-        while budget > 1e-9:
+        st = t.stats
+        budget = st.speed * TICK
+        terr = self._terr
+        while budget > _EPS:
+            target = t.target
             if t.waypoint is None:
-                tx = min(max(int(t.x), 0), MAP_SIZE - 1)
-                ty = min(max(int(t.y), 0), MAP_SIZE - 1)
-                nxt = pathing.next_tile(self._field(t.target), self.terrain, tx, ty)
-                if nxt is None or self.occupant[nxt] == t.target.id:
+                if st.targets == "walls" and t.terrain_seen != self._terrain_version:
+                    # A wall went down somewhere: plan again.
+                    target = t.target = self._pick_target(t)
+                    if target is None:
+                        return
+                i = (int(t.x) + 1) * _S + int(t.y) + 1
+                nxt = pathing.next_index(self._field(target), terr, _S, i)
+                if nxt < 0 or self._occ[nxt] == target.id:
                     # Adjacent to (or no path to) the target: walk straight at it.
-                    cx, cy = t.target.center
-                    self._step_toward(t, cx, cy, budget)
+                    self._step_toward(t, target.cx, target.cy, budget)
                     return
-                if self.terrain[nxt] == pathing.WALL:
-                    t.blocking_wall = self.buildings[self.occupant[nxt]]
+                if terr[nxt] == pathing.WALL:
+                    t.blocking_wall = self.buildings[self._occ[nxt]]
                     return
-                t.waypoint = (nxt[0] + 0.5, nxt[1] + 0.5)
+                t.waypoint = (nxt // _S - 0.5, nxt % _S - 0.5)
 
             wx, wy = t.waypoint
             d = math.hypot(wx - t.x, wy - t.y)
@@ -313,38 +557,71 @@ class World:
                 t.x, t.y = wx, wy
                 budget -= d
                 t.waypoint = None
-                if t.target.dist_to(t.x, t.y) <= t.stats.range:
+                if target.dist_to(wx, wy) <= st.range:
                     return
             else:
                 self._step_toward(t, wx, wy, budget)
                 return
 
     @staticmethod
-    def _step_toward(t: Troop, gx: float, gy: float, dist: float) -> None:
+    def _step_toward(t, gx: float, gy: float, dist: float) -> None:
         dx, dy = gx - t.x, gy - t.y
         d = math.hypot(dx, dy)
-        if d < 1e-9:
+        if d < _EPS:
             return
         f = min(dist / d, 1.0)
         t.x += dx * f
         t.y += dy * f
 
+    @staticmethod
+    def _favorite_mult(st: TroopStats, b: Building) -> float:
+        """Damage multiplier of a troop against one building."""
+        pref = st.targets
+        if pref == "walls":
+            return st.favorite_damage_mult if b.stats.is_wall else 1.0
+        if pref == "resources":
+            return st.favorite_damage_mult if b.stats.resource_target else 1.0
+        if pref == "defenses":
+            return st.favorite_damage_mult if b.stats.is_defense else 1.0
+        return 1.0
+
+    def _buildings_near(self, px: float, py: float, r: float) -> list[Building]:
+        """Live buildings and walls whose footprint is within r of a point."""
+        occ = self._occ
+        out = []
+        seen = set()
+        for x in range(max(int(px - r), 0), min(int(px + r), MAP_SIZE - 1) + 1):
+            base = (x + 1) * _S + 1
+            for y in range(max(int(py - r), 0), min(int(py + r), MAP_SIZE - 1) + 1):
+                bid = occ[base + y]
+                if bid >= 0 and bid not in seen:
+                    seen.add(bid)
+                    b = self.buildings[bid]
+                    if b.hp > 0 and b.dist_to(px, py) <= r:
+                        out.append(b)
+        return out
+
     def _troop_attack(self, t: Troop, victim: Building) -> None:
-        dmg = t.stats.damage_per_hit
-        if t.stats.splash_radius > 0:
-            for b in self.buildings:
-                if b.alive and b.dist_to(t.x, t.y) <= t.stats.splash_radius:
-                    mult = t.stats.wall_damage_mult if b.stats.is_wall else 1.0
-                    self._damage_building(b, dmg * mult)
+        st = t.stats
+        dmg = st.damage_per_hit
+        if st.splash_radius > 0:
+            # The blast is centered where the hit lands on the victim.
+            px, py = victim.nearest_point(t.x, t.y)
+            self._splash_buildings(st, px, py, st.splash_radius, dmg)
+        elif st.favorite_damage_mult != 1.0:
+            self._damage_building(victim, dmg * self._favorite_mult(st, victim))
         else:
-            mult = t.stats.wall_damage_mult if victim.stats.is_wall else 1.0
-            self._damage_building(victim, dmg * mult)
-        if t.stats.suicide:
-            t.hp = 0.0
-            self.troops_lost += 1
+            self._damage_building(victim, dmg)
+        if st.suicide:
+            self._kill_troop(t, death_damage=False)
+
+    def _splash_buildings(self, st: TroopStats, px: float, py: float, r: float, dmg: float) -> None:
+        plain = st.favorite_damage_mult == 1.0
+        for b in self._buildings_near(px, py, r):
+            self._damage_building(b, dmg if plain else dmg * self._favorite_mult(st, b))
 
     def _damage_building(self, b: Building, dmg: float) -> None:
-        if not b.alive:
+        if b.hp <= 0:
             return
         b.hp -= dmg
         if b.hp <= 0:
@@ -353,8 +630,11 @@ class World:
 
     def _destroy(self, b: Building) -> None:
         b.target = None
-        for tx, ty in b.tiles():
-            self.terrain[tx, ty] = pathing.FREE
+        self.terrain[b.x:b.x1, b.y:b.y1] = pathing.FREE
+        terr = self._terr
+        for x in range(b.x, b.x1):
+            for y in range(b.y, b.y1):
+                terr[(x + 1) * _S + y + 1] = pathing.FREE
         self._red_zone(b, -1)
         if b.stats.is_wall:
             # Only wall breaks invalidate paths. A destroyed building also opens
@@ -363,47 +643,182 @@ class World:
             self._terrain_version += 1
         else:
             self.destroyed_scored += 1
+            self._scored.remove(b)
+            if b.stats.is_defense:
+                self._defenses.remove(b)
+            if b.stats.resource_target:
+                self._resources.remove(b)
             if b.stats.category == "town_hall":
                 self.town_hall_destroyed = True
 
-    # ----------------------------------------------------------- defenses
-
-    def _update_defense(self, b: Building) -> None:
-        st = b.stats
-        b.cooldown = max(0.0, b.cooldown - TICK)
-        cx, cy = b.center
-
-        def in_range(t: Troop) -> bool:
-            d = math.hypot(t.x - cx, t.y - cy)
-            return st.min_range <= d <= st.range
-
-        # Defenses stick to their target until it dies or leaves range.
-        if b.target is None or not b.target.alive or not in_range(b.target):
-            b.target = None
-            best_d = math.inf
-            for t in self.troops:
-                if not t.alive:
-                    continue
-                d = math.hypot(t.x - cx, t.y - cy)
-                if st.min_range <= d <= st.range and d < best_d:
-                    best_d, b.target = d, t
-
-        if b.target is not None and b.cooldown <= 0:
-            # ASSUMPTION: instant hits. The real game has projectile travel time.
-            dmg = st.damage_per_hit
-            if st.splash_radius > 0:
-                px, py = b.target.x, b.target.y
-                for t in self.troops:
-                    if t.alive and math.hypot(t.x - px, t.y - py) <= st.splash_radius:
-                        self._damage_troop(t, dmg)
-            else:
-                self._damage_troop(b.target, dmg)
-            b.cooldown = st.attack_speed
-
     def _damage_troop(self, t: Troop, dmg: float) -> None:
-        if not t.alive:
+        if t.hp <= 0:
             return
         t.hp -= dmg
         if t.hp <= 0:
-            t.hp = 0.0
-            self.troops_lost += 1
+            self._kill_troop(t)
+
+    def _kill_troop(self, t: Troop, death_damage: bool = True) -> None:
+        t.hp = 0.0
+        self.troops_lost += 1
+        self._alive -= 1
+        self._dirty = True
+        st = t.stats
+        if death_damage and st.death_damage > 0:
+            # A shot-down balloon crashes; a killed wall breaker's bomb goes off.
+            self._splash_buildings(st, t.x, t.y, st.death_radius, st.death_damage)
+
+    # ------------------------------------------------------------ defenses
+
+    def _update_defense(self, b: Building) -> None:
+        cd = b.cooldown - TICK
+        if cd < _EPS:
+            cd = 0.0
+        b.cooldown = cd
+        if b.stun > 0.0:
+            b.stun = b.stun - TICK if b.stun - TICK > _EPS else 0.0
+            return
+        tgt = b.target
+        if self._alive == 0:
+            if tgt is not None:
+                b.target = None
+            return
+        st = b.stats
+        cx, cy = b.cx, b.cy
+        rmax = st.range * st.range
+        rmin = st.min_range * st.min_range
+
+        # Defenses stick to their target until it dies or leaves range.
+        if tgt is not None:
+            if tgt.hp <= 0:
+                tgt = None
+            else:
+                dx, dy = tgt.x - cx, tgt.y - cy
+                d = dx * dx + dy * dy
+                if d > rmax or d < rmin:
+                    tgt = None
+        if tgt is None:
+            best = math.inf
+            for pool in b.pools:
+                for t in pool:
+                    if t.hp > 0:
+                        dx, dy = t.x - cx, t.y - cy
+                        d = dx * dx + dy * dy
+                        if d < best and rmin <= d <= rmax:
+                            best, tgt = d, t
+            b.target = tgt
+
+        if tgt is not None and cd <= 0.0:
+            # ASSUMPTION: instant hits. The real game has projectile travel time.
+            dmg = st.damage_per_hit
+            r = st.splash_radius
+            if r > 0:
+                # Splash only reaches the layers this defense can target.
+                px, py, r2 = tgt.x, tgt.y, r * r
+                for pool in b.pools:
+                    for t in pool:
+                        if t.hp > 0 and (t.x - px) ** 2 + (t.y - py) ** 2 <= r2:
+                            self._damage_troop(t, dmg)
+            else:
+                self._damage_troop(tgt, dmg)
+            b.cooldown = st.attack_speed
+
+    # --------------------------------------------------------------- traps
+
+    def _trip_traps(self, t: Troop) -> None:
+        grid = self._air_trap_grid if t.stats.flying else self._ground_trap_grid
+        if grid is not None:
+            traps = grid[(int(t.x) + 1) * _S + int(t.y) + 1]
+            if traps is not None:
+                self._check_traps(t, traps)
+
+    def _check_traps(self, t: Troop, traps: list[Trap]) -> None:
+        for trap in traps:
+            if trap.state == ARMED:
+                r = trap.stats.trigger_radius
+                if (t.x - trap.cx) ** 2 + (t.y - trap.cy) ** 2 <= r * r:
+                    trap.state = TRIGGERED
+                    trap.timer = trap.stats.delay
+                    trap.target = t
+                    trap.triggered_at = self.time
+                    self._active_traps.append(trap)
+
+    def _update_traps(self) -> None:
+        for trap in self._active_traps:
+            if trap.timer > _EPS:
+                trap.timer -= TICK
+                if trap.timer > _EPS:
+                    continue
+            st = trap.stats
+            if st.speed > 0:
+                self._fly_air_bomb(trap)
+            elif st.capacity > 0:
+                self._spring(trap)
+            else:
+                self._explode(trap, trap.cx, trap.cy)
+        self._active_traps = [t for t in self._active_traps if t.state == TRIGGERED]
+
+    def _explode(self, trap: Trap, px: float, py: float) -> None:
+        st = trap.stats
+        r2 = st.splash_radius ** 2
+        pools = ((self._ground,) if st.hits_ground else ()) + ((self._air,) if st.hits_air else ())
+        for pool in pools:
+            for t in pool:
+                if t.hp > 0 and (t.x - px) ** 2 + (t.y - py) ** 2 <= r2:
+                    self._damage_troop(t, st.damage)
+        trap.state = SPENT
+
+    def _spring(self, trap: Trap) -> None:
+        """Throw the biggest troop standing on the trap off the map."""
+        st = trap.stats
+        r2 = st.trigger_radius ** 2
+        best, best_key = None, None
+        for t in self._ground:
+            if t.hp > 0:
+                d = (t.x - trap.cx) ** 2 + (t.y - trap.cy) ** 2
+                if d <= r2:
+                    key = (-t.stats.housing, d, t.id)
+                    if best_key is None or key < best_key:
+                        best, best_key = t, key
+        if best is None:
+            # Everyone ran past before it sprang: it stays armed.
+            trap.state = ARMED
+            trap.target = None
+            return
+        trap.target = best
+        if best.stats.housing <= st.capacity:
+            best.ejected = True
+            self._kill_troop(best, death_damage=False)
+        else:
+            self._damage_troop(best, st.damage)
+        trap.state = SPENT
+
+    def _fly_air_bomb(self, trap: Trap) -> None:
+        """Chase the troop that set it off (or the spot where it died)."""
+        tgt = trap.target
+        step = trap.stats.speed * TICK
+        dx, dy = tgt.x - trap.px, tgt.y - trap.py
+        d = math.hypot(dx, dy)
+        if d <= step:
+            trap.px, trap.py = tgt.x, tgt.y
+            self._explode(trap, trap.px, trap.py)
+        else:
+            trap.px += dx / d * step
+            trap.py += dy / d * step
+
+    # -------------------------------------------------------------- spells
+
+    def _cast(self, sp: SpellStats, px: float, py: float) -> None:
+        self.spells_cast.append(SpellCast(sp.name, sp.level, px, py, self.time, sp.radius))
+        if sp.effect == "lightning":
+            # One bolt: full damage to every building and wall in the radius.
+            # ASSUMPTION: it lands the moment it is cast.
+            for b in self._buildings_near(px, py, sp.radius):
+                if b.stats.lightning_immune:
+                    continue
+                self._damage_building(b, sp.damage)
+                if b.hp > 0 and b.stats.is_defense:
+                    b.stun = sp.stun
+                    b.target = None
+        else:
+            raise ValueError(f"unknown spell effect {sp.effect!r}")

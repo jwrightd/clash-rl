@@ -1,4 +1,5 @@
-"""Flow-field pathfinding on the tile grid.
+"""Flow-field pathfinding on the tile grid (ground troops only; air troops fly
+straight and never use this).
 
 For each target building we run one reverse Dijkstra from its footprint
 outward. Every troop heading to that building then just walks "downhill" on
@@ -11,6 +12,14 @@ Tile rules (an approximation of how Clash troops path):
                            troops walk around a wall ring if there is a gap
                            nearby, but break through if the detour is long.
   * other live buildings:  impassable
+  * diagonal steps:        always allowed when the destination is walkable.
+                           In the real game troops slip between two walls that
+                           only touch at a corner, so a diagonal line of walls
+                           does not close a compartment.
+
+The hot loops work on a flat, padded copy of the grid: index
+`(x + 1) * STRIDE + (y + 1)`, with a border of BLOCKED tiles so no bounds
+checks are needed. The numpy functions at the bottom wrap them.
 """
 
 from __future__ import annotations
@@ -33,66 +42,138 @@ NEIGHBORS = [
     (1, 0, 1.0), (-1, 0, 1.0), (0, 1, 1.0), (0, -1, 1.0),
     (1, 1, SQRT2), (1, -1, SQRT2), (-1, 1, SQRT2), (-1, -1, SQRT2),
 ]
+INF = math.inf
+
+
+def stride(height: int) -> int:
+    return height + 2
+
+
+def pad(terrain: np.ndarray) -> list[int]:
+    """Flat padded copy of a [x, y] terrain grid."""
+    w, h = terrain.shape
+    out = np.full((w + 2, h + 2), BLOCKED, dtype=np.int8)
+    out[1:-1, 1:-1] = terrain
+    return out.ravel().tolist()
+
+
+def flat_neighbors(s: int) -> tuple[tuple[int, ...], tuple[int, ...]]:
+    """(orthogonal offsets, diagonal offsets) for a padded grid of stride `s`."""
+    return (s, -s, 1, -1), (s + 1, s - 1, -s + 1, -s - 1)
+
+
+def flow_field_flat(terr: list[int], s: int, goals: list[int]) -> list[float]:
+    """dist[i] = path cost from padded tile i to the nearest goal tile.
+
+    Goal tiles (the target's footprint) have cost 0 even though they are
+    occupied by the building.
+    """
+    dist = [INF] * len(terr)
+    heap = []
+    for g in goals:
+        dist[g] = 0.0
+        heap.append((0.0, g))
+    heapq.heapify(heap)
+    pop, push = heapq.heappop, heapq.heappush
+    orth, diag = flat_neighbors(s)
+    penalty = WALL_PENALTY
+
+    while heap:
+        cost, i = pop(heap)
+        if cost > dist[i]:
+            continue
+        # Cost of a troop stepping INTO tile i from a neighbor.
+        if terr[i] == 1:
+            cost += penalty
+        c = cost + 1.0
+        for off in orth:
+            j = i + off
+            if c < dist[j] and terr[j] != 2:
+                dist[j] = c
+                push(heap, (c, j))
+        c = cost + SQRT2
+        for off in diag:
+            j = i + off
+            if c < dist[j] and terr[j] != 2:
+                dist[j] = c
+                push(heap, (c, j))
+    return dist
+
+
+def next_index(dist: list[float], terr: list[int], s: int, i: int) -> int:
+    """The padded neighbor a troop on tile i should step to next, or -1."""
+    best = -1
+    best_cost = INF
+    for off in (s, -s, 1, -1):
+        j = i + off
+        t = terr[j]
+        d = dist[j]
+        if t == 2 and d != 0.0:
+            continue
+        c = d + 1.0 if t != 1 else d + 1.0 + WALL_PENALTY
+        if c < best_cost:
+            best_cost = c
+            best = j
+    for off in (s + 1, s - 1, -s + 1, -s - 1):
+        j = i + off
+        t = terr[j]
+        d = dist[j]
+        if t == 2 and d != 0.0:
+            continue
+        c = d + SQRT2 if t != 1 else d + SQRT2 + WALL_PENALTY
+        if c < best_cost:
+            best_cost = c
+            best = j
+    return best
+
+
+def regions_flat(terr: list[int], s: int) -> list[int]:
+    """Label connected areas of FREE tiles (8-connected, like movement).
+
+    Two tiles share a label exactly when a ground troop can walk between them
+    without breaking a wall. Non-free tiles get -1.
+    """
+    labels = [-1] * len(terr)
+    offs = (s, -s, 1, -1, s + 1, s - 1, -s + 1, -s - 1)
+    n = 0
+    for start, t in enumerate(terr):
+        if t != 0 or labels[start] != -1:
+            continue
+        labels[start] = n
+        stack = [start]
+        while stack:
+            i = stack.pop()
+            for off in offs:
+                j = i + off
+                if terr[j] == 0 and labels[j] == -1:
+                    labels[j] = n
+                    stack.append(j)
+        n += 1
+    return labels
+
+
+# ----------------------------------------------------------- numpy wrappers
 
 
 def compute_flow_field(terrain: np.ndarray, goal_tiles: list[tuple[int, int]]) -> np.ndarray:
     """Return dist[x, y] = path cost from tile (x, y) to the goal.
 
-    `terrain` holds FREE / WALL / BLOCKED per tile. Goal tiles (the target's
-    footprint) have cost 0 even though they are occupied by the building.
+    `terrain` holds FREE / WALL / BLOCKED per tile.
     """
     w, h = terrain.shape
-    dist = np.full((w, h), np.inf)
-    heap: list[tuple[float, int, int]] = []
-    for gx, gy in goal_tiles:
-        dist[gx, gy] = 0.0
-        heap.append((0.0, gx, gy))
-    heapq.heapify(heap)
-
-    # Plain lists are much faster than numpy element access in this hot loop.
-    terr = terrain.tolist()
-    d = dist.tolist()
-
-    while heap:
-        cost, x, y = heapq.heappop(heap)
-        if cost > d[x][y]:
-            continue
-        # Cost of a troop stepping INTO (x, y) from a neighbor.
-        enter_extra = WALL_PENALTY if terr[x][y] == WALL else 0.0
-        for dx, dy, step in NEIGHBORS:
-            nx, ny = x + dx, y + dy
-            if nx < 0 or ny < 0 or nx >= w or ny >= h:
-                continue
-            if terr[nx][ny] == BLOCKED:
-                continue
-            # No cutting corners: both tiles beside a diagonal step must be free.
-            if dx and dy and not (terr[nx][y] == FREE and terr[x][ny] == FREE):
-                continue
-            new_cost = cost + step + enter_extra
-            if new_cost < d[nx][ny]:
-                d[nx][ny] = new_cost
-                heapq.heappush(heap, (new_cost, nx, ny))
-
-    return np.array(d)
+    s = stride(h)
+    goals = [(gx + 1) * s + gy + 1 for gx, gy in goal_tiles]
+    dist = flow_field_flat(pad(terrain), s, goals)
+    return np.array(dist).reshape(w + 2, h + 2)[1:-1, 1:-1].copy()
 
 
 def next_tile(dist: np.ndarray, terrain: np.ndarray, x: int, y: int) -> tuple[int, int] | None:
     """The neighbor a troop at tile (x, y) should step to next, or None."""
     w, h = dist.shape
-    best = None
-    best_cost = math.inf
-    for dx, dy, step in NEIGHBORS:
-        nx, ny = x + dx, y + dy
-        if nx < 0 or ny < 0 or nx >= w or ny >= h:
-            continue
-        if terrain[nx, ny] == BLOCKED and dist[nx, ny] != 0.0:
-            continue
-        if dx and dy and not (
-            terrain[x + dx, y] == FREE and terrain[x, y + dy] == FREE
-        ):
-            continue
-        c = dist[nx, ny] + step + (WALL_PENALTY if terrain[nx, ny] == WALL else 0.0)
-        if c < best_cost:
-            best_cost = c
-            best = (nx, ny)
-    return best if best_cost < math.inf else None
+    s = stride(h)
+    padded = np.full((w + 2, h + 2), INF)
+    padded[1:-1, 1:-1] = dist
+    j = next_index(padded.ravel().tolist(), pad(terrain), s, (x + 1) * s + y + 1)
+    if j < 0:
+        return None
+    return j // s - 1, j % s - 1
