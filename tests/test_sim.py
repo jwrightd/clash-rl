@@ -109,6 +109,98 @@ def test_troops_slip_between_diagonal_walls():
     assert all(b.hp == b.stats.hp for b in w.buildings[1:])
 
 
+# ------------------------------------------------------------- building cores
+
+def walked(w, troop, until):
+    """Step until `until()` is true; returns how far the troop moved."""
+    dist, last = 0.0, (troop.x, troop.y)
+    while not until() and not w.done:
+        w.step()
+        dist += float(np.hypot(troop.x - last[0], troop.y - last[1]))
+        last = (troop.x, troop.y)
+    return dist
+
+
+def test_core_sizes():
+    # U-6: the solid core is the footprint less half a tile on every side; the
+    # 4x4 army camp has a 2x2 core; a wall fills its tile.
+    layout = [Placement("town_hall", 10, 10), Placement("army_camp", 20, 10), Placement("cannon", 30, 10),
+              Placement("builder_hut", 10, 20), Placement("wall", 20, 20)]
+    w = World(layout, {})
+    core = lambda b: (b.kx0, b.ky0, b.kx1, b.ky1)
+    th, camp, cannon, hut, wall = w.buildings
+    assert core(th) == (10.5, 10.5, 13.5, 13.5)
+    assert core(camp) == (21.0, 11.0, 23.0, 13.0)
+    assert core(cannon) == (30.5, 10.5, 32.5, 12.5)
+    assert core(hut) == (10.5, 20.5, 11.5, 21.5)
+    assert core(wall) == (20.0, 20.0, 21.0, 21.0)
+
+
+def test_troops_walk_between_buildings_that_touch():
+    # Five storages side by side. Their cores leave 1-tile corridors, so a
+    # giant heading for the cannon behind them walks straight through the row.
+    layout = [Placement("cannon", 16, 26)]
+    layout += [Placement("gold_storage", x, 20) for x in (10, 13, 16, 19, 22)]
+    w = World(layout, {"giant": 1})
+    giant = spawn(w, "giant", 18.5, 17.5)
+    cannon = w.buildings[0]
+    xs = []
+
+    def arrived():
+        if 20.5 < giant.y < 22.5:
+            xs.append(giant.x)
+        return cannon.hp < cannon.stats.hp
+    assert walked(w, giant, arrived) < 10          # round the end of the row is over 20
+    assert xs and all(18.5 <= x <= 19.5 for x in xs)   # between two cores
+
+
+def test_building_touching_a_wall_leaves_half_a_tile():
+    # A long wall with a storage plugging its gap: the storage's rim is a way through.
+    layout = [Placement("cannon", 26, 20), Placement("gold_storage", 20, 20)]
+    layout += [Placement("wall", 20, y) for y in list(range(8, 20)) + list(range(23, 35))]
+    w = World(layout, {"giant": 1})
+    giant = spawn(w, "giant", 15.5, 21.5)
+    cannon = w.buildings[0]
+    assert walked(w, giant, lambda: cannon.hp < cannon.stats.hp) < 13
+    assert giant.blocking_wall is None
+    assert all(b.hp == b.stats.hp for b in w.buildings[1:])
+
+
+def test_range_is_measured_to_the_core():
+    # U-7: a barbarian (range 0.4) has to step into the rim of the footprint;
+    # an archer (3.5) stops less than 3 tiles from the edge of a 3x3 building.
+    w = World([Placement("gold_storage", 20, 20)], {"barbarian": 1, "archer": 1})
+    store = w.buildings[0]
+    barb = spawn(w, "barbarian", 10.5, 21.5)
+    archer = spawn(w, "archer", 10.5, 21.5)
+    w.run(10)
+    assert store.hp < store.stats.hp
+    assert store.dist_to(barb.x, barb.y) == 0.0 and 0.0 < store.core_dist(barb.x, barb.y) < 0.4
+    assert 3.0 <= store.core_dist(archer.x, archer.y) < 3.5
+    assert 2.5 <= store.dist_to(archer.x, archer.y) < 3.0
+
+
+def test_nearest_building_is_judged_by_its_core():
+    # TGT-3: the camp's footprint is nearer, the hut's core is.
+    layout = [Placement("army_camp", 14, 19), Placement("builder_hut", 6, 20)]
+    w = World(layout, {"barbarian": 1})
+    barb = spawn(w, "barbarian", 11.2, 21.0)
+    camp, hut = w.buildings
+    assert camp.dist_to(11.2, 21.0) < hut.dist_to(11.2, 21.0)
+    assert camp.core_dist(11.2, 21.0) > hut.core_dist(11.2, 21.0)
+    w.step()
+    assert barb.target is hut
+
+
+def test_air_troops_measure_center_to_center():
+    w = World([Placement("cannon", 20, 20)], {"balloon": 1})
+    balloon = spawn(w, "balloon", 12.0, 21.5)
+    cannon = w.buildings[0]
+    while cannon.hp == cannon.stats.hp and w.time < 30:
+        w.step()
+    assert 0.3 < abs(balloon.x - cannon.cx) <= 0.5 and balloon.y == cannon.cy
+
+
 # ----------------------------------------------------------------- wall cost
 
 def ring_with_far_gap():
@@ -271,10 +363,10 @@ def test_wall_penalty_decides_between_candidates():
 def test_target_already_in_range_wins_without_moving():
     # TGT-4 step 1 / TGT-10: an archer shoots the walled hut over the wall.
     w = World(walled_and_open_huts(), {"archer": 1})
-    archer = spawn(w, "archer", 10.5, 20.5)
+    archer = spawn(w, "archer", 11.5, 20.5)       # 3 tiles from the hut's core, wall in between
     w.run(3)
     assert archer.target is w.buildings[0] and archer.blocking_wall is None
-    assert (archer.x, archer.y) == (10.5, 20.5)
+    assert (archer.x, archer.y) == (11.5, 20.5)
     assert w.buildings[0].hp < 250
     assert all(b.hp == b.stats.hp for b in w.buildings[2:])   # no wall was touched
 
@@ -396,7 +488,7 @@ def hit_times(w, building, seconds):
 def test_first_hit_lands_one_windup_after_arriving():
     # U-8: a level 1 barbarian standing in range hits after 1 s, then once per second.
     w = World([Placement("builder_hut", 20, 20)], {"barbarian": 1})
-    spawn(w, "barbarian", 19.8, 21.0)
+    spawn(w, "barbarian", 20.2, 21.0)
     hut = w.buildings[0]
     assert hit_times(w, hut, 4.5) == [1.0, 2.0, 3.0, 4.0]
     assert hut.hp == 250 - 4 * 9
@@ -405,7 +497,7 @@ def test_first_hit_lands_one_windup_after_arriving():
 def test_windup_is_capped_and_then_the_attack_period_takes_over():
     # A giant hits every 2 s, but the first hit comes 1.5 s after it arrives.
     w = World([Placement("cannon", 20, 20)], {"giant": 1})
-    spawn(w, "giant", 19.5, 21.5)
+    spawn(w, "giant", 19.8, 21.5)
     assert hit_times(w, w.buildings[0], 8) == [1.5, 3.5, 5.5, 7.5]
 
 
@@ -423,7 +515,7 @@ def test_windup_starts_when_the_troop_arrives():
     hut = w.buildings[0]
     arrived = None
     while hut.hp == 250:
-        if arrived is None and hut.dist_to(barb.x, barb.y) <= barb.stats.range:
+        if arrived is None and hut.core_dist(barb.x, barb.y) < barb.stats.range:
             arrived = w.time
         w.step()
     assert w.time - TICK == pytest.approx(arrived + 1.0)
@@ -435,7 +527,7 @@ def test_troop_pauses_after_destroying_its_target():
     for seed in range(8):
         layout = [Placement("builder_hut", 20, 20, 1), Placement("builder_hut", 26, 20)]
         w = World(layout, {"barbarian": 1}, seed=seed)
-        barb = spawn(w, "barbarian", 19.8, 21.0)
+        barb = spawn(w, "barbarian", 20.2, 21.0)
         w.buildings[0].hp = 9.0
         while w.buildings[0].alive:
             w.step()
@@ -470,7 +562,7 @@ def test_cooldown_equals_attack_speed_on_the_tick_of_a_shot():
 
 def test_troop_cooldown_equals_attack_speed_only_on_the_tick_of_a_hit():
     w = World([Placement("builder_hut", 20, 20)], {"barbarian": 1})
-    barb = spawn(w, "barbarian", 19.8, 21.0)
+    barb = spawn(w, "barbarian", 20.2, 21.0)
     hut = w.buildings[0]
     for _ in range(45):
         before = hut.hp

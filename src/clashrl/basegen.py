@@ -118,7 +118,7 @@ def generate_base(
     th_cy = mid + rng.uniform(-3, 3)
     place_near("town_hall", th_cx, th_cy, 0.5, pad=1)
 
-    # Defenses packed around it (pad 1 so troops can walk between them).
+    # Defenses packed around it, a tile apart.
     for name, n in preset["core"].items():
         for _ in range(n):
             place_near(name, th_cx, th_cy, 3.5, pad=1)

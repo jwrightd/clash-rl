@@ -67,6 +67,13 @@ class Building:
         self.cy = self.y + half
         self.x1 = self.x + self.stats.size
         self.y1 = self.y + self.stats.size
+        # The solid core (U-6): troops walk through the rim around it, and
+        # ground troops measure distance and range to it.
+        inset = self.stats.core_inset
+        self.kx0 = self.x + inset
+        self.ky0 = self.y + inset
+        self.kx1 = self.x1 - inset
+        self.ky1 = self.y1 - inset
 
     @property
     def size(self) -> int:
@@ -88,6 +95,12 @@ class Building:
         """Distance from a point to the nearest edge of this footprint."""
         dx = max(self.x - px, 0.0, px - self.x1)
         dy = max(self.y - py, 0.0, py - self.y1)
+        return math.hypot(dx, dy)
+
+    def core_dist(self, px: float, py: float) -> float:
+        """Distance from a point to the solid core of this building."""
+        dx = max(self.kx0 - px, 0.0, px - self.kx1)
+        dy = max(self.ky0 - py, 0.0, py - self.ky1)
         return math.hypot(dx, dy)
 
     def nearest_point(self, px: float, py: float) -> tuple[float, float]:
@@ -348,10 +361,10 @@ class World:
 
     @staticmethod
     def _solid_cells(b: Building) -> list[int]:
-        """Flat indices of the path cells a building or wall fills."""
+        """Flat indices of the path cells a building's core (or a wall) fills."""
         return [(x + 1) * _CS + y + 1
-                for x in range(b.x * _SUB, b.x1 * _SUB)
-                for y in range(b.y * _SUB, b.y1 * _SUB)]
+                for x in range(round(b.kx0 * _SUB), round(b.kx1 * _SUB))
+                for y in range(round(b.ky0 * _SUB), round(b.ky1 * _SUB))]
 
     def _set_wall_cost(self, wall: Building) -> None:
         """Write what crossing a wall piece costs the path search (PATH-2):
@@ -544,20 +557,12 @@ class World:
 
     # ----------------------------------------------------------- targeting
 
-    def _nearest(self, pool: list[Building], px: float, py: float) -> Building | None:
-        # ASSUMPTION: "nearest" = straight-line distance to footprint edge.
+    @staticmethod
+    def _nearest(pool: list[Building], px: float, py: float) -> Building | None:
+        """The building whose center is nearest (TGT-3, for air troops)."""
         best, best_d = None, math.inf
         for b in pool:
-            dx = b.x - px
-            if dx < 0.0:
-                dx = px - b.x1
-                if dx < 0.0:
-                    dx = 0.0
-            dy = b.y - py
-            if dy < 0.0:
-                dy = py - b.y1
-                if dy < 0.0:
-                    dy = 0.0
+            dx, dy = b.cx - px, b.cy - py
             d = dx * dx + dy * dy
             if d < best_d:
                 best, best_d = b, d
@@ -587,17 +592,18 @@ class World:
             return
 
         # TGT-4: the few nearest candidates, nearest first (ties: built first).
+        # TGT-3: for a ground troop "near" is the distance to the solid core.
         px, py = t.x, t.y
         ranked = []
         for b in pool:
-            dx = b.x - px
+            dx = b.kx0 - px
             if dx < 0.0:
-                dx = px - b.x1
+                dx = px - b.kx1
                 if dx < 0.0:
                     dx = 0.0
-            dy = b.y - py
+            dy = b.ky0 - py
             if dy < 0.0:
-                dy = py - b.y1
+                dy = py - b.ky1
                 if dy < 0.0:
                     dy = 0.0
             ranked.append((dx * dx + dy * dy, b.id, b))
@@ -609,7 +615,7 @@ class World:
         # One that is already in range wins, without moving.
         r2 = st.range * st.range
         for d2, _, b in ranked:
-            if d2 <= r2:
+            if d2 < r2:
                 t.target = b
                 return
         # Otherwise the cheapest real walk, where every wall piece on the way
@@ -700,17 +706,17 @@ class World:
                         # Center of cell j: can the troop shoot from there?
                         cx = (j // _CS - 0.5) / _SUB
                         cy = (j % _CS - 0.5) / _SUB
-                        dx = b.x - cx
+                        dx = b.kx0 - cx
                         if dx < 0.0:
-                            dx = cx - b.x1
+                            dx = cx - b.kx1
                             if dx < 0.0:
                                 dx = 0.0
-                        dy = b.y - cy
+                        dy = b.ky0 - cy
                         if dy < 0.0:
-                            dy = cy - b.y1
+                            dy = cy - b.ky1
                             if dy < 0.0:
                                 dy = 0.0
-                        if dx * dx + dy * dy <= r2:
+                        if dx * dx + dy * dy < r2:
                             break
                 i = j
             plan = (length + self._wall_path_penalty * walls, first, path)
@@ -739,14 +745,14 @@ class World:
             reach = m.wb_smart_radius ** 2
             ranked = []
             for b in self._scored:
-                dx = b.x - px
+                dx = b.kx0 - px
                 if dx < 0.0:
-                    dx = px - b.x1
+                    dx = px - b.kx1
                     if dx < 0.0:
                         dx = 0.0
-                dy = b.y - py
+                dy = b.ky0 - py
                 if dy < 0.0:
-                    dy = py - b.y1
+                    dy = py - b.ky1
                     if dy < 0.0:
                         dy = 0.0
                 d2 = dx * dx + dy * dy
@@ -766,14 +772,14 @@ class World:
         occ, buildings, need = self._occ, self.buildings, m.wb_min_neighbors
         best, best_d = None, _INF
         for wall in self._walls:
-            dx = wall.x - px
+            dx = wall.kx0 - px
             if dx < 0.0:
-                dx = px - wall.x1
+                dx = px - wall.kx1
                 if dx < 0.0:
                     dx = 0.0
-            dy = wall.y - py
+            dy = wall.ky0 - py
             if dy < 0.0:
-                dy = py - wall.y1
+                dy = py - wall.ky1
                 if dy < 0.0:
                     dy = 0.0
             d2 = dx * dx + dy * dy
@@ -824,20 +830,27 @@ class World:
                     return
 
         # In range of what it is after (the wall in the way, else the target)?
+        # U-7: a ground troop measures to the solid core and must be strictly
+        # inside its range; an air troop measures center to center.
         victim = wall or target
-        px, py = t.x, t.y
-        dx = victim.x - px
-        if dx < 0.0:
-            dx = px - victim.x1
-            if dx < 0.0:
-                dx = 0.0
-        dy = victim.y - py
-        if dy < 0.0:
-            dy = py - victim.y1
-            if dy < 0.0:
-                dy = 0.0
         r = st.range
-        if dx * dx + dy * dy <= r * r:
+        if st.flying:
+            dx, dy = victim.cx - t.x, victim.cy - t.y
+            in_range = dx * dx + dy * dy <= r * r
+        else:
+            px, py = t.x, t.y
+            dx = victim.kx0 - px
+            if dx < 0.0:
+                dx = px - victim.kx1
+                if dx < 0.0:
+                    dx = 0.0
+            dy = victim.ky0 - py
+            if dy < 0.0:
+                dy = py - victim.ky1
+                if dy < 0.0:
+                    dy = 0.0
+            in_range = dx * dx + dy * dy < r * r
+        if in_range:
             if t.engaged is not victim:
                 # U-8: just came into range. The first hit lands one wind-up later.
                 t.engaged = victim
@@ -912,25 +925,25 @@ class World:
             budget -= d
             t.path_i = i + 1
             # Close enough to hit from this cell: stop here.
-            dx = victim.x - wx
+            dx = victim.kx0 - wx
             if dx < 0.0:
-                dx = wx - victim.x1
+                dx = wx - victim.kx1
                 if dx < 0.0:
                     dx = 0.0
-            dy = victim.y - wy
+            dy = victim.ky0 - wy
             if dy < 0.0:
-                dy = wy - victim.y1
+                dy = wy - victim.ky1
                 if dy < 0.0:
                     dy = 0.0
-            if dx * dx + dy * dy <= r2:
+            if dx * dx + dy * dy < r2:
                 t.waypoint = None
                 return
         t.waypoint = None
         if budget > _EPS:
             # The path is walked (or there never was one): the last stretch
-            # goes straight at the nearest point of the victim.
-            gx = min(max(t.x, victim.x), victim.x1)
-            gy = min(max(t.y, victim.y), victim.y1)
+            # goes straight at the nearest point of the victim's core.
+            gx = min(max(t.x, victim.kx0), victim.kx1)
+            gy = min(max(t.y, victim.ky0), victim.ky1)
             self._step_toward(t, gx, gy, budget)
 
     @staticmethod

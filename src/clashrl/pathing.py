@@ -1,6 +1,8 @@
 """Path search for ground troops (air troops fly straight and never use this).
 
-The search runs on a grid of cells. For each target building there is one
+The search runs on a grid of half-tile cells, because only the core of a
+building is solid (its footprint less a half-tile rim) while walls fill their
+whole tile. For each target building there is one
 `Field`: a reverse Dijkstra from the target outward, so every troop heading
 for that building shares one search. A field is filled lazily: `settle` runs
 the search only until the cell that was asked about is final, and picks up
@@ -13,7 +15,7 @@ Cell rules:
                      A path that crosses one means "break this wall". The cost
                      is why troops walk around a wall when a gap is near and
                      go through when the detour is long.
-  * blocked cells:   never entered (buildings, the map border)
+  * blocked cells:   never entered (building cores, the map border)
   * diagonal steps:  always allowed when the destination can be entered. In the
                      real game troops slip between two walls that only touch at
                      a corner, so a diagonal line of walls closes nothing.
@@ -31,7 +33,7 @@ FREE = 0
 WALL = 1
 BLOCKED = 2
 
-SUB = 1                 # cells per tile side
+SUB = 2                 # cells per tile side
 STEP = 1.0 / SUB        # length of a straight step, in tiles
 DIAG = STEP * math.sqrt(2.0)
 INF = math.inf

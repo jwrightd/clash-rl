@@ -90,6 +90,21 @@ blast_radius = 0.8
 # reaching a wall (game data DieDamageRadius).
 death_radius = 1.5
 
+[geometry]
+# U-6 [likely]: only the core of a building is solid: its footprint shrunk by
+# this much on every side. Ground troops walk through the rim, so two buildings
+# side by side leave a 1-tile corridor and a building touching a wall leaves half
+# a tile. U-7 [likely]: a ground troop's range is measured to the core, and
+# "nearest building" too (TGT-3). Must be a multiple of half a tile, the size of
+# a path cell. Game data columns Width and BuildingW.
+core_inset = 0.5
+
+# U-6 [likely]: buildings whose core is not the default. The 4x4 army camp has a
+# 2x2 core. Walls are solid over their whole tile.
+[geometry.core_inset_override]
+army_camp = 1.0
+wall = 0.0
+
 [combat]
 # U-8 / DEF-3 [likely]: the first hit on a new target lands one wind-up after the
 # unit comes into range (a defense: after it picks the target), then hits repeat

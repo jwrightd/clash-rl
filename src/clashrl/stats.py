@@ -97,6 +97,7 @@ class BuildingStats:
     projectile_speed: float = 0.0
     projectile_homing: bool = True
     windup: float = 0.0   # seconds from picking a target to the first shot
+    core_inset: float = 0.0   # the solid core is the footprint shrunk by this on every side
 
     @property
     def is_defense(self) -> bool:
@@ -140,12 +141,19 @@ class Mechanics:
     wb_min_neighbors: int
     wb_blast_radius: float
     wb_death_radius: float
+    # [geometry]
+    core_inset: float
+    core_inset_override: tuple[tuple[str, float], ...]
     # [combat]
     windup_cap: float
     # [first_attack_delay]: unit name -> seconds
     first_attack_delay: tuple[tuple[str, float], ...] = ()
     # [projectiles]: defense name -> (speed, homing)
     projectiles: tuple[tuple[str, float, bool], ...] = ()
+
+    def inset(self, name: str) -> float:
+        """How far the solid core of a building is inside its footprint (U-6)."""
+        return dict(self.core_inset_override).get(name, self.core_inset)
 
     def windup(self, name: str, attack_speed: float) -> float:
         """Seconds between a unit coming into range and its first hit (U-8)."""
@@ -171,6 +179,10 @@ def _load(filename: str) -> dict:
 def mechanics() -> Mechanics:
     raw = _load("mechanics.toml")
     tgt, walls, combat, wb = raw["targeting"], raw["walls"], raw["combat"], raw["wall_breaker"]
+    geo = raw["geometry"]
+    insets = [float(geo["core_inset"]), *map(float, geo.get("core_inset_override", {}).values())]
+    if any(v < 0 or (2 * v) % 1 for v in insets):
+        raise ValueError("core insets must be multiples of half a tile")
     return Mechanics(
         target_list_size=int(tgt["target_list_size"]),
         wall_path_penalty=float(tgt["wall_path_penalty"]),
@@ -192,6 +204,8 @@ def mechanics() -> Mechanics:
         wb_min_neighbors=int(wb["min_neighbors"]),
         wb_blast_radius=float(wb["blast_radius"]),
         wb_death_radius=float(wb["death_radius"]),
+        core_inset=float(geo["core_inset"]),
+        core_inset_override=tuple((n, float(v)) for n, v in geo.get("core_inset_override", {}).items()),
         windup_cap=float(combat["windup_cap"]),
         first_attack_delay=tuple((n, float(v)) for n, v in raw.get("first_attack_delay", {}).items()),
         projectiles=tuple((n, float(v["speed"]), bool(v["homing"]))
@@ -315,6 +329,10 @@ def building(name: str, level: int = 1) -> BuildingStats:
     dps = float(lv.get("dps", 0.0))
     attack_speed = float(raw.get("attack_speed", 0.0))
     shot_speed, shot_homing = mechanics().projectile(name)
+    size = int(raw["size"])
+    inset = mechanics().inset(name)
+    if raw["category"] == "trap" or 2 * inset >= size:
+        inset = 0.0
     return BuildingStats(
         name=name,
         level=level,
@@ -340,6 +358,7 @@ def building(name: str, level: int = 1) -> BuildingStats:
         projectile_speed=shot_speed,
         projectile_homing=shot_homing,
         windup=mechanics().windup(name, attack_speed),
+        core_inset=inset,
     )
 
 
