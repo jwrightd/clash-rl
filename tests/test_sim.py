@@ -613,6 +613,32 @@ def test_idle_defense_looks_for_targets_twice_a_second():
     assert fire_ticks(w, cannon, 2.0) == [1.3, 2.1]   # seen at 0.5, first shot 0.8 s later
 
 
+def test_defense_range_half_tile_is_a_switch():
+    # DEF-1: the extra half tile of reach is off until it is confirmed.
+    def shot_at(distance, **changes):
+        w = World([Placement("cannon", 20, 20)], {"archer": 1},
+                  mechanics=replace(stats.mechanics(), **changes))
+        archer = pin(spawn(w, "archer", 21.5 - distance, 21.5))
+        w.run(3)
+        return archer.hp < archer.stats.hp
+    assert stats.mechanics().defense_range_bonus == 0.0
+    assert shot_at(9.0) and not shot_at(9.3)
+    assert shot_at(9.3, defense_range_bonus=0.5) and not shot_at(9.6, defense_range_bonus=0.5)
+
+
+def test_air_troop_range_half_tile_is_a_switch():
+    def stop_distance(**changes):
+        w = World([Placement("cannon", 20, 20)], {"balloon": 1},
+                  mechanics=replace(stats.mechanics(), **changes))
+        balloon = spawn(w, "balloon", 12.0, 21.5)
+        cannon = w.buildings[0]
+        while cannon.hp == cannon.stats.hp and w.time < 30:
+            w.step()
+        return cannon.cx - balloon.x
+    assert 0.3 < stop_distance() <= 0.5
+    assert 0.8 < stop_distance(air_troop_range_bonus=0.5) <= 1.0
+
+
 # --------------------------------------------------------------- projectiles
 
 def run_until_shot(w, limit=10.0):

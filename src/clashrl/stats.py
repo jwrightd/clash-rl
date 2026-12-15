@@ -146,6 +146,8 @@ class Mechanics:
     core_inset_override: tuple[tuple[str, float], ...]
     # [combat]
     windup_cap: float
+    defense_range_bonus: float
+    air_troop_range_bonus: float
     # [first_attack_delay]: unit name -> seconds
     first_attack_delay: tuple[tuple[str, float], ...] = ()
     # [projectiles]: defense name -> (speed, homing)
@@ -207,6 +209,8 @@ def mechanics() -> Mechanics:
         core_inset=float(geo["core_inset"]),
         core_inset_override=tuple((n, float(v)) for n, v in geo.get("core_inset_override", {}).items()),
         windup_cap=float(combat["windup_cap"]),
+        defense_range_bonus=float(combat["defense_range_bonus"]),
+        air_troop_range_bonus=float(combat["air_troop_range_bonus"]),
         first_attack_delay=tuple((n, float(v)) for n, v in raw.get("first_attack_delay", {}).items()),
         projectiles=tuple((n, float(v["speed"]), bool(v["homing"]))
                           for n, v in raw.get("projectiles", {}).items()),

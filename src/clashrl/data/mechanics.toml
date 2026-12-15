@@ -113,6 +113,14 @@ wall = 0.0
 # then every 5 s. Splash defenses keep their rhythm when they change target
 # instead of winding up again (RESTART_ATTACK_TIMER_ON_AREA_DAMAGE_TURRETS false).
 windup_cap = 1.5
+# DEF-1 [likely in 2017, unverified for the current game]: a defense reaches a
+# troop whose centre is within range + this of its own centre. The 2017 logic
+# adds half a tile; the spec says to leave it out until a recorded attack
+# confirms it (open question 8). Switch it on by setting 0.5.
+defense_range_bonus = 0.0
+# U-7 [likely in 2017, unverified]: the same half tile in the same piece of 2017
+# code, for an air troop's range to the centre of a building. Off like the above.
+air_troop_range_bonus = 0.0
 
 # U-8 / AIR-2 [likely]: units whose first hit on a new target comes sooner than a
 # full wind-up (game data NewTargetAttackDelay), in seconds.

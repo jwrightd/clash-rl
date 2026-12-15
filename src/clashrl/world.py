@@ -243,6 +243,7 @@ class World:
         self._wall_refresh = m.wall_cost_refresh
         self._search_interval = m.search_interval
         self._forget_time = m.forget_target_time
+        self._air_bonus = m.air_troop_range_bonus
         self._list_size = m.target_list_size
         self._wall_path_penalty = m.wall_path_penalty
         self.time = 0.0
@@ -327,6 +328,9 @@ class World:
         for b in self._defenses:
             b.pools = ((self._ground,) if b.stats.hits_ground else ()) + \
                       ((self._air,) if b.stats.hits_air else ())
+            # DEF-1: reach, center to center, squared.
+            b.reach2 = (b.stats.range + m.defense_range_bonus) ** 2
+            b.min_reach2 = b.stats.min_range ** 2
 
         # Tile -> armed traps whose trigger circle touches that tile.
         self._ground_trap_grid = self._build_trap_grid(False)
@@ -835,6 +839,7 @@ class World:
         victim = wall or target
         r = st.range
         if st.flying:
+            r += self._air_bonus
             dx, dy = victim.cx - t.x, victim.cy - t.y
             in_range = dx * dx + dy * dy <= r * r
         else:
@@ -1084,8 +1089,8 @@ class World:
             return
         st = b.stats
         cx, cy = b.cx, b.cy
-        rmax = st.range * st.range
-        rmin = st.min_range * st.min_range
+        rmax = b.reach2
+        rmin = b.min_reach2
 
         # Defenses stick to their target until it dies or leaves range (DEF-2).
         if tgt is not None:
