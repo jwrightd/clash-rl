@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "category": "constants",
+  "retrieved": "2026-12-15",
+  "game_update": {
+    "stated_by_source": true,
+    "version": "Version 19",
+    "update_date": "2026-11-16",
+    "note": "Newest entry of the wiki's Version History page when retrieved (Town Hall 19 update). Individual stat pages do not state a game version; their last-edit timestamps are in `sources`.",
+    "source": "https://clashofclans.fandom.com/wiki/Version_History"
+  },
+  "sources": [
+    {"id": "news:ibtimes-2015-map", "url": "https://ibtimes.com.au/clash-clans-sneak-peek-new-44x44-village-map-extended-attack-times-1487700"},
+    {"id": "wiki:Multiplayer_Battles", "url": "https://clashofclans.fandom.com/wiki/Multiplayer_Battles", "revision_id": 625177, "revision_timestamp": "2026-09-01T05:09:27Z"},
+    {"id": "wiki:Troop_Movement_Speed", "url": "https://clashofclans.fandom.com/wiki/Troop_Movement_Speed", "revision_id": 625858, "revision_timestamp": "2026-11-07T17:30:10Z"}
+  ],
+  "entries": {
+    "battle": {
+      "name": "battle",
+      "verified": true,
+      "sources": ["wiki:Multiplayer_Battles"],
+      "attack_time_limit_seconds": 180,
+      "scout_time_seconds": 30,
+      "notes": ["The 3 minute timer starts at the first deployment (or when the 30 second scouting time runs out).", "Once at least one star is earned the attacker may end the battle early."]
+    },
+    "stars": {
+      "name": "stars",
+      "verified": true,
+      "sources": ["wiki:Multiplayer_Battles"],
+      "rules": [
+        {"star": "half", "condition": "destruction_percent >= 50"},
+        {"star": "town_hall", "condition": "town hall destroyed"},
+        {"star": "full", "condition": "destruction_percent == 100"}
+      ],
+      "max_stars": 3,
+      "notes": ["Each condition gives one star; one or more stars is a win for the attacker."]
+    },
+    "destruction": {
+      "name": "destruction",
+      "verified": true,
+      "sources": ["wiki:Multiplayer_Battles"],
+      "formula": "ceil(100 * buildings_destroyed / buildings_total)",
+      "rounding": "up",
+      "not_counted": ["walls", "traps", "clan castle troops", "defending heroes", "hero banners"],
+      "notes": ["Every building counts equally regardless of size or hitpoints.", "Because of the rounding up, the 50% star can be reached slightly below half on bases with an odd building count above 50."]
+    },
+    "units": {
+      "name": "units",
+      "verified": true,
+      "sources": ["wiki:Troop_Movement_Speed"],
+      "range": "tiles",
+      "attack_speed": "seconds between attacks",
+      "movement_speed": {"in_game_to_internal": 12.5, "internal_per_tile_per_second": 100, "in_game_per_tile_per_second_approx": 8},
+      "notes": [
+        "The game files hold an internal speed; the number shown in game is internal / 12.5, rounded.",
+        "The wiki treats 100 internal units as 1 tile per second, so tiles/s = internal / 100, which is about in-game speed / 8.",
+        "The /8 rule is not exact for every unit because of the rounding (Barbarian shows 18 but is 220 internal = 2.2 tiles/s; Balloon shows 10 but is 130 internal = 1.3 tiles/s). Use speed_tiles_per_second from troops.json where present.",
+        "The wiki words the internal-to-tiles step as a belief, not as a confirmed fact.",
+        "Speed boosts from spells (Rage, Haste) add to the in-game number, not the internal one."
+      ]
+    },
+    "map": {
+      "name": "map",
+      "verified": true,
+      "sources": ["news:ibtimes-2015-map"],
+      "buildable_tiles_per_side": 44,
+      "notes": [
+        "From a report on the December 2015 update that grew the village from 40x40 to 44x44 tiles. No later change was found, but no current primary source states the size either.",
+        "The width of the troop-deployment border outside the buildable area was not found in any source."
+      ]
+    }
+  }
+}
