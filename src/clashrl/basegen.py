@@ -3,7 +3,11 @@
 Training on many different bases is what forces the agent to learn general
 attack strategy instead of memorizing one base. The generator builds a
 "core" (town hall + defenses) wrapped in a wall ring with optional gaps,
-then scatters the remaining buildings outside the ring.
+scatters the remaining buildings outside the ring, then hides the traps.
+
+How many of each building, wall and trap a town hall level gets, and their
+levels, come from the data files (data/town_halls.toml, data/buildings.toml):
+a generated base is a fully built, fully upgraded village of that level.
 """
 
 from __future__ import annotations
@@ -16,27 +20,21 @@ import numpy as np
 from . import stats
 from .world import MAP_SIZE, Placement
 
-# Building counts per town hall level (roughly the real caps).
-TH_PRESETS: dict[int, dict] = {
-    1: {"core": {"cannon": 1},
-        "outer": {"gold_mine": 1, "elixir_collector": 1, "gold_storage": 1,
-                  "elixir_storage": 1, "army_camp": 1, "barracks": 1, "builder_hut": 2},
-        "walls": 0},
-    2: {"core": {"cannon": 2, "archer_tower": 1},
-        "outer": {"gold_mine": 2, "elixir_collector": 2, "gold_storage": 1,
-                  "elixir_storage": 1, "army_camp": 1, "barracks": 1, "builder_hut": 2},
-        "walls": 25},
-    3: {"core": {"cannon": 2, "archer_tower": 1, "mortar": 1},
-        "outer": {"gold_mine": 3, "elixir_collector": 3, "gold_storage": 2,
-                  "elixir_storage": 2, "army_camp": 2, "barracks": 2, "builder_hut": 3,
-                  "laboratory": 1, "clan_castle": 1},
-        "walls": 50},
-    4: {"core": {"cannon": 2, "archer_tower": 2, "mortar": 1},
-        "outer": {"gold_mine": 4, "elixir_collector": 4, "gold_storage": 2,
-                  "elixir_storage": 2, "army_camp": 2, "barracks": 2, "builder_hut": 4,
-                  "laboratory": 1, "clan_castle": 1},
-        "walls": 75},
-}
+
+def _preset(th: int) -> dict:
+    counts = stats.building_counts(th)
+    defenses = set(stats.defense_names())
+    return {
+        "core": {n: c for n, c in counts.items() if n in defenses},
+        "outer": {n: c for n, c in counts.items()
+                  if n not in defenses and n not in ("town_hall", "wall")},
+        "walls": counts.get("wall", 0),
+        "traps": stats.trap_counts(th),
+    }
+
+
+# Building counts per town hall level (the real caps).
+TH_PRESETS: dict[int, dict] = {th: _preset(th) for th in stats.th_levels()}
 
 # Buildings must sit inside this border so there is always room to deploy.
 EDGE = 3
@@ -57,37 +55,62 @@ class _Grid:
         self.occ[x:x + s, y:y + s] = True
 
 
+def _ring(boxes: list[tuple[int, int, int]], margin: int) -> list[tuple[int, int]]:
+    """Tiles of the rectangle `margin` tiles outside the bounding box of `boxes`."""
+    x0 = min(x for x, _, _ in boxes) - margin
+    y0 = min(y for _, y, _ in boxes) - margin
+    x1 = max(x + s for x, _, s in boxes) - 1 + margin
+    y1 = max(y + s for _, y, s in boxes) - 1 + margin
+    ring = [(x, y) for x in range(x0, x1 + 1) for y in (y0, y1)]
+    ring += [(x, y) for y in range(y0 + 1, y1) for x in (x0, x1)]
+    return ring
+
+
 def generate_base(
     th_level: int = 3,
     rng: np.random.Generator | None = None,
     wall_gap_prob: float = 0.15,
     building_level: int | None = None,
+    traps: bool = True,
 ) -> list[Placement]:
     """Random layout for a given town hall level.
 
-    `building_level` sets every building's level (defaults to th_level,
-    clipped to each building's max level).
+    Every building is at the highest level that town hall allows, unless
+    `building_level` sets one level for everything (clipped to each building's
+    max level in the data). `traps=False` leaves the traps out.
     """
     rng = rng or np.random.default_rng()
     preset = TH_PRESETS[th_level]
-    lvl = building_level or th_level
     grid = _Grid()
     out: list[Placement] = []
+    boxes: dict[str, list[tuple[int, int, int]]] = {}
+
+    def level(name: str) -> int:
+        if building_level is not None:
+            return max(1, min(building_level, stats.max_level("building", name)))
+        return max(1, stats.building_level_at_th(name, th_level))
 
     def place(name: str, x: int, y: int) -> None:
         s = stats.building(name).size
         grid.take(x, y, s)
-        out.append(Placement(name, x, y, min(lvl, stats.max_level("building", name))))
+        boxes.setdefault(name, []).append((x, y, s))
+        out.append(Placement(name, x, y, level(name)))
 
-    def place_near(name: str, cx: float, cy: float, spread: float, pad: int) -> bool:
+    def place_near(name: str, cx: float, cy: float, spread: float, pad: int) -> None:
+        """Random spot near (cx, cy); looks further out until one is free."""
         s = stats.building(name).size
-        for _ in range(200):
-            x = int(round(cx + rng.normal(0, spread) - s / 2))
-            y = int(round(cy + rng.normal(0, spread) - s / 2))
-            if grid.fits(x, y, s, pad):
-                place(name, x, y)
-                return True
-        return False
+        while True:
+            for _ in range(200):
+                x = int(round(cx + rng.normal(0, spread) - s / 2))
+                y = int(round(cy + rng.normal(0, spread) - s / 2))
+                if grid.fits(x, y, s, pad):
+                    place(name, x, y)
+                    return
+            spread *= 1.5
+            if spread > MAP_SIZE:
+                pad = 0
+            if spread > 8 * MAP_SIZE:
+                raise RuntimeError(f"no room left on the map for {name}")
 
     # Town hall near the middle.
     mid = MAP_SIZE / 2
@@ -100,27 +123,52 @@ def generate_base(
         for _ in range(n):
             place_near(name, th_cx, th_cy, 3.5, pad=1)
 
-    # Wall ring around the core's bounding box.
-    if preset["walls"] > 0:
-        core = np.argwhere(grid.occ)
-        # Plain ints (not numpy) so layouts stay JSON-serializable.
-        x0, y0 = (int(v) for v in core.min(0) - 2)
-        x1, y1 = (int(v) for v in core.max(0) + 2)
-        ring = [(x, y) for x in range(x0, x1 + 1) for y in (y0, y1)]
-        ring += [(x, y) for y in range(y0 + 1, y1) for x in (x0, x1)]
-        ring = [(x, y) for x, y in ring if grid.fits(x, y, 1)]
+    # Wall ring around as much of the core as the wall count allows: the town
+    # hall first, then the defenses closest to it.
+    budget = preset["walls"]
+    if budget > 0:
+        core = [b for name in ("town_hall", *preset["core"]) for b in boxes.get(name, [])]
+        core.sort(key=lambda b: (b[0] + b[2] / 2 - th_cx) ** 2 + (b[1] + b[2] / 2 - th_cy) ** 2)
+        ring: list[tuple[int, int]] = []
+        for k in range(len(core), 0, -1):
+            for margin in (2, 1):
+                cand = [(x, y) for x, y in _ring(core[:k], margin) if grid.fits(x, y, 1)]
+                if len(cand) <= budget:
+                    ring = cand
+                    break
+            if ring:
+                break
         if rng.random() < 0.5 and ring:
             # Some bases leave gaps in the wall: pathing should exploit them.
             ring = [p for p in ring if rng.random() > wall_gap_prob]
-        # TODO(fidelity): enforce the real per-TH wall count cap.
         for x, y in ring:
-            place("wall", x, y)
+            place("wall", int(x), int(y))
 
     # Everything else scattered around the outside.
     for name, n in preset["outer"].items():
         for _ in range(n):
-            if not place_near(name, mid, mid, 9.0, pad=1):
-                place_near(name, mid, mid, 14.0, pad=0)
+            place_near(name, mid, mid, 9.0, pad=1)
+
+    # Traps go last, on empty tiles: ground traps around the core, air bombs
+    # near the air defense. They are part of the layout but hidden in a battle.
+    if traps:
+        taken: set[tuple[int, int]] = set()
+        for name, n in preset["traps"].items():
+            st = stats.building(name)
+            anchors = boxes.get("air_defense") if st.hits_air else None
+            for _ in range(n):
+                if anchors:
+                    ax, ay, s = anchors[int(rng.integers(len(anchors)))]
+                    cx, cy, spread = ax + s / 2, ay + s / 2, 3.0
+                else:
+                    cx, cy, spread = th_cx, th_cy, 5.0
+                while True:
+                    x = int(round(cx + rng.normal(0, spread) - 0.5))
+                    y = int(round(cy + rng.normal(0, spread) - 0.5))
+                    if grid.fits(x, y, 1) and (x, y) not in taken:
+                        break
+                taken.add((x, y))
+                out.append(Placement(name, x, y, level(name)))
 
     return out
 

@@ -4,15 +4,23 @@ Each episode is one attack on a freshly generated base.
 
 Observation (dict):
   grid  float32 [C, 44, 44]   image-like map layers (see GRID_CHANNELS)
-  vec   float32 [V]           troops left per type, time left, destruction, stars
+  vec   float32 [V]           units left per type, time left, destruction, stars
 
-Action: Discrete(1 + n_troop_types * G * G)
+Action: Discrete(1 + n_deploy_types * G * G)
   0                 wait (sim advances `wait_seconds`)
-  1 + k*G*G + cell  deploy one troop of type k into deploy-grid cell `cell`
+  1 + k*G*G + cell  deploy one unit of type k (see DEPLOY_TYPES: every troop,
+                    then every spell) into deploy-grid cell `cell`
                     (sim advances one tick, roughly the speed of a human tap)
 The map is divided into a G x G deploy grid (default 22 -> 2x2 tile cells) to
 keep the action space small. Invalid actions are masked out via
 `action_masks()`, which sb3-contrib's MaskablePPO uses automatically.
+
+The unit and channel lists are built from the data files, so a troop, spell or
+defense added there shows up here without code changes. Read the sizes from
+`observation_space` / `action_space`; do not hardcode them.
+
+The attacker sees what a player sees: traps are hidden and are not in the
+observation.
 
 Reward: change in destruction (0..1 over the episode) plus a bonus per star.
 """
@@ -27,37 +35,43 @@ from . import stats
 from .basegen import generate_base
 from .world import MAP_SIZE, TICK, Placement, World
 
+TROOP_TYPES = stats.troop_names()        # ground and air troops
+SPELL_TYPES = stats.spell_names()
+DEPLOY_TYPES = TROOP_TYPES + SPELL_TYPES   # index k of a deploy action
+DEFENSE_TYPES = stats.defense_names()
+
 GRID_CHANNELS = [
     "wall",
     "town_hall_hp",
-    "cannon_hp",
-    "archer_tower_hp",
-    "mortar_hp",
+    *[f"{name}_hp" for name in DEFENSE_TYPES],
+    "resource_hp",      # what goblins go for (mines, collectors, storages, clan castle)
     "other_hp",
     "deployable",
-    "threat",  # summed defense DPS covering each tile (normalized)
-    "barbarian",
-    "archer",
-    "giant",
-    "wall_breaker",
+    "threat_ground",    # summed DPS of the defenses that can hit a ground troop there
+    "threat_air",       # the same for an air troop
+    *TROOP_TYPES,       # where the attacker's own troops are, one layer per type
 ]
-TROOP_TYPES = ["barbarian", "archer", "giant", "wall_breaker"]
+# DPS that maps to 1.0 in the threat layers.
+THREAT_SCALE = {"threat_ground": 100.0, "threat_air": 200.0}
 
 FULL_ARMIES = {
-    # Roughly fills the army camp space for each TH level.
-    1: {"barbarian": 10, "archer": 10},
-    2: {"barbarian": 12, "archer": 12, "giant": 1},
-    3: {"barbarian": 20, "archer": 20, "giant": 4, "wall_breaker": 4},
-    4: {"barbarian": 20, "archer": 24, "giant": 6, "wall_breaker": 4},
+    # Fills the army camps (and the spell factory) of each TH level exactly.
+    1: {"barbarian": 20},
+    2: {"barbarian": 10, "archer": 10, "giant": 2},
+    3: {"barbarian": 20, "archer": 20, "giant": 4, "wall_breaker": 5},
+    4: {"barbarian": 12, "archer": 20, "giant": 6, "wall_breaker": 4, "balloon": 2},
+    5: {"barbarian": 16, "archer": 25, "giant": 10, "wall_breaker": 5, "balloon": 2,
+        "wizard": 6, "lightning": 2},
 }
-# Deliberately under-strength so that *how* you attack matters. With a full
-# TH3 army even random deployment 3-stars; with this one random averages ~1 star.
-# Only TH3 is tuned so far.
+# Deliberately under-strength so that *how* you attack matters: with a full
+# army even random deployment does well. Only TH3 is tuned so far.
 CHALLENGE_ARMIES = {
-    1: {"barbarian": 5, "archer": 5},
+    1: {"barbarian": 10},
     2: {"barbarian": 6, "archer": 6, "giant": 1},
     3: {"barbarian": 8, "archer": 8, "giant": 1, "wall_breaker": 2},
-    4: {"barbarian": 10, "archer": 12, "giant": 2, "wall_breaker": 2},
+    4: {"barbarian": 10, "archer": 12, "giant": 2, "wall_breaker": 2, "balloon": 1},
+    5: {"barbarian": 10, "archer": 12, "giant": 4, "wall_breaker": 2, "balloon": 1,
+        "wizard": 2, "lightning": 1},
 }
 
 
@@ -80,8 +94,15 @@ class ClashAttackEnv(gym.Env):
         assert MAP_SIZE % deploy_grid == 0
         self.th_level = th_level
         self.army = {k: v for k, v in (army or CHALLENGE_ARMIES[th_level]).items() if v > 0}
-        lvl = troop_level or th_level
-        self.troop_levels = {t: min(lvl, stats.max_level("troop", t)) for t in TROOP_TYPES}
+        # Troop and spell levels: the best this town hall's laboratory allows,
+        # or `troop_level` for everything (clipped to the levels in the data).
+        self.troop_levels = {}
+        for name in DEPLOY_TYPES:
+            kind = "spell" if stats.is_spell(name) else "troop"
+            if troop_level is None:
+                self.troop_levels[name] = max(1, stats.max_level_at_th(kind, name, th_level))
+            else:
+                self.troop_levels[name] = max(1, min(troop_level, stats.max_level(kind, name)))
         self.G = deploy_grid
         self.cell = MAP_SIZE // deploy_grid
         self.wait_ticks = int(round(wait_seconds / TICK))
@@ -98,9 +119,9 @@ class ClashAttackEnv(gym.Env):
 
         self.observation_space = spaces.Dict({
             "grid": spaces.Box(0.0, 1.0, (len(GRID_CHANNELS), MAP_SIZE, MAP_SIZE), np.float32),
-            "vec": spaces.Box(0.0, 1.0, (len(TROOP_TYPES) + 3,), np.float32),
+            "vec": spaces.Box(0.0, 1.0, (len(DEPLOY_TYPES) + 3,), np.float32),
         })
-        self.action_space = spaces.Discrete(1 + len(TROOP_TYPES) * self.G * self.G)
+        self.action_space = spaces.Discrete(1 + len(DEPLOY_TYPES) * self.G * self.G)
         self.world: World | None = None
 
     # ------------------------------------------------------------ gym API
@@ -130,8 +151,8 @@ class ClashAttackEnv(gym.Env):
             self._advance(self.wait_ticks)
         else:
             k, cell = divmod(action - 1, self.G * self.G)
-            name = TROOP_TYPES[k]
-            tile = self._cell_tile(cell)
+            name = DEPLOY_TYPES[k]
+            tile = self._cell_tile(cell, name)
             if tile is None or not w.deploy(name, *tile):
                 # Masking should prevent this; treat as a wait if it happens.
                 self._advance(self.wait_ticks)
@@ -155,10 +176,11 @@ class ClashAttackEnv(gym.Env):
         cells = self._cell_mask()
         mask = np.zeros(self.action_space.n, dtype=bool)
         mask[0] = True
-        for k, name in enumerate(TROOP_TYPES):
+        for k, name in enumerate(DEPLOY_TYPES):
             if w.army_left.get(name, 0) > 0:
                 start = 1 + k * self.G * self.G
-                mask[start:start + self.G * self.G] = cells
+                # Troops need a deployable tile in the cell; spells go anywhere.
+                mask[start:start + self.G * self.G] = True if name in SPELL_TYPES else cells
         return mask
 
     def render(self):
@@ -196,10 +218,13 @@ class ClashAttackEnv(gym.Env):
         ok = self.world.deploy_mask().reshape(self.G, c, self.G, c).any(axis=(1, 3))
         return ok.reshape(-1)
 
-    def _cell_tile(self, cell: int) -> tuple[int, int] | None:
-        """A deployable tile inside a deploy cell (closest to the cell center)."""
+    def _cell_tile(self, cell: int, name: str | None = None) -> tuple[int, int] | None:
+        """A deployable tile inside a deploy cell (closest to the cell center).
+        For a spell (pass its name) it is simply the cell's middle tile."""
         gx, gy = divmod(cell, self.G)
         c = self.cell
+        if name in SPELL_TYPES:
+            return gx * c + (c - 1) // 2, gy * c + (c - 1) // 2
         mask = self.world.deploy_mask()
         best, best_d = None, np.inf
         for i in range(c):
@@ -211,52 +236,49 @@ class ClashAttackEnv(gym.Env):
                         best, best_d = (x, y), d
         return best
 
-    def _threat_map(self) -> np.ndarray:
-        # Cached per number of live defenses (it only changes when one dies).
+    def _threat_maps(self) -> tuple[np.ndarray, np.ndarray]:
+        """(ground, air) threat layers. Cached: they only change when a defense dies."""
         alive = tuple(b.id for b in self.world.buildings if b.alive and b.stats.is_defense)
         if self._threat is not None and self._threat[0] == alive:
             return self._threat[1]
         xs = np.arange(MAP_SIZE) + 0.5
         gx, gy = np.meshgrid(xs, xs, indexing="ij")
-        threat = np.zeros((MAP_SIZE, MAP_SIZE), np.float32)
+        ground = np.zeros((MAP_SIZE, MAP_SIZE), np.float32)
+        air = np.zeros((MAP_SIZE, MAP_SIZE), np.float32)
         for b in self.world.buildings:
             if b.alive and b.stats.is_defense:
                 cx, cy = b.center
                 d = np.hypot(gx - cx, gy - cy)
-                threat += ((d >= b.stats.min_range) & (d <= b.stats.range)) * b.stats.dps
-        threat = np.clip(threat / 60.0, 0.0, 1.0)
-        self._threat = (alive, threat)
-        return threat
+                cover = ((d >= b.stats.min_range) & (d <= b.stats.range)) * b.stats.dps
+                if b.stats.hits_ground:
+                    ground += cover
+                if b.stats.hits_air:
+                    air += cover
+        ground = np.clip(ground / THREAT_SCALE["threat_ground"], 0.0, 1.0)
+        air = np.clip(air / THREAT_SCALE["threat_air"], 0.0, 1.0)
+        self._threat = (alive, (ground, air))
+        return ground, air
 
     def _obs(self) -> dict:
         w = self.world
         grid = np.zeros((len(GRID_CHANNELS), MAP_SIZE, MAP_SIZE), np.float32)
-        ch = {name: i for i, name in enumerate(GRID_CHANNELS)}
+        ch = _CHANNEL_INDEX
         for b in w.buildings:
             if not b.alive:
                 continue
-            s = b.size
-            name = b.stats.name
-            if b.stats.is_wall:
-                layer = "wall"
-            elif name == "town_hall":
-                layer = "town_hall_hp"
-            elif name in ("cannon", "archer_tower", "mortar"):
-                layer = f"{name}_hp"
-            else:
-                layer = "other_hp"
-            grid[ch[layer], b.x:b.x + s, b.y:b.y + s] = b.hp / b.stats.hp
+            grid[_building_channel(b.stats), b.x:b.x1, b.y:b.y1] = b.hp / b.stats.hp
+        # Traps are deliberately absent: the attacker cannot see them.
         grid[ch["deployable"]] = w.deploy_mask()
-        grid[ch["threat"]] = self._threat_map()
+        grid[ch["threat_ground"]], grid[ch["threat_air"]] = self._threat_maps()
         for t in w.troops:
-            if t.alive and t.stats.name in ch:
+            if t.alive:
                 x = min(int(t.x), MAP_SIZE - 1)
                 y = min(int(t.y), MAP_SIZE - 1)
                 grid[ch[t.stats.name], x, y] += 0.2
         np.clip(grid, 0.0, 1.0, out=grid)
 
-        vec = np.zeros(len(TROOP_TYPES) + 3, np.float32)
-        for k, name in enumerate(TROOP_TYPES):
+        vec = np.zeros(len(DEPLOY_TYPES) + 3, np.float32)
+        for k, name in enumerate(DEPLOY_TYPES):
             total = w.army_total.get(name, 0)
             vec[k] = w.army_left.get(name, 0) / total if total else 0.0
         vec[-3] = 1.0 - w.time / 180.0
@@ -268,3 +290,19 @@ class ClashAttackEnv(gym.Env):
         w = self.world
         return {"destruction": w.destruction, "stars": w.stars, "time": w.time,
                 "th_destroyed": w.town_hall_destroyed}
+
+
+_CHANNEL_INDEX = {name: i for i, name in enumerate(GRID_CHANNELS)}
+
+
+def _building_channel(st: stats.BuildingStats) -> int:
+    """Which grid layer a building's hit points are drawn in."""
+    if st.is_wall:
+        return _CHANNEL_INDEX["wall"]
+    if st.category == "town_hall":
+        return _CHANNEL_INDEX["town_hall_hp"]
+    if st.is_defense:
+        return _CHANNEL_INDEX[f"{st.name}_hp"]
+    if st.resource_target:
+        return _CHANNEL_INDEX["resource_hp"]
+    return _CHANNEL_INDEX["other_hp"]
