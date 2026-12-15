@@ -94,10 +94,12 @@ wiki text.
 - **Range** of a troop is measured to the edge of the target's footprint; range of
   a defense from its center to the troop. "Nearest target" is straight-line
   distance. None of these is stated on the wiki.
-- **Wall breakers** pick the nearest building they cannot walk to without breaking
-  a wall and blow up on the first wall on the way; with nothing walled off they hit
-  the nearest building. The real rule (walls of at least three connected segments
-  that fully or partially enclose a building) is more detailed.
+- **Wall breakers** lock onto the nearest building that walls are in the way of,
+  meaning the cheapest walk to it (by the same path costs every ground troop uses)
+  breaks a wall, and blow up on the first wall on that walk. When a wall goes down
+  they check again. With no such building they hit the nearest building. The real
+  rule (walls of at least three connected segments that fully or partially enclose
+  a building) is more detailed.
 - **Spring trap** that springs after everyone has run past stays armed.
 - **Air bomb** chases the troop that triggered it, or flies to where that troop died.
 - **Lightning** lands the moment it is cast, at the center of the chosen tile.
@@ -106,7 +108,11 @@ wiki text.
 - **Pathing**: buildings block movement over their whole footprint; the cost of
   breaking a wall versus walking around (`WALL_PENALTY`) is a guess.
 - **Deploy area**: troops can only be dropped on the 44x44 village grid. The real
-  map has an outer ring of grass around it where troops can also be dropped.
+  map has an outer ring of grass around it where troops can also be dropped; its
+  width, and the 44x44 size itself, were not on the pages read (44 is the value the
+  project already used).
+- **First hit**: a troop or defense hits the moment its target is in range, then
+  once per attack period. The wiki confirms this only for the balloon.
 - **Not modeled**: clan castle defenders, heroes (the Barbarian King is available
   to attackers from town hall 4 since May 2026), healing, the 30 s scouting timer,
   loot.

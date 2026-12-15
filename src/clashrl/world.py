@@ -236,7 +236,7 @@ class World:
         # Flow-field cache: building id -> (terrain_version, dist list).
         self._fields: dict[int, tuple[int, list[float]]] = {}
         self._terrain_version = 0
-        self._regions_cache: tuple | None = None
+        self._reach_cache: tuple | None = None
 
     # ------------------------------------------------------------------ setup
 
@@ -435,32 +435,41 @@ class World:
             pool = self._resources
         return self._nearest(pool or self._scored, t.x, t.y)
 
-    def _regions(self) -> tuple[list[int], dict[int, set[int]]]:
-        """(walkable-area label per tile, building id -> labels touching it)."""
-        key = (self._terrain_version, self.destroyed_scored)
-        if self._regions_cache is not None and self._regions_cache[0] == key:
-            return self._regions_cache[1], self._regions_cache[2]
-        labels = pathing.regions_flat(self._terr, _S)
-        touching: dict[int, set[int]] = {}
-        for b in self._scored:
-            seen = set()
-            for x in range(b.x - 1, b.x1 + 1):
-                for y in range(b.y - 1, b.y1 + 1):
-                    seen.add(labels[(x + 1) * _S + y + 1])
-            seen.discard(-1)
-            touching[b.id] = seen
-        self._regions_cache = (key, labels, touching)
-        return labels, touching
-
     def _pick_wall_breaker_target(self, t: Troop) -> Building | None:
-        """A wall breaker locks onto the nearest building it cannot walk to
-        without breaking a wall, and blows up on the first wall on the way.
-        With nothing walled off it goes for the nearest building."""
+        """A wall breaker locks onto the nearest building that walls are in the
+        way of (its cheapest walk there breaks a wall, the same judgement every
+        ground troop's pathing makes) and blows up on the first wall it meets.
+        With no such building it goes for the nearest one."""
         t.terrain_seen = self._terrain_version
-        labels, touching = self._regions()
-        here = labels[(int(t.x) + 1) * _S + int(t.y) + 1]
-        walled = [b for b in self._scored if here not in touching[b.id]]
+        key = (self._terrain_version, self.destroyed_scored,
+               (int(t.x) + 1) * _S + int(t.y) + 1)
+        if self._reach_cache is None or self._reach_cache[0] != key:
+            self._reach_cache = (key, pathing.reach_flat(self._terr, _S, key[2]))
+        dist, through = self._reach_cache[1]
+        walled = []
+        for b in self._scored:
+            best, breaks = math.inf, True   # nowhere to stand next to it: walled off
+            for x in range(b.x, b.x1 + 2):
+                base = x * _S
+                for y in range(b.y, b.y1 + 2):
+                    d = dist[base + y]
+                    if d < best:
+                        best, breaks = d, through[base + y]
+            if breaks:
+                walled.append(b)
         return self._nearest(walled or self._scored, t.x, t.y)
+
+    def _path_breaks_wall(self, t: Troop, target: Building) -> bool:
+        """Does this troop's walk to its target run into a wall?"""
+        dist, terr, occ = self._field(target), self._terr, self._occ
+        i = (int(t.x) + 1) * _S + int(t.y) + 1
+        for _ in range(4 * MAP_SIZE):
+            i = pathing.next_index(dist, terr, _S, i)
+            if i < 0 or occ[i] == target.id:
+                return False
+            if terr[i] == pathing.WALL:
+                return True
+        return False
 
     # -------------------------------------------------------------- troops
 
@@ -536,10 +545,13 @@ class World:
             target = t.target
             if t.waypoint is None:
                 if st.targets == "walls" and t.terrain_seen != self._terrain_version:
-                    # A wall went down somewhere: plan again.
-                    target = t.target = self._pick_target(t)
-                    if target is None:
-                        return
+                    # A wall went down somewhere: if the way to the target is
+                    # open now, pick another building that is still walled off.
+                    t.terrain_seen = self._terrain_version
+                    if not self._path_breaks_wall(t, target):
+                        target = t.target = self._pick_target(t)
+                        if target is None:
+                            return
                 i = (int(t.x) + 1) * _S + int(t.y) + 1
                 nxt = pathing.next_index(self._field(target), terr, _S, i)
                 if nxt < 0 or self._occ[nxt] == target.id:

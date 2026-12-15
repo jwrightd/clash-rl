@@ -127,29 +127,37 @@ def next_index(dist: list[float], terr: list[int], s: int, i: int) -> int:
     return best
 
 
-def regions_flat(terr: list[int], s: int) -> list[int]:
-    """Label connected areas of FREE tiles (8-connected, like movement).
+def reach_flat(terr: list[int], s: int, start: int) -> tuple[list[float], list[bool]]:
+    """Walk outward from padded tile `start` with the same costs as the flow field.
 
-    Two tiles share a label exactly when a ground troop can walk between them
-    without breaking a wall. Non-free tiles get -1.
+    Returns (cost, breaks_wall): the cheapest cost to stand on each tile, and
+    whether that cheapest route goes through a wall. Wall breakers use it to
+    find the buildings that walls are in the way of.
     """
-    labels = [-1] * len(terr)
-    offs = (s, -s, 1, -1, s + 1, s - 1, -s + 1, -s - 1)
-    n = 0
-    for start, t in enumerate(terr):
-        if t != 0 or labels[start] != -1:
+    n = len(terr)
+    dist = [INF] * n
+    through = [False] * n
+    dist[start] = 0.0
+    heap = [(0.0, start)]
+    pop, push = heapq.heappop, heapq.heappush
+    steps = [(off, 1.0) for off in (s, -s, 1, -1)] + \
+            [(off, SQRT2) for off in (s + 1, s - 1, -s + 1, -s - 1)]
+    while heap:
+        cost, i = pop(heap)
+        if cost > dist[i]:
             continue
-        labels[start] = n
-        stack = [start]
-        while stack:
-            i = stack.pop()
-            for off in offs:
-                j = i + off
-                if terr[j] == 0 and labels[j] == -1:
-                    labels[j] = n
-                    stack.append(j)
-        n += 1
-    return labels
+        via = through[i]
+        for off, step in steps:
+            j = i + off
+            t = terr[j]
+            if t == 2:
+                continue
+            c = cost + step if t == 0 else cost + step + WALL_PENALTY
+            if c < dist[j]:
+                dist[j] = c
+                through[j] = via or t == 1
+                push(heap, (c, j))
+    return dist, through
 
 
 # ----------------------------------------------------------- numpy wrappers

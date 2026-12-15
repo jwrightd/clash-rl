@@ -358,6 +358,20 @@ def test_wall_breaker_opens_the_ring_around_a_building():
     assert w.buildings[0].hp == 250         # the open hut was left alone
 
 
+def test_wall_breaker_judges_walls_like_pathing_does():
+    def target_with_gap(gap):
+        layout = [Placement("builder_hut", 10, 20), Placement("builder_hut", 30, 20)]
+        layout += [p for p in wall_ring(25, 15, 36, 26) if (p.x, p.y) != gap]
+        w = World(layout, {"wall_breaker": 1})
+        w.deploy("wall_breaker", 7, 21)
+        w.step()
+        return w.buildings.index(w.troops[0].target)
+    # A gap on the far side is a long way round: the walls still count.
+    assert target_with_gap((36, 21)) == 1
+    # A gap right in front: the hut inside is not walled off, so nothing is.
+    assert target_with_gap((25, 21)) == 0
+
+
 def test_wall_breaker_damage():
     layout = [Placement("wall", 20, 20, 5), Placement("wall", 21, 20, 5), Placement("wall", 26, 20, 5),
               Placement("builder_hut", 20, 21)]
@@ -450,6 +464,16 @@ def test_spring_trap_throws_out_one_troop_the_biggest():
     assert w.traps[0].state == "spent"
     w.run(5)
     assert w.troops_lost == 1                       # one use only
+
+
+def test_goblins_outrun_the_spring_trap_but_barbarians_do_not():
+    def run_across(name):
+        w = World([Placement("builder_hut", 30, 20), Placement("spring_trap", 20, 20)], {name: 1})
+        t = spawn(w, name, 15.5, 20.5)     # the straight walk to the hut crosses the trap
+        w.run(6)
+        return t.alive, w.traps[0].state
+    assert run_across("goblin") == (True, "armed")       # speed 32: gone before it springs
+    assert run_across("barbarian") == (False, "spent")
 
 
 def test_spring_trap_capacity():
