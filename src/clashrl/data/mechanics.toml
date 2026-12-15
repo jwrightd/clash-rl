@@ -1,0 +1,24 @@
+# Behavior constants: how units choose targets, walk, and attack.
+#
+# Stats (hit points, damage, ranges) live in the other TOML files. This file holds
+# the numbers behind the *rules*, so the sim can be recalibrated against recorded
+# real attacks without touching code. Each value names the rule in
+# reference/mechanics.md it implements and how sure that rule is:
+#   [confirmed]  official post, or two independent sources agree
+#   [likely]     one good source (game data tables or the 2017 logic reconstruction)
+#   [unsure]     sources conflict or the only source is old
+#   [sim]        not a game rule: an approximation knob of this simulator
+# Distances are tiles, times are seconds.
+
+[targeting]
+# TGT-4 [likely]: a ground troop looks at this many nearest candidates and takes
+# the one with the cheapest walk. Game data TARGET_LIST_SIZE = 3 (it was 5 in 2017).
+target_list_size = 3
+# TGT-4 [likely]: tiles added to a candidate's walking distance for every wall
+# piece its path crosses. Hard-coded 3584 units (7 tiles) in the 2017 logic.
+wall_path_penalty = 7.0
+
+[walls]
+# PATH-2 [likely]: what crossing one wall piece costs the path search, in tiles of
+# walking. Game data WALL_COST_BASE = 1000 (a tile of walking is 100).
+cost_base = 10.0

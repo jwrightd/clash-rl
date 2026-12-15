@@ -1,25 +1,25 @@
-"""Flow-field pathfinding on the tile grid (ground troops only; air troops fly
-straight and never use this).
+"""Path search for ground troops (air troops fly straight and never use this).
 
-For each target building we run one reverse Dijkstra from its footprint
-outward. Every troop heading to that building then just walks "downhill" on
-the resulting distance map, so 30 barbarians on one target cost one search.
+The search runs on a grid of cells. For each target building there is one
+`Field`: a reverse Dijkstra from the target outward, so every troop heading
+for that building shares one search. A field is filled lazily: `settle` runs
+the search only until the cell that was asked about is final, and picks up
+where it stopped when a farther cell is asked about later. Most questions come
+from troops standing close to the building, so most fields stay small.
 
-Tile rules (an approximation of how Clash troops path):
-  * empty tiles / rubble:  walkable, cost 1 (1.414 diagonal)
-  * live walls:            walkable at an extra cost; a troop that steps into
-                           one stops and attacks it. The extra cost is why
-                           troops walk around a wall ring if there is a gap
-                           nearby, but break through if the detour is long.
-  * other live buildings:  impassable
-  * diagonal steps:        always allowed when the destination is walkable.
-                           In the real game troops slip between two walls that
-                           only touch at a corner, so a diagonal line of walls
-                           does not close a compartment.
+Cell rules:
+  * free cells:      cost of the step (STEP straight, DIAG diagonal)
+  * wall cells:      walkable for the search at an extra cost (`extra[cell]`).
+                     A path that crosses one means "break this wall". The cost
+                     is why troops walk around a wall when a gap is near and
+                     go through when the detour is long.
+  * blocked cells:   never entered (buildings, the map border)
+  * diagonal steps:  always allowed when the destination can be entered. In the
+                     real game troops slip between two walls that only touch at
+                     a corner, so a diagonal line of walls closes nothing.
 
-The hot loops work on a flat, padded copy of the grid: index
-`(x + 1) * STRIDE + (y + 1)`, with a border of BLOCKED tiles so no bounds
-checks are needed. The numpy functions at the bottom wrap them.
+Grids are flat lists with a one-cell border of blocked cells, so the loops need
+no bounds checks: index `(cx + 1) * stride + (cy + 1)`.
 """
 
 from __future__ import annotations
@@ -27,110 +27,78 @@ from __future__ import annotations
 import heapq
 import math
 
-import numpy as np
-
 FREE = 0
 WALL = 1
 BLOCKED = 2
 
-# Extra cost (in tiles) of going through a wall instead of around it.
-# ASSUMPTION: calibrate against real troop behavior around wall gaps.
-WALL_PENALTY = 10.0
-
-SQRT2 = math.sqrt(2.0)
-NEIGHBORS = [
-    (1, 0, 1.0), (-1, 0, 1.0), (0, 1, 1.0), (0, -1, 1.0),
-    (1, 1, SQRT2), (1, -1, SQRT2), (-1, 1, SQRT2), (-1, -1, SQRT2),
-]
+SUB = 1                 # cells per tile side
+STEP = 1.0 / SUB        # length of a straight step, in tiles
+DIAG = STEP * math.sqrt(2.0)
 INF = math.inf
+NO_ENTRY = -1.0         # value of a blocked cell in a distance list
 
 
-def stride(height: int) -> int:
-    return height + 2
+def stride(cells: int) -> int:
+    return cells + 2
 
 
-def pad(terrain: np.ndarray) -> list[int]:
-    """Flat padded copy of a [x, y] terrain grid."""
-    w, h = terrain.shape
-    out = np.full((w + 2, h + 2), BLOCKED, dtype=np.int8)
-    out[1:-1, 1:-1] = terrain
-    return out.ravel().tolist()
+class Field:
+    """Walking cost from every cell to one building, filled on demand.
 
-
-def flat_neighbors(s: int) -> tuple[tuple[int, ...], tuple[int, ...]]:
-    """(orthogonal offsets, diagonal offsets) for a padded grid of stride `s`."""
-    return (s, -s, 1, -1), (s + 1, s - 1, -s + 1, -s - 1)
-
-
-def flow_field_flat(terr: list[int], s: int, goals: list[int]) -> list[float]:
-    """dist[i] = path cost from padded tile i to the nearest goal tile.
-
-    Goal tiles (the target's footprint) have cost 0 even though they are
-    occupied by the building.
+    dist[i]    cost from cell i to the building (INF = not reached yet,
+               NO_ENTRY = blocked). The building's own cells are 0.
+    parent[i]  the next cell on the cheapest way from i to the building.
+    plans      scratch space for the caller: results already worked out from
+               this field, by start cell.
     """
-    dist = [INF] * len(terr)
-    heap = []
-    for g in goals:
-        dist[g] = 0.0
-        heap.append((0.0, g))
-    heapq.heapify(heap)
-    pop, push = heapq.heappop, heapq.heappush
-    orth, diag = flat_neighbors(s)
-    penalty = WALL_PENALTY
 
-    while heap:
+    __slots__ = ("dist", "parent", "heap", "plans")
+
+    def __init__(self, template: list[float], goals: list[int]):
+        self.dist = dist = template[:]
+        self.parent = [-1] * len(dist)
+        for g in goals:
+            dist[g] = 0.0
+        self.heap = [(0.0, g) for g in goals]
+        self.plans: dict = {}
+
+
+def settle(field: Field, extra: list[float], s: int, q: int) -> float:
+    """Run the search until the cost of cell `q` is final, and return it
+    (INF if there is no way, NO_ENTRY if `q` itself is blocked)."""
+    dist, parent, heap = field.dist, field.parent, field.heap
+    pop, push = heapq.heappop, heapq.heappush
+    step, diag = STEP, DIAG
+    orth = (s, -s, 1, -1)
+    diags = (s + 1, s - 1, -s + 1, -s - 1)
+    while heap and heap[0][0] < dist[q]:
         cost, i = pop(heap)
         if cost > dist[i]:
             continue
-        # Cost of a troop stepping INTO tile i from a neighbor.
-        if terr[i] == 1:
-            cost += penalty
-        c = cost + 1.0
+        # A troop coming the other way steps INTO cell i: breaking a wall
+        # there is paid on top of the step.
+        cost += extra[i]
+        c = cost + step
         for off in orth:
             j = i + off
-            if c < dist[j] and terr[j] != 2:
+            if c < dist[j]:
                 dist[j] = c
+                parent[j] = i
                 push(heap, (c, j))
-        c = cost + SQRT2
-        for off in diag:
+        c = cost + diag
+        for off in diags:
             j = i + off
-            if c < dist[j] and terr[j] != 2:
+            if c < dist[j]:
                 dist[j] = c
+                parent[j] = i
                 push(heap, (c, j))
-    return dist
+    return dist[q]
 
 
-def next_index(dist: list[float], terr: list[int], s: int, i: int) -> int:
-    """The padded neighbor a troop on tile i should step to next, or -1."""
-    best = -1
-    best_cost = INF
-    for off in (s, -s, 1, -1):
-        j = i + off
-        t = terr[j]
-        d = dist[j]
-        if t == 2 and d != 0.0:
-            continue
-        c = d + 1.0 if t != 1 else d + 1.0 + WALL_PENALTY
-        if c < best_cost:
-            best_cost = c
-            best = j
-    for off in (s + 1, s - 1, -s + 1, -s - 1):
-        j = i + off
-        t = terr[j]
-        d = dist[j]
-        if t == 2 and d != 0.0:
-            continue
-        c = d + SQRT2 if t != 1 else d + SQRT2 + WALL_PENALTY
-        if c < best_cost:
-            best_cost = c
-            best = j
-    return best
+def reach_flat(terr: list[int], s: int, start: int, penalty: float) -> tuple[list[float], list[bool]]:
+    """Walk outward from cell `start`, paying `penalty` to enter a wall cell.
 
-
-def reach_flat(terr: list[int], s: int, start: int) -> tuple[list[float], list[bool]]:
-    """Walk outward from padded tile `start` with the same costs as the flow field.
-
-    Returns (cost, breaks_wall): the cheapest cost to stand on each tile, and
+    Returns (cost, breaks_wall): the cheapest cost to stand on each cell, and
     whether that cheapest route goes through a wall. Wall breakers use it to
     find the buildings that walls are in the way of.
     """
@@ -140,8 +108,8 @@ def reach_flat(terr: list[int], s: int, start: int) -> tuple[list[float], list[b
     dist[start] = 0.0
     heap = [(0.0, start)]
     pop, push = heapq.heappop, heapq.heappush
-    steps = [(off, 1.0) for off in (s, -s, 1, -1)] + \
-            [(off, SQRT2) for off in (s + 1, s - 1, -s + 1, -s - 1)]
+    steps = [(off, STEP) for off in (s, -s, 1, -1)] + \
+            [(off, DIAG) for off in (s + 1, s - 1, -s + 1, -s - 1)]
     while heap:
         cost, i = pop(heap)
         if cost > dist[i]:
@@ -152,36 +120,9 @@ def reach_flat(terr: list[int], s: int, start: int) -> tuple[list[float], list[b
             t = terr[j]
             if t == 2:
                 continue
-            c = cost + step if t == 0 else cost + step + WALL_PENALTY
+            c = cost + step if t == 0 else cost + step + penalty
             if c < dist[j]:
                 dist[j] = c
                 through[j] = via or t == 1
                 push(heap, (c, j))
     return dist, through
-
-
-# ----------------------------------------------------------- numpy wrappers
-
-
-def compute_flow_field(terrain: np.ndarray, goal_tiles: list[tuple[int, int]]) -> np.ndarray:
-    """Return dist[x, y] = path cost from tile (x, y) to the goal.
-
-    `terrain` holds FREE / WALL / BLOCKED per tile.
-    """
-    w, h = terrain.shape
-    s = stride(h)
-    goals = [(gx + 1) * s + gy + 1 for gx, gy in goal_tiles]
-    dist = flow_field_flat(pad(terrain), s, goals)
-    return np.array(dist).reshape(w + 2, h + 2)[1:-1, 1:-1].copy()
-
-
-def next_tile(dist: np.ndarray, terrain: np.ndarray, x: int, y: int) -> tuple[int, int] | None:
-    """The neighbor a troop at tile (x, y) should step to next, or None."""
-    w, h = dist.shape
-    s = stride(h)
-    padded = np.full((w + 2, h + 2), INF)
-    padded[1:-1, 1:-1] = dist
-    j = next_index(padded.ravel().tolist(), pad(terrain), s, (x + 1) * s + y + 1)
-    if j < 0:
-        return None
-    return j // s - 1, j % s - 1

@@ -105,10 +105,33 @@ class BuildingStats:
         return self.category == "trap"
 
 
+@dataclass(frozen=True)
+class Mechanics:
+    """Behavior constants from `data/mechanics.toml` (rule IDs and confidence
+    are next to each value there). Pass a changed copy to `World(mechanics=...)`
+    to try other values."""
+    # [targeting]
+    target_list_size: int
+    wall_path_penalty: float
+    # [walls]
+    wall_cost_base: float
+
+
 @cache
 def _load(filename: str) -> dict:
     with open(DATA_DIR / filename, "rb") as f:
         return tomllib.load(f)
+
+
+@cache
+def mechanics() -> Mechanics:
+    raw = _load("mechanics.toml")
+    tgt, walls = raw["targeting"], raw["walls"]
+    return Mechanics(
+        target_list_size=int(tgt["target_list_size"]),
+        wall_path_penalty=float(tgt["wall_path_penalty"]),
+        wall_cost_base=float(walls["cost_base"]),
+    )
 
 
 _FILES = {"troop": "troops.toml", "spell": "spells.toml", "building": "buildings.toml"}

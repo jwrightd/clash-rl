@@ -81,26 +81,30 @@ def test_destruction_percent_rounds_up():
 # ------------------------------------------------------------------- pathing
 
 def test_troops_walk_through_a_gap_instead_of_breaking_walls():
-    # Hut enclosed by walls with one gap: path cost through the gap must be finite
-    # and lower than through a wall.
+    # Hut enclosed by walls with one gap, troop dropped in front of the gap.
     layout = [Placement("builder_hut", 20, 20)]
-    ring = [(x, y) for x in range(18, 24) for y in (18, 23)] + \
-           [(x, y) for y in range(19, 23) for x in (18, 23)]
-    ring.remove((18, 21))
-    layout += [Placement("wall", x, y) for x, y in ring]
-    w = World(layout, {})
-    dist = pathing.compute_flow_field(w.terrain, w.buildings[0].tiles())
-    assert dist[17, 21] < dist[24, 21]
+    layout += [p for p in wall_ring(18, 18, 23, 23) if (p.x, p.y) != (18, 21)]
+    w = World(layout, {"barbarian": 1})
+    barb = spawn(w, "barbarian", 15.5, 19.5)
+    while w.buildings[0].alive and w.time < 30:
+        w.step()
+        assert barb.blocking_wall is None
+    assert not w.buildings[0].alive
+    assert all(b.hp == b.stats.hp for b in w.buildings[1:])
 
 
 def test_troops_slip_between_diagonal_walls():
     # A missing corner leaves two walls touching only diagonally: not a barrier.
     ring = [p for p in wall_ring(18, 18, 23, 23) if (p.x, p.y) != (18, 18)]
-    w = World([Placement("builder_hut", 20, 20)] + ring, {})
-    dist = pathing.compute_flow_field(w.terrain, w.buildings[0].tiles())
-    assert dist[17, 17] < pathing.WALL_PENALTY
-    assert dist[24, 24] > pathing.WALL_PENALTY  # the closed corner needs a wall broken
-    assert pathing.next_tile(dist, w.terrain, 17, 17) == (18, 18)
+    w = World([Placement("builder_hut", 20, 20)] + ring, {"barbarian": 2})
+    slips = spawn(w, "barbarian", 16.5, 16.5)      # outside the open corner
+    breaks = spawn(w, "barbarian", 25.5, 25.5)     # outside the closed corner
+    w.step()
+    assert slips.blocking_wall is None
+    assert breaks.blocking_wall is not None        # the wall it has to break is chosen at once
+    assert (breaks.blocking_wall.x, breaks.blocking_wall.y) == (23, 23)
+    w.run(1.5)
+    assert 18 < slips.x < 20 and 18 < slips.y < 20   # walked in through the corner
 
 
 def test_barbarian_destroys_undefended_hut():
@@ -108,6 +112,72 @@ def test_barbarian_destroys_undefended_hut():
     assert w.deploy("barbarian", 10, 10)
     w.run(120)
     assert w.destruction == 1.0 and w.done
+
+
+# -------------------------------------------------------------- target choice
+
+def walled_and_open_huts():
+    """A hut 3.5 tiles away inside a closed wall ring, another 5.5 tiles away in the open."""
+    layout = [Placement("builder_hut", 14, 20), Placement("builder_hut", 10, 26)]
+    return layout + wall_ring(12, 18, 17, 23)
+
+
+def test_target_is_the_cheapest_walk_not_the_nearest_building():
+    # TGT-4: every wall piece on the way counts as 7 tiles of walking.
+    w = World(walled_and_open_huts(), {"barbarian": 1})
+    barb = spawn(w, "barbarian", 10.5, 20.5)
+    w.step()
+    walled, open_ = w.buildings[:2]
+    assert walled.dist_to(barb.x, barb.y) < open_.dist_to(barb.x, barb.y)
+    assert barb.target is open_ and barb.blocking_wall is None
+
+
+def test_wall_penalty_decides_between_candidates():
+    # With no penalty per wall piece the nearer, walled hut wins again.
+    m = replace(stats.mechanics(), wall_path_penalty=0.0)
+    w = World(walled_and_open_huts(), {"barbarian": 1}, mechanics=m)
+    barb = spawn(w, "barbarian", 10.5, 20.5)
+    w.step()
+    assert barb.target is w.buildings[0]
+    assert barb.blocking_wall is not None and barb.blocking_wall.x == 12
+
+
+def test_target_already_in_range_wins_without_moving():
+    # TGT-4 step 1 / TGT-10: an archer shoots the walled hut over the wall.
+    w = World(walled_and_open_huts(), {"archer": 1})
+    archer = spawn(w, "archer", 10.5, 20.5)
+    w.run(3)
+    assert archer.target is w.buildings[0] and archer.blocking_wall is None
+    assert (archer.x, archer.y) == (10.5, 20.5)
+    assert w.buildings[0].hp < 250
+    assert all(b.hp == b.stats.hp for b in w.buildings[2:])   # no wall was touched
+
+
+def test_only_the_nearest_candidates_are_compared():
+    # Three walled huts are nearer than the open one. With a list of 3 the open
+    # hut is never looked at; with a list of 4 it wins.
+    layout = [Placement("builder_hut", 14, 20), Placement("builder_hut", 14, 16),
+              Placement("builder_hut", 14, 24), Placement("builder_hut", 1, 20)]
+    layout += wall_ring(12, 14, 17, 27)
+    w = World(layout, {"barbarian": 1})
+    barb = spawn(w, "barbarian", 9.5, 21.0)
+    w.step()
+    assert barb.target is w.buildings[0] and barb.blocking_wall is not None
+    w = World(layout, {"barbarian": 1}, mechanics=replace(stats.mechanics(), target_list_size=4))
+    barb = spawn(w, "barbarian", 9.5, 21.0)
+    w.step()
+    assert barb.target is w.buildings[3]
+
+
+def test_giants_compare_walks_among_defenses_only():
+    # The nearer cannon is walled in, the farther one is open; the hut next to
+    # the giant is not a candidate at all.
+    layout = [Placement("cannon", 14, 20), Placement("cannon", 9, 27), Placement("builder_hut", 8, 20)]
+    layout += wall_ring(12, 18, 18, 24)
+    w = World(layout, {"giant": 1})
+    giant = spawn(w, "giant", 10.5, 21.5)
+    w.step()
+    assert giant.target is w.buildings[1] and giant.blocking_wall is None
 
 
 # ------------------------------------------------------------ data and caps
