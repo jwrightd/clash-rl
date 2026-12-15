@@ -1,0 +1,1367 @@
+"""Base layouts: real per-town-hall building caps, validation, and generators
+that build bases the way people design them.
+
+    uv run python -m clashrl.layouts export            # rewrite bases/*.json
+    uv run python -m clashrl.layouts check FILE...     # validate layout files
+    uv run python -m clashrl.layouts render FILE...    # PNGs under renders/
+    uv run python -m clashrl.layouts bench             # baselines vs. random bases
+
+A layout is the list-of-buildings format from PLAN.md
+(`[{"name", "x", "y", "level"}]`, x/y = top-left tile on the 44x44 map).
+
+Where the numbers come from
+---------------------------
+Counts, maximum levels and footprint sizes were read on 2026-12-15 from the
+Clash of Clans wiki on Fandom:
+
+  * https://clashofclans.fandom.com/wiki/Town_Hall
+    sections "Resource Buildings", "Army Buildings and Heroes" and
+    "Defensive Buildings and Traps": the "Number Available" tables (-> _CAPS)
+    and the "Maximum Levels" tables (-> _MAX_LEVELS).
+  * Each building's own page (for example
+    https://clashofclans.fandom.com/wiki/Cannon/Home_Village): the
+    "number available" and "size" boxes, used to cross-check the counts and
+    for _REAL_SIZES.
+
+Every count was checked against both places. They agree except where noted:
+
+  * cannon at TH1: the Town Hall page says 1, the Cannon page says 2. We use 2.
+  * clan_castle at TH1-2: it stands on the map as a ruin (TH1: cannot be
+    rebuilt, TH2: only with bought elixir). We count the ruin as 1.
+  * builder_hut: 5 at every level is the game's limit, not what a typical
+    low-level village owns (the generators use _TYPICAL_HUTS instead).
+  * x_bow footprint (3x3): not stated in the page's size box, from memory.
+
+Not covered: anything first available above TH10, hero banners, obstacles and
+decorations. The game changes these numbers with updates (the hero hall moved
+to TH4 in May 2026, barracks were merged into one long ago), so re-read the
+pages before trusting this table for a different date.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import sys
+from collections.abc import Iterable
+from pathlib import Path
+
+import numpy as np
+
+from . import stats
+from .world import MAP_SIZE, Placement
+
+MIN_TH, MAX_TH = 1, 10
+
+# --------------------------------------------------------------------- data
+
+# name -> maximum count at TH1..TH10.
+_CAPS: dict[str, tuple[int, ...]] = {
+    "town_hall":           (1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
+    # Defenses.
+    "cannon":              (2, 2, 2, 2, 3, 3, 5, 5, 5, 6),
+    "archer_tower":        (0, 1, 1, 2, 3, 3, 4, 5, 6, 7),
+    "mortar":              (0, 0, 1, 1, 1, 2, 3, 4, 4, 4),
+    "air_defense":         (0, 0, 0, 1, 1, 2, 3, 3, 4, 4),
+    "wizard_tower":        (0, 0, 0, 0, 1, 2, 2, 3, 4, 4),
+    "air_sweeper":         (0, 0, 0, 0, 0, 1, 1, 1, 2, 2),
+    "hidden_tesla":        (0, 0, 0, 0, 0, 0, 2, 3, 4, 4),
+    "bomb_tower":          (0, 0, 0, 0, 0, 0, 0, 1, 1, 2),
+    "x_bow":               (0, 0, 0, 0, 0, 0, 0, 0, 2, 3),
+    "inferno_tower":       (0, 0, 0, 0, 0, 0, 0, 0, 0, 2),
+    "wall":                (0, 25, 50, 75, 100, 125, 175, 225, 250, 275),
+    # Traps.
+    "bomb":                (0, 0, 2, 2, 4, 4, 6, 6, 6, 6),
+    "spring_trap":         (0, 0, 0, 2, 2, 4, 4, 6, 6, 6),
+    "air_bomb":            (0, 0, 0, 0, 2, 2, 2, 4, 4, 5),
+    "giant_bomb":          (0, 0, 0, 0, 0, 1, 2, 3, 4, 5),
+    "seeking_air_mine":    (0, 0, 0, 0, 0, 0, 1, 2, 4, 5),
+    "skeleton_trap":       (0, 0, 0, 0, 0, 0, 0, 2, 2, 3),
+    # Resources.
+    "gold_mine":           (1, 2, 3, 4, 5, 6, 6, 6, 7, 7),
+    "elixir_collector":    (1, 2, 3, 4, 5, 6, 6, 6, 7, 7),
+    "dark_elixir_drill":   (0, 0, 0, 0, 0, 0, 1, 2, 3, 3),
+    "gold_storage":        (1, 1, 2, 2, 2, 2, 2, 3, 4, 4),
+    "elixir_storage":      (1, 1, 2, 2, 2, 2, 2, 3, 4, 4),
+    "dark_elixir_storage": (0, 0, 0, 0, 0, 0, 1, 1, 1, 1),
+    # Army and everything else.
+    "clan_castle":         (1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
+    "army_camp":           (1, 1, 2, 2, 3, 3, 4, 4, 4, 4),
+    "barracks":            (1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
+    "laboratory":          (0, 0, 1, 1, 1, 1, 1, 1, 1, 1),
+    "spell_factory":       (0, 0, 0, 0, 1, 1, 1, 1, 1, 1),
+    "hero_hall":           (0, 0, 0, 1, 1, 1, 1, 1, 1, 1),
+    "dark_barracks":       (0, 0, 0, 0, 0, 0, 1, 1, 1, 1),
+    "dark_spell_factory":  (0, 0, 0, 0, 0, 0, 0, 1, 1, 1),
+    "squad_barracks":      (0, 0, 0, 0, 0, 0, 0, 1, 1, 1),
+    "blacksmith":          (0, 0, 0, 0, 0, 0, 0, 1, 1, 1),
+    "helper_hut":          (0, 0, 0, 0, 0, 0, 0, 0, 1, 1),
+    "builder_hut":         (5, 5, 5, 5, 5, 5, 5, 5, 5, 5),
+}
+
+# name -> highest level the building can have at TH1..TH10 (0 = not available).
+_MAX_LEVELS: dict[str, tuple[int, ...]] = {
+    "town_hall":           (1, 2, 3, 4, 5, 6, 7, 8, 9, 10),
+    "cannon":              (2, 3, 4, 5, 6, 7, 8, 10, 11, 13),
+    "archer_tower":        (0, 2, 3, 4, 6, 7, 8, 10, 11, 13),
+    "mortar":              (0, 0, 1, 2, 3, 4, 5, 6, 7, 8),
+    "air_defense":         (0, 0, 0, 2, 3, 4, 5, 6, 7, 8),
+    "wizard_tower":        (0, 0, 0, 0, 2, 3, 4, 6, 7, 9),
+    "air_sweeper":         (0, 0, 0, 0, 0, 2, 3, 4, 5, 6),
+    "hidden_tesla":        (0, 0, 0, 0, 0, 0, 3, 6, 7, 8),
+    "bomb_tower":          (0, 0, 0, 0, 0, 0, 0, 2, 3, 4),
+    "x_bow":               (0, 0, 0, 0, 0, 0, 0, 0, 3, 4),
+    "inferno_tower":       (0, 0, 0, 0, 0, 0, 0, 0, 0, 3),
+    "wall":                (0, 2, 3, 4, 5, 6, 7, 8, 10, 11),
+    "bomb":                (0, 0, 2, 2, 3, 3, 4, 5, 6, 7),
+    "spring_trap":         (0, 0, 0, 1, 1, 1, 2, 3, 4, 5),
+    "air_bomb":            (0, 0, 0, 0, 2, 2, 3, 3, 4, 4),
+    "giant_bomb":          (0, 0, 0, 0, 0, 2, 2, 3, 3, 4),
+    "seeking_air_mine":    (0, 0, 0, 0, 0, 0, 1, 1, 2, 3),
+    "skeleton_trap":       (0, 0, 0, 0, 0, 0, 0, 2, 3, 4),
+    "gold_mine":           (2, 4, 6, 8, 10, 10, 11, 12, 12, 13),
+    "elixir_collector":    (2, 4, 6, 8, 10, 10, 11, 12, 12, 13),
+    "dark_elixir_drill":   (0, 0, 0, 0, 0, 0, 3, 3, 6, 7),
+    "gold_storage":        (1, 3, 6, 8, 9, 10, 11, 11, 11, 11),
+    "elixir_storage":      (1, 3, 6, 8, 9, 10, 11, 11, 11, 11),
+    "dark_elixir_storage": (0, 0, 0, 0, 0, 0, 2, 4, 6, 6),
+    "clan_castle":         (1, 1, 1, 2, 2, 3, 3, 4, 5, 6),   # TH1: the ruin
+    "army_camp":           (1, 2, 3, 4, 5, 6, 6, 6, 7, 8),
+    "barracks":            (3, 4, 5, 6, 7, 8, 9, 10, 11, 12),
+    "laboratory":          (0, 0, 1, 2, 3, 4, 5, 6, 7, 8),
+    "spell_factory":       (0, 0, 0, 0, 1, 2, 3, 3, 4, 5),
+    "hero_hall":           (0, 0, 0, 1, 1, 1, 1, 2, 3, 4),
+    "dark_barracks":       (0, 0, 0, 0, 0, 0, 2, 4, 6, 7),
+    "dark_spell_factory":  (0, 0, 0, 0, 0, 0, 0, 2, 4, 5),
+    "squad_barracks":      (0, 0, 0, 0, 0, 0, 0, 1, 2, 3),
+    "blacksmith":          (0, 0, 0, 0, 0, 0, 0, 1, 2, 3),
+    "helper_hut":          (0, 0, 0, 0, 0, 0, 0, 0, 1, 1),   # has no levels
+    "builder_hut":         (1, 1, 1, 1, 1, 1, 1, 1, 1, 1),   # unarmed below TH14
+}
+
+# Footprint (tiles per side) of every building above. Used to check bounds
+# and overlaps for buildings the simulator does not model yet.
+_REAL_SIZES: dict[str, int] = {
+    "town_hall": 4, "cannon": 3, "archer_tower": 3, "mortar": 3, "air_defense": 3,
+    "wizard_tower": 3, "air_sweeper": 2, "hidden_tesla": 2, "bomb_tower": 3,
+    "x_bow": 3, "inferno_tower": 2, "wall": 1, "bomb": 1, "spring_trap": 1,
+    "air_bomb": 1, "giant_bomb": 2, "seeking_air_mine": 1, "skeleton_trap": 1,
+    "gold_mine": 3, "elixir_collector": 3, "dark_elixir_drill": 3,
+    "gold_storage": 3, "elixir_storage": 3, "dark_elixir_storage": 3,
+    "clan_castle": 3, "army_camp": 4, "barracks": 3, "laboratory": 3,
+    "spell_factory": 3, "hero_hall": 4, "dark_barracks": 3,
+    "dark_spell_factory": 3, "squad_barracks": 3, "blacksmith": 3,
+    "helper_hut": 3, "builder_hut": 2,
+}
+
+_TRAPS = frozenset({"bomb", "spring_trap", "air_bomb", "giant_bomb",
+                    "seeking_air_mine", "skeleton_trap"})
+
+# What generated bases own instead of the cap (see the module docstring).
+_TYPICAL_HUTS = (2, 2, 3, 4, 5, 5, 5, 5, 5, 5)
+
+
+def _check_th(th: int) -> int:
+    if isinstance(th, bool) or not isinstance(th, (int, np.integer)) or not MIN_TH <= th <= MAX_TH:
+        raise ValueError(f"town hall level must be {MIN_TH}..{MAX_TH}, got {th!r}")
+    return int(th)
+
+
+def building_caps(th: int) -> dict[str, int]:
+    """Real maximum count of every building, wall and trap at a town hall level.
+
+    Every known name is present, with 0 for things not unlocked yet, so
+    `building_caps(th)[name]` never fails for a real TH1-10 building. Names
+    are the wiki's in snake_case; they include buildings the simulator does
+    not model yet.
+    """
+    th = _check_th(th)
+    return {name: counts[th - 1] for name, counts in _CAPS.items()}
+
+
+def max_building_level(name: str, th: int) -> int | None:
+    """Highest level `name` can have at town hall `th` in the real game.
+
+    0 if it is not available at that level, None if the name is unknown.
+    """
+    th = _check_th(th)
+    levels = _MAX_LEVELS.get(name)
+    return None if levels is None else levels[th - 1]
+
+
+# ----------------------------------------------------------- sim catalog
+
+def sim_buildings() -> list[str]:
+    """Building names the simulator knows right now (read from its data, so
+    buildings added to the data later are picked up without changes here)."""
+    names_fn = getattr(stats, "building_names", None)
+    if callable(names_fn):
+        return list(names_fn())
+    import tomllib
+    with open(stats.DATA_DIR / "buildings.toml", "rb") as f:
+        return list(tomllib.load(f))
+
+
+def _sim_stats(name: str):
+    """The simulator's stats for a building (size, category, ...)."""
+    return stats.building(name)
+
+
+def _sim_levels(name: str) -> int:
+    """How many levels of a building the simulator has data for."""
+    return stats.max_level("building", name)
+
+
+def _sim_size(name: str) -> int | None:
+    try:
+        return int(_sim_stats(name).size)
+    except Exception:
+        return None
+
+
+def _is_trap(name: str) -> bool:
+    if name in _TRAPS:
+        return True
+    try:
+        return _sim_stats(name).category == "trap"
+    except Exception:
+        return False
+
+
+def supported_ths() -> list[int]:
+    """Town hall levels the generators can build for: 1..10, limited by the
+    town hall levels the simulator has data for."""
+    top = min(MAX_TH, _sim_levels("town_hall"))
+    return list(range(MIN_TH, top + 1))
+
+
+# -------------------------------------------------------------- validation
+
+def _entries(layout: Iterable) -> tuple[list[tuple[str, int, int, int]], list[str]]:
+    """Normalize a layout (Placements or plain dicts) into tuples."""
+    good, problems = [], []
+    if isinstance(layout, (str, bytes, dict)) or not isinstance(layout, Iterable):
+        return [], ["layout must be a list of buildings"]
+    for i, item in enumerate(layout):
+        if isinstance(item, Placement):
+            raw = (item.name, item.x, item.y, item.level)
+        elif isinstance(item, dict):
+            missing = [k for k in ("name", "x", "y") if k not in item]
+            if missing:
+                problems.append(f"entry {i}: missing {', '.join(missing)}")
+                continue
+            raw = (item["name"], item["x"], item["y"], item.get("level", 1))
+        else:
+            problems.append(f"entry {i}: not a building ({type(item).__name__})")
+            continue
+        name, x, y, level = raw
+        if not isinstance(name, str) or not name:
+            problems.append(f"entry {i}: name must be a non-empty string")
+            continue
+        nums = []
+        for label, v in (("x", x), ("y", y), ("level", level)):
+            if isinstance(v, bool) or not isinstance(v, (int, np.integer)):
+                if isinstance(v, float) and v.is_integer():
+                    v = int(v)
+                else:
+                    problems.append(f"entry {i} ({name}): {label} must be a whole number, got {v!r}")
+                    break
+            nums.append(int(v))
+        else:
+            good.append((name, *nums))
+    return good, problems
+
+
+def _town_hall_levels(entries: list[tuple[str, int, int, int]]) -> list[int]:
+    return [lv for name, _, _, lv in entries if name == "town_hall"]
+
+
+def infer_th(layout: Iterable) -> int:
+    """Town hall level of a layout = the level of its town hall building."""
+    entries, _ = _entries(layout)
+    levels = _town_hall_levels(entries)
+    if not levels:
+        raise ValueError("layout has no town hall")
+    if len(levels) > 1:
+        raise ValueError(f"layout has {len(levels)} town halls")
+    return levels[0]
+
+
+def validate_layout(layout: Iterable, th: int | None = None, max_reports: int = 20) -> list[str]:
+    """Problems that make a layout wrong, as readable sentences ([] = valid).
+
+    Checks: malformed entries, building names the simulator does not know,
+    footprints off the map or overlapping, exactly one town hall, counts over
+    the real cap for the town hall level, levels above what the town hall
+    level allows or above what the simulator has data for.
+
+    `th` defaults to the level of the layout's town hall. Buildings the
+    simulator does not model are reported but still checked for bounds and
+    overlaps when their real size is known.
+    """
+    entries, problems = _entries(layout)
+    sim = set(sim_buildings())
+
+    # Town hall.
+    th_levels = _town_hall_levels(entries)
+    if not th_levels:
+        problems.append("no town hall")
+    elif len(th_levels) > 1:
+        problems.append(f"{len(th_levels)} town halls (a base has exactly one)")
+    if th is None:
+        th = th_levels[0] if len(th_levels) == 1 else None
+        if th is not None and not MIN_TH <= th <= MAX_TH:
+            problems.append(f"town hall level {th} is outside {MIN_TH}..{MAX_TH}; caps not checked")
+            th = None
+    else:
+        th = _check_th(th)
+        for lv in th_levels:
+            if lv != th:
+                problems.append(f"town hall is level {lv} but the layout was checked as TH{th}")
+
+    # Names.
+    unknown = sorted({n for n, *_ in entries if n not in sim})
+    for name in unknown:
+        if name in _CAPS:
+            problems.append(f"'{name}' is a real building the simulator does not model yet")
+        else:
+            problems.append(f"unknown building '{name}'")
+
+    # Bounds and overlaps.
+    owner = np.full((MAP_SIZE, MAP_SIZE), -1, dtype=np.int32)
+    overlaps: list[str] = []
+    for i, (name, x, y, _) in enumerate(entries):
+        size = _sim_size(name) or _REAL_SIZES.get(name)
+        if size is None:
+            continue   # unknown footprint: already reported by name
+        if x < 0 or y < 0 or x + size > MAP_SIZE or y + size > MAP_SIZE:
+            problems.append(f"{name} at ({x}, {y}) is off the {MAP_SIZE}x{MAP_SIZE} map")
+            continue
+        hit = owner[x:x + size, y:y + size]
+        for j in sorted(set(hit[hit >= 0].tolist())):
+            on, ox, oy, _ = entries[j]
+            overlaps.append(f"{name} at ({x}, {y}) overlaps {on} at ({ox}, {oy})")
+        owner[x:x + size, y:y + size] = i
+    problems += overlaps[:max_reports]
+    if len(overlaps) > max_reports:
+        problems.append(f"... and {len(overlaps) - max_reports} more overlaps")
+
+    # Counts against the real caps.
+    counts: dict[str, int] = {}
+    for name, *_ in entries:
+        counts[name] = counts.get(name, 0) + 1
+    if th is not None:
+        caps = building_caps(th)
+        for name, n in sorted(counts.items()):
+            if name == "town_hall" or name not in caps:
+                continue
+            if n > caps[name]:
+                allowed = "has none" if caps[name] == 0 else f"allows {caps[name]}"
+                problems.append(f"{n} x {name}: TH{th} {allowed}")
+
+    # Levels.
+    seen: set[tuple[str, int]] = set()
+    for name, x, y, level in entries:
+        if (name, level) in seen:
+            continue
+        seen.add((name, level))
+        if level < 1:
+            problems.append(f"{name} at ({x}, {y}) has level {level} (levels start at 1)")
+            continue
+        if name in sim:
+            top = _sim_levels(name)
+            if level > top:
+                problems.append(f"{name} level {level}: the simulator only has data up to level {top}")
+        if th is not None and name != "town_hall":
+            real = max_building_level(name, th)
+            if real and level > real:
+                problems.append(f"{name} level {level}: TH{th} allows at most level {real}")
+    return problems
+
+
+def lint_layout(layout: Iterable) -> list[str]:
+    """Warnings about a layout that is valid but probably not what was meant:
+    buildings sealed in by other buildings (the simulator's troops cannot
+    path to them), deployable ground enclosed inside the base, unused walls.
+    """
+    entries, _ = _entries(layout)
+    warnings: list[str] = []
+    solid = np.zeros((MAP_SIZE, MAP_SIZE), dtype=bool)   # non-wall buildings
+    taken = np.zeros((MAP_SIZE, MAP_SIZE), dtype=bool)   # anything with a red zone
+    placed = []
+    for name, x, y, _ in entries:
+        size = _sim_size(name) or _REAL_SIZES.get(name)
+        if size is None or x < 0 or y < 0 or x + size > MAP_SIZE or y + size > MAP_SIZE:
+            continue
+        if _is_trap(name):
+            continue
+        taken[x:x + size, y:y + size] = True
+        if name != "wall":
+            solid[x:x + size, y:y + size] = True
+            placed.append((name, x, y, size))
+
+    # Tiles a troop can stand on or break through, reachable from the border.
+    open_ = _flood_from_border(~solid)
+    for name, x, y, size in placed:
+        x0, y0, x1, y1 = max(x - 1, 0), max(y - 1, 0), min(x + size + 1, MAP_SIZE), min(y + size + 1, MAP_SIZE)
+        touching = open_[x0:x1, y:y + size].any() or open_[x:x + size, y0:y1].any()
+        if not touching:
+            warnings.append(f"{name} at ({x}, {y}) is sealed in by other buildings; "
+                            "troops have no path to it")
+
+    # Deployable tiles (more than 1 tile from every building) cut off from the border.
+    red = _box_sum(taken, 1, 1, 1) > 0
+    pockets = ~red & ~_flood_from_border(~red)
+    if pockets.any():
+        px, py = (int(v) for v in np.argwhere(pockets)[0])
+        warnings.append(f"{int(pockets.sum())} deployable tiles are enclosed inside the base "
+                        f"(for example ({px}, {py}))")
+
+    try:
+        th = infer_th(layout)
+        cap = building_caps(th)["wall"]
+        used = sum(1 for n, *_ in entries if n == "wall")
+        if used < cap:
+            warnings.append(f"uses {used} of the {cap} walls TH{th} allows")
+    except ValueError:
+        pass
+    return warnings
+
+
+def _flood_from_border(passable: np.ndarray) -> np.ndarray:
+    """Tiles of `passable` 4-connected to the map border."""
+    n = MAP_SIZE
+    seen = np.zeros_like(passable)
+    stack = [(x, y) for x in range(n) for y in (0, n - 1)] + [(x, y) for y in range(n) for x in (0, n - 1)]
+    stack = [p for p in stack if passable[p]]
+    for p in stack:
+        seen[p] = True
+    while stack:
+        x, y = stack.pop()
+        for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+            if 0 <= nx < n and 0 <= ny < n and passable[nx, ny] and not seen[nx, ny]:
+                seen[nx, ny] = True
+                stack.append((nx, ny))
+    return seen
+
+
+def _box_sum(mask: np.ndarray, w: int, h: int, pad: int) -> np.ndarray:
+    """out[x, y] = how many tiles of `mask` lie in the w x h box whose
+    top-left tile is (x, y), grown by `pad` tiles on every side."""
+    n = MAP_SIZE
+    kw, kh = w + 2 * pad, h + 2 * pad
+    m = np.zeros((n + kw, n + kh), dtype=np.int32)
+    m[pad:pad + n, pad:pad + n] = mask
+    c = np.zeros((n + kw + 1, n + kh + 1), dtype=np.int32)
+    c[1:, 1:] = m.cumsum(0).cumsum(1)
+    return c[kw:kw + n, kh:kh + n] - c[0:n, kh:kh + n] - c[kw:kw + n, 0:n] + c[0:n, 0:n]
+
+
+# -------------------------------------------------------------- generators
+#
+# How the generators think about a base (the same vocabulary people use):
+#
+#   room      a rectangle of tiles closed off by a wall ring. Neighbouring
+#             rooms share their wall, which is what makes compartments cheap.
+#   housed    a building that sits inside a room.
+#   shield    the buildings outside the walls. Troops have to chew through
+#             them (under fire) before they reach a wall.
+#   lane      a 1-tile strip left empty on purpose so every building can be
+#             reached and no two buildings fuse into one block.
+#
+# Each style is a different answer to "what goes in the rooms, where is the
+# town hall, and where does everything else go". All of them spend exactly
+# the walls the town hall level allows.
+
+EDGE = 3   # same border as basegen: keeps room to deploy on every side
+
+FREE, BUILDING, WALL, KEEP, LANE, TRAP = 0, 1, 2, 3, 4, 5
+# KEEP: empty on purpose (inside a room, in front of a door); nothing is built there.
+# LANE: where a wall would be at a town hall level that has no walls yet.
+
+STYLES: dict[str, str] = {
+    "turtle": "Town hall in the walled core next to the splash defense, other defenses "
+              "in rooms around it, storages and the rest packed outside as a shield.",
+    "compartment": "Every defense in its own small room, rooms sharing walls, so one "
+                   "breach opens only one building.",
+    "farming": "Storages and the splash defense in the core, town hall left outside "
+               "far from the base: gives up a star to keep the loot.",
+    "funnel": "One ring with deliberate doors that lead troops into lanes between the "
+              "defenses; the town hall sits in the middle (in its own keep when walls allow).",
+    "spread": "Anti-3-star: every defense on its own walled island, the rest two tiles apart "
+              "so the base is as wide as it can be, builder huts in the map corners to run out the clock.",
+    "corner": "The whole base pushed into one corner of the map with the town hall "
+              "deepest, so it can only be approached from two sides.",
+}
+
+
+class _Canvas:
+    """The map being drawn, plus the buildings still to place."""
+
+    def __init__(self, th: int, rng: np.random.Generator):
+        self.th = th
+        self.rng = rng
+        self.grid = np.zeros((MAP_SIZE, MAP_SIZE), dtype=np.int8)
+        self.out: list[Placement] = []
+        self.cut_corners: list[list[tuple[int, int]]] = []   # per room: corners left out to save walls
+        self.doors: list[tuple[tuple[int, int], tuple[int, int]]] = []   # (tile, outward dir)
+        self.centers: dict[str, list[tuple[float, float]]] = {}
+
+        caps = building_caps(th)
+        self.inv: dict[str, int] = {}
+        self.role: dict[str, str] = {}
+        self.size: dict[str, int] = {}
+        self.level: dict[str, int] = {}
+        for name in sim_buildings():
+            n = caps.get(name, 0)
+            if name == "builder_hut":
+                n = min(n, _TYPICAL_HUTS[th - 1])
+            if name == "clan_castle" and th < 3:
+                n = 0   # still a ruin
+            if n <= 0:
+                continue
+            st = _sim_stats(name)
+            self.inv[name] = n
+            self.size[name] = int(st.size)
+            self.level[name] = max(1, min(max_building_level(name, th) or th, _sim_levels(name)))
+            self.role[name] = self._role(name, st)
+        self.walls_left = self.inv.pop("wall", 0)
+        self.has_walls = self.walls_left > 0
+        self.inv.pop("town_hall", None)
+
+    @staticmethod
+    def _role(name: str, st) -> str:
+        cat = getattr(st, "category", "other")
+        if cat == "town_hall":
+            return "town_hall"
+        if cat == "wall":
+            return "wall"
+        if cat == "trap" or name in _TRAPS:
+            return "trap"
+        if cat == "defense":
+            if getattr(st, "splash_radius", 0) > 0:
+                return "splash"
+            if getattr(st, "hits_air", False) and not getattr(st, "hits_ground", True):
+                return "air"
+            return "point"
+        if name.endswith("_storage"):
+            return "storage"
+        if name == "clan_castle":
+            return "castle"
+        if name == "builder_hut":
+            return "hut"
+        if cat == "resource":
+            return "collector"
+        return "army"
+
+    # ---------------------------------------------------------- inventory
+
+    def take(self, *roles: str) -> list[str]:
+        """Remove and return every remaining building with one of these roles,
+        most valuable first within a role, kinds interleaved."""
+        out: list[str] = []
+        for role in roles:
+            names = [n for n in self.inv if self.role[n] == role and self.inv[n] > 0]
+            if role == "point":   # longer reach first: archer towers before cannons
+                names.sort(key=lambda n: -getattr(_sim_stats(n), "range", 0))
+            while any(self.inv[n] > 0 for n in names):
+                for n in names:
+                    if self.inv[n] > 0:
+                        self.inv[n] -= 1
+                        out.append(n)
+        return out
+
+    # ------------------------------------------------------------ drawing
+
+    def put(self, name: str, x: int, y: int) -> None:
+        s = self.size[name]
+        cell = self.grid[x:x + s, y:y + s]
+        assert cell.shape == (s, s) and not np.isin(cell, (BUILDING, WALL, TRAP)).any(), (name, x, y)
+        self.grid[x:x + s, y:y + s] = TRAP if self.role.get(name) == "trap" else BUILDING
+        self.out.append(Placement(name, int(x), int(y), int(self.level[name])))
+        self.centers.setdefault(name, []).append((x + s / 2, y + s / 2))
+
+    def put_walls(self, tiles: Iterable[tuple[int, int]]) -> int:
+        """Build walls on the free tiles among `tiles` (a lane where the town
+        hall level has no walls). Returns how many pieces were used."""
+        used = 0
+        for x, y in tiles:
+            if self.grid[x, y] not in (FREE, KEEP):
+                continue
+            if not self.has_walls:
+                self.grid[x, y] = LANE
+                continue
+            if self.walls_left <= 0:
+                continue
+            self.grid[x, y] = WALL
+            self.out.append(Placement("wall", int(x), int(y), int(self.level["wall"])))
+            self.walls_left -= 1
+            used += 1
+        return used
+
+    @property
+    def wallish(self) -> np.ndarray:
+        return (self.grid == WALL) | (self.grid == LANE)
+
+    def keep(self, x: int, y: int, w: int, h: int) -> None:
+        cell = self.grid[x:x + w, y:y + h]
+        cell[cell == FREE] = KEEP
+
+    # -------------------------------------------------------------- rooms
+
+    @staticmethod
+    def ring(x: int, y: int, w: int, h: int, corners: bool = True) -> list[tuple[int, int]]:
+        tiles = [(i, j) for i in range(x, x + w) for j in (y - 1, y + h)]
+        tiles += [(i, j) for j in range(y, y + h) for i in (x - 1, x + w)]
+        if corners:
+            tiles += [(x - 1, y - 1), (x + w, y - 1), (x - 1, y + h), (x + w, y + h)]
+        return tiles
+
+    def room_cost(self, x: int, y: int, w: int, h: int, corners: bool = True) -> int:
+        return sum(1 for t in self.ring(x, y, w, h, corners) if self.grid[t] not in (WALL, LANE))
+
+    def build_room(self, x: int, y: int, w: int, h: int, corners: bool = True) -> None:
+        if not corners:
+            self.cut_corners.append([t for t in ((x - 1, y - 1), (x + w, y - 1), (x - 1, y + h), (x + w, y + h))
+                                     if self.grid[t] == FREE])
+        self.put_walls(self.ring(x, y, w, h, corners))
+
+    def affordable(self, cost: int) -> bool:
+        return not self.has_walls or cost <= self.walls_left
+
+    def find_room(self, w: int, h: int, anchor: tuple[float, float],
+                  attach: bool = True) -> tuple[int, int, bool] | None:
+        """Best place for a new w x h room: prefers sharing walls with the
+        rooms already there (cheap) and staying close to `anchor`. Returns
+        (x, y, with_corners) or None when no room is affordable."""
+        g = self.grid
+        n = MAP_SIZE
+        inside_free = _box_sum(g != FREE, w, h, 0) == 0
+        ring_clear = _box_sum((g == BUILDING) | (g == KEEP) | (g == TRAP), w, h, 1) == 0
+        walls = self.wallish
+        shared = _box_sum(walls, w, h, 1)                    # ring tiles already built
+        xs, ys = np.meshgrid(np.arange(n), np.arange(n), indexing="ij")
+        ok = inside_free & ring_clear
+        ok &= (xs - 1 >= EDGE) & (ys - 1 >= EDGE) & (xs + w + 1 <= n - EDGE) & (ys + h + 1 <= n - EDGE)
+        if attach and walls.any():
+            ok &= shared >= 3
+        if not ok.any():
+            return None
+        full = 2 * (w + h) + 4 - shared
+        # Corners of the new ring that are not built yet can be left out:
+        # walls touching diagonally still close the room.
+        pad = np.zeros((n + 2, n + 2), dtype=bool)
+        pad[1:-1, 1:-1] = walls
+        missing = np.zeros((n, n), dtype=np.int32)
+        for dx, dy in ((-1, -1), (w, -1), (-1, h), (w, h)):
+            cx, cy = np.clip(xs + dx + 1, 0, n + 1), np.clip(ys + dy + 1, 0, n + 1)
+            missing += ~pad[cx, cy]
+        cut = full - missing
+        budget = self.walls_left if self.has_walls else 10 ** 6
+        use_full = full <= budget
+        cost = np.where(use_full, full, cut)
+        ok &= cost <= budget
+        if not ok.any():
+            return None
+        dist = np.hypot(xs + w / 2 - anchor[0], ys + h / 2 - anchor[1])
+        score = cost + 0.35 * dist + self.rng.uniform(0, 0.8, size=(n, n))
+        score[~ok] = np.inf
+        x, y = (int(v) for v in np.unravel_index(np.argmin(score), score.shape))
+        return x, y, bool(use_full[x, y])
+
+    def house(self, names: list[str], anchor: tuple[float, float]) -> list[str]:
+        """Give each building its own tight room next to the existing rooms
+        while walls last. Returns the buildings that did not get one."""
+        rest = []
+        for name in names:
+            s = self.size[name]
+            spot = self.find_room(s, s, anchor) if s <= 3 else None
+            if spot is None:
+                rest.append(name)
+                continue
+            x, y, corners = spot
+            self.build_room(x, y, s, s, corners)
+            self.put(name, x, y)
+        return rest
+
+    def fill_room(self, x: int, y: int, w: int, h: int, items: list[tuple[str, int, int]]) -> None:
+        """Place a pack of buildings (offsets inside the room), mirrored at random."""
+        flip_x, flip_y = self.rng.random() < 0.5, self.rng.random() < 0.5
+        for name, dx, dy in items:
+            s = self.size[name]
+            px = w - dx - s if flip_x else dx
+            py = h - dy - s if flip_y else dy
+            self.put(name, x + px, y + py)
+        self.keep(x, y, w, h)
+
+    def spend_leftover_walls(self) -> None:
+        """Use every remaining wall piece: first restore corners that were
+        left out (a whole room at a time, so rings stay symmetric), then grow
+        short arms out of the outer corners of the walls (they split the
+        ground outside into lanes)."""
+        if not self.has_walls:
+            return
+        for room in self.cut_corners:
+            room = [t for t in room if self.grid[t] == FREE]
+            if room and len(room) <= self.walls_left:
+                self.put_walls(room)
+        self.cut_corners = []
+        walls = [tuple(int(v) for v in t) for t in np.argwhere(self.grid == WALL)]
+        if not walls or self.walls_left <= 0:
+            return
+        tips = []
+        for sx, sy in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
+            tip = max(walls, key=lambda p: (sx * p[0] + sy * p[1], sx * p[0]))
+            tips.append([tip, (sx, 0) if self.rng.random() < 0.5 else (0, sy)])
+        self._grow_arms(tips)
+        # Anything still left (arms ran into the border): thicken the ring.
+        if self.walls_left > 0:
+            for x, y in walls:
+                for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                    if self.walls_left > 0 and self._arm_ok(nx, ny):
+                        self.put_walls([(nx, ny)])
+
+    def _arm_ok(self, x: int, y: int) -> bool:
+        return (EDGE <= x < MAP_SIZE - EDGE and EDGE <= y < MAP_SIZE - EDGE
+                and self.grid[x, y] == FREE)
+
+    def _grow_arms(self, tips: list, max_len: int = 6) -> None:
+        length = [0] * len(tips)
+        alive = [True] * len(tips)
+        while self.walls_left > 0 and any(alive):
+            for i, (tip, d) in enumerate(tips):
+                if not alive[i] or self.walls_left <= 0:
+                    continue
+                nxt = (tip[0] + d[0], tip[1] + d[1])
+                if length[i] >= max_len or not self._arm_ok(*nxt):
+                    alive[i] = False
+                    continue
+                self.put_walls([nxt])
+                tips[i][0] = nxt
+                length[i] += 1
+
+    # ---------------------------------------------------- free placement
+
+    def spots(self, s: int, pad: int = 1, wall_pad: int = 1, edge: int = EDGE) -> np.ndarray:
+        """Bool grid of top-left tiles where an s x s building fits with
+        `pad` empty tiles to other buildings and `wall_pad` to walls."""
+        g = self.grid
+        n = MAP_SIZE
+        ok = _box_sum(g != FREE, s, s, 0) == 0
+        ok &= _box_sum(g == BUILDING, s, s, pad) == 0
+        if wall_pad:
+            ok &= _box_sum(g == WALL, s, s, wall_pad) == 0
+        xs, ys = np.meshgrid(np.arange(n), np.arange(n), indexing="ij")
+        ok &= (xs >= edge) & (ys >= edge) & (xs + s <= n - edge) & (ys + s <= n - edge)
+        return ok
+
+    def place(self, name: str, score, pads=((1, 1), (1, 0), (0, 0))) -> tuple[int, int]:
+        """Put `name` on the fitting spot with the lowest score(cx, cy).
+        Spacing is relaxed step by step if the map is too full."""
+        s = self.size[name]
+        n = MAP_SIZE
+        xs, ys = np.meshgrid(np.arange(n), np.arange(n), indexing="ij")
+        for edge in (EDGE, 1, 0):
+            for pad, wall_pad in pads:
+                ok = self.spots(s, pad, wall_pad, edge)
+                if not ok.any():
+                    continue
+                sc = np.asarray(score(xs + s / 2, ys + s / 2), dtype=float)
+                sc = np.where(ok, sc + self.rng.uniform(0, 0.6, size=sc.shape), np.inf)
+                x, y = (int(v) for v in np.unravel_index(np.argmin(sc), sc.shape))
+                self.put(name, x, y)
+                return x, y
+        raise RuntimeError(f"no room left on the map for {name}")
+
+    def place_near(self, name: str, anchor: tuple[float, float], apart: list | None = None,
+                   pads=((1, 1), (1, 0), (0, 0))) -> tuple[int, int]:
+        """As close to `anchor` as possible. With `apart` (a list of points),
+        take the spot on the innermost ring that is farthest from them, so
+        defenses end up on different sides and cover each other."""
+        def score(cx, cy):
+            d = np.hypot(cx - anchor[0], cy - anchor[1])
+            if not apart:
+                return d
+            ok = self.spots(self.size[name], *pads[0])
+            if not ok.any():
+                return d
+            dd = np.full(d.shape, np.inf)
+            dd[ok] = d[ok]
+            near = d <= dd.min() + 2.5
+            far = np.min([np.hypot(cx - px, cy - py) for px, py in apart], axis=0)
+            return np.where(near, -far, 1000 + d)
+        return self.place(name, score, pads)
+
+    def all_centers(self, names: Iterable[str] | None = None) -> list[tuple[float, float]]:
+        return [c for n, cs in self.centers.items() if names is None or n in names for c in cs]
+
+    # --------------------------------------------------------------- traps
+
+    def place_traps(self, anchor: tuple[float, float]) -> None:
+        """Traps go where troops are forced to walk: in front of doors, in
+        the lanes between buildings, close to the middle of the base."""
+        traps = self.take("trap")
+        if not traps:
+            return
+        n = MAP_SIZE
+        xs, ys = np.meshgrid(np.arange(n), np.arange(n), indexing="ij")
+        door_bonus = np.zeros((n, n))
+        for (dx, dy), (ox, oy) in self.doors:
+            for k in range(0, 3):
+                tx, ty = dx + ox * k, dy + oy * k
+                if 0 <= tx < n and 0 <= ty < n:
+                    door_bonus[tx, ty] = 6.0
+        for name in traps:
+            s = self.size[name]
+            g = self.grid
+            ok = _box_sum(np.isin(g, (BUILDING, WALL, TRAP)), s, s, 0) == 0
+            ok &= _box_sum(g == BUILDING, s, s, 1) > 0        # hidden next to a building
+            ok &= _box_sum(g == TRAP, s, s, 2) == 0           # not bunched up
+            ok &= (xs >= EDGE) & (ys >= EDGE) & (xs + s <= n - EDGE) & (ys + s <= n - EDGE)
+            if not ok.any():
+                continue
+            sc = np.hypot(xs + s / 2 - anchor[0], ys + s / 2 - anchor[1]) - door_bonus
+            sc = np.where(ok, sc + self.rng.uniform(0, 3.0, size=sc.shape), np.inf)
+            x, y = (int(v) for v in np.unravel_index(np.argmin(sc), sc.shape))
+            self.put(name, x, y)
+
+
+# ------------------------------------------------------------------ styles
+
+def _center(rng: np.random.Generator, jitter: int = 2) -> tuple[float, float]:
+    mid = MAP_SIZE / 2
+    return mid + int(rng.integers(-jitter, jitter + 1)), mid + int(rng.integers(-jitter, jitter + 1))
+
+
+def _th_pack(c: _Canvas, companions: list[str], anchor: tuple[float, float]) -> list[str]:
+    """Build the core room: the town hall with as many of `companions`
+    (3, 1 or 0) as the walls pay for. Returns the companions not used."""
+    packs = []
+    # Without walls nothing is gained by packing buildings against the town hall.
+    companions_ok = len(companions) if c.has_walls else 0
+    if companions_ok >= 3:
+        packs += [(3, 7, 7, True), (3, 7, 7, False)]
+    if companions_ok >= 1:
+        packs += [(1, 7, 4, True), (1, 7, 4, False)]
+    packs += [(0, 4, 4, True), (0, 4, 4, False)]
+    for k, w, h, corners in packs:
+        if k and any(c.size[n] != 3 for n in companions[:k]):
+            continue
+        cost = 2 * (w + h) + (4 if corners else 0)
+        if c.affordable(cost):
+            break
+    else:
+        k, w, h, corners = 0, 4, 4, None   # not even a bare ring: town hall stands open
+    if k == 1 and c.rng.random() < 0.5:
+        w, h = h, w
+    x, y = int(round(anchor[0] - w / 2)), int(round(anchor[1] - h / 2))
+    if corners is not None:
+        c.build_room(x, y, w, h, corners)
+    if k == 3:
+        items = [("town_hall", 0, 0), (companions[0], 4, 0), (companions[1], 0, 4), (companions[2], 4, 4)]
+    elif k == 1:
+        items = [("town_hall", 0, 0), (companions[0], 4, 0) if w == 7 else (companions[0], 0, 4)]
+    else:
+        items = [("town_hall", 0, 0)]
+    c.fill_room(x, y, w, h, items)
+    return companions[k:]
+
+
+def _shield(c: _Canvas, anchor: tuple[float, float], loose_defenses: list[str],
+            first: list[str] | None = None, pads=((1, 1), (1, 0), (0, 0)), huts: bool = True) -> None:
+    """Everything that is not housed, placed ring by ring around the walls:
+    leftover defenses innermost and on different sides, then storages (the
+    most hitpoints, so the best shield), then the rest, huts last."""
+    for name in loose_defenses:
+        apart = c.all_centers({n for n in c.centers if c.role.get(n) in ("splash", "air", "point")})
+        c.place_near(name, anchor, apart or None, pads)
+    for name in (first or []) + c.take("storage", "castle"):
+        c.place_near(name, anchor, pads=pads)
+    # Mix collectors and army buildings so no side is all one kind.
+    rest = c.take("collector", "army")
+    small = [n for n in rest if c.size[n] <= 3]
+    big = [n for n in rest if c.size[n] > 3]
+    for name in small + big + (c.take("hut") if huts else []):
+        c.place_near(name, anchor, pads=pads)
+
+
+def _defenses(c: _Canvas) -> list[str]:
+    return c.take("splash", "air", "point")
+
+
+def _gen_turtle(c: _Canvas, anchor: tuple[float, float] | None = None) -> None:
+    a = anchor or _center(c.rng)
+    rest = _th_pack(c, _defenses(c), a)
+    rest = c.house(rest, a)
+    loose = c.house(c.take("storage", "castle"), a) if not rest else []
+    c.spend_leftover_walls()
+    _shield(c, a, rest, first=loose)
+    c.place_traps(a)
+
+
+def _gen_corner(c: _Canvas) -> None:
+    lo = EDGE + 6
+    a = (lo + int(c.rng.integers(0, 3)), lo + int(c.rng.integers(0, 3)))
+    _gen_turtle(c, a)
+
+
+def _gen_compartment(c: _Canvas) -> None:
+    a = _center(c.rng)
+    defs = _defenses(c)
+    # With few walls the defenses get the rooms and the town hall stands
+    # between them; with enough for both, the town hall gets the middle room.
+    th_first = not c.has_walls or c.walls_left >= 20 + 11 * min(2, len(defs))
+    if th_first:
+        _th_pack(c, [], a)
+        rest = c.house(defs, a)
+    else:
+        first, others = defs[:1], defs[1:]
+        s = c.size[first[0]] if first else 3
+        x, y = int(round(a[0] - s / 2)), int(round(a[1] - s / 2))
+        if first:
+            cost = 4 * s + 4
+            c.build_room(x, y, s, s, corners=c.affordable(cost))
+            c.put(first[0], x, y)
+        rest = c.house(others, a)
+        c.spend_leftover_walls()
+        c.place_near("town_hall", a)
+    loose = c.house(c.take("storage", "castle"), a) if not rest else []
+    c.spend_leftover_walls()
+    _shield(c, a, rest, first=loose)
+    c.place_traps(a)
+
+
+def _gen_farming(c: _Canvas) -> None:
+    a = _center(c.rng)
+    storages = c.take("storage")
+    k = 4 if len(storages) >= 4 else 2 if len(storages) >= 2 else 1 if storages else 0
+    if not c.has_walls:
+        k = min(k, 1)   # nothing to save by packing them together
+    shapes = {4: (6, 6, [(0, 0), (3, 0), (0, 3), (3, 3)]), 2: (6, 3, [(0, 0), (3, 0)]), 1: (3, 3, [(0, 0)])}
+    while k and not (c.affordable(2 * sum(shapes[k][:2])) or k == 1):
+        k = {4: 2, 2: 1}[k]
+    if k:
+        w, h, offs = shapes[k]
+        full = c.affordable(2 * (w + h) + 4)
+        x, y = int(round(a[0] - w / 2)), int(round(a[1] - h / 2))
+        if full or c.affordable(2 * (w + h)):
+            c.build_room(x, y, w, h, corners=full)
+        c.fill_room(x, y, w, h, [(n, dx, dy) for n, (dx, dy) in zip(storages, offs)])
+    rest = c.house(_defenses(c), a)
+    loose = c.house(storages[k:] + c.take("castle"), a) if not rest else storages[k:]
+    c.spend_leftover_walls()
+    _shield(c, a, rest, first=loose)
+    # Town hall alone, well outside the base, toward whichever side has room.
+    pts = c.all_centers()
+    radius = max(math.hypot(px - a[0], py - a[1]) for px, py in pts)
+    angle = c.rng.uniform(0, 2 * math.pi)
+    target = (a[0] + (radius + 9) * math.cos(angle), a[1] + (radius + 9) * math.sin(angle))
+    c.place("town_hall", lambda cx, cy: np.hypot(cx - target[0], cy - target[1])
+            + 50.0 * (np.hypot(cx - a[0], cy - a[1]) < radius + 5))
+    c.place_traps(a)
+
+
+def _gen_funnel(c: _Canvas) -> None:
+    a = _center(c.rng)
+    budget = c.walls_left
+    if c.has_walls and budget < 50:
+        # Small ring: the town hall with an L-shaped lane, one door into the lane.
+        n, keep_ring, n_doors = 5, False, 1
+    else:
+        n, n_doors = 12, 2
+        keep_ring = c.has_walls and budget >= 4 * n + 4 - n_doors + 20
+    x0, y0 = int(round(a[0] - n / 2)), int(round(a[1] - n / 2))
+    ring = c.ring(x0, y0, n, n)
+
+    if n == 5:
+        c.put("town_hall", x0, y0)
+        door_cols = [4]
+    else:
+        tx, ty = x0 + 4, y0 + 4
+        c.put("town_hall", tx, ty)
+        door_cols = [3, 8]
+        # Eight slots around the town hall: four corners, four mid-sides.
+        # Point defenses take the corners (they watch the doors), splash
+        # and air defenses the mid-sides, storages fill what is left.
+        corners = [(0, 0), (9, 0), (0, 9), (9, 9)]
+        m = [4 + int(c.rng.integers(0, 2)) for _ in range(4)]
+        mids = [(m[0], 0), (9, m[1]), (m[2], 9), (0, m[3])]
+        c.rng.shuffle(corners)
+        c.rng.shuffle(mids)
+        slots = {}
+        for name in c.take("splash", "air"):
+            if c.size[name] == 3 and mids:
+                slots[mids.pop()] = name
+            elif c.size[name] == 3 and corners:
+                slots[corners.pop()] = name
+            else:
+                c.inv[name] += 1
+        point = c.take("point")
+        for name in point:
+            if c.size[name] == 3 and corners:
+                slots[corners.pop()] = name
+            elif c.size[name] == 3 and mids:
+                slots[mids.pop()] = name
+            else:
+                c.inv[name] += 1
+        for name in c.take("storage", "castle"):
+            free = corners or mids
+            if c.size[name] == 3 and free and c.th >= 3:
+                slots[free.pop()] = name
+            else:
+                c.inv[name] += 1
+        if keep_ring:
+            c.put_walls(c.ring(tx, ty, 4, 4))
+        for (dx, dy), name in slots.items():
+            c.put(name, x0 + dx, y0 + dy)
+
+    # Doors: openings in the ring that line up with a lane inside.
+    sides = [((0, -1), lambda k: (x0 + k, y0 - 1)), ((0, 1), lambda k: (x0 + n - 1 - k, y0 + n)),
+             ((-1, 0), lambda k: (x0 - 1, y0 + n - 1 - k)), ((1, 0), lambda k: (x0 + n, y0 + k))]
+    first = int(c.rng.integers(0, 4))
+    chosen = [sides[first]] if n_doors == 1 else [sides[first], sides[first ^ 1]]
+    door_tiles = []
+    for out_dir, at in chosen:
+        # A door must open onto a lane, not onto the back of a building.
+        lanes = [k for k in range(n)
+                 if c.grid[at(k)[0] - out_dir[0], at(k)[1] - out_dir[1]] != BUILDING]
+        best = [k for k in lanes if k in door_cols or n - 1 - k in door_cols] or lanes
+        if best:
+            door_tiles.append((at(best[int(c.rng.integers(0, len(best)))]), out_dir))
+    if c.has_walls:
+        c.doors = door_tiles
+    skip = {t for t, _ in door_tiles} if c.has_walls else set()
+    c.put_walls([t for t in ring if t not in skip])
+    c.keep(x0, y0, n, n)
+    # Keep the approach to each door open, and flank it with short arms.
+    flanks = []
+    for (tx_, ty_), (ox, oy) in door_tiles if c.has_walls else []:
+        for k in range(0, 4):
+            px, py = tx_ + ox * k, ty_ + oy * k
+            if 0 <= px < MAP_SIZE and 0 <= py < MAP_SIZE and c.grid[px, py] == FREE:
+                c.grid[px, py] = KEEP
+        for side in (-1, 1):
+            flanks.append([(tx_ + side * abs(oy), ty_ + side * abs(ox)), (ox, oy)])
+
+    rest = c.house(_defenses(c), a)
+    loose = c.house(c.take("storage", "castle"), a) if not rest else []
+    if c.has_walls and flanks:
+        c._grow_arms(flanks, max_len=2)
+    c.spend_leftover_walls()
+    _shield(c, a, rest, first=loose)
+    c.place_traps(a)
+
+
+def _gen_spread(c: _Canvas) -> None:
+    a = _center(c.rng, jitter=1)
+    n = MAP_SIZE
+    spacing = 7.0   # islands this far apart are well inside each other's range
+
+    # Islands: the splash defense in the middle, then the town hall and the
+    # other defenses around it, each far enough from the next for its own ring.
+    order = c.take("splash") + ["town_hall"] + c.take("air", "point")
+    islands = []
+    for name in order:
+        pts = [(x + s_ / 2, y + s_ / 2) for _, x, y, s_ in islands]
+
+        def score(cx, cy, pts=pts):
+            d = np.hypot(cx - a[0], cy - a[1])
+            if not pts:
+                return d
+            near = np.min([np.hypot(cx - px, cy - py) for px, py in pts], axis=0)
+            return np.abs(near - spacing) * 2 + 0.15 * d
+        x, y = c.place(name, score, pads=((3, 3), (2, 2), (1, 1), (0, 0)))
+        islands.append((name, x, y, c.size[name]))
+
+    # Walls: a ring per island, defenses before the town hall. Rings go up
+    # without corners first (still closed, 4 pieces cheaper each); corners
+    # come back if walls remain.
+    if c.has_walls:
+        for name, x, y, s_ in sorted(islands, key=lambda isl: isl[0] == "town_hall"):
+            if x < 1 or y < 1 or x + s_ >= n or y + s_ >= n:
+                continue
+            if c.room_cost(x, y, s_, s_, corners=False) <= c.walls_left and \
+                    all(c.grid[t] in (FREE, WALL) for t in c.ring(x, y, s_, s_)):
+                c.build_room(x, y, s_, s_, corners=False)
+        c.spend_leftover_walls()
+
+    # Huts in the four corners of the map: an attacker has to send something
+    # to each of them before the clock runs out.
+    huts = c.take("hut")
+    corners = [(EDGE, EDGE), (n - EDGE, EDGE), (EDGE, n - EDGE), (n - EDGE, n - EDGE)]
+    c.rng.shuffle(corners)
+    for name, (kx, ky) in zip(huts, corners):
+        c.place(name, lambda cx, cy, kx=kx, ky=ky: np.hypot(cx - kx, cy - ky))
+    c.inv["builder_hut"] = max(0, len(huts) - len(corners))
+
+    # Everything else two tiles apart: as wide as a base gets without leaving
+    # ground inside it where troops could be dropped.
+    _shield(c, a, [], pads=((2, 2), (1, 1), (0, 0)))
+    c.place_traps(a)
+
+
+_GENERATORS = {
+    "turtle": _gen_turtle,
+    "compartment": _gen_compartment,
+    "farming": _gen_farming,
+    "funnel": _gen_funnel,
+    "spread": _gen_spread,
+    "corner": _gen_corner,
+}
+
+
+def _mirror(layout: list[Placement], rng: np.random.Generator) -> list[Placement]:
+    """Random flip/rotation of the whole map, so no style favors one side."""
+    flip_x, flip_y, swap = (bool(rng.integers(0, 2)) for _ in range(3))
+    out = []
+    for p in layout:
+        s = _sim_stats(p.name).size
+        x = MAP_SIZE - p.x - s if flip_x else p.x
+        y = MAP_SIZE - p.y - s if flip_y else p.y
+        if swap:
+            x, y = y, x
+        out.append(Placement(p.name, int(x), int(y), int(p.level)))
+    return out
+
+
+def _build(th: int, style: str, rng: np.random.Generator) -> list[Placement]:
+    c = _Canvas(th, rng)
+    _GENERATORS[style](c)
+    return _mirror(c.out, rng)
+
+
+def make_base(th: int, style: str, rng: np.random.Generator | None = None) -> list[Placement]:
+    """A base for town hall `th` designed in one of STYLES.
+
+    Uses the buildings the simulator knows, in the real counts for that town
+    hall level and at the highest level it allows (limited to the levels the
+    simulator has data for), and every wall piece. Deterministic for a given
+    `rng` state.
+    """
+    th = _check_th(th)
+    if th not in supported_ths():
+        raise ValueError(f"the simulator has no town hall level {th} yet "
+                         f"(supported: {supported_ths()})")
+    if style not in _GENERATORS:
+        raise ValueError(f"unknown style {style!r}; choose from {sorted(_GENERATORS)}")
+    rng = rng if rng is not None else np.random.default_rng()
+    last: list[str] = []
+    for _ in range(20):
+        layout = _build(th, style, rng)
+        last = validate_layout(layout, th) + [w for w in lint_layout(layout) if "sealed" in w]
+        if not last:
+            return layout
+    raise RuntimeError(f"could not build a valid TH{th} {style} base: {last[:3]}")
+
+
+# --------------------------------------------------------------------- files
+
+FIXTURE_THS = (1, 2, 3, 4)
+# Styles that need walls say nothing new at TH1 (which has none).
+_NEEDS_WALLS = ("compartment", "funnel")
+BASES_DIR = Path(__file__).resolve().parents[2] / "bases"
+
+
+def fixture_plan(ths: Iterable[int] = FIXTURE_THS) -> list[tuple[int, str]]:
+    return [(th, style) for th in ths for style in STYLES
+            if building_caps(th)["wall"] > 0 or style not in _NEEDS_WALLS]
+
+
+def fixture_base(th: int, style: str) -> list[Placement]:
+    """The base stored in bases/th{th}_{style}.json."""
+    seed = [th, list(STYLES).index(style)]
+    return make_base(th, style, np.random.default_rng(seed))
+
+
+def to_json(layout: Iterable[Placement]) -> str:
+    rows = [json.dumps({"name": p.name, "x": int(p.x), "y": int(p.y), "level": int(p.level)})
+            for p in layout]
+    return "[\n " + ",\n ".join(rows) + "\n]\n"
+
+
+def read_layout(path: str | Path) -> list:
+    """Raw entries of a layout file (dicts, not Placements, so that a file
+    with mistakes can still be validated)."""
+    return json.loads(Path(path).read_text())
+
+
+def export(out_dir: str | Path = BASES_DIR, ths: Iterable[int] = FIXTURE_THS) -> list[Path]:
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    paths, lines = [], []
+    for th, style in fixture_plan(ths):
+        layout = fixture_base(th, style)
+        path = out_dir / f"th{th}_{style}.json"
+        path.write_text(to_json(layout))
+        paths.append(path)
+        walls = sum(1 for p in layout if p.name == "wall")
+        lines.append(f"| `{path.name}` | {th} | {style} | {len(layout) - walls} | {walls} | {STYLES[style]} |")
+    readme = [
+        "# Bases",
+        "",
+        "Hand-style bases to benchmark the solver on, one file per town hall level and",
+        "design style. They are generated (deterministically) by `clashrl.layouts`, with",
+        "the real building counts for each town hall level and every wall piece used:",
+        "",
+        "    uv run python -m clashrl.layouts export            # rewrite these files",
+        "    uv run python -m clashrl.layouts check bases/*.json",
+        "    uv run python -m clashrl.layouts render bases/*.json   # PNGs in renders/",
+        "",
+        "Format: a JSON list of `{\"name\", \"x\", \"y\", \"level\"}`; `x, y` is the top-left tile",
+        "of the footprint on the 44x44 map (see PLAN.md). Load one with",
+        "`clashrl.basegen.load_layout`.",
+        "",
+        "| File | TH | Style | Buildings | Walls | Design idea |",
+        "|---|---|---|---|---|---|",
+        *lines,
+        "",
+        "Town hall 1 has no walls, so the two styles that are only about walls",
+        "(compartment, funnel) start at town hall 2.",
+        "",
+    ]
+    (out_dir / "README.md").write_text("\n".join(readme))
+    return paths
+
+
+# ----------------------------------------------------------------------- CLI
+
+def _cmd_check(args) -> int:
+    bad = 0
+    for path in args.files:
+        try:
+            layout = read_layout(path)
+        except (OSError, ValueError) as e:
+            print(f"{path}: cannot read: {e}")
+            bad += 1
+            continue
+        problems = validate_layout(layout, args.th)
+        warnings = lint_layout(layout) if not problems else []
+        if problems:
+            bad += 1
+            print(f"{path}: {len(problems)} problem(s)")
+            for p in problems:
+                print(f"  - {p}")
+        else:
+            th = infer_th(layout)
+            walls = sum(1 for e in layout if e["name"] == "wall")
+            print(f"{path}: ok (TH{th}, {len(layout) - walls} buildings, {walls} walls)")
+        for w in warnings:
+            print(f"  ? {w}")
+    return 1 if bad else 0
+
+
+def _cmd_export(args) -> int:
+    paths = export(args.out, args.th or FIXTURE_THS)
+    print(f"wrote {len(paths)} bases and README.md to {args.out}")
+    return 0
+
+
+def _cmd_render(args) -> int:
+    from .render import Renderer
+    from .world import World
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    renderer = Renderer(headless=True)
+    for path in args.files:
+        layout = [Placement(e["name"], e["x"], e["y"], e.get("level", 1)) for e in read_layout(path)]
+        world = World(layout, {})
+        renderer.draw(world, caption=Path(path).stem)
+        target = out / (Path(path).stem + ".png")
+        renderer.save(str(target))
+        print(target)
+    renderer.close()
+    return 0
+
+
+def bench(ths: Iterable[int] = FIXTURE_THS, episodes: int = 20, random_bases: int = 5,
+          bases_dir: str | Path = BASES_DIR, basegen_levels: bool = False,
+          full_army: bool = False) -> list[dict]:
+    """Average result of the two baseline attackers on every fixture and on
+    bases from the random generator (same town hall level, default army).
+
+    The fixtures use the real maximum building levels for their town hall,
+    generate_base uses level = town hall level for everything. With
+    `basegen_levels` the fixtures are re-leveled the generate_base way, which
+    leaves layout and building counts as the only differences. `full_army`
+    attacks with env.FULL_ARMIES instead of the default under-strength army.
+    """
+    from .basegen import generate_base, load_layout
+    from .baselines import FunnelAgent, RandomAgent, run_episode
+    from .env import FULL_ARMIES, ClashAttackEnv
+
+    def measure(th: int, layout: list[Placement]) -> dict:
+        row = {}
+        for label, agent in (("random", RandomAgent(seed=0)), ("funnel", FunnelAgent())):
+            env = ClashAttackEnv(th_level=th, fixed_layout=layout,
+                                 army=FULL_ARMIES[th] if full_army else None)
+            runs = [run_episode(env, agent, seed=s) for s in range(episodes)]
+            row[f"{label}_destruction"] = float(np.mean([r["destruction"] for r in runs]))
+            row[f"{label}_stars"] = float(np.mean([r["stars"] for r in runs]))
+            row[f"{label}_three_star"] = float(np.mean([r["stars"] == 3 for r in runs]))
+        return row
+
+    rows = []
+    for th in ths:
+        gen = [measure(th, generate_base(th, np.random.default_rng(seed))) for seed in range(random_bases)]
+        rows.append({"th": th, "base": f"generate_base x{random_bases}",
+                     **{k: float(np.mean([g[k] for g in gen])) for k in gen[0]}})
+        for fth, style in fixture_plan([th]):
+            path = Path(bases_dir) / f"th{fth}_{style}.json"
+            layout = load_layout(path)
+            if basegen_levels:
+                layout = [Placement(p.name, p.x, p.y, min(th, _sim_levels(p.name))) for p in layout]
+            rows.append({"th": th, "base": path.name, **measure(th, layout)})
+    return rows
+
+
+def _cmd_bench(args) -> int:
+    rows = bench(args.th or FIXTURE_THS, args.episodes, args.random_bases,
+                 basegen_levels=args.basegen_levels, full_army=args.full_army)
+    print(f"{'TH':>2}  {'base':<24} {'random: destr':>13} {'stars':>6} {'3-star':>7}   "
+          f"{'funnel: destr':>13} {'stars':>6} {'3-star':>7}")
+    for r in rows:
+        print(f"{r['th']:>2}  {r['base']:<24} {r['random_destruction'] * 100:>12.0f}% {r['random_stars']:>6.2f} "
+              f"{r['random_three_star'] * 100:>6.0f}%   {r['funnel_destruction'] * 100:>12.0f}% "
+              f"{r['funnel_stars']:>6.2f} {r['funnel_three_star'] * 100:>6.0f}%")
+    if args.json:
+        Path(args.json).write_text(json.dumps(rows, indent=1))
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(prog="python -m clashrl.layouts", description=__doc__.split("\n\n")[0])
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    e = sub.add_parser("export", help="regenerate the fixture bases")
+    e.add_argument("--out", default=str(BASES_DIR))
+    e.add_argument("--th", type=int, nargs="*", help=f"town hall levels (default {list(FIXTURE_THS)})")
+    e.set_defaults(fn=_cmd_export)
+
+    k = sub.add_parser("check", help="validate layout files")
+    k.add_argument("files", nargs="+")
+    k.add_argument("--th", type=int, default=None, help="check against this town hall level")
+    k.set_defaults(fn=_cmd_check)
+
+    r = sub.add_parser("render", help="draw layout files to PNG")
+    r.add_argument("files", nargs="+")
+    r.add_argument("--out", default="renders/bases")
+    r.set_defaults(fn=_cmd_render)
+
+    b = sub.add_parser("bench", help="baseline attackers on the fixtures vs. random bases")
+    b.add_argument("--th", type=int, nargs="*")
+    b.add_argument("--episodes", type=int, default=20)
+    b.add_argument("--random-bases", type=int, default=5)
+    b.add_argument("--basegen-levels", action="store_true",
+                   help="re-level the fixtures like generate_base (level = town hall level)")
+    b.add_argument("--full-army", action="store_true",
+                   help="attack with the full army instead of the under-strength default")
+    b.add_argument("--json", default=None, help="also write the rows to this file")
+    b.set_defaults(fn=_cmd_bench)
+
+    args = p.parse_args(argv)
+    return args.fn(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
