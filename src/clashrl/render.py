@@ -100,6 +100,14 @@ class Renderer:
                 pygame.draw.circle(s, (255, 255, 120), (int(cast.x * TILE), int(cast.y * TILE)),
                                    int(cast.radius * TILE), 2)
 
+        # Shots in flight: a dot, with a ring where a splash shot will land.
+        for p in getattr(w, "projectiles", ()):
+            pos = (int(p.x * TILE), int(p.y * TILE))
+            pygame.draw.circle(s, (30, 30, 30), pos, 3 if p.splash > 0 else 2)
+            if p.splash > 0:
+                pygame.draw.circle(s, (255, 170, 60), (int(p.target_x * TILE), int(p.target_y * TILE)),
+                                   int(p.splash * TILE), 1)
+
         # Ground troops first, air troops on top (drawn with a white ring).
         for t in sorted(w.troops, key=lambda t: t.stats.flying):
             if not t.alive:

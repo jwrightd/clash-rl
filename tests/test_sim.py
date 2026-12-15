@@ -356,18 +356,93 @@ def test_attack_period_is_exact():
 
 
 def test_cooldown_equals_attack_speed_on_the_tick_of_a_shot():
-    # The replay recorder relies on this to detect shots.
+    # The replay recorder relies on this to detect shots. The damage follows
+    # when the cannonball arrives: 6.5 tiles at 12 tiles/s is 6 ticks of flight.
     w = World([Placement("cannon", 20, 20)], {"giant": 1})
-    g = spawn(w, "giant", 15.0, 21.5)
+    g = pin(spawn(w, "giant", 15.0, 21.5))
     cannon = w.buildings[0]
-    shots = 0
-    for _ in range(40):
+    fired, hit = [], []
+    for tick in range(40):
         before = g.hp
         w.step()
-        fired = cannon.cooldown == cannon.stats.attack_speed
-        assert fired == (g.hp < before)
-        shots += fired
-    assert shots == 5  # every 0.8 s, starting on the first tick
+        if cannon.cooldown == cannon.stats.attack_speed:
+            fired.append(tick)
+        if g.hp < before:
+            hit.append(tick)
+    assert fired == [0, 8, 16, 24, 32]   # every 0.8 s, starting on the first tick
+    assert hit == [f + 5 for f in fired]
+
+
+# --------------------------------------------------------------- projectiles
+
+def test_shots_in_flight_are_listed_for_the_replay():
+    w = World([Placement("mortar", 20, 20)], {"barbarian": 1})
+    pin(spawn(w, "barbarian", 29.5, 21.5))
+    assert w.projectiles == []
+    w.step()
+    (shell,) = w.projectiles
+    assert shell.kind == "mortar" and shell.splash == 1.5
+    assert (shell.target_x, shell.target_y) == (29.5, 21.5)
+    assert shell.y == 21.5 and 21.5 < shell.x < 23.0      # just left the mortar, 5 tiles/s
+    w.run(1.0)
+    assert 26.5 < w.projectiles[0].x < 27.6
+    w.run(1.0)
+    assert w.projectiles == []                            # landed after 8 / 5 = 1.6 s
+
+
+def test_mortar_shell_misses_a_troop_that_walked_on():
+    # DEF-4: the shell lands where the target stood when it was fired.
+    layout = [Placement("mortar", 20, 20), Placement("gold_mine", 35, 27)]
+    w = World(layout, {"goblin": 1})
+    walker = spawn(w, "goblin", 8.0, 28.5)          # runs past the mortar, 7 tiles south of it
+    shells = {}
+    while walker.x < 33:
+        w.step()
+        shells.update({p.id: p for p in w.projectiles})
+    w.run(3)
+    assert shells and all(p.spent for p in shells.values())   # fired at, and every shell landed
+    assert all(abs(p.x - walker.x) > 1.5 for p in shells.values())
+    assert walker.hp == walker.stats.hp
+    # A troop that stands still is hit.
+    w = World(layout, {"goblin": 1})
+    stander = pin(spawn(w, "goblin", 21.5, 28.5))
+    w.run(1.3)
+    assert stander.hp == stander.stats.hp           # the shell is still in the air
+    w.run(0.3)
+    assert stander.hp == stander.stats.hp - 20
+
+
+def test_cannonball_follows_its_target():
+    layout = [Placement("cannon", 20, 20), Placement("builder_hut", 35, 28)]
+    w = World(layout, {"goblin": 1})
+    runner = spawn(w, "goblin", 14.0, 28.5)         # runs past at 4 tiles/s
+    w.run(2.5)
+    assert runner.hp < runner.stats.hp
+
+
+def test_single_target_shot_at_a_dead_unit_is_wasted():
+    # U-11: two archers side by side, the cannonball is in the air when its target dies.
+    w = World([Placement("cannon", 20, 20)], {"archer": 2})
+    a = pin(spawn(w, "archer", 12.6, 21.5))
+    b = pin(spawn(w, "archer", 12.6, 21.5))
+    w.run(0.3)
+    (ball,) = w.projectiles
+    assert ball.target is a
+    w._damage_troop(a, 1e9)
+    w.step()
+    assert w.projectiles == []
+    w.run(0.3)
+    assert b.hp == b.stats.hp                       # it did not carry on into the neighbor
+
+
+def test_splash_shell_still_lands_after_its_target_died():
+    w = World([Placement("mortar", 20, 20)], {"barbarian": 2})
+    a = pin(spawn(w, "barbarian", 29.5, 21.5))
+    b = pin(spawn(w, "barbarian", 30.0, 21.5))
+    w.run(0.5)
+    w._damage_troop(a, 1e9)
+    w.run(1.5)
+    assert b.hp == b.stats.hp - 20
 
 
 # ---------------------------------------------------------------- air layer
@@ -430,20 +505,29 @@ def test_balloon_death_damage_hits_buildings_below():
 
 def test_mortar_splash_does_not_reach_the_air():
     w = World([Placement("mortar", 20, 20)], {"barbarian": 1, "balloon": 1})
-    barb = spawn(w, "barbarian", 28.0, 21.5)
-    balloon = spawn(w, "balloon", 28.0, 21.5)
-    w.step()
+    barb = pin(spawn(w, "barbarian", 28.0, 21.5))
+    balloon = pin(spawn(w, "balloon", 28.0, 21.5))
+    w.run(3)
     assert barb.hp < barb.stats.hp
     assert balloon.hp == balloon.stats.hp
 
 
-def test_wizard_tower_splash_hits_ground_and_air():
-    w = World([Placement("wizard_tower", 20, 20)], {"giant": 1, "balloon": 1})
-    giant = spawn(w, "giant", 26.0, 21.5)
-    balloon = spawn(w, "balloon", 26.5, 21.5)
-    w.step()
-    assert giant.hp == giant.stats.hp - 14.3
-    assert balloon.hp == balloon.stats.hp - 14.3
+def test_wizard_tower_splash_stays_on_the_layer_of_its_target():
+    # DEF-5: it can shoot at both layers, but one blast only reaches the layer
+    # of the unit it was fired at.
+    w = World([Placement("wizard_tower", 20, 20)], {"giant": 2, "balloon": 1})
+    giant = pin(spawn(w, "giant", 26.0, 21.5))          # the nearest: gets shot at
+    other = pin(spawn(w, "giant", 26.5, 21.9))
+    balloon = pin(spawn(w, "balloon", 26.5, 21.5))
+    w.run(3)
+    assert giant.hp < giant.stats.hp and giant.hp == other.hp
+    assert (giant.stats.hp - giant.hp) % 14.3 == pytest.approx(0, abs=1e-6)
+    assert balloon.hp == balloon.stats.hp
+    # With only the balloon in range, the balloon is what gets hit.
+    w = World([Placement("wizard_tower", 20, 20)], {"balloon": 1})
+    balloon = pin(spawn(w, "balloon", 26.5, 21.5))
+    w.run(3)
+    assert balloon.hp < balloon.stats.hp
 
 
 # -------------------------------------------------------- favorite targets

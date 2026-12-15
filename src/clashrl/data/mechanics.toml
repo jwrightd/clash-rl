@@ -41,3 +41,15 @@ selected_time = 4.0
 # Smaller is closer to the game, which costs walls at the moment of each search,
 # and slower.
 cost_refresh = 0.25
+
+# DEF-4 [likely]: shots travel. Speed in tiles per second and whether the shot
+# follows its target, from the game data table projectiles.csv (Speed,
+# DontTrackTarget). A shot that follows cannot miss; one that does not lands where
+# the target stood when it was fired, and a troop that walked on is missed. A
+# defense that is not listed here hits the moment it fires.
+[projectiles]
+cannon = { speed = 12.0, homing = true }
+archer_tower = { speed = 18.0, homing = true }
+air_defense = { speed = 8.0, homing = true }
+mortar = { speed = 5.0, homing = false }
+wizard_tower = { speed = 5.0, homing = false }

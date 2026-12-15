@@ -91,6 +91,9 @@ class BuildingStats:
     delay: float = 0.0
     damage: float = 0.0
     speed: float = 0.0
+    # How a defense's shot flies (data/mechanics.toml). Speed 0 = hits at once.
+    projectile_speed: float = 0.0
+    projectile_homing: bool = True
 
     @property
     def is_defense(self) -> bool:
@@ -120,6 +123,14 @@ class Mechanics:
     wall_selected_discount: float
     wall_selected_time: float
     wall_cost_refresh: float
+    # [projectiles]: defense name -> (speed, homing)
+    projectiles: tuple[tuple[str, float, bool], ...] = ()
+
+    def projectile(self, name: str) -> tuple[float, bool]:
+        for n, speed, homing in self.projectiles:
+            if n == name:
+                return speed, homing
+        return 0.0, True
 
 
 @cache
@@ -141,6 +152,8 @@ def mechanics() -> Mechanics:
         wall_selected_discount=float(walls["selected_discount"]),
         wall_selected_time=float(walls["selected_time"]),
         wall_cost_refresh=float(walls["cost_refresh"]),
+        projectiles=tuple((n, float(v["speed"]), bool(v["homing"]))
+                          for n, v in raw.get("projectiles", {}).items()),
     )
 
 
@@ -251,6 +264,7 @@ def building(name: str, level: int = 1) -> BuildingStats:
     lv = raw["levels"][level - 1]
     dps = float(lv.get("dps", 0.0))
     attack_speed = float(raw.get("attack_speed", 0.0))
+    shot_speed, shot_homing = mechanics().projectile(name)
     return BuildingStats(
         name=name,
         level=level,
@@ -273,6 +287,8 @@ def building(name: str, level: int = 1) -> BuildingStats:
         delay=float(raw.get("delay", 0.0)),
         damage=float(lv.get("damage", 0.0)),
         speed=float(raw.get("speed", 0.0)),
+        projectile_speed=shot_speed,
+        projectile_homing=shot_homing,
     )
 
 

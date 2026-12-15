@@ -153,6 +153,29 @@ class Trap:
         return self.cx, self.cy
 
 
+@dataclass(eq=False)
+class Projectile:
+    """A shot in flight (DEF-4). `x, y` is where it is now, `target_x,
+    target_y` where it is heading: the target's current position for a shot
+    that follows its target, the spot the target stood on when a mortar or
+    wizard tower fired."""
+    id: int
+    kind: str            # name of the building that fired it
+    x: float
+    y: float
+    target_x: float
+    target_y: float
+    speed: float         # tiles per second
+    damage: float        # fixed when the shot leaves (U-11)
+    splash: float        # blast radius in tiles, 0 = single target
+    homing: bool
+    target: Troop | None   # the unit it was fired at
+    air: bool            # that unit's layer: the blast only reaches this layer (DEF-5)
+    source: Building | None = None
+    fired_at: float = 0.0
+    spent: bool = False
+
+
 @dataclass
 class SpellCast:
     """One spell the attacker dropped (kept for replays)."""
@@ -206,6 +229,8 @@ class World:
         self.traps: list[Trap] = []
         self.troops: list[Troop] = []
         self.spells_cast: list[SpellCast] = []
+        self.projectiles: list[Projectile] = []   # shots in flight
+        self._shots_fired = 0
         self.army_left: dict[str, int] = dict(army)
         self.army_total: dict[str, int] = dict(army)
         self.troop_levels = troop_levels or {}
@@ -483,6 +508,8 @@ class World:
         for b in tuple(self._defenses):   # a crashing balloon can destroy one mid-loop
             if b.hp > 0:
                 update(b)
+        if self.projectiles:
+            self._update_projectiles()
         if self._active_traps:
             self._update_traps()
         self.time = round(self.time + TICK, 6)
@@ -949,19 +976,62 @@ class World:
             b.target = tgt
 
         if tgt is not None and cd <= 0.0:
-            # ASSUMPTION: instant hits. The real game has projectile travel time.
-            dmg = st.damage_per_hit
-            r = st.splash_radius
-            if r > 0:
-                # Splash only reaches the layers this defense can target.
-                px, py, r2 = tgt.x, tgt.y, r * r
-                for pool in b.pools:
-                    for t in pool:
-                        if t.hp > 0 and (t.x - px) ** 2 + (t.y - py) ** 2 <= r2:
-                            self._damage_troop(t, dmg)
-            else:
-                self._damage_troop(tgt, dmg)
+            self._fire(b, tgt)
             b.cooldown = st.attack_speed
+
+    def _fire(self, b: Building, tgt: Troop) -> None:
+        """Launch a defense's shot at a troop (DEF-4)."""
+        st = b.stats
+        self._shots_fired += 1
+        p = Projectile(
+            id=self._shots_fired, kind=st.name, x=b.cx, y=b.cy,
+            target_x=tgt.x, target_y=tgt.y, speed=st.projectile_speed,
+            damage=st.damage_per_hit, splash=st.splash_radius,
+            homing=st.projectile_homing, target=tgt, air=tgt.stats.flying,
+            source=b, fired_at=self.time,
+        )
+        if p.speed <= 0.0:
+            self._impact(p)       # no travel time: it lands now
+        else:
+            self.projectiles.append(p)
+
+    def _update_projectiles(self) -> None:
+        landed = False
+        for p in self.projectiles:
+            tgt = p.target
+            if p.homing or p.splash <= 0.0:
+                if tgt.hp > 0:
+                    p.target_x, p.target_y = tgt.x, tgt.y
+                elif p.splash <= 0.0:
+                    # U-11: a single-target shot whose target died is wasted.
+                    p.spent = landed = True
+                    continue
+            dx, dy = p.target_x - p.x, p.target_y - p.y
+            d = math.sqrt(dx * dx + dy * dy)
+            step = p.speed * TICK
+            if d <= step:
+                p.x, p.y = p.target_x, p.target_y
+                self._impact(p)
+                p.spent = landed = True
+            else:
+                f = step / d
+                p.x += dx * f
+                p.y += dy * f
+        if landed:
+            self.projectiles[:] = [p for p in self.projectiles if not p.spent]
+
+    def _impact(self, p: Projectile) -> None:
+        """A shot arrives: single-target shots hit their target, splash hits
+        every troop within the radius of the impact point that is on the same
+        layer as the troop it was fired at (DEF-5)."""
+        r = p.splash
+        if r <= 0.0:
+            self._damage_troop(p.target, p.damage)
+            return
+        px, py, r2, dmg = p.target_x, p.target_y, r * r, p.damage
+        for t in (self._air if p.air else self._ground):
+            if t.hp > 0 and (t.x - px) ** 2 + (t.y - py) ** 2 <= r2:
+                self._damage_troop(t, dmg)
 
     # --------------------------------------------------------------- traps
 
