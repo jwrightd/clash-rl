@@ -1,5 +1,6 @@
 from collections import Counter
 from dataclasses import replace
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -1492,3 +1493,132 @@ def test_base_pool_only_uses_pool_layouts():
         env.reset(seed=i)
         seen.add(tuple((b.stats.name, b.x, b.y) for b in env.world.buildings))
     assert len(seen) == 3
+
+
+# ------------------------------------------------- speed work changes nothing
+#
+# The simulator's hot paths get reworked for speed from time to time. These
+# attacks were recorded before the first such change and must keep coming out
+# the same to the last bit: (buildings destroyed, stars, time, troops lost,
+# troops deployed, sum of building hit points, sum of troop hit points,
+# sum of troop x + 2y). After a change that is meant to alter behavior, check
+# the new results make sense and record them again:
+#
+#     uv run python tests/test_sim.py --record
+
+BASES = Path(__file__).resolve().parent.parent / "bases"
+
+RECORDED_ATTACKS = {
+    # base / drop pattern / seed (even seed: full army, odd seed: challenge army)
+    "th1_spread/line/0": (10, 3, 47.2, 5, 20, 0.0, 675.0, 1008.5543583285998),
+    "th2_funnel/point/1": (11, 2, 102.6, 13, 13, 5796.0, 0.0, 763.3432388139432),
+    "th3_compartment/line/0": (23, 3, 69.1, 22, 49, 16848.0, 1384.1999999999996, 3305.0061923101416),
+    "th3_turtle/random/3": (7, 0, 71.2, 19, 19, 26928.0, 0.0, 1271.7844187615428),
+    "th4_corner/point/2": (29, 3, 141.9, 25, 44, 50968.0, 707.5, 4085.730770561901),
+    "th4_funnel/line/2": (29, 3, 94.9, 26, 44, 55760.0, 1033.0, 2767.0745818759874),
+    "th5_compartment/line/0": (33, 1, 83.3, 64, 64, 100653.0, 0.0, 3852.2652967886156),
+    "th5_turtle/random/2": (28, 1, 82.4, 64, 64, 112756.0, 0.0, 4159.835257251668),
+    "th5_spread/point/0": (37, 3, 161.4, 62, 64, 109788.0, 36.0, 4630.880602736303),
+    "th5_farming/line/2": (37, 3, 126.3, 56, 64, 93596.0, 959.8000000000002, 4033.9570517716),
+    "th5_funnel/random/1": (20, 1, 180.0, 30, 31, 133483.0, 29.0, 1946.9454007501843),
+    "th5_corner/line/3": (22, 1, 180.0, 29, 31, 125435.0, 34.0, 2081.1868406531185),
+}
+
+
+def recorded_attack(key):
+    from clashrl.basegen import load_layout
+    from clashrl.baselines import scripted_attack, world_digest
+    base, pattern, seed = key.split("/")
+    th, seed = int(base[2:base.index("_")]), int(seed)
+    army = FULL_ARMIES[th] if seed % 2 == 0 else CHALLENGE_ARMIES[th]
+    return world_digest(scripted_attack(load_layout(BASES / f"{base}.json"), army, th, pattern, seed))
+
+
+@pytest.mark.parametrize("key", list(RECORDED_ATTACKS))
+def test_recorded_attacks_come_out_the_same(key):
+    assert recorded_attack(key) == RECORDED_ATTACKS[key]
+
+
+def test_scripted_attacks_are_deterministic_and_differ_by_pattern():
+    from clashrl.basegen import load_layout
+    from clashrl.baselines import SCRIPT_PATTERNS, scripted_attack, scripted_deploys, world_digest
+    layout = load_layout(BASES / "th3_turtle.json")
+    army = FULL_ARMIES[3]
+    digests = [world_digest(scripted_attack(layout, army, 3, p, 1)) for p in SCRIPT_PATTERNS]
+    assert digests == [world_digest(scripted_attack(layout, army, 3, p, 1)) for p in SCRIPT_PATTERNS]
+    assert len(set(digests)) == len(SCRIPT_PATTERNS)
+    w = World(layout, dict(army))
+    for pattern in SCRIPT_PATTERNS:
+        drops = scripted_deploys(w, army, pattern, seed=2)
+        assert Counter(name for _, name, _, _ in drops) == Counter(army)
+        assert all(w.can_deploy(name, x, y) for _, name, x, y in drops)
+    with pytest.raises(ValueError):
+        scripted_deploys(w, army, "sideways")
+
+
+def test_waiting_troops_are_skipped_but_their_timers_read_the_same():
+    # A troop that only waits for its next hit is not updated at all. Its
+    # cooldown and wind-up still read as if they were counted down each tick.
+    w = World([Placement("builder_hut", 20, 20, 1), Placement("builder_hut", 30, 30)], {"giant": 1})
+    giant = spawn(w, "giant", 19.6, 21.0)       # range 1.0: 0.9 from the hut's core
+    w.buildings[0].hp = 1e9
+    updates = []
+    update = w._update_troop
+    w._update_troop = lambda t, tick: (updates.append(tick), update(t, tick))[1]
+    seen = []
+    for _ in range(60):
+        w.step()
+        seen.append((round(giant.windup, 6), round(giant.cooldown, 6)))
+    # Tick 0: search and arrive. First hit after the 1.5 s wind-up cap, then one per 2 s.
+    assert updates == [0, 15, 35, 55]
+    assert seen[0] == (1.5, 0.0) and seen[1] == (1.4, 0.0) and seen[14] == (0.1, 0.0)
+    assert seen[15] == (0.0, 2.0) and seen[16] == (0.0, 1.9) and seen[34] == (0.0, 0.1)
+    assert seen[35] == (0.0, 2.0)
+    assert w.buildings[0].hp == 1e9 - 3 * giant.stats.damage_per_hit
+
+
+def test_sleeping_troop_wakes_when_its_target_falls():
+    w = World([Placement("builder_hut", 20, 20), Placement("builder_hut", 26, 20)], {"giant": 1})
+    giant = spawn(w, "giant", 19.6, 21.0)
+    w.run(0.5)
+    assert giant.wake > w._tick + 5                # asleep until its first hit
+    w._damage_building(w.buildings[0], 1e9)        # someone else finishes the hut
+    assert giant.wake <= w._tick
+    w.run(2.0)
+    assert giant.target is w.buildings[1] and giant.x > 19.6
+
+
+def test_observation_kept_up_to_date_equals_one_drawn_from_scratch():
+    for ring in (False, True):
+        env = ClashAttackEnv(th_level=5, army=FULL_ARMIES[5], deploy_ring=ring)
+        agent = RandomAgent(seed=3)
+        env.reset(seed=3)
+        done, steps = False, 0
+        while not done:
+            obs, _, done, _, _ = env.step(agent.act(env))
+            if steps % 7 == 0 or done:
+                env._base = env._zone_key = env._threat = None      # forget everything cached
+                fresh = env._obs()
+                assert np.array_equal(obs["grid"], fresh["grid"]) and np.array_equal(obs["vec"], fresh["vec"])
+                assert obs["grid"].dtype == np.float32 and obs["grid"].max() <= 1.0
+            steps += 1
+        assert env.world.destroyed_scored > 0
+
+
+def test_many_troops_on_one_tile_saturate_their_layer():
+    env = ClashAttackEnv(th_level=1, army={"barbarian": 8}, fixed_layout=[Placement("town_hall", 30, 30)])
+    env.reset(seed=0)
+    env.world.step = lambda: None
+    layer = GRID_CHANNELS.index("barbarian")
+    values = []
+    for _ in range(8):
+        env.world.deploy("barbarian", 5.5, 5.5)
+        values.append(float(env._obs()["grid"][layer, 5, 5]))
+    assert values[:4] == pytest.approx([0.2, 0.4, 0.6, 0.8]) and values[4:] == [1.0] * 4
+
+
+if __name__ == "__main__":
+    import sys
+    if "--record" in sys.argv:
+        for key in RECORDED_ATTACKS:
+            print(f'    "{key}": {recorded_attack(key)!r},')

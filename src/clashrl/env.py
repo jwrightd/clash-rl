@@ -151,8 +151,13 @@ class ClashAttackEnv(gym.Env):
             layout = self._pool_cache[s]
         else:
             layout = generate_base(self.th_level, self.np_random)
-        self.world = World(layout, self.army, self.troop_levels, seed=self._world_seed())
+        self.world = w = World(layout, self.army, self.troop_levels, seed=self._world_seed())
+        # The building layers of the observation are drawn once and then kept
+        # up to date from the world's list of buildings that lost hit points.
+        w.damaged = []
+        self._base = None
         self._threat = None
+        self._zone_key = None
         self._prev_destruction = 0.0
         self._prev_stars = 0
         return self._obs(), self._info()
@@ -233,15 +238,25 @@ class ClashAttackEnv(gym.Env):
             if self.on_tick is not None:
                 self.on_tick(w)
 
+    def _zone(self) -> tuple[np.ndarray, np.ndarray]:
+        """(tile mask, cell mask) of where a troop can be dropped. Cached: the
+        red zone only changes when a building or wall is destroyed."""
+        w = self.world
+        key = (w.destroyed_scored, w.walls_destroyed)
+        if self._zone_key != key:
+            tiles = w.deploy_mask(ring=True) if self.ring else w.deploy_mask()
+            c = self.cell
+            cells = tiles.reshape(self.G, c, self.G, c).any(axis=(1, 3)).reshape(-1)
+            self._zone_key, self._zone_masks = key, (tiles, cells)
+        return self._zone_masks
+
     def _cell_mask(self) -> np.ndarray:
         """Bool [G*G]: cells containing at least one deployable tile."""
-        c = self.cell
-        ok = self._tile_mask().reshape(self.G, c, self.G, c).any(axis=(1, 3))
-        return ok.reshape(-1)
+        return self._zone()[1]
 
     def _tile_mask(self) -> np.ndarray:
         """Bool [size, size]: tiles a troop can be dropped on."""
-        return self.world.deploy_mask(ring=True) if self.ring else self.world.deploy_mask()
+        return self._zone()[0]
 
     def _cell_tile(self, cell: int, name: str | None = None) -> tuple[int, int] | None:
         """A deployable tile inside a deploy cell (closest to the cell center).
@@ -264,14 +279,15 @@ class ClashAttackEnv(gym.Env):
 
     def _threat_maps(self) -> tuple[np.ndarray, np.ndarray]:
         """(ground, air) threat layers. Cached: they only change when a defense dies."""
-        alive = tuple(b.id for b in self.world.buildings if b.alive and b.stats.is_defense)
+        w = self.world
+        alive = w.defenses_alive
         if self._threat is not None and self._threat[0] == alive:
             return self._threat[1]
         xs = np.arange(self.size) + 0.5 - self.ring
         gx, gy = np.meshgrid(xs, xs, indexing="ij")
         ground = np.zeros((self.size, self.size), np.float32)
         air = np.zeros((self.size, self.size), np.float32)
-        for b in self.world.buildings:
+        for b in w.buildings:
             if b.alive and b.stats.is_defense:
                 cx, cy = b.center
                 d = np.hypot(gx - cx, gy - cy)
@@ -288,26 +304,46 @@ class ClashAttackEnv(gym.Env):
     def _obs(self) -> dict:
         w = self.world
         r, last = self.ring, self.size - 1
-        grid = np.zeros((len(GRID_CHANNELS), self.size, self.size), np.float32)
         ch = _CHANNEL_INDEX
-        for b in w.buildings:
-            if not b.alive:
-                continue
-            grid[_building_channel(b.stats), b.x + r:b.x1 + r, b.y + r:b.y1 + r] = b.hp / b.stats.hp
+        base = self._base
+        if base is None:
+            # First observation of the episode: draw every building.
+            base = self._base = np.zeros((len(GRID_CHANNELS), self.size, self.size), np.float32)
+            for b in w.buildings:
+                if b.alive:
+                    base[_building_channel(b.stats), b.x + r:b.x1 + r, b.y + r:b.y1 + r] = b.hp / b.stats.hp
+            self._base_key = None
+            del w.damaged[:]
+        elif w.damaged:
+            # Only buildings that were hit since the last observation change.
+            for b in w.damaged:
+                base[_building_channel(b.stats), b.x + r:b.x1 + r, b.y + r:b.y1 + r] = b.hp / b.stats.hp
+            del w.damaged[:]
         # Traps are deliberately absent: the attacker cannot see them.
-        grid[ch["deployable"]] = self._tile_mask()
-        grid[ch["threat_ground"]], grid[ch["threat_air"]] = self._threat_maps()
-        for t in w.troops:
-            if t.alive:
+        key = (w.destroyed_scored, w.walls_destroyed)
+        if self._base_key != key:
+            self._base_key = key
+            base[ch["deployable"]] = self._tile_mask()
+            base[ch["threat_ground"]], base[ch["threat_air"]] = self._threat_maps()
+        grid = base.copy()
+        if w.troops_alive:
+            # 0.2 per troop on a tile, at most 1 (see _TROOP_SHADE).
+            count: dict[tuple[int, int, int], int] = {}
+            for t in w.live_troops():
                 x = min(max(int(t.x + r), 0), last)
                 y = min(max(int(t.y + r), 0), last)
-                grid[ch[t.stats.name], x, y] += 0.2
-        np.clip(grid, 0.0, 1.0, out=grid)
+                k = (ch[t.stats.name], x, y)
+                count[k] = count.get(k, 0) + 1
+            shade = _TROOP_SHADE
+            for k, n in count.items():
+                grid[k] = shade[n] if n < len(shade) else 1.0
 
         vec = np.zeros(len(DEPLOY_TYPES) + 3, np.float32)
+        left, total = w.army_left, w.army_total
         for k, name in enumerate(DEPLOY_TYPES):
-            total = w.army_total.get(name, 0)
-            vec[k] = w.army_left.get(name, 0) / total if total else 0.0
+            n = total.get(name, 0)
+            if n:
+                vec[k] = left.get(name, 0) / n
         vec[-3] = 1.0 - w.time / 180.0
         vec[-2] = w.destruction
         vec[-1] = w.stars / 3.0
@@ -320,6 +356,20 @@ class ClashAttackEnv(gym.Env):
 
 
 _CHANNEL_INDEX = {name: i for i, name in enumerate(GRID_CHANNELS)}
+
+
+def _troop_shade() -> list[float]:
+    """Value of a troop layer tile holding n troops: 0.2 added n times in the
+    layer's float32 arithmetic, capped at 1."""
+    cell = np.zeros(1, np.float32)
+    out = [0.0]
+    while out[-1] < 1.0:
+        cell[0] += 0.2
+        out.append(float(np.clip(cell, 0.0, 1.0)[0]))
+    return [np.float32(v) for v in out]
+
+
+_TROOP_SHADE = _troop_shade()
 
 
 def _building_channel(st: stats.BuildingStats) -> int:

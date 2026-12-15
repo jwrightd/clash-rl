@@ -54,6 +54,58 @@ _INF = math.inf
 ARMED, TRIGGERED, SPENT = "armed", "triggered", "spent"
 
 
+def _tick_times() -> list[float]:
+    """World.time at the start of every tick, added up exactly the way
+    World.step does it (plus some slack past the end of the attack)."""
+    out, t = [], 0.0
+    for _ in range(int(ATTACK_DURATION / TICK) + 64):
+        out.append(t)
+        t = round(t + TICK, 6)
+    return out
+
+
+_TIMES = _tick_times()
+_NEVER = 1 << 60     # a tick that never comes
+_LONG_AGO = -(1 << 60)
+
+
+def _empty_path_grid() -> tuple[list[int], list[float]]:
+    """(terrain, blank distance list) of a map with nothing on it: free
+    inside, a blocked border around."""
+    n = _CS * _CS
+    terr = [pathing.BLOCKED] * n
+    blank = [pathing.NO_ENTRY] * n
+    for x in range(1, _CS - 1):
+        base = x * _CS
+        for y in range(1, _CS - 1):
+            terr[base + y] = pathing.FREE
+            blank[base + y] = _INF
+    return terr, blank
+
+
+_TERR0, _BLANK0 = _empty_path_grid()
+
+
+def _countdown(start: float, stop_at_eps: bool) -> list[float]:
+    """The values a timer takes when it is counted down by one TICK per step
+    with the float arithmetic the per-tick code used: [start, ..., 0.0]. The
+    index of the 0.0 is the number of ticks the timer runs.
+
+    A cooldown (`stop_at_eps` False) is set to 0 once it falls below _EPS and
+    blocks while it is above 0; a wind-up (`stop_at_eps` True) blocks while it
+    is above _EPS."""
+    vals = [start]
+    v = start
+    while True:
+        v = v - TICK
+        if (not v > _EPS) if stop_at_eps else (v < _EPS):
+            vals.append(0.0)
+            return vals
+        vals.append(v)
+        if len(vals) > 100_000:
+            raise ValueError(f"timer {start!r} does not run out")
+
+
 @dataclass(eq=False)
 class Building:
     id: int
@@ -73,6 +125,8 @@ class Building:
     cost_frac: float = 1.0         # health fraction its cost was last worked out with
 
     def __post_init__(self):
+        # Troops that sleep while they work on this building (see Troop.wake).
+        self.watchers: list[Troop] = []
         self.is_wall = self.stats.category == "wall"
         half = self.stats.size / 2
         self.cx = self.x + half
@@ -128,8 +182,6 @@ class Troop:
     y: float
     hp: float
     target: Building | None = None
-    cooldown: float = 0.0   # seconds until it can hit again; equals attack_speed on the tick of a hit
-    windup: float = 0.0     # seconds until the first hit on what it just came into range of (U-8)
     engaged: Building | None = None   # what it is winding up on or hitting
     search_at: float | None = 0.0     # when it will next look for a target (None = not waiting)
     last_search: float = -1e9
@@ -140,6 +192,42 @@ class Troop:
     deployed_at: float = 0.0
     terrain_seen: int = -1   # wall layout version a wall breaker last planned on
     ejected: bool = False    # thrown off the map by a spring trap
+    # Timers are kept as tick numbers, so a troop that is only waiting (for
+    # its next hit, or for the time to look for a target) costs nothing: the
+    # world skips it until tick `wake`. Anything that changes what it should
+    # do (its target or wall falls, a wall falls elsewhere) sets `wake` back.
+    wake: int = 0              # first tick on which the world updates it again
+    fire_tick: int = 0         # tick of its next hit on `engaged`, if nothing changes
+    hit_tick: int = _LONG_AGO  # tick of its last hit
+    arrive_tick: int = _LONG_AGO   # tick it came into range of `engaged`
+    winding: bool = False      # between coming into range and the first hit (U-8)
+    clock: list | None = None  # the world's [ticks played], shared
+    died_at: int = 0           # ticks played when it died (its timers stop there)
+    cooldowns: list | None = None   # countdown of its attack interval, per tick
+    windups: list | None = None     # countdown of its wind-up, per tick
+
+    def _ticks_played(self) -> int:
+        if self.hp <= 0:
+            return self.died_at
+        return self.clock[0] if self.clock is not None else 0
+
+    @property
+    def cooldown(self) -> float:
+        """Seconds until it can hit again; equals attack_speed on the tick of a hit."""
+        table = self.cooldowns
+        if table is None:
+            return 0.0
+        n = self._ticks_played() - 1 - self.hit_tick
+        return table[n] if 0 <= n < len(table) else 0.0
+
+    @property
+    def windup(self) -> float:
+        """Seconds until the first hit on what it just came into range of (U-8)."""
+        table = self.windups
+        if table is None or not self.winding or self.engaged is None:
+            return 0.0
+        n = self._ticks_played() - 1 - self.arrive_tick
+        return table[n] if 0 <= n < len(table) else 0.0
 
     @property
     def alive(self) -> bool:
@@ -259,6 +347,14 @@ class World:
         self._list_size = m.target_list_size
         self._wall_path_penalty = m.wall_path_penalty
         self.time = 0.0
+        self._tick = 0          # steps played; `time` is _TIMES[_tick]
+        self._clock = [0]       # the same, shared with the troops (see Troop.cooldown)
+        self._timers: dict = {}  # countdown tables by (kind, start value)
+        self._clear_cache: dict = {}   # straight-line checks, until the map changes
+        # Set this to a list and every building that loses hit points is
+        # appended to it (the environment redraws only those).
+        self.damaged: list[Building] | None = None
+        self._box_cache: dict = {}     # core boxes of the target pools, until one shrinks
         self.buildings: list[Building] = []
         self.traps: list[Trap] = []
         self.troops: list[Troop] = []
@@ -290,7 +386,7 @@ class World:
         # The path grid (see pathing.py): what is in each cell, which building,
         # what crossing it costs, and the blank distance list of a new field.
         n = _CS * _CS
-        self._terr: list[int] = [pathing.BLOCKED] * n
+        self._terr: list[int] = _TERR0[:]
         self._cell_occ: list[int] = [-1] * n
         # Wall costs, one list per multiplier in use (PATH-2: wall breakers pay
         # half). `_cost_class` maps a troop name to the index of its list.
@@ -305,12 +401,7 @@ class World:
         self._wall_mults = mults
         self._extras: list[list[float]] = [[0.0] * n for _ in mults]
         self._extra = self._extras[0]
-        self._blank: list[float] = [pathing.NO_ENTRY] * n
-        for x in range(1, _CS - 1):
-            base = x * _CS
-            for y in range(1, _CS - 1):
-                self._terr[base + y] = pathing.FREE
-                self._blank[base + y] = _INF
+        self._blank: list[float] = _BLANK0[:]
         self._selected: list[Building] = []   # wall pieces with a running selection
         for b in self.buildings:
             b.cells = self._solid_cells(b)
@@ -482,6 +573,25 @@ class World:
         return s
 
     @property
+    def walls_destroyed(self) -> int:
+        return self._terrain_version
+
+    @property
+    def defenses_alive(self) -> int:
+        """How many defenses still stand."""
+        return len(self._defenses)
+
+    @property
+    def troops_alive(self) -> int:
+        return self._alive
+
+    def live_troops(self) -> list[Troop]:
+        """The attacker's troops that are alive, in the order they were dropped."""
+        if self._dirty:
+            return [t for t in self._live if t.hp > 0]
+        return self._live
+
+    @property
     def troops_remaining_to_deploy(self) -> int:
         """Units still in the attacker's hand (troops and spells)."""
         return self._units_left
@@ -556,7 +666,8 @@ class World:
             return True
         st = stats.troop(name, level)
         t = Troop(id=len(self.troops), stats=st, x=x, y=y, hp=st.hp,
-                  deployed_at=self.time, search_at=self.time)
+                  deployed_at=self.time, search_at=self.time, clock=self._clock)
+        t.cooldowns, t.windups = self._countdowns(st)
         self.troops.append(t)
         self._live.append(t)
         (self._air if st.flying else self._ground).append(t)
@@ -573,10 +684,13 @@ class World:
             self._ground[:] = [t for t in self._ground if t.hp > 0]
             self._air[:] = [t for t in self._air if t.hp > 0]
             self._dirty = False
+        tick = self._tick
+        self._clock[0] = tick + 1
         update = self._update_troop
         for t in self._live:
-            if t.hp > 0:
-                update(t)
+            # A troop that is only waiting is skipped until its `wake` tick.
+            if t.wake <= tick and t.hp > 0:
+                update(t, tick)
         update = self._update_defense
         for b in tuple(self._defenses):   # a crashing balloon can destroy one mid-loop
             if b.hp > 0:
@@ -585,7 +699,29 @@ class World:
             self._update_projectiles()
         if self._active_traps:
             self._update_traps()
+        self._tick = tick + 1
         self.time = round(self.time + TICK, 6)
+
+    def _countdowns(self, st) -> tuple[list[float], list[float]]:
+        """(cooldown, wind-up) countdown tables of a unit, see `_countdown`."""
+        key = (st.attack_speed, st.windup)
+        tables = self._timers.get(key)
+        if tables is None:
+            tables = self._timers[key] = (_countdown(st.attack_speed, False),
+                                          _countdown(st.windup, True))
+        return tables
+
+    def _tick_at(self, when: float) -> int:
+        """The first tick, from the current one on, whose time has reached `when`."""
+        k = self._tick
+        j = k + int((when - self.time) * 10.0) - 2
+        if j > k:
+            k = j
+        times = _TIMES
+        n = len(times)
+        while k < n and times[k] + _EPS < when:
+            k += 1
+        return k
 
     def run(self, seconds: float) -> None:
         for _ in range(int(round(seconds / TICK))):
@@ -633,18 +769,18 @@ class World:
         # TGT-3: for a ground troop "near" is the distance to the solid core.
         px, py = t.x, t.y
         ranked = []
-        for b in pool:
-            dx = b.kx0 - px
+        for kx0, kx1, ky0, ky1, bid, b in self._boxes(pool):
+            dx = kx0 - px
             if dx < 0.0:
-                dx = px - b.kx1
+                dx = px - kx1
                 if dx < 0.0:
                     dx = 0.0
-            dy = b.ky0 - py
+            dy = ky0 - py
             if dy < 0.0:
-                dy = py - b.ky1
+                dy = py - ky1
                 if dy < 0.0:
                     dy = 0.0
-            ranked.append((dx * dx + dy * dy, b.id, b))
+            ranked.append((dx * dx + dy * dy, bid, b))
         if not ranked:
             t.target = None
             return
@@ -678,6 +814,15 @@ class World:
             if self._sees(t, wall):
                 t.path = None
 
+    def _boxes(self, pool: list[Building]) -> list[tuple]:
+        """(core x0, x1, y0, y1, id, building) of every building in one of the
+        target pools, kept until a building of the pool is destroyed."""
+        key = id(pool)
+        boxes = self._box_cache.get(key)
+        if boxes is None:
+            boxes = self._box_cache[key] = [(b.kx0, b.kx1, b.ky0, b.ky1, b.id, b) for b in pool]
+        return boxes
+
     def _route(self, t: Troop, target: Building) -> None:
         """Plan the walk to a target that is already chosen."""
         if self._selected:
@@ -699,8 +844,10 @@ class World:
         # PATH-1: with nothing solid on the straight line there is nothing to
         # search. `path` None means "walk straight at it".
         px, py = t.x, t.y
-        gx = min(max(px, b.kx0), b.kx1)
-        gy = min(max(py, b.ky0), b.ky1)
+        lo, hi = b.kx0, b.kx1
+        gx = lo if px < lo else hi if px > hi else px
+        lo, hi = b.ky0, b.ky1
+        gy = lo if py < lo else hi if py > hi else py
         d = math.sqrt((gx - px) ** 2 + (gy - py) ** 2)
         if self._line_clear(px, py, gx, gy, d, t.stats.range):
             return (d, None, None)
@@ -868,20 +1015,18 @@ class World:
 
     # -------------------------------------------------------------- troops
 
-    def _update_troop(self, t: Troop) -> None:
-        cd = t.cooldown - TICK
-        if cd < _EPS:
-            cd = 0.0
-        t.cooldown = cd
+    def _update_troop(self, t: Troop, tick: int) -> None:
         st = t.stats
         if t.search_at is not None:
             # Standing idle until it is time to look for a target.
             if self.time + _EPS < t.search_at:
+                t.wake = self._tick_at(t.search_at)
                 return
             self._search(t)
             target = t.target
             if target is None:
                 t.search_at = self.time + self._search_interval
+                t.wake = self._tick_at(t.search_at)
                 return
             wall = t.blocking_wall
         else:
@@ -921,22 +1066,32 @@ class World:
             in_range = dx * dx + dy * dy < r * r
         if in_range:
             if t.engaged is not victim:
-                # U-8: just came into range. The first hit lands one wind-up later.
+                # U-8: just came into range. The first hit lands one wind-up
+                # later (with no wind-up: as soon as the last hit allows).
                 t.engaged = victim
-                t.windup = st.windup
                 t.waypoint = None
+                t.arrive_tick = tick
+                if st.windup > 0.0:
+                    t.winding = True
+                    fire = tick + len(t.windups) - 1
+                else:
+                    t.winding = False
+                    fire = max(tick + 1, t.hit_tick + len(t.cooldowns) - 1)
+                # Nothing to do until then, unless what it works on falls.
+                t.fire_tick = t.wake = fire
+                target.watchers.append(t)
+                if wall is not None:
+                    wall.watchers.append(t)
                 return
-            w = t.windup
-            if w > 0.0:
-                w -= TICK
-                if w > _EPS:
-                    t.windup = w
-                    return
-                t.windup = 0.0
-            elif cd > 0.0:
+            if tick < t.fire_tick:
+                t.wake = t.fire_tick      # woken early, nothing has changed
                 return
             self._troop_attack(t, victim)
-            t.cooldown = st.attack_speed
+            t.winding = False
+            t.hit_tick = tick
+            t.fire_tick = fire = tick + len(t.cooldowns) - 1
+            if victim.hp > 0 and target.hp > 0:
+                t.wake = fire
             return
         t.engaged = None
 
@@ -966,6 +1121,7 @@ class World:
         `delay` seconds, but not sooner than the search interval allows (U-9)."""
         t.search_at = max(self.time + delay, t.last_search + self._search_interval)
         t.blocking_wall = t.path = t.waypoint = t.engaged = None
+        t.wake = self._tick_at(t.search_at)
 
     def _walk(self, t: Troop, victim: Building) -> None:
         """Move a ground troop one tick along its path, then straight at what
@@ -1009,17 +1165,33 @@ class World:
                 t.waypoint = None
                 return
             # PATH-1: from here the rest of the way may be a straight line.
-            gx = min(max(wx, victim.kx0), victim.kx1)
-            gy = min(max(wy, victim.ky0), victim.ky1)
-            if self._line_clear(wx, wy, gx, gy, math.sqrt(d2), r):
+            # The answer is the same for every troop that comes through this
+            # cell after the same victim, until something is destroyed.
+            key = (c, victim.id, r)
+            clear = self._clear_cache.get(key)
+            if clear is None:
+                gx = min(max(wx, victim.kx0), victim.kx1)
+                gy = min(max(wy, victim.ky0), victim.ky1)
+                clear = self._clear_cache[key] = self._line_clear(wx, wy, gx, gy, math.sqrt(d2), r)
+            if clear:
                 t.path = path = None
         t.waypoint = None
         if budget > _EPS:
             # The path is walked (or there never was one): the last stretch
             # goes straight at the nearest point of the victim's core.
-            gx = min(max(t.x, victim.kx0), victim.kx1)
-            gy = min(max(t.y, victim.ky0), victim.ky1)
-            self._step_toward(t, gx, gy, budget)
+            px, py = t.x, t.y
+            lo, hi = victim.kx0, victim.kx1
+            dx = (lo if px < lo else hi if px > hi else px) - px
+            lo, hi = victim.ky0, victim.ky1
+            dy = (lo if py < lo else hi if py > hi else py) - py
+            d = math.hypot(dx, dy)
+            if d < _EPS:
+                return
+            f = budget / d
+            if f > 1.0:
+                f = 1.0
+            t.x = px + dx * f
+            t.y = py + dy * f
 
     @staticmethod
     def _step_toward(t, gx: float, gy: float, dist: float) -> None:
@@ -1086,6 +1258,8 @@ class World:
         if b.hp <= 0:
             return
         b.hp -= dmg
+        if self.damaged is not None:
+            self.damaged.append(b)
         if b.hp <= 0:
             b.hp = 0.0
             self._destroy(b)
@@ -1096,6 +1270,10 @@ class World:
 
     def _destroy(self, b: Building) -> None:
         b.target = None
+        for t in b.watchers:
+            t.wake = 0
+        b.watchers = []
+        self._clear_cache.clear()
         self.terrain[b.x:b.x1, b.y:b.y1] = pathing.FREE
         terr, blank, extra = self._terr, self._blank, self._extra
         for i in b.cells:
@@ -1116,6 +1294,7 @@ class World:
                 if t.blocking_wall is not None and t.hp > 0 and t.stats.targets != "walls":
                     self._search_after(t, self._rnd.uniform(0.0, delay))
         else:
+            self._box_cache.clear()
             self.destroyed_scored += 1
             self._scored.remove(b)
             if b.stats.is_defense:
@@ -1133,6 +1312,7 @@ class World:
             self._kill_troop(t)
 
     def _kill_troop(self, t: Troop, death_damage: bool = True) -> None:
+        t.died_at = self._clock[0]
         t.hp = 0.0
         self.troops_lost += 1
         self._alive -= 1

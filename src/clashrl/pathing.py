@@ -64,6 +64,35 @@ def coords(s: int) -> tuple[list[int], list[int]]:
     return _COORDS[s]
 
 
+_ESTIMATES: dict[int, tuple[list[float], list[int], int, int]] = {}
+
+
+def estimates(s: int) -> tuple[list[float], list[int], int, int]:
+    """Lookup tables for the estimate of the rest of the way between two cells
+    of a grid with stride `s` (the walk with no obstacles: straight steps plus
+    diagonal ones).
+
+    Returns (table, wide, w, bias): `wide[i]` is cell i renumbered on a grid
+    `w` wide, wide enough that the difference of two numbers names one offset
+    (dx, dy), and the estimate from cell i to cell j is
+    `table[wide[i] - wide[j] + bias]`. One subtraction and two lookups in the
+    search loop, where working it out from the coordinates takes a dozen steps.
+    """
+    if s not in _ESTIMATES:
+        w = 2 * s
+        bias = (s - 1) * (w + 1)
+        k = DIAG - STEP
+        table = [0.0] * ((2 * s - 1) * w)
+        for dx in range(-(s - 1), s):
+            ax = abs(dx)
+            for dy in range(-(s - 1), s):
+                ay = abs(dy)
+                table[dx * w + dy + bias] = ax * STEP + ay * k if ax > ay else ay * STEP + ax * k
+        wide = [(i // s) * w + i % s for i in range(s * s)]
+        _ESTIMATES[s] = (table, wide, w, bias)
+    return _ESTIMATES[s]
+
+
 class Field:
     """Walking cost from every cell to one building, filled on demand.
 
@@ -95,22 +124,14 @@ class Field:
 def _aim(field: Field, s: int, qx: int, qy: int) -> None:
     """Point the search of a field at cell (qx, qy): re-sort what is still to
     look at by how promising it is for getting there."""
-    xs, ys = coords(s)
-    dist = field.dist
-    k = DIAG - STEP
+    est, wide, w, bias = estimates(s)
+    wq = qx * w + qy - bias
     if field.fx < 0:
-        entries = [(0.0, g) for g in field.goals]
+        heap = [(est[wide[i] - wq], 0.0, i) for i in field.goals]
     else:
-        entries = [(g, i) for _, g, i in field.heap if g <= dist[i]]
-    heap = []
-    for g, i in entries:
-        dx = xs[i] - qx
-        if dx < 0:
-            dx = -dx
-        dy = ys[i] - qy
-        if dy < 0:
-            dy = -dy
-        heap.append((g + (dx * STEP + dy * k if dx > dy else dy * STEP + dx * k), g, i))
+        # Entries that a cheaper way to their cell has overtaken are dropped.
+        dist = field.dist
+        heap = [(g + est[wide[i] - wq], g, i) for _, g, i in field.heap if g <= dist[i]]
     heapq.heapify(heap)
     field.heap = heap
     field.fx, field.fy = qx, qy
@@ -145,8 +166,9 @@ def settle(field: Field, extra: list[float], s: int, q: int) -> float:
         slack = dx * step + dy * k if dx > dy else dy * step + dx * k
     parent, heap = field.parent, field.heap
     pop, push = heapq.heappop, heapq.heappush
-    orth = (s, -s, 1, -1)
-    diags = (s + 1, s - 1, -s + 1, -s - 1)
+    est, wide, w, bias = estimates(s)
+    wf = fx * w + fy - bias
+    sp, sm, wp, wm = s + 1, s - 1, w + 1, w - 1
     while heap and heap[0][0] < dist[q] + slack:
         _, cost, i = pop(heap)
         if cost > dist[i]:
@@ -154,32 +176,52 @@ def settle(field: Field, extra: list[float], s: int, q: int) -> float:
         # A troop coming the other way steps INTO cell i: breaking a wall
         # there is paid on top of the step.
         cost += extra[i]
+        # The eight neighbors, written out: this loop is the hottest code of
+        # the simulator. `e` finds a neighbor's estimate of the rest of the
+        # way to the focus (see `estimates`).
+        e = wide[i] - wf
         c = cost + step
-        for off in orth:
-            j = i + off
-            if c < dist[j]:
-                dist[j] = c
-                parent[j] = i
-                dx = xs[j] - fx
-                if dx < 0:
-                    dx = -dx
-                dy = ys[j] - fy
-                if dy < 0:
-                    dy = -dy
-                push(heap, (c + (dx * step + dy * k if dx > dy else dy * step + dx * k), c, j))
+        j = i + s
+        if c < dist[j]:
+            dist[j] = c
+            parent[j] = i
+            push(heap, (c + est[e + w], c, j))
+        j = i - s
+        if c < dist[j]:
+            dist[j] = c
+            parent[j] = i
+            push(heap, (c + est[e - w], c, j))
+        j = i + 1
+        if c < dist[j]:
+            dist[j] = c
+            parent[j] = i
+            push(heap, (c + est[e + 1], c, j))
+        j = i - 1
+        if c < dist[j]:
+            dist[j] = c
+            parent[j] = i
+            push(heap, (c + est[e - 1], c, j))
         c = cost + diag
-        for off in diags:
-            j = i + off
-            if c < dist[j]:
-                dist[j] = c
-                parent[j] = i
-                dx = xs[j] - fx
-                if dx < 0:
-                    dx = -dx
-                dy = ys[j] - fy
-                if dy < 0:
-                    dy = -dy
-                push(heap, (c + (dx * step + dy * k if dx > dy else dy * step + dx * k), c, j))
+        j = i + sp
+        if c < dist[j]:
+            dist[j] = c
+            parent[j] = i
+            push(heap, (c + est[e + wp], c, j))
+        j = i + sm
+        if c < dist[j]:
+            dist[j] = c
+            parent[j] = i
+            push(heap, (c + est[e + wm], c, j))
+        j = i - sm
+        if c < dist[j]:
+            dist[j] = c
+            parent[j] = i
+            push(heap, (c + est[e - wm], c, j))
+        j = i - sp
+        if c < dist[j]:
+            dist[j] = c
+            parent[j] = i
+            push(heap, (c + est[e - wp], c, j))
     return dist[q]
 
 
@@ -211,18 +253,13 @@ def catch_up(field: Field, log: list[tuple[int, list[int]]], s: int) -> None:
     field.seen = len(log)
     field.plans.clear()
     if again and field.fx >= 0:
-        xs, ys = coords(s)
-        fx, fy, k = field.fx, field.fy, DIAG - STEP
+        est, wide, w, bias = estimates(s)
+        wf = field.fx * w + field.fy - bias
         heap = field.heap
+        push = heapq.heappush
         for i in again:
-            dx = xs[i] - fx
-            if dx < 0:
-                dx = -dx
-            dy = ys[i] - fy
-            if dy < 0:
-                dy = -dy
             g = dist[i]
-            heapq.heappush(heap, (g + (dx * STEP + dy * k if dx > dy else dy * STEP + dx * k), g, i))
+            push(heap, (g + est[wide[i] - wf], g, i))
 
 
 def line_clear(terr: list[int], s: int, x0: float, y0: float, x1: float, y1: float) -> bool:

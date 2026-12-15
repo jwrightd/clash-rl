@@ -73,3 +73,105 @@ def run_episode(env: ClashAttackEnv, agent, seed: int | None = None) -> dict:
         total += r
         done = term or trunc
     return {"reward": total, **info}
+
+
+# ------------------------------------------------------------ scripted attacks
+#
+# Attacks that need no environment and no agent: a fixed list of drops made
+# from the layout, the army and a seed alone. They are what the speed benchmark
+# (scripts/bench_sim.py) times and what the regression test replays to prove
+# that a change to the simulator did not change any result.
+
+SCRIPT_PATTERNS = ("line", "point", "random")
+
+
+def scripted_deploys(world, army: dict[str, int], pattern: str = "line",
+                     seed: int = 0) -> list[tuple[int, str, float, float]]:
+    """(tick, unit, x, y) drops for one attack on `world`'s base.
+
+    line    troops one per tick along one edge of the map (the edge is chosen
+            by the seed), tanks first; spells on the strongest defense at 10 s
+    point   everything on the deployable tile nearest the town hall
+    random  random deployable tiles at random times
+    """
+    from . import stats
+    from .world import MAP_SIZE
+
+    if pattern not in SCRIPT_PATTERNS:
+        raise ValueError(f"unknown pattern {pattern!r}; choose from {SCRIPT_PATTERNS}")
+    rng = np.random.default_rng(seed)
+    order = FunnelAgent.TANKS + [n for n in stats.troop_names() if n not in FunnelAgent.TANKS]
+    troops = [n for n in order for _ in range(army.get(n, 0))]
+    spells = [n for n in stats.spell_names() for _ in range(army.get(n, 0))]
+    mask = world.deploy_mask()
+    free = np.argwhere(mask)
+    defenses = [b for b in world.buildings if b.stats.is_defense]
+    aim = max(defenses, key=lambda b: (b.stats.dps, -b.id)).center if defenses else (MAP_SIZE / 2,) * 2
+    th = next((b for b in world.buildings if b.stats.category == "town_hall"), None)
+    tx, ty = th.center if th is not None else (MAP_SIZE / 2, MAP_SIZE / 2)
+    out: list[tuple[int, str, float, float]] = []
+    if pattern == "random":
+        units = troops + spells
+        tick = 0
+        for i in rng.permutation(len(units)):
+            name = units[int(i)]
+            if stats.is_spell(name):
+                x, y = (float(v) for v in rng.uniform(4.0, MAP_SIZE - 4.0, size=2))
+            else:
+                x, y = (float(v) + 0.5 for v in free[int(rng.integers(len(free)))])
+            out.append((tick, name, x, y))
+            tick += int(rng.integers(0, 5))
+        return out
+    if pattern == "point":
+        d = (free[:, 0] + 0.5 - tx) ** 2 + (free[:, 1] + 0.5 - ty) ** 2
+        px, py = (float(v) + 0.5 for v in free[int(np.argmin(d))])
+        out = [(i, name, px, py) for i, name in enumerate(troops)]
+    else:
+        side = seed % 4
+        n = max(len(troops), 1)
+        for i, name in enumerate(troops):
+            # Spread over the middle 36 tiles of the edge, in a fixed zigzag.
+            along = 4.0 + 36.0 * ((i * 7) % n + 0.5) / n
+            x, y = ((0.5, along), (MAP_SIZE - 0.5, along), (along, 0.5), (along, MAP_SIZE - 0.5))[side]
+            if not mask[int(x), int(y)]:
+                d = (free[:, 0] + 0.5 - x) ** 2 + (free[:, 1] + 0.5 - y) ** 2
+                x, y = (float(v) + 0.5 for v in free[int(np.argmin(d))])
+            out.append((i, name, x, y))
+    out += [(100 + i, name, float(aim[0]), float(aim[1])) for i, name in enumerate(spells)]
+    return sorted(out, key=lambda e: e[0])
+
+
+def scripted_attack(layout, army: dict[str, int], th_level: int, pattern: str = "line",
+                    seed: int = 0, on_tick=None):
+    """Play one scripted attack to the end and return the world."""
+    from . import stats
+    from .world import World
+
+    levels = {n: max(1, stats.max_level_at_th("spell" if stats.is_spell(n) else "troop", n, th_level))
+              for n in army}
+    w = World(layout, dict(army), levels, seed=seed)
+    tick = 0
+    for at, name, x, y in scripted_deploys(w, army, pattern, seed):
+        while tick < at and not w.done:
+            w.step()
+            tick += 1
+            if on_tick is not None:
+                on_tick(w)
+        w.deploy(name, x, y)
+    while not w.done:
+        w.step()
+        tick += 1
+        if on_tick is not None:
+            on_tick(w)
+    return w
+
+
+def world_digest(w) -> tuple:
+    """Numbers that pin down how an attack went, exactly (floats are not
+    rounded): equal digests mean the same attack to the last bit."""
+    return (
+        w.destroyed_scored, w.stars, w.time, w.troops_lost, len(w.troops),
+        float(sum(b.hp for b in w.buildings)),
+        float(sum(t.hp for t in w.troops)),
+        float(sum(t.x + 2.0 * t.y for t in w.troops)),
+    )
