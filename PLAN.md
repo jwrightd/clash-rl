@@ -4,6 +4,9 @@
 that base in the simulator, finds an attack that 3-stars it there, and shows the
 attack as a step-by-step plan and a replay.
 
+The target is every town hall level in the live game. Work goes level by level
+from the bottom, because each level adds rules on top of the ones below it.
+
 The tool only simulates. It never touches the game client or plays for you.
 
 ## Pipeline
@@ -69,7 +72,7 @@ exactly. `x, y` is the tile the troop is dropped on, `t` is seconds from start.
 | M3 | **Screenshot to layout** | parser recovers a labeled TH<=5 screenshot with >=95% of buildings on the right tile |
 | M4 | **Fast solve** | a new TH5 base is solved in under 5 minutes on a laptop (general prior + per-base search) |
 | M5 | **TH6-TH10** | heroes, more spells, teslas, x-bows, inferno towers, clan castle troops |
-| M6 | **TH11+** | eagle artillery, scattershot, siege machines, hero equipment, and so on |
+| M6 | **TH11 to the newest town hall** | eagle artillery, scattershot, siege machines, hero equipment, pets, and whatever each later level adds. The target is every town hall level in the live game, one level at a time, each checked against the reference tables. |
 
 ## Round 1 workstreams (run in parallel)
 
@@ -93,7 +96,9 @@ afterwards.
 - Adapt the policy and solver to the new troops and spells; add army choice to the solver.
 - Speed: profile training and the sim, vectorize the hot paths.
 - Train a general prior on the realistic bases and use it to warm-start `solve`.
-- Label real screenshots in the editor, train the parser on them, measure M3.
+- Parser on real screenshots with no hand labeling by the user: detect the map
+  grid automatically, seed a few labels by reviewing overlay images, cut building
+  exemplars from those, auto-label the rest, then measure M3.
 
 ## Known limits
 
@@ -104,5 +109,8 @@ afterwards.
   and troop levels, or let it pick one that fits your camps.
 - **Real stats change with game updates.** The reference tables carry a date
   and source so they can be refreshed.
-- **The parser needs real labeled screenshots** to be accurate. Screenshots
-  contain the game's art, so they stay out of the repo (`data/screenshots/`).
+- **The parser needs real screenshots** to be built against. The user only
+  drops raw screenshots into `data/screenshots/`; corners are detected
+  automatically and the few seed labels are made by reviewing overlays, not by
+  hand in the editor. Screenshots contain the game's art, so they stay out of
+  the repo.

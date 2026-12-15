@@ -1,7 +1,8 @@
-"""Loads troop and building stats from the TOML files in `data/`.
+"""Loads troop, spell, building and town hall data from the TOML files in `data/`.
 
 Keeping every number in data files (not code) is what makes the 1:1 goal
 tractable: calibrating the sim against the real game is mostly editing TOML.
+Where each number comes from is recorded in `data/SOURCES.md`.
 """
 
 from __future__ import annotations
@@ -13,9 +14,12 @@ from pathlib import Path
 
 DATA_DIR = Path(__file__).parent / "data"
 
-# Conversion from the game's movement-speed units to tiles per second.
-# ASSUMPTION: speed 16 (barbarian) ~= 2 tiles/s. Calibrate against real footage.
-SPEED_TO_TILES = 1.0 / 8.0
+# Movement speed: the game files store a speed where 100 units = 1 tile per
+# second. The number shown in the game is that value / 12.5 (rounded), so one
+# tile per second is about 8 displayed units, but not exactly (the barbarian
+# shows 18 and moves 2.2 tiles/s). The data files carry both numbers; the sim
+# uses the game-file one. There is no conversion from the displayed number.
+INTERNAL_SPEED_TO_TILES = 1.0 / 100.0
 
 
 @dataclass(frozen=True)
@@ -28,15 +32,38 @@ class TroopStats:
     speed: float  # tiles per second
     range: float
     attack_speed: float
-    targets: str
+    targets: str  # any | defenses | resources | walls
     splash_radius: float
     wall_damage_mult: float
     suicide: bool
+    damage_per_hit: float = 0.0
+    flying: bool = False
+    favorite_damage_mult: float = 1.0
+    death_damage: float = 0.0
+    death_radius: float = 0.0
+    barracks: int = 1   # barracks level that unlocks the troop
+    lab: int = 0        # laboratory level this troop level needs
 
     @property
-    def damage_per_hit(self) -> float:
-        # Suicide troops store their single-explosion damage in `dps`.
-        return self.dps if self.suicide else self.dps * self.attack_speed
+    def is_spell(self) -> bool:
+        return False
+
+
+@dataclass(frozen=True)
+class SpellStats:
+    name: str
+    level: int
+    housing: int
+    effect: str
+    radius: float
+    damage: float
+    stun: float
+    spell_factory: int = 1
+    lab: int = 0
+
+    @property
+    def is_spell(self) -> bool:
+        return True
 
 
 @dataclass(frozen=True)
@@ -54,6 +81,16 @@ class BuildingStats:
     splash_radius: float = 0.0
     hits_ground: bool = False
     hits_air: bool = False
+    damage_per_hit: float = 0.0
+    resource_target: bool = False    # goblins' favorite target
+    lightning_immune: bool = False
+    capacity: int = 0                # army camp / spell factory / spring trap
+    th: int = 1                      # town hall level that allows this level
+    # Trap-only fields.
+    trigger_radius: float = 0.0
+    delay: float = 0.0
+    damage: float = 0.0
+    speed: float = 0.0
 
     @property
     def is_defense(self) -> bool:
@@ -64,8 +101,8 @@ class BuildingStats:
         return self.category == "wall"
 
     @property
-    def damage_per_hit(self) -> float:
-        return self.dps * self.attack_speed
+    def is_trap(self) -> bool:
+        return self.category == "trap"
 
 
 @cache
@@ -74,50 +111,222 @@ def _load(filename: str) -> dict:
         return tomllib.load(f)
 
 
+_FILES = {"troop": "troops.toml", "spell": "spells.toml", "building": "buildings.toml"}
+
+# ------------------------------------------------------------------- names
+
+
 def troop_names() -> list[str]:
+    """Every troop, in barracks unlock order."""
     return list(_load("troops.toml").keys())
 
 
+def spell_names() -> list[str]:
+    return list(_load("spells.toml").keys())
+
+
+def unit_names() -> list[str]:
+    """Everything an attacker can deploy: troops, then spells."""
+    return troop_names() + spell_names()
+
+
+def is_spell(name: str) -> bool:
+    return name in _load("spells.toml")
+
+
+def building_names(category: str | None = None) -> list[str]:
+    table = _load("buildings.toml")
+    return [n for n, raw in table.items() if category is None or raw["category"] == category]
+
+
+def defense_names() -> list[str]:
+    return building_names("defense")
+
+
+def trap_names() -> list[str]:
+    return building_names("trap")
+
+
+# ------------------------------------------------------------------ levels
+
+
 def max_level(kind: str, name: str) -> int:
-    table = _load("troops.toml" if kind == "troop" else "buildings.toml")
-    return len(table[name]["levels"])
+    """Highest level in the data files (kind: troop | spell | building)."""
+    return len(_load(_FILES[kind])[name]["levels"])
 
 
 @cache
 def troop(name: str, level: int = 1) -> TroopStats:
     raw = _load("troops.toml")[name]
-    lv = raw["levels"][min(level, len(raw["levels"])) - 1]
+    level = max(1, min(level, len(raw["levels"])))
+    lv = raw["levels"][level - 1]
+    attack_speed = float(raw["attack_speed"])
+    suicide = bool(raw["suicide"])
+    # For a suicide troop `dps` is the damage of its one explosion.
+    dps = float(lv["dps"])
+    targets = raw["targets"]
+    fav = float(raw.get("wall_damage_mult" if targets == "walls" else "favorite_damage_mult", 1.0))
     return TroopStats(
         name=name,
         level=level,
         hp=float(lv["hp"]),
-        dps=float(lv["dps"]),
+        dps=dps,
         housing=int(raw["housing"]),
-        speed=raw["speed"] * SPEED_TO_TILES,
+        speed=raw["speed_internal"] * INTERNAL_SPEED_TO_TILES,
         range=float(raw["range"]),
-        attack_speed=float(raw["attack_speed"]),
-        targets=raw["targets"],
+        attack_speed=attack_speed,
+        targets=targets,
         splash_radius=float(raw["splash_radius"]),
-        wall_damage_mult=float(raw["wall_damage_mult"]),
-        suicide=bool(raw["suicide"]),
+        wall_damage_mult=fav if targets == "walls" else 1.0,
+        suicide=suicide,
+        damage_per_hit=dps if suicide else dps * attack_speed,
+        flying=bool(raw.get("flying", False)),
+        favorite_damage_mult=fav,
+        death_damage=float(lv.get("death_damage", 0.0)),
+        death_radius=float(raw.get("death_radius", 0.0)),
+        barracks=int(raw.get("barracks", 1)),
+        lab=int(lv.get("lab", 0)),
     )
+
+
+@cache
+def spell(name: str, level: int = 1) -> SpellStats:
+    raw = _load("spells.toml")[name]
+    level = max(1, min(level, len(raw["levels"])))
+    lv = raw["levels"][level - 1]
+    return SpellStats(
+        name=name,
+        level=level,
+        housing=int(raw["housing"]),
+        effect=raw["effect"],
+        radius=float(raw["radius"]),
+        damage=float(lv["damage"]),
+        stun=float(raw.get("stun", 0.0)),
+        spell_factory=int(raw.get("spell_factory", 1)),
+        lab=int(lv.get("lab", 0)),
+    )
+
+
+def unit(name: str, level: int = 1) -> TroopStats | SpellStats:
+    return spell(name, level) if is_spell(name) else troop(name, level)
 
 
 @cache
 def building(name: str, level: int = 1) -> BuildingStats:
     raw = _load("buildings.toml")[name]
-    lv = raw["levels"][min(level, len(raw["levels"])) - 1]
+    level = max(1, min(level, len(raw["levels"])))
+    lv = raw["levels"][level - 1]
+    dps = float(lv.get("dps", 0.0))
+    attack_speed = float(raw.get("attack_speed", 0.0))
     return BuildingStats(
         name=name,
         level=level,
         category=raw["category"],
         size=int(raw["size"]),
-        hp=float(lv["hp"]),
-        dps=float(lv.get("dps", 0.0)),
+        hp=float(lv.get("hp", 0.0)),
+        dps=dps,
         range=float(raw.get("range", 0.0)),
         min_range=float(raw.get("min_range", 0.0)),
-        attack_speed=float(raw.get("attack_speed", 0.0)),
+        attack_speed=attack_speed,
         splash_radius=float(raw.get("splash_radius", 0.0)),
         hits_ground=bool(raw.get("hits_ground", False)),
         hits_air=bool(raw.get("hits_air", False)),
+        damage_per_hit=dps * attack_speed,
+        resource_target=bool(raw.get("resource_target", False)),
+        lightning_immune=bool(raw.get("lightning_immune", False)),
+        capacity=int(lv.get("capacity", 0)),
+        th=int(lv.get("th", 1)),
+        trigger_radius=float(raw.get("trigger_radius", 0.0)),
+        delay=float(raw.get("delay", 0.0)),
+        damage=float(lv.get("damage", 0.0)),
+        speed=float(raw.get("speed", 0.0)),
     )
+
+
+# -------------------------------------------------------------- town halls
+
+
+def th_levels() -> list[int]:
+    """Town hall levels the data files describe."""
+    return sorted(int(k[2:]) for k in _load("town_halls.toml"))
+
+
+def building_counts(th: int) -> dict[str, int]:
+    """How many of each building (walls included, traps not) a town hall allows."""
+    return dict(_load("town_halls.toml")[f"th{th}"].get("buildings", {}))
+
+
+def trap_counts(th: int) -> dict[str, int]:
+    return dict(_load("town_halls.toml")[f"th{th}"].get("traps", {}))
+
+
+@cache
+def building_level_at_th(name: str, th: int) -> int:
+    """Highest level of a building or trap at a town hall (0 = not available)."""
+    if name == "town_hall":
+        return min(th, max_level("building", name))
+    levels = _load("buildings.toml")[name]["levels"]
+    return sum(1 for lv in levels if lv.get("th", 1) <= th)
+
+
+@cache
+def troop_level_at_th(name: str, th: int) -> int:
+    """Highest level of a troop or spell at a town hall (0 = not unlocked):
+    limited by the barracks / spell factory and by the laboratory."""
+    if is_spell(name):
+        raw = _load("spells.toml")[name]
+        unlocked = building_level_at_th("spell_factory", th) >= raw.get("spell_factory", 1)
+    else:
+        raw = _load("troops.toml")[name]
+        unlocked = building_level_at_th("barracks", th) >= raw.get("barracks", 1)
+    if not unlocked:
+        return 0
+    lab = building_level_at_th("laboratory", th)
+    return sum(1 for lv in raw["levels"] if lv.get("lab", 0) <= lab)
+
+
+def units_at_th(th: int) -> list[str]:
+    """Troops and spells unlocked at a town hall."""
+    return [n for n in unit_names() if troop_level_at_th(n, th) > 0]
+
+
+def max_level_at_th(kind: str, name: str, th: int) -> int:
+    """`max_level` limited to what a town hall allows (kind: troop | spell | building)."""
+    if kind == "building":
+        return building_level_at_th(name, th)
+    return troop_level_at_th(name, th)
+
+
+def camp_capacity(th: int) -> int:
+    """Total troop housing space of a maxed set of army camps."""
+    n = building_counts(th).get("army_camp", 0)
+    lvl = building_level_at_th("army_camp", th)
+    return n * building("army_camp", lvl).capacity if n and lvl else 0
+
+
+def spell_capacity(th: int) -> int:
+    n = building_counts(th).get("spell_factory", 0)
+    lvl = building_level_at_th("spell_factory", th)
+    return building("spell_factory", lvl).capacity if n and lvl else 0
+
+
+def army_housing(army: dict[str, int]) -> tuple[int, int]:
+    """(troop housing, spell housing) an army uses."""
+    troops = sum(n * troop(k).housing for k, n in army.items() if not is_spell(k))
+    spells = sum(n * spell(k).housing for k, n in army.items() if is_spell(k))
+    return troops, spells
+
+
+def army_problems(army: dict[str, int], th: int) -> list[str]:
+    """Why an army could not be brought to an attack from this town hall
+    (empty list = it is a legal army)."""
+    out = []
+    for name, n in army.items():
+        if n > 0 and troop_level_at_th(name, th) == 0:
+            out.append(f"{name} is not unlocked at town hall {th}")
+    troops, spells = army_housing(army)
+    if troops > camp_capacity(th):
+        out.append(f"troops need {troops} housing space, camps hold {camp_capacity(th)}")
+    if spells > spell_capacity(th):
+        out.append(f"spells need {spells} housing space, the spell factory holds {spell_capacity(th)}")
+    return out

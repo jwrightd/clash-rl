@@ -1,17 +1,37 @@
-# Building definitions.
+# Building, wall and trap definitions (Home Village). Every number is from the
+# sources listed in SOURCES.md unless it is marked UNVERIFIED.
 #
-# category   town_hall | defense | wall | resource | other
-#            Everything except walls counts toward destruction %.
+# category   town_hall | defense | wall | resource | other | trap
+#            Everything except walls and traps counts toward destruction %.
 # size       footprint is size x size tiles
-# Defenses also have: dps, range, min_range, attack_speed, splash_radius,
-#            hits_ground, hits_air
-# `levels` is indexed from level 1. Values approximate early game levels.
+# resource_target   goblins prefer these and deal double damage to them
+# lightning_immune  the lightning spell does no damage to these
+# `levels` is indexed from level 1; levels[].th is the town hall level that allows it.
+#
+# Defenses:  range / min_range (tiles, from the defense's center), attack_speed
+#            (seconds between shots), splash_radius (tiles, 0 = single target),
+#            hits_ground / hits_air, levels[].dps (damage per shot = dps * attack_speed)
+# Traps:     hidden from the attacker, no footprint, no red zone, not scored.
+#            trigger_radius, delay (seconds from trigger to effect), splash_radius
+#            (damage radius), hits_ground / hits_air, levels[].damage, and for the
+#            spring trap levels[].capacity (largest housing space it can eject)
 
 [town_hall]
 category = "town_hall"
 size = 4
-levels = [{ hp = 450 }, { hp = 1600 }, { hp = 1850 }, { hp = 2100 }, { hp = 2400 }]
+resource_target = true
+lightning_immune = true
+levels = [
+  { hp = 400, th = 1 },
+  { hp = 800, th = 2 },
+  { hp = 1600, th = 3 },
+  { hp = 2000, th = 4 },
+  { hp = 2400, th = 5 },
+  { hp = 2800, th = 6 },
+]
 
+# Level 2: the level table says town hall 1, but a note on the Town Hall page says that
+# is only in the game files and normally cannot be done before town hall 2 (see SOURCES.md).
 [cannon]
 category = "defense"
 size = 3
@@ -22,11 +42,13 @@ splash_radius = 0.0
 hits_ground = true
 hits_air = false
 levels = [
-  { hp = 420, dps = 9 },
-  { hp = 470, dps = 11 },
-  { hp = 520, dps = 15 },
-  { hp = 570, dps = 19 },
-  { hp = 620, dps = 25 },
+  { hp = 300, dps = 7, th = 1 },
+  { hp = 360, dps = 10, th = 2 },
+  { hp = 420, dps = 13, th = 2 },
+  { hp = 500, dps = 17, th = 3 },
+  { hp = 600, dps = 23, th = 4 },
+  { hp = 660, dps = 30, th = 5 },
+  { hp = 730, dps = 40, th = 6 },
 ]
 
 [archer_tower]
@@ -34,15 +56,18 @@ category = "defense"
 size = 3
 range = 10.0
 min_range = 0.0
-attack_speed = 1.0
+attack_speed = 0.5
 splash_radius = 0.0
 hits_ground = true
 hits_air = true
 levels = [
-  { hp = 380, dps = 11 },
-  { hp = 420, dps = 15 },
-  { hp = 460, dps = 19 },
-  { hp = 500, dps = 25 },
+  { hp = 380, dps = 11, th = 2 },
+  { hp = 420, dps = 15, th = 2 },
+  { hp = 460, dps = 19, th = 3 },
+  { hp = 500, dps = 25, th = 4 },
+  { hp = 540, dps = 30, th = 5 },
+  { hp = 580, dps = 35, th = 5 },
+  { hp = 630, dps = 42, th = 6 },
 ]
 
 [mortar]
@@ -55,57 +80,248 @@ splash_radius = 1.5
 hits_ground = true
 hits_air = false
 levels = [
-  { hp = 400, dps = 4 },
-  { hp = 450, dps = 5 },
-  { hp = 500, dps = 6 },
+  { hp = 400, dps = 4, th = 3 },
+  { hp = 450, dps = 5, th = 4 },
+  { hp = 500, dps = 6, th = 5 },
+  { hp = 550, dps = 7, th = 6 },
+]
+
+[air_defense]
+category = "defense"
+size = 3
+range = 10.0
+min_range = 0.0
+attack_speed = 1.0
+splash_radius = 0.0
+hits_ground = false
+hits_air = true
+levels = [
+  { hp = 800, dps = 80, th = 4 },
+  { hp = 850, dps = 110, th = 4 },
+  { hp = 900, dps = 140, th = 5 },
+  { hp = 950, dps = 160, th = 6 },
+]
+
+[wizard_tower]
+category = "defense"
+size = 3
+range = 7.0
+min_range = 0.0
+attack_speed = 1.3
+splash_radius = 1.0
+hits_ground = true
+hits_air = true
+levels = [
+  { hp = 620, dps = 11, th = 5 },
+  { hp = 650, dps = 13, th = 5 },
+  { hp = 680, dps = 16, th = 6 },
 ]
 
 [wall]
 category = "wall"
 size = 1
-levels = [{ hp = 300 }, { hp = 500 }, { hp = 700 }, { hp = 900 }, { hp = 1400 }]
+levels = [
+  { hp = 100, th = 2 },
+  { hp = 200, th = 2 },
+  { hp = 400, th = 3 },
+  { hp = 800, th = 4 },
+  { hp = 1200, th = 5 },
+  { hp = 1800, th = 6 },
+]
 
 [gold_mine]
 category = "resource"
 size = 3
-levels = [{ hp = 400 }, { hp = 440 }, { hp = 480 }, { hp = 520 }, { hp = 560 }]
+resource_target = true
+levels = [
+  { hp = 75, th = 1 },
+  { hp = 150, th = 1 },
+  { hp = 300, th = 2 },
+  { hp = 400, th = 2 },
+  { hp = 500, th = 3 },
+  { hp = 550, th = 3 },
+  { hp = 600, th = 4 },
+  { hp = 660, th = 4 },
+  { hp = 720, th = 5 },
+  { hp = 780, th = 5 },
+]
 
 [elixir_collector]
 category = "resource"
 size = 3
-levels = [{ hp = 400 }, { hp = 440 }, { hp = 480 }, { hp = 520 }, { hp = 560 }]
+resource_target = true
+levels = [
+  { hp = 75, th = 1 },
+  { hp = 150, th = 1 },
+  { hp = 300, th = 2 },
+  { hp = 400, th = 2 },
+  { hp = 500, th = 3 },
+  { hp = 550, th = 3 },
+  { hp = 600, th = 4 },
+  { hp = 660, th = 4 },
+  { hp = 720, th = 5 },
+  { hp = 780, th = 5 },
+]
 
 [gold_storage]
 category = "resource"
 size = 3
-levels = [{ hp = 400 }, { hp = 600 }, { hp = 800 }, { hp = 1000 }]
+resource_target = true
+lightning_immune = true
+levels = [
+  { hp = 150, th = 1 },
+  { hp = 300, th = 2 },
+  { hp = 450, th = 2 },
+  { hp = 600, th = 3 },
+  { hp = 800, th = 3 },
+  { hp = 1000, th = 3 },
+  { hp = 1250, th = 4 },
+  { hp = 1500, th = 4 },
+  { hp = 1700, th = 5 },
+  { hp = 1900, th = 6 },
+]
 
 [elixir_storage]
 category = "resource"
 size = 3
-levels = [{ hp = 400 }, { hp = 600 }, { hp = 800 }, { hp = 1000 }]
+resource_target = true
+lightning_immune = true
+levels = [
+  { hp = 150, th = 1 },
+  { hp = 300, th = 2 },
+  { hp = 450, th = 2 },
+  { hp = 600, th = 3 },
+  { hp = 800, th = 3 },
+  { hp = 1000, th = 3 },
+  { hp = 1250, th = 4 },
+  { hp = 1500, th = 4 },
+  { hp = 1700, th = 5 },
+  { hp = 1900, th = 6 },
+]
 
+# Levels 2 and 3: marked "1*" in the level table, in the game files for town hall 1 but
+# impossible before town hall 2 (see SOURCES.md).
 [barracks]
 category = "other"
 size = 3
-levels = [{ hp = 250 }, { hp = 290 }, { hp = 330 }, { hp = 370 }]
+levels = [
+  { hp = 100, th = 1 },
+  { hp = 200, th = 2 },
+  { hp = 250, th = 2 },
+  { hp = 300, th = 2 },
+  { hp = 360, th = 3 },
+  { hp = 420, th = 4 },
+  { hp = 500, th = 5 },
+  { hp = 575, th = 6 },
+]
 
+# capacity = troop housing space per camp
 [army_camp]
 category = "other"
 size = 4
-levels = [{ hp = 250 }, { hp = 270 }, { hp = 290 }]
-
-[builder_hut]
-category = "other"
-size = 2
-levels = [{ hp = 250 }]
-
-[clan_castle]
-category = "other"
-size = 3
-levels = [{ hp = 1000 }]
+levels = [
+  { hp = 100, capacity = 20, th = 1 },
+  { hp = 150, capacity = 30, th = 2 },
+  { hp = 200, capacity = 35, th = 3 },
+  { hp = 250, capacity = 40, th = 4 },
+  { hp = 300, capacity = 45, th = 5 },
+  { hp = 330, capacity = 50, th = 6 },
+]
 
 [laboratory]
 category = "other"
 size = 3
-levels = [{ hp = 500 }, { hp = 550 }]
+levels = [
+  { hp = 500, th = 3 },
+  { hp = 550, th = 4 },
+  { hp = 600, th = 5 },
+  { hp = 650, th = 6 },
+]
+
+# capacity = spell housing space
+[spell_factory]
+category = "other"
+size = 3
+levels = [
+  { hp = 425, capacity = 2, th = 5 },
+  { hp = 470, capacity = 4, th = 6 },
+]
+
+# Counted as unlocked at town hall 3 (it can only be rebuilt earlier with bought elixir).
+[clan_castle]
+category = "other"
+size = 3
+resource_target = true
+lightning_immune = true
+levels = [
+  { hp = 600, th = 3 },
+  { hp = 1200, th = 4 },
+  { hp = 1800, th = 6 },
+]
+
+# Moved from town hall 7 to town hall 4 in the May 26, 2026 update.
+[hero_hall]
+category = "other"
+size = 4
+levels = [
+  { hp = 800, th = 4 },
+]
+
+[builder_hut]
+category = "other"
+size = 2
+levels = [
+  { hp = 250, th = 1 },
+]
+
+# ---------------------------------------------------------------- traps
+
+# The stat table says trigger radius 1.5 tiles; the page text says "within 1 tile".
+# The table value is used.
+[bomb]
+category = "trap"
+size = 1
+trigger_radius = 1.5
+delay = 1.5
+splash_radius = 3.0
+hits_ground = true
+hits_air = false
+levels = [
+  { damage = 20, th = 3 },
+  { damage = 24, th = 3 },
+  { damage = 29, th = 5 },
+]
+
+# Ejects ONE troop: the one with the most housing space inside the trigger radius,
+# if it fits the capacity (October 6, 2025 rework). A troop too big for the
+# capacity takes `damage` instead.
+# delay: the source only says "a short activation delay" that speed-32 troops outrun
+# and speed-24 troops can sometimes avoid; 0.6 s fits both with a 1-tile radius.
+[spring_trap]
+category = "trap"
+size = 1
+trigger_radius = 1.0
+delay = 0.6  # UNVERIFIED (derived from the description, see above)
+splash_radius = 0.0
+hits_ground = true
+hits_air = false
+levels = [
+  { capacity = 10, damage = 0, th = 4 },
+]
+
+# Rises and flies at the nearest air troop, then explodes.
+# delay (time to rise) and speed (tiles per second) are not in the source.
+[air_bomb]
+category = "trap"
+size = 1
+trigger_radius = 4.0
+delay = 0.0  # UNVERIFIED (simplest choice)
+speed = 3.0  # UNVERIFIED (known only to be slower than a speed-32 troop, i.e. < 4)
+splash_radius = 3.0
+hits_ground = false
+hits_air = true
+levels = [
+  { damage = 100, th = 5 },
+  { damage = 120, th = 5 },
+]
+

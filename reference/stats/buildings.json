@@ -1,0 +1,1132 @@
+{
+  "schema_version": 1,
+  "category": "buildings",
+  "retrieved": "2026-12-15",
+  "game_update": {
+    "stated_by_source": true,
+    "version": "Version 19",
+    "update_date": "2026-11-16",
+    "note": "Newest entry of the wiki's Version History page when retrieved (Town Hall 19 update). Individual stat pages do not state a game version; their last-edit timestamps are in `sources`.",
+    "source": "https://clashofclans.fandom.com/wiki/Version_History"
+  },
+  "sources": [
+    {"id": "wiki:Army_Camp/Home_Village", "url": "https://clashofclans.fandom.com/wiki/Army_Camp/Home_Village", "revision_id": 626619, "revision_timestamp": "2026-11-19T15:38:59Z"},
+    {"id": "wiki:B.O.B's_Hut", "url": "https://clashofclans.fandom.com/wiki/B.O.B's_Hut", "revision_id": 624826, "revision_timestamp": "2026-07-27T05:30:39Z"},
+    {"id": "wiki:Barracks", "url": "https://clashofclans.fandom.com/wiki/Barracks", "revision_id": 626620, "revision_timestamp": "2026-11-19T15:39:42Z"},
+    {"id": "wiki:Blacksmith", "url": "https://clashofclans.fandom.com/wiki/Blacksmith", "revision_id": 627095, "revision_timestamp": "2026-12-10T20:10:24Z"},
+    {"id": "wiki:Builder's_Hut", "url": "https://clashofclans.fandom.com/wiki/Builder's_Hut", "revision_id": 626797, "revision_timestamp": "2026-11-26T10:05:47Z"},
+    {"id": "wiki:Clan_Castle", "url": "https://clashofclans.fandom.com/wiki/Clan_Castle", "revision_id": 626623, "revision_timestamp": "2026-11-19T15:42:56Z"},
+    {"id": "wiki:Dark_Barracks", "url": "https://clashofclans.fandom.com/wiki/Dark_Barracks", "revision_id": 626754, "revision_timestamp": "2026-11-25T01:01:09Z"},
+    {"id": "wiki:Dark_Elixir_Drill", "url": "https://clashofclans.fandom.com/wiki/Dark_Elixir_Drill", "revision_id": 626785, "revision_timestamp": "2026-11-26T09:54:45Z"},
+    {"id": "wiki:Dark_Elixir_Storage", "url": "https://clashofclans.fandom.com/wiki/Dark_Elixir_Storage", "revision_id": 626678, "revision_timestamp": "2026-11-21T02:00:05Z"},
+    {"id": "wiki:Dark_Spell_Factory", "url": "https://clashofclans.fandom.com/wiki/Dark_Spell_Factory", "revision_id": 626593, "revision_timestamp": "2026-11-19T15:05:48Z"},
+    {"id": "wiki:Elixir_Collector/Home_Village", "url": "https://clashofclans.fandom.com/wiki/Elixir_Collector/Home_Village", "revision_id": 626637, "revision_timestamp": "2026-11-19T16:12:08Z"},
+    {"id": "wiki:Elixir_Storage/Home_Village", "url": "https://clashofclans.fandom.com/wiki/Elixir_Storage/Home_Village", "revision_id": 626675, "revision_timestamp": "2026-11-21T01:54:24Z"},
+    {"id": "wiki:Gold_Mine/Home_Village", "url": "https://clashofclans.fandom.com/wiki/Gold_Mine/Home_Village", "revision_id": 626636, "revision_timestamp": "2026-11-19T16:11:51Z"},
+    {"id": "wiki:Gold_Storage/Home_Village", "url": "https://clashofclans.fandom.com/wiki/Gold_Storage/Home_Village", "revision_id": 626625, "revision_timestamp": "2026-11-19T15:44:40Z"},
+    {"id": "wiki:Helper_Hut", "url": "https://clashofclans.fandom.com/wiki/Helper_Hut", "revision_id": 626123, "revision_timestamp": "2026-11-14T12:56:06Z"},
+    {"id": "wiki:Hero_Hall", "url": "https://clashofclans.fandom.com/wiki/Hero_Hall", "revision_id": 626892, "revision_timestamp": "2026-11-27T23:49:50Z"},
+    {"id": "wiki:Laboratory", "url": "https://clashofclans.fandom.com/wiki/Laboratory", "revision_id": 626315, "revision_timestamp": "2026-11-16T08:09:56Z"},
+    {"id": "wiki:Spell_Factory", "url": "https://clashofclans.fandom.com/wiki/Spell_Factory", "revision_id": 626592, "revision_timestamp": "2026-11-19T15:04:50Z"},
+    {"id": "wiki:Squad_Barracks", "url": "https://clashofclans.fandom.com/wiki/Squad_Barracks", "revision_id": 626880, "revision_timestamp": "2026-11-27T22:22:56Z"},
+    {"id": "wiki:Town_Hall", "url": "https://clashofclans.fandom.com/wiki/Town_Hall", "revision_id": 626898, "revision_timestamp": "2026-11-28T00:16:52Z"},
+    {"id": "wiki:Wall/Home_Village", "url": "https://clashofclans.fandom.com/wiki/Wall/Home_Village", "revision_id": 626630, "revision_timestamp": "2026-11-19T15:53:28Z"}
+  ],
+  "cross_check": {
+    "second_source": {"id": "coc.py:static_data", "url": "https://github.com/mathsman5133/coc.py/blob/master/coc/static/static_data.json", "commit_date": "2025-12-01", "note": "Game-file extract shipped with the coc.py library; about one year older than the wiki data."},
+    "note": "Entries carry a cross_check block only where a compared value differs."
+  },
+  "entries": {
+    "town_hall": {
+      "name": "town_hall",
+      "display_name": "Town Hall",
+      "category": "town_hall",
+      "verified": true,
+      "sources": ["wiki:Town_Hall"],
+      "size": 4,
+      "counts_toward_destruction": true,
+      "levels": [
+        {"level": 1, "hp": 400, "town_hall_required": 1},
+        {"level": 2, "hp": 800, "town_hall_required": 1},
+        {"level": 3, "hp": 1600, "town_hall_required": 2},
+        {"level": 4, "hp": 2000, "town_hall_required": 3},
+        {"level": 5, "hp": 2400, "town_hall_required": 4},
+        {"level": 6, "hp": 2800, "town_hall_required": 5},
+        {"level": 7, "hp": 3300, "town_hall_required": 6},
+        {"level": 8, "hp": 3900, "town_hall_required": 7},
+        {"level": 9, "hp": 4600, "town_hall_required": 8},
+        {"level": 10, "hp": 5500, "town_hall_required": 9},
+        {"level": 11, "hp": 6800, "town_hall_required": 10},
+        {"level": 12, "hp": 7500, "town_hall_required": 11},
+        {"level": 13, "hp": 8200, "town_hall_required": 12},
+        {"level": 14, "hp": 8900, "town_hall_required": 13},
+        {"level": 15, "hp": 9600, "town_hall_required": 14},
+        {"level": 16, "hp": 10000, "town_hall_required": 15},
+        {"level": 17, "hp": 10400, "town_hall_required": 16},
+        {"level": 18, "hp": 10800, "town_hall_required": 17},
+        {"level": 19, "hp": 11200, "town_hall_required": 18}
+      ],
+      "weapon": {"min_level": 12, "max_level": 17},
+      "notes": [
+        "No weapon below level 12: it is a plain building with hitpoints only (weaponized at levels 12 to 17).",
+        "Also acts as a resource storage; like other storages it takes no damage from Lightning Spells.",
+        "town_hall_required for level N is N-1 (you upgrade the Town Hall itself)."
+      ],
+      "unlock_town_hall": 1
+    },
+    "wall": {
+      "name": "wall",
+      "display_name": "Wall",
+      "category": "wall",
+      "verified": true,
+      "sources": ["wiki:Wall/Home_Village"],
+      "size": 1,
+      "counts_toward_destruction": false,
+      "levels": [
+        {"level": 1, "hp": 100, "town_hall_required": 2},
+        {"level": 2, "hp": 200, "town_hall_required": 2},
+        {"level": 3, "hp": 400, "town_hall_required": 3},
+        {"level": 4, "hp": 800, "town_hall_required": 4},
+        {"level": 5, "hp": 1200, "town_hall_required": 5},
+        {"level": 6, "hp": 1800, "town_hall_required": 6},
+        {"level": 7, "hp": 2400, "town_hall_required": 7},
+        {"level": 8, "hp": 3000, "town_hall_required": 8},
+        {"level": 9, "hp": 3500, "town_hall_required": 9},
+        {"level": 10, "hp": 4000, "town_hall_required": 9},
+        {"level": 11, "hp": 5000, "town_hall_required": 10},
+        {"level": 12, "hp": 7000, "town_hall_required": 11},
+        {"level": 13, "hp": 8000, "town_hall_required": 12},
+        {"level": 14, "hp": 9000, "town_hall_required": 13},
+        {"level": 15, "hp": 10000, "town_hall_required": 14},
+        {"level": 16, "hp": 11000, "town_hall_required": 15},
+        {"level": 17, "hp": 12000, "town_hall_required": 16},
+        {"level": 18, "hp": 13000, "town_hall_required": 17},
+        {"level": 19, "hp": 14000, "town_hall_required": 18},
+        {"level": 20, "hp": 15000, "town_hall_required": 19}
+      ],
+      "unlock_town_hall": 2,
+      "recent_changes": [
+        {"date": "2025-06-30", "summary": "hp lowered at levels 13-18 (level 13: 9000 -> 8000 ... level 18: 15500 -> 13000)."}
+      ]
+    },
+    "gold_mine": {
+      "name": "gold_mine",
+      "display_name": "Gold Mine",
+      "category": "resource",
+      "verified": true,
+      "sources": ["wiki:Gold_Mine/Home_Village"],
+      "size": 3,
+      "role": "collector",
+      "counts_toward_destruction": true,
+      "levels": [
+        {"level": 1, "capacity": 1000, "hp": 75, "town_hall_required": 1},
+        {"level": 2, "capacity": 2000, "hp": 150, "town_hall_required": 1},
+        {"level": 3, "capacity": 3000, "hp": 300, "town_hall_required": 2},
+        {"level": 4, "capacity": 5000, "hp": 400, "town_hall_required": 2},
+        {"level": 5, "capacity": 10000, "hp": 500, "town_hall_required": 3},
+        {"level": 6, "capacity": 20000, "hp": 550, "town_hall_required": 3},
+        {"level": 7, "capacity": 30000, "hp": 600, "town_hall_required": 4},
+        {"level": 8, "capacity": 50000, "hp": 660, "town_hall_required": 4},
+        {"level": 9, "capacity": 75000, "hp": 720, "town_hall_required": 5},
+        {"level": 10, "capacity": 100000, "hp": 780, "town_hall_required": 5},
+        {"level": 11, "capacity": 150000, "hp": 860, "town_hall_required": 7},
+        {"level": 12, "capacity": 200000, "hp": 960, "town_hall_required": 8},
+        {"level": 13, "capacity": 250000, "hp": 1080, "town_hall_required": 10},
+        {"level": 14, "capacity": 300000, "hp": 1180, "town_hall_required": 11},
+        {"level": 15, "capacity": 350000, "hp": 1280, "town_hall_required": 12},
+        {"level": 16, "capacity": 385000, "hp": 1350, "town_hall_required": 14},
+        {"level": 17, "capacity": 420000, "hp": 1400, "town_hall_required": 16},
+        {"level": 18, "capacity": 455000, "hp": 1450, "town_hall_required": 18}
+      ],
+      "unlock_town_hall": 1,
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {"field": "town_hall_required", "reference": 1, "second_source": 2, "level": 2, "status": "unresolved", "note": "The wiki lists this level as available one Town Hall earlier than the game-file snapshot. Only matters at Town Hall 1-2."}
+        ]
+      }
+    },
+    "elixir_collector": {
+      "name": "elixir_collector",
+      "display_name": "Elixir Collector",
+      "category": "resource",
+      "verified": true,
+      "sources": ["wiki:Elixir_Collector/Home_Village"],
+      "size": 3,
+      "role": "collector",
+      "counts_toward_destruction": true,
+      "levels": [
+        {"level": 1, "capacity": 1000, "hp": 75, "town_hall_required": 1},
+        {"level": 2, "capacity": 2000, "hp": 150, "town_hall_required": 1},
+        {"level": 3, "capacity": 3000, "hp": 300, "town_hall_required": 2},
+        {"level": 4, "capacity": 5000, "hp": 400, "town_hall_required": 2},
+        {"level": 5, "capacity": 10000, "hp": 500, "town_hall_required": 3},
+        {"level": 6, "capacity": 20000, "hp": 550, "town_hall_required": 3},
+        {"level": 7, "capacity": 30000, "hp": 600, "town_hall_required": 4},
+        {"level": 8, "capacity": 50000, "hp": 660, "town_hall_required": 4},
+        {"level": 9, "capacity": 75000, "hp": 720, "town_hall_required": 5},
+        {"level": 10, "capacity": 100000, "hp": 780, "town_hall_required": 5},
+        {"level": 11, "capacity": 150000, "hp": 860, "town_hall_required": 7},
+        {"level": 12, "capacity": 200000, "hp": 960, "town_hall_required": 8},
+        {"level": 13, "capacity": 250000, "hp": 1080, "town_hall_required": 10},
+        {"level": 14, "capacity": 300000, "hp": 1180, "town_hall_required": 11},
+        {"level": 15, "capacity": 350000, "hp": 1280, "town_hall_required": 12},
+        {"level": 16, "capacity": 385000, "hp": 1350, "town_hall_required": 14},
+        {"level": 17, "capacity": 420000, "hp": 1400, "town_hall_required": 16},
+        {"level": 18, "capacity": 455000, "hp": 1450, "town_hall_required": 18}
+      ],
+      "unlock_town_hall": 1,
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {"field": "town_hall_required", "reference": 1, "second_source": 2, "level": 2, "status": "unresolved", "note": "The wiki lists this level as available one Town Hall earlier than the game-file snapshot. Only matters at Town Hall 1-2."}
+        ]
+      }
+    },
+    "dark_elixir_drill": {
+      "name": "dark_elixir_drill",
+      "display_name": "Dark Elixir Drill",
+      "category": "resource",
+      "verified": true,
+      "sources": ["wiki:Dark_Elixir_Drill"],
+      "size": 3,
+      "role": "collector",
+      "counts_toward_destruction": true,
+      "levels": [
+        {"level": 1, "capacity": 160, "hp": 800, "town_hall_required": 7},
+        {"level": 2, "capacity": 300, "hp": 860, "town_hall_required": 7},
+        {"level": 3, "capacity": 540, "hp": 920, "town_hall_required": 7},
+        {"level": 4, "capacity": 840, "hp": 980, "town_hall_required": 9},
+        {"level": 5, "capacity": 1280, "hp": 1060, "town_hall_required": 9},
+        {"level": 6, "capacity": 1800, "hp": 1160, "town_hall_required": 9},
+        {"level": 7, "capacity": 2400, "hp": 1280, "town_hall_required": 10},
+        {"level": 8, "capacity": 3000, "hp": 1380, "town_hall_required": 11},
+        {"level": 9, "capacity": 3600, "hp": 1480, "town_hall_required": 12},
+        {"level": 10, "capacity": 4200, "hp": 1550, "town_hall_required": 14},
+        {"level": 11, "capacity": 4600, "hp": 1600, "town_hall_required": 16},
+        {"level": 12, "capacity": 5060, "hp": 1650, "town_hall_required": 18}
+      ],
+      "unlock_town_hall": 7
+    },
+    "gold_storage": {
+      "name": "gold_storage",
+      "display_name": "Gold Storage",
+      "category": "resource",
+      "verified": true,
+      "sources": ["wiki:Gold_Storage/Home_Village"],
+      "size": 3,
+      "role": "storage",
+      "counts_toward_destruction": true,
+      "levels": [
+        {"level": 1, "capacity": 1500, "hp": 150, "town_hall_required": 1},
+        {"level": 2, "capacity": 3000, "hp": 300, "town_hall_required": 2},
+        {"level": 3, "capacity": 6000, "hp": 450, "town_hall_required": 2},
+        {"level": 4, "capacity": 12000, "hp": 600, "town_hall_required": 3},
+        {"level": 5, "capacity": 25000, "hp": 800, "town_hall_required": 3},
+        {"level": 6, "capacity": 45000, "hp": 1000, "town_hall_required": 3},
+        {"level": 7, "capacity": 100000, "hp": 1250, "town_hall_required": 4},
+        {"level": 8, "capacity": 225000, "hp": 1500, "town_hall_required": 4},
+        {"level": 9, "capacity": 450000, "hp": 1700, "town_hall_required": 5},
+        {"level": 10, "capacity": 850000, "hp": 1900, "town_hall_required": 6},
+        {"level": 11, "capacity": 1750000, "hp": 2100, "town_hall_required": 7},
+        {"level": 12, "capacity": 2000000, "hp": 2500, "town_hall_required": 11},
+        {"level": 13, "capacity": 3000000, "hp": 2900, "town_hall_required": 12},
+        {"level": 14, "capacity": 4000000, "hp": 3300, "town_hall_required": 13},
+        {"level": 15, "capacity": 4500000, "hp": 3700, "town_hall_required": 14},
+        {"level": 16, "capacity": 5000000, "hp": 3900, "town_hall_required": 15},
+        {"level": 17, "capacity": 5500000, "hp": 4050, "town_hall_required": 16},
+        {"level": 18, "capacity": 6000000, "hp": 4200, "town_hall_required": 17},
+        {"level": 19, "capacity": 6500000, "hp": 4300, "town_hall_required": 18},
+        {"level": 20, "capacity": 7000000, "hp": 4400, "town_hall_required": 19}
+      ],
+      "unlock_town_hall": 1
+    },
+    "elixir_storage": {
+      "name": "elixir_storage",
+      "display_name": "Elixir Storage",
+      "category": "resource",
+      "verified": true,
+      "sources": ["wiki:Elixir_Storage/Home_Village"],
+      "size": 3,
+      "role": "storage",
+      "counts_toward_destruction": true,
+      "levels": [
+        {"level": 1, "capacity": 1500, "hp": 150, "town_hall_required": 1},
+        {"level": 2, "capacity": 3000, "hp": 300, "town_hall_required": 2},
+        {"level": 3, "capacity": 6000, "hp": 450, "town_hall_required": 2},
+        {"level": 4, "capacity": 12000, "hp": 600, "town_hall_required": 3},
+        {"level": 5, "capacity": 25000, "hp": 800, "town_hall_required": 3},
+        {"level": 6, "capacity": 45000, "hp": 1000, "town_hall_required": 3},
+        {"level": 7, "capacity": 100000, "hp": 1250, "town_hall_required": 4},
+        {"level": 8, "capacity": 225000, "hp": 1500, "town_hall_required": 4},
+        {"level": 9, "capacity": 450000, "hp": 1700, "town_hall_required": 5},
+        {"level": 10, "capacity": 850000, "hp": 1900, "town_hall_required": 6},
+        {"level": 11, "capacity": 1750000, "hp": 2100, "town_hall_required": 7},
+        {"level": 12, "capacity": 2000000, "hp": 2500, "town_hall_required": 11},
+        {"level": 13, "capacity": 3000000, "hp": 2900, "town_hall_required": 12},
+        {"level": 14, "capacity": 4000000, "hp": 3300, "town_hall_required": 13},
+        {"level": 15, "capacity": 4500000, "hp": 3700, "town_hall_required": 14},
+        {"level": 16, "capacity": 5000000, "hp": 3900, "town_hall_required": 15},
+        {"level": 17, "capacity": 5500000, "hp": 4050, "town_hall_required": 16},
+        {"level": 18, "capacity": 6000000, "hp": 4200, "town_hall_required": 17},
+        {"level": 19, "capacity": 6500000, "hp": 4300, "town_hall_required": 18},
+        {"level": 20, "capacity": 7000000, "hp": 4400, "town_hall_required": 19}
+      ],
+      "unlock_town_hall": 1
+    },
+    "dark_elixir_storage": {
+      "name": "dark_elixir_storage",
+      "display_name": "Dark Elixir Storage",
+      "category": "resource",
+      "verified": true,
+      "sources": ["wiki:Dark_Elixir_Storage"],
+      "size": 3,
+      "role": "storage",
+      "counts_toward_destruction": true,
+      "levels": [
+        {"level": 1, "capacity": 10000, "hp": 2000, "town_hall_required": 7},
+        {"level": 2, "capacity": 17500, "hp": 2200, "town_hall_required": 7},
+        {"level": 3, "capacity": 40000, "hp": 2400, "town_hall_required": 8},
+        {"level": 4, "capacity": 75000, "hp": 2600, "town_hall_required": 8},
+        {"level": 5, "capacity": 140000, "hp": 2900, "town_hall_required": 9},
+        {"level": 6, "capacity": 180000, "hp": 3200, "town_hall_required": 9},
+        {"level": 7, "capacity": 220000, "hp": 3500, "town_hall_required": 12},
+        {"level": 8, "capacity": 280000, "hp": 3800, "town_hall_required": 13},
+        {"level": 9, "capacity": 330000, "hp": 4100, "town_hall_required": 14},
+        {"level": 10, "capacity": 360000, "hp": 4300, "town_hall_required": 15},
+        {"level": 11, "capacity": 390000, "hp": 4500, "town_hall_required": 16},
+        {"level": 12, "capacity": 420000, "hp": 4700, "town_hall_required": 17},
+        {"level": 13, "capacity": 450000, "hp": 4800, "town_hall_required": 18},
+        {"level": 14, "capacity": 480000, "hp": 4900, "town_hall_required": 19}
+      ],
+      "unlock_town_hall": 7
+    },
+    "army_camp": {
+      "name": "army_camp",
+      "display_name": "Army Camp",
+      "category": "other",
+      "verified": true,
+      "sources": ["wiki:Army_Camp/Home_Village"],
+      "size": 4,
+      "role": "army",
+      "counts_toward_destruction": true,
+      "levels": [
+        {"level": 1, "troop_capacity": 20, "hp": 100, "town_hall_required": 1},
+        {"level": 2, "troop_capacity": 30, "hp": 150, "town_hall_required": 2},
+        {"level": 3, "troop_capacity": 35, "hp": 200, "town_hall_required": 3},
+        {"level": 4, "troop_capacity": 40, "hp": 250, "town_hall_required": 4},
+        {"level": 5, "troop_capacity": 45, "hp": 300, "town_hall_required": 5},
+        {"level": 6, "troop_capacity": 50, "hp": 330, "town_hall_required": 6},
+        {"level": 7, "troop_capacity": 55, "hp": 400, "town_hall_required": 9},
+        {"level": 8, "troop_capacity": 60, "hp": 500, "town_hall_required": 10},
+        {"level": 9, "troop_capacity": 65, "hp": 600, "town_hall_required": 11},
+        {"level": 10, "troop_capacity": 70, "hp": 700, "town_hall_required": 12},
+        {"level": 11, "troop_capacity": 75, "hp": 800, "town_hall_required": 13},
+        {"level": 12, "troop_capacity": 80, "hp": 850, "town_hall_required": 15},
+        {"level": 13, "troop_capacity": 85, "hp": 900, "town_hall_required": 17},
+        {"level": 14, "troop_capacity": 88, "hp": 950, "town_hall_required": 18}
+      ],
+      "unlock_town_hall": 1
+    },
+    "barracks": {
+      "name": "barracks",
+      "display_name": "Barracks",
+      "category": "other",
+      "verified": true,
+      "sources": ["wiki:Barracks"],
+      "size": 3,
+      "role": "army",
+      "counts_toward_destruction": true,
+      "levels": [
+        {
+          "level": 1,
+          "unlocks": ["barbarian"],
+          "hp": 100,
+          "town_hall_required": 1
+        },
+        {
+          "level": 2,
+          "unlocks": ["archer"],
+          "hp": 200,
+          "town_hall_required": 1
+        },
+        {
+          "level": 3,
+          "unlocks": ["giant"],
+          "hp": 250,
+          "town_hall_required": 1
+        },
+        {
+          "level": 4,
+          "unlocks": ["goblin"],
+          "hp": 300,
+          "town_hall_required": 2
+        },
+        {
+          "level": 5,
+          "unlocks": ["wall_breaker"],
+          "hp": 360,
+          "town_hall_required": 3
+        },
+        {
+          "level": 6,
+          "unlocks": ["balloon"],
+          "hp": 420,
+          "town_hall_required": 4
+        },
+        {
+          "level": 7,
+          "unlocks": ["wizard"],
+          "hp": 500,
+          "town_hall_required": 5
+        },
+        {
+          "level": 8,
+          "unlocks": ["healer"],
+          "hp": 575,
+          "town_hall_required": 6
+        },
+        {
+          "level": 9,
+          "unlocks": ["dragon"],
+          "hp": 650,
+          "town_hall_required": 7
+        },
+        {
+          "level": 10,
+          "unlocks": ["pekka"],
+          "hp": 730,
+          "town_hall_required": 8
+        },
+        {
+          "level": 11,
+          "unlocks": ["baby_dragon"],
+          "hp": 810,
+          "town_hall_required": 9
+        },
+        {
+          "level": 12,
+          "unlocks": ["miner"],
+          "hp": 900,
+          "town_hall_required": 10
+        },
+        {
+          "level": 13,
+          "unlocks": ["electro_dragon"],
+          "hp": 980,
+          "town_hall_required": 11
+        },
+        {
+          "level": 14,
+          "unlocks": ["yeti"],
+          "hp": 1050,
+          "town_hall_required": 12
+        },
+        {
+          "level": 15,
+          "unlocks": ["dragon_rider"],
+          "hp": 1150,
+          "town_hall_required": 13
+        },
+        {
+          "level": 16,
+          "unlocks": ["electro_titan"],
+          "hp": 1250,
+          "town_hall_required": 14
+        },
+        {
+          "level": 17,
+          "unlocks": ["root_rider"],
+          "hp": 1350,
+          "town_hall_required": 15
+        },
+        {
+          "level": 18,
+          "unlocks": ["thrower"],
+          "hp": 1450,
+          "town_hall_required": 16
+        },
+        {
+          "level": 19,
+          "unlocks": ["meteor_golem"],
+          "hp": 1520,
+          "town_hall_required": 17
+        }
+      ],
+      "unlock_town_hall": 1,
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {"field": "town_hall_required", "reference": 1, "second_source": 2, "level": 2, "status": "unresolved", "note": "The wiki lists this level as available one Town Hall earlier than the game-file snapshot. Only matters at Town Hall 1-2."},
+          {"field": "town_hall_required", "reference": 1, "second_source": 2, "level": 3, "status": "unresolved", "note": "The wiki lists this level as available one Town Hall earlier than the game-file snapshot. Only matters at Town Hall 1-2."}
+        ]
+      }
+    },
+    "dark_barracks": {
+      "name": "dark_barracks",
+      "display_name": "Dark Barracks",
+      "category": "other",
+      "verified": true,
+      "sources": ["wiki:Dark_Barracks"],
+      "size": 3,
+      "role": "army",
+      "counts_toward_destruction": true,
+      "levels": [
+        {
+          "level": 1,
+          "unlocks": ["minion"],
+          "hp": 500,
+          "town_hall_required": 7
+        },
+        {
+          "level": 2,
+          "unlocks": ["hog_rider"],
+          "hp": 550,
+          "town_hall_required": 7
+        },
+        {
+          "level": 3,
+          "unlocks": ["valkyrie"],
+          "hp": 600,
+          "town_hall_required": 8
+        },
+        {
+          "level": 4,
+          "unlocks": ["golem"],
+          "hp": 650,
+          "town_hall_required": 8
+        },
+        {
+          "level": 5,
+          "unlocks": ["witch"],
+          "hp": 700,
+          "town_hall_required": 9
+        },
+        {
+          "level": 6,
+          "unlocks": ["lava_hound"],
+          "hp": 750,
+          "town_hall_required": 9
+        },
+        {
+          "level": 7,
+          "unlocks": ["bowler"],
+          "hp": 800,
+          "town_hall_required": 10
+        },
+        {
+          "level": 8,
+          "unlocks": ["ice_golem"],
+          "hp": 850,
+          "town_hall_required": 11
+        },
+        {
+          "level": 9,
+          "unlocks": ["headhunter"],
+          "hp": 900,
+          "town_hall_required": 12
+        },
+        {
+          "level": 10,
+          "unlocks": ["apprentice_warden"],
+          "hp": 950,
+          "town_hall_required": 13
+        },
+        {
+          "level": 11,
+          "unlocks": ["druid"],
+          "hp": 1000,
+          "town_hall_required": 14
+        },
+        {
+          "level": 12,
+          "unlocks": ["furnace"],
+          "hp": 1050,
+          "town_hall_required": 15
+        },
+        {
+          "level": 13,
+          "unlocks": ["ruin_witch"],
+          "hp": 1100,
+          "town_hall_required": 16
+        }
+      ],
+      "unlock_town_hall": 7
+    },
+    "laboratory": {
+      "name": "laboratory",
+      "display_name": "Laboratory",
+      "category": "other",
+      "verified": true,
+      "sources": ["wiki:Laboratory"],
+      "size": 3,
+      "role": "army",
+      "counts_toward_destruction": true,
+      "levels": [
+        {"level": 1, "hp": 500, "town_hall_required": 3},
+        {"level": 2, "hp": 550, "town_hall_required": 4},
+        {"level": 3, "hp": 600, "town_hall_required": 5},
+        {"level": 4, "hp": 650, "town_hall_required": 6},
+        {"level": 5, "hp": 700, "town_hall_required": 7},
+        {"level": 6, "hp": 750, "town_hall_required": 8},
+        {"level": 7, "hp": 830, "town_hall_required": 9},
+        {"level": 8, "hp": 950, "town_hall_required": 10},
+        {"level": 9, "hp": 1070, "town_hall_required": 11},
+        {"level": 10, "hp": 1140, "town_hall_required": 12},
+        {"level": 11, "hp": 1210, "town_hall_required": 13},
+        {"level": 12, "hp": 1280, "town_hall_required": 14},
+        {"level": 13, "hp": 1350, "town_hall_required": 15},
+        {"level": 14, "hp": 1400, "town_hall_required": 16},
+        {"level": 15, "hp": 1450, "town_hall_required": 17},
+        {"level": 16, "hp": 1500, "town_hall_required": 18},
+        {"level": 17, "hp": 1550, "town_hall_required": 19}
+      ],
+      "unlock_town_hall": 3
+    },
+    "spell_factory": {
+      "name": "spell_factory",
+      "display_name": "Spell Factory",
+      "category": "other",
+      "verified": true,
+      "sources": ["wiki:Spell_Factory"],
+      "size": 3,
+      "role": "army",
+      "counts_toward_destruction": true,
+      "levels": [
+        {
+          "level": 1,
+          "hp": 425,
+          "unlocks": ["lightning_spell"],
+          "spell_capacity": 2,
+          "town_hall_required": 5
+        },
+        {
+          "level": 2,
+          "hp": 470,
+          "unlocks": ["healing_spell"],
+          "spell_capacity": 4,
+          "town_hall_required": 6
+        },
+        {
+          "level": 3,
+          "hp": 520,
+          "unlocks": ["rage_spell"],
+          "spell_capacity": 6,
+          "town_hall_required": 7
+        },
+        {
+          "level": 4,
+          "hp": 600,
+          "unlocks": ["jump_spell", "freeze_spell"],
+          "spell_capacity": 8,
+          "town_hall_required": 9
+        },
+        {
+          "level": 5,
+          "hp": 720,
+          "unlocks": ["clone_spell"],
+          "spell_capacity": 10,
+          "town_hall_required": 10
+        },
+        {
+          "level": 6,
+          "hp": 840,
+          "unlocks": ["invisibility_spell"],
+          "spell_capacity": 10,
+          "town_hall_required": 11
+        },
+        {
+          "level": 7,
+          "hp": 960,
+          "unlocks": ["recall_spell"],
+          "spell_capacity": 10,
+          "town_hall_required": 13
+        },
+        {
+          "level": 8,
+          "hp": 1080,
+          "unlocks": ["revive_spell"],
+          "spell_capacity": 10,
+          "town_hall_required": 15
+        },
+        {
+          "level": 9,
+          "hp": 1150,
+          "unlocks": ["totem_spell"],
+          "spell_capacity": 10,
+          "town_hall_required": 16
+        },
+        {
+          "level": 10,
+          "hp": 1220,
+          "unlocks": ["heroic_spell"],
+          "spell_capacity": 10,
+          "town_hall_required": 17
+        }
+      ],
+      "unlock_town_hall": 5
+    },
+    "dark_spell_factory": {
+      "name": "dark_spell_factory",
+      "display_name": "Dark Spell Factory",
+      "category": "other",
+      "verified": true,
+      "sources": ["wiki:Dark_Spell_Factory"],
+      "size": 3,
+      "role": "army",
+      "counts_toward_destruction": true,
+      "levels": [
+        {
+          "level": 1,
+          "hp": 600,
+          "unlocks": ["poison_spell"],
+          "spell_capacity": 1,
+          "town_hall_required": 8
+        },
+        {
+          "level": 2,
+          "hp": 660,
+          "unlocks": ["earthquake_spell"],
+          "spell_capacity": 1,
+          "town_hall_required": 8
+        },
+        {
+          "level": 3,
+          "hp": 720,
+          "unlocks": ["haste_spell"],
+          "spell_capacity": 1,
+          "town_hall_required": 9
+        },
+        {
+          "level": 4,
+          "hp": 780,
+          "unlocks": ["skeleton_spell"],
+          "spell_capacity": 1,
+          "town_hall_required": 9
+        },
+        {
+          "level": 5,
+          "hp": 840,
+          "unlocks": ["bat_spell"],
+          "spell_capacity": 1,
+          "town_hall_required": 10
+        },
+        {
+          "level": 6,
+          "hp": 950,
+          "unlocks": ["overgrowth_spell"],
+          "spell_capacity": 1,
+          "town_hall_required": 12
+        },
+        {
+          "level": 7,
+          "hp": 1010,
+          "unlocks": ["ice_block_spell"],
+          "spell_capacity": 1,
+          "town_hall_required": 14
+        },
+        {
+          "level": 8,
+          "hp": 1070,
+          "unlocks": ["angry_spell"],
+          "spell_capacity": 1,
+          "town_hall_required": 15
+        }
+      ],
+      "unlock_town_hall": 8
+    },
+    "hero_hall": {
+      "name": "hero_hall",
+      "display_name": "Hero Hall",
+      "category": "other",
+      "verified": true,
+      "sources": ["wiki:Hero_Hall"],
+      "size": 4,
+      "role": "army",
+      "counts_toward_destruction": true,
+      "levels": [
+        {
+          "level": 1,
+          "unlocks": ["barbarian_king"],
+          "hero_slots": 1,
+          "hp": 800,
+          "town_hall_required": 4,
+          "hero_level_caps": {"barbarian_king": 10}
+        },
+        {
+          "level": 2,
+          "unlocks": ["archer_queen"],
+          "hero_slots": 1,
+          "hp": 1600,
+          "town_hall_required": 8,
+          "hero_level_caps": {"barbarian_king": 20, "archer_queen": 10}
+        },
+        {
+          "level": 3,
+          "unlocks": ["minion_prince"],
+          "hero_slots": 2,
+          "hp": 2400,
+          "town_hall_required": 9,
+          "hero_level_caps": {"barbarian_king": 30, "archer_queen": 30, "minion_prince": 10}
+        },
+        {
+          "level": 4,
+          "hero_slots": 2,
+          "hp": 3200,
+          "town_hall_required": 10,
+          "hero_level_caps": {"barbarian_king": 40, "archer_queen": 40, "minion_prince": 20}
+        },
+        {
+          "level": 5,
+          "unlocks": ["grand_warden"],
+          "hero_slots": 3,
+          "hp": 3600,
+          "town_hall_required": 11,
+          "hero_level_caps": {"barbarian_king": 50, "archer_queen": 50, "minion_prince": 30}
+        },
+        {
+          "level": 6,
+          "hero_slots": 3,
+          "hp": 3800,
+          "town_hall_required": 12,
+          "hero_level_caps": {"barbarian_king": 65, "archer_queen": 65, "minion_prince": 40}
+        },
+        {
+          "level": 7,
+          "unlocks": ["royal_champion"],
+          "hero_slots": 4,
+          "hp": 4200,
+          "town_hall_required": 13,
+          "hero_level_caps": {"barbarian_king": 75, "archer_queen": 75, "minion_prince": 50}
+        },
+        {
+          "level": 8,
+          "hero_slots": 4,
+          "hp": 4600,
+          "town_hall_required": 14,
+          "hero_level_caps": {"barbarian_king": 85, "archer_queen": 85, "minion_prince": 60}
+        },
+        {
+          "level": 9,
+          "unlocks": ["dragon_duke"],
+          "hero_slots": 4,
+          "hp": 5000,
+          "town_hall_required": 15,
+          "hero_level_caps": {"barbarian_king": 90, "archer_queen": 90, "minion_prince": 70}
+        },
+        {
+          "level": 10,
+          "hero_slots": 4,
+          "hp": 5400,
+          "town_hall_required": 16,
+          "hero_level_caps": {"barbarian_king": 95, "archer_queen": 95, "minion_prince": 80}
+        },
+        {
+          "level": 11,
+          "hero_slots": 4,
+          "hp": 5800,
+          "town_hall_required": 17,
+          "hero_level_caps": {"barbarian_king": 100, "archer_queen": 100, "minion_prince": 90}
+        },
+        {
+          "level": 12,
+          "hero_slots": 4,
+          "hp": 6000,
+          "town_hall_required": 18,
+          "hero_level_caps": {"barbarian_king": 110, "archer_queen": 110, "minion_prince": 95}
+        },
+        {
+          "level": 13,
+          "hero_slots": 4,
+          "hp": 6200,
+          "town_hall_required": 19,
+          "hero_level_caps": {"barbarian_king": 115, "archer_queen": 115, "minion_prince": 100}
+        }
+      ],
+      "unlock_town_hall": 4,
+      "notes": ["Replaces the old hero altars: heroes are unlocked and upgraded here.", "hero_level_caps is the highest hero level each Hero Hall level allows."],
+      "recent_changes": [
+        {"date": "2026-05-26", "summary": "Unlock moved from Town Hall 7 to Town Hall 4; hp lowered at levels 1-3 (2000 -> 800, 2400 -> 1600, 2800 -> 2400)."}
+      ],
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {"field": "hp", "reference": 800, "second_source": 2000, "level": 1, "status": "explained", "note": "Changed on 2026-05-26 (wiki history); the snapshot predates it."},
+          {"field": "town_hall_required", "reference": 4, "second_source": 7, "level": 1, "status": "explained", "note": "Changed on 2026-05-26 (wiki history); the snapshot predates it."},
+          {"field": "hp", "reference": 1600, "second_source": 2400, "level": 2, "status": "explained", "note": "Changed on 2026-05-26 (wiki history); the snapshot predates it."},
+          {"field": "hp", "reference": 2400, "second_source": 2800, "level": 3, "status": "explained", "note": "Changed on 2026-05-26 (wiki history); the snapshot predates it."}
+        ]
+      }
+    },
+    "squad_barracks": {
+      "name": "squad_barracks",
+      "display_name": "Squad Barracks",
+      "category": "other",
+      "verified": true,
+      "sources": ["wiki:Squad_Barracks"],
+      "size": 3,
+      "role": "army",
+      "counts_toward_destruction": true,
+      "levels": [
+        {
+          "level": 1,
+          "unlocks": ["barch_squad"],
+          "hp": 500,
+          "town_hall_required": 8
+        },
+        {
+          "level": 2,
+          "unlocks": ["giant_wizard_squad"],
+          "hp": 560,
+          "town_hall_required": 9
+        },
+        {
+          "level": 3,
+          "unlocks": ["wall_breaker_squad"],
+          "hp": 620,
+          "town_hall_required": 10
+        },
+        {
+          "level": 4,
+          "unlocks": ["minion_squad"],
+          "hp": 680,
+          "town_hall_required": 11
+        },
+        {
+          "level": 5,
+          "unlocks": ["balloon_squad"],
+          "hp": 740,
+          "town_hall_required": 12
+        },
+        {
+          "level": 6,
+          "unlocks": ["golem_witch_squad"],
+          "hp": 800,
+          "town_hall_required": 13
+        },
+        {
+          "level": 7,
+          "unlocks": ["hog_rider_squad"],
+          "hp": 860,
+          "town_hall_required": 14
+        },
+        {
+          "level": 8,
+          "unlocks": ["miner_squad"],
+          "hp": 920,
+          "town_hall_required": 15
+        },
+        {
+          "level": 9,
+          "unlocks": ["healer_squad"],
+          "hp": 980,
+          "town_hall_required": 16
+        },
+        {
+          "level": 10,
+          "unlocks": ["pekka_titan_squad"],
+          "hp": 1040,
+          "town_hall_required": 17
+        },
+        {
+          "level": 11,
+          "unlocks": ["dragons_squad"],
+          "hp": 1100,
+          "town_hall_required": 18
+        },
+        {
+          "level": 12,
+          "unlocks": ["baby_dragon_squad"],
+          "hp": 1160,
+          "town_hall_required": 19
+        }
+      ],
+      "unlock_town_hall": 8,
+      "recent_changes": [
+        {"date": "2026-11-16", "summary": "New building added with the Town Hall 19 update (available from Town Hall 8)."}
+      ]
+    },
+    "blacksmith": {
+      "name": "blacksmith",
+      "display_name": "Blacksmith",
+      "category": "other",
+      "verified": true,
+      "sources": ["wiki:Blacksmith"],
+      "size": 3,
+      "role": "army",
+      "counts_toward_destruction": true,
+      "levels": [
+        {
+          "level": 1,
+          "unlocks": ["earthquake_boots"],
+          "hp": 700,
+          "max_equipment_level_common": 9,
+          "max_equipment_level_epic": 12,
+          "town_hall_required": 8
+        },
+        {
+          "level": 2,
+          "unlocks": ["giant_arrow"],
+          "hp": 800,
+          "max_equipment_level_common": 9,
+          "max_equipment_level_epic": 12,
+          "town_hall_required": 9
+        },
+        {
+          "level": 3,
+          "unlocks": ["vampstache", "metal_pants"],
+          "hp": 900,
+          "max_equipment_level_common": 12,
+          "max_equipment_level_epic": 15,
+          "town_hall_required": 10
+        },
+        {
+          "level": 4,
+          "unlocks": ["rage_gem"],
+          "hp": 1000,
+          "max_equipment_level_common": 12,
+          "max_equipment_level_epic": 15,
+          "town_hall_required": 11
+        },
+        {
+          "level": 5,
+          "unlocks": ["healer_puppet", "noble_iron"],
+          "hp": 1100,
+          "max_equipment_level_common": 15,
+          "max_equipment_level_epic": 18,
+          "town_hall_required": 12
+        },
+        {
+          "level": 6,
+          "unlocks": ["healing_tome"],
+          "hp": 1200,
+          "max_equipment_level_common": 15,
+          "max_equipment_level_epic": 18,
+          "town_hall_required": 13
+        },
+        {
+          "level": 7,
+          "unlocks": ["hog_rider_puppet"],
+          "hp": 1300,
+          "max_equipment_level_common": 18,
+          "max_equipment_level_epic": 21,
+          "town_hall_required": 14
+        },
+        {
+          "level": 8,
+          "unlocks": ["haste_vial"],
+          "hp": 1400,
+          "max_equipment_level_common": 18,
+          "max_equipment_level_epic": 24,
+          "town_hall_required": 15
+        },
+        {
+          "level": 9,
+          "unlocks": ["stun_blaster"],
+          "hp": 1500,
+          "max_equipment_level_common": 18,
+          "max_equipment_level_epic": 27,
+          "town_hall_required": 16
+        },
+        {
+          "level": 10,
+          "unlocks": ["electro_fangs"],
+          "hp": 1600,
+          "max_equipment_level_common": 18,
+          "max_equipment_level_epic": 27,
+          "town_hall_required": 17
+        },
+        {"level": 11, "hp": 1700, "max_equipment_level_common": 18, "max_equipment_level_epic": 27, "town_hall_required": 18}
+      ],
+      "unlock_town_hall": 8,
+      "recent_changes": [
+        {"date": "2026-11-16", "summary": "No longer treated as a storage: spells can damage it now."}
+      ]
+    },
+    "clan_castle": {
+      "name": "clan_castle",
+      "display_name": "Clan Castle",
+      "category": "other",
+      "verified": true,
+      "sources": ["wiki:Clan_Castle"],
+      "size": 3,
+      "role": "army",
+      "counts_toward_destruction": true,
+      "levels": [
+        {"level": 1, "hp": 600, "troop_capacity": 10, "town_hall_required": 2},
+        {"level": 2, "hp": 1200, "troop_capacity": 15, "town_hall_required": 4},
+        {"level": 3, "hp": 1800, "troop_capacity": 20, "town_hall_required": 6},
+        {"level": 4, "hp": 2600, "troop_capacity": 25, "spell_capacity": 1, "town_hall_required": 8},
+        {"level": 5, "hp": 3000, "troop_capacity": 30, "spell_capacity": 1, "town_hall_required": 9},
+        {"level": 6, "hp": 3400, "troop_capacity": 35, "spell_capacity": 1, "siege_capacity": 1, "town_hall_required": 10},
+        {"level": 7, "hp": 4000, "troop_capacity": 35, "spell_capacity": 2, "siege_capacity": 1, "town_hall_required": 11},
+        {"level": 8, "hp": 4400, "troop_capacity": 40, "spell_capacity": 2, "siege_capacity": 1, "town_hall_required": 12},
+        {"level": 9, "hp": 4800, "troop_capacity": 45, "spell_capacity": 2, "siege_capacity": 1, "town_hall_required": 13},
+        {"level": 10, "hp": 5200, "troop_capacity": 45, "spell_capacity": 3, "siege_capacity": 1, "town_hall_required": 14},
+        {"level": 11, "hp": 5400, "troop_capacity": 50, "spell_capacity": 3, "siege_capacity": 1, "town_hall_required": 15},
+        {"level": 12, "hp": 5600, "troop_capacity": 50, "spell_capacity": 3, "siege_capacity": 2, "town_hall_required": 16},
+        {"level": 13, "hp": 5800, "troop_capacity": 55, "spell_capacity": 3, "siege_capacity": 2, "town_hall_required": 17},
+        {"level": 14, "hp": 6000, "troop_capacity": 55, "spell_capacity": 4, "siege_capacity": 2, "town_hall_required": 18},
+        {"level": 15, "hp": 6200, "troop_capacity": 60, "spell_capacity": 4, "siege_capacity": 2, "town_hall_required": 19}
+      ],
+      "unlock_town_hall": 3,
+      "trigger_radius": 12,
+      "notes": ["Defending troops inside come out when an attacker gets within trigger_radius tiles.", "It stands as a ruin before it is rebuilt; the wiki counts it as unlocked at Town Hall 3 (the level 1 row says Town Hall 2 with a caveat)."],
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {"field": "town_hall_required", "reference": 2, "second_source": 3, "level": 1, "status": "unresolved", "note": "The wiki lists this level as available one Town Hall earlier than the game-file snapshot. Only matters at Town Hall 1-2."}
+        ]
+      }
+    },
+    "builder_hut": {
+      "name": "builder_hut",
+      "display_name": "Builder's Hut",
+      "category": "other",
+      "verified": true,
+      "sources": ["wiki:Builder's_Hut"],
+      "size": 2,
+      "counts_toward_destruction": true,
+      "levels": [
+        {"level": 1, "hp": 250, "town_hall_required": 1},
+        {"level": 2, "dps": 80, "damage_per_hit": 32, "repair_per_second": 50, "repair_per_hit": 37.5, "hp": 1000, "town_hall_required": 14},
+        {"level": 3, "dps": 100, "damage_per_hit": 40, "repair_per_second": 60, "repair_per_hit": 45, "hp": 1300, "town_hall_required": 14},
+        {"level": 4, "dps": 120, "damage_per_hit": 48, "repair_per_second": 70, "repair_per_hit": 52.5, "hp": 1600, "town_hall_required": 14},
+        {"level": 5, "dps": 135, "damage_per_hit": 54, "repair_per_second": 80, "repair_per_hit": 60, "hp": 1800, "town_hall_required": 15},
+        {"level": 6, "dps": 150, "damage_per_hit": 60, "repair_per_second": 85, "repair_per_hit": 63.75, "hp": 1900, "town_hall_required": 16},
+        {"level": 7, "dps": 165, "damage_per_hit": 66, "repair_per_second": 90, "repair_per_hit": 67.5, "hp": 2000, "town_hall_required": 17},
+        {"level": 8, "dps": 180, "damage_per_hit": 72, "repair_per_second": 95, "repair_per_hit": 71.25, "hp": 2100, "town_hall_required": 18},
+        {"level": 9, "dps": 195, "damage_per_hit": 78, "repair_per_second": 100, "repair_per_hit": 75, "hp": 2200, "town_hall_required": 19}
+      ],
+      "unlock_town_hall": 1,
+      "notes": ["Level 1 is a plain building. Levels 2 and up (Town Hall 14+) turn it into a defense that also repairs nearby buildings."]
+    },
+    "helper_hut": {
+      "name": "helper_hut",
+      "display_name": "Helper Hut",
+      "category": "other",
+      "verified": true,
+      "sources": ["wiki:Helper_Hut"],
+      "size": 3,
+      "counts_toward_destruction": true,
+      "levels": [
+        {"level": 1, "hp": 500, "town_hall_required": 9}
+      ],
+      "unlock_town_hall": 9
+    },
+    "bob_hut": {
+      "name": "bob_hut",
+      "display_name": "B.O.B's Hut",
+      "category": "other",
+      "verified": true,
+      "sources": ["wiki:B.O.B's_Hut"],
+      "size": 2,
+      "counts_toward_destruction": true,
+      "levels": [
+        {"level": 1, "hp": 250, "town_hall_required": 10}
+      ],
+      "unlock_town_hall": 10,
+      "notes": ["Only present if the player has earned it through Builder Base progress; available from Town Hall 10."]
+    }
+  }
+}

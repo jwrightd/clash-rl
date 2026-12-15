@@ -110,404 +110,34 @@ aside { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 </main>
 <div id="tip"></div>
 <script>
+/*__INLINE:iso.js__*/
+</script>
+<script>
 const REPLAYS = /*__REPLAY_DATA__*/null;
+
+// The projection, primitives, ground and building/troop art come from the
+// shared drawing code inlined above (clashrl/web/iso.js).
 
 // ================================================================ setup
 const $ = (id) => document.getElementById(id);
-const board = $("board");
-let c = board.getContext("2d");  // `let`: withContext() swaps it to draw into the ground cache
+useCanvas($("board"));
 const tl = $("timeline"), tctx = tl.getContext("2d");
 const SPEEDS = [0.5, 1, 2, 4, 8];
-const TROOP_COLORS = { barbarian: "#f5c93a", archer: "#ee5cb6", giant: "#f08c32", wall_breaker: "#e8e8e8" };
-const NICE = (s) => s.replace(/_/g, " ");
 
 const st = { r: null, frame: 0, playing: false, speed: 2, acc: 0, last: 0 };
-const view = { zoom: 1, panX: 0, panY: 0 };
-let DPR = 1, N = 44, TW = 16, TH = 8, U = 16, OX = 0, OY = 0;
-
-// ================================================================ colors
-const _shadeCache = new Map();
-function shade(hex, f) {
-  const key = hex + f;
-  if (_shadeCache.has(key)) return _shadeCache.get(key);
-  const n = parseInt(hex.slice(1), 16);
-  const cl = (v) => Math.max(0, Math.min(255, Math.round(v * f)));
-  const out = `rgb(${cl((n >> 16) & 255)},${cl((n >> 8) & 255)},${cl(n & 255)})`;
-  _shadeCache.set(key, out);
-  return out;
-}
-const pal = (hex) => ({ base: hex, top: shade(hex, 1.12), left: shade(hex, 0.9), right: shade(hex, 0.7) });
-const P = {
-  stone: pal("#b8b0a0"), wallStone: pal("#aaa69d"), cream: pal("#ecdcb6"), wood: pal("#9c6232"),
-  plank: pal("#c28a4e"), roof: pal("#cc4a2e"), roofBlue: pal("#4d78bd"), iron: pal("#43464e"),
-  gold: pal("#f6c632"), purple: pal("#b34fd0"), dirt: pal("#c29d63"),
-};
-const OUTLINE = "rgba(30, 20, 10, .45)";
-
-// ================================================================ projection
-// Tile (x, y, z) -> screen. x grows right-down, y grows left-down, z is up
-// (in half-tile units). This is the classic 2:1 isometric diamond.
-function layoutView() {
-  const base = board.width / (N + 6);
-  TW = base * view.zoom; TH = TW / 2; U = TW;
-  OX = board.width / 2 + view.panX * DPR;
-  OY = board.height / 2 - (N * TH) / 2 + view.panY * DPR + TH * 1.5;
-}
-const iso = (x, y, z = 0) => [OX + ((x - y) * TW) / 2, OY + ((x + y) * TH) / 2 - z * TH];
-function unIso(sx, sy) {
-  const a = (sx - OX) / (TW / 2), b = (sy - OY) / (TH / 2);
-  return [(a + b) / 2, (b - a) / 2];
-}
-
-// ================================================================ primitives
-function poly(pts, fill, stroke = OUTLINE) {
-  c.beginPath(); c.moveTo(pts[0][0], pts[0][1]);
-  for (let i = 1; i < pts.length; i++) c.lineTo(pts[i][0], pts[i][1]);
-  c.closePath();
-  if (fill) { c.fillStyle = fill; c.fill(); }
-  if (stroke) { c.strokeStyle = stroke; c.lineWidth = Math.max(0.6, U * 0.025); c.stroke(); }
-}
-// Axis-aligned box on footprint (x, y, w, d) from height z0 to z0 + h.
-function box(x, y, w, d, z0, h, p) {
-  const Nt = iso(x, y, z0 + h), Et = iso(x + w, y, z0 + h), St = iso(x + w, y + d, z0 + h), Wt = iso(x, y + d, z0 + h);
-  const Eb = iso(x + w, y, z0), Sb = iso(x + w, y + d, z0), Wb = iso(x, y + d, z0);
-  poly([Wt, St, Sb, Wb], p.left);
-  poly([St, Et, Eb, Sb], p.right);
-  poly([Nt, Et, St, Wt], p.top);
-}
-function pyramid(x, y, w, d, z0, h, p) {
-  const Nb = iso(x, y, z0), Eb = iso(x + w, y, z0), Sb = iso(x + w, y + d, z0), Wb = iso(x, y + d, z0);
-  const A = iso(x + w / 2, y + d / 2, z0 + h);
-  poly([Nb, Eb, A], p.top); poly([Wb, Nb, A], p.top);
-  poly([Wb, Sb, A], p.left); poly([Sb, Eb, A], p.right);
-}
-function cylinder(cx, cy, r, z0, h, p) {
-  const rx = r * TW * 0.7071, ry = rx / 2;
-  const [bx, by] = iso(cx, cy, z0), [tx, ty] = iso(cx, cy, z0 + h);
-  const g = c.createLinearGradient(bx - rx, 0, bx + rx, 0);
-  g.addColorStop(0, p.top); g.addColorStop(0.45, p.left); g.addColorStop(1, p.right);
-  c.beginPath(); c.ellipse(bx, by, rx, ry, 0, 0, Math.PI); c.lineTo(tx - rx, ty); c.lineTo(tx + rx, ty); c.closePath();
-  c.fillStyle = g; c.fill(); c.strokeStyle = OUTLINE; c.lineWidth = Math.max(0.6, U * 0.025); c.stroke();
-  c.beginPath(); c.ellipse(tx, ty, rx, ry, 0, 0, Math.PI * 2); c.fillStyle = p.top; c.fill(); c.stroke();
-}
-function sphere(cx, cy, z, r, light, dark) {
-  const [sx, sy] = iso(cx, cy, z), R = r * U * 0.7071;
-  const g = c.createRadialGradient(sx - R * 0.35, sy - R * 0.4, R * 0.1, sx, sy, R);
-  g.addColorStop(0, light); g.addColorStop(1, dark);
-  c.beginPath(); c.arc(sx, sy, R, 0, Math.PI * 2); c.fillStyle = g; c.fill();
-  c.strokeStyle = OUTLINE; c.lineWidth = Math.max(0.6, U * 0.025); c.stroke();
-}
-function groundEllipse(cx, cy, r, fill, stroke, z = 0) {
-  const [sx, sy] = iso(cx, cy, z), rx = r * TW * 0.7071;
-  c.beginPath(); c.ellipse(sx, sy, rx, rx / 2, 0, 0, Math.PI * 2);
-  if (fill) { c.fillStyle = fill; c.fill(); }
-  if (stroke) { c.strokeStyle = stroke; c.stroke(); }
-}
-function circle(x, y, r, fill, stroke) {
-  c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2);
-  if (fill) { c.fillStyle = fill; c.fill(); }
-  if (stroke) { c.strokeStyle = stroke; c.lineWidth = Math.max(0.6, U * 0.03); c.stroke(); }
-}
-function rng(seed) { let s = seed >>> 0 || 1; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
-
-// ================================================================ ground (cached)
-let ground = null, groundKey = "";
-const TREES = (() => {
-  const rand = rng(7), out = [];
-  for (let i = 0; i < 900; i++) {
-    const x = -14 + rand() * (44 + 28), y = -14 + rand() * (44 + 28);
-    if (x > -1.2 && x < 45.2 && y > -1.2 && y < 45.2) continue;
-    out.push({ x, y, s: 0.75 + rand() * 0.6, v: rand() });
-  }
-  return out.sort((a, b) => a.x + a.y - (b.x + b.y));
-})();
-
-function drawGround() {
-  const key = `${board.width}x${board.height}:${view.zoom}:${view.panX}:${view.panY}`;
-  if (ground && groundKey === key) { c.drawImage(ground, 0, 0); return; }
-  ground = ground || document.createElement("canvas");
-  ground.width = board.width; ground.height = board.height;
-  const real = c;
-  // Draw into the cache using the same primitives.
-  const gc = ground.getContext("2d");
-  withContext(gc, () => {
-    gc.fillStyle = "#2f5e28"; gc.fillRect(0, 0, ground.width, ground.height);
-    // Dirt rim just outside the village.
-    poly([iso(-1, -1), iso(N + 1, -1), iso(N + 1, N + 1), iso(-1, N + 1)], "#3d7330", null);
-    // Grass checkerboard.
-    for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) {
-      poly([iso(x, y), iso(x + 1, y), iso(x + 1, y + 1), iso(x, y + 1)],
-        ((x >> 1) + (y >> 1)) & 1 ? "#86c047" : "#8fc84e", null);
-    }
-    poly([iso(0, 0), iso(N, 0), iso(N, N), iso(0, N)], null, "rgba(20,40,10,.35)");
-    // Forest around the village.
-    for (const t of TREES) {
-      const [sx, sy] = iso(t.x, t.y);
-      if (sx < -U * 2 || sx > ground.width + U * 2 || sy < -U * 3 || sy > ground.height + U * 2) continue;
-      const s = t.s * U;
-      gc.fillStyle = "rgba(0,0,0,.18)";
-      gc.beginPath(); gc.ellipse(sx, sy, s * 0.5, s * 0.22, 0, 0, Math.PI * 2); gc.fill();
-      gc.fillStyle = "#6b4a2a"; gc.fillRect(sx - s * 0.06, sy - s * 0.45, s * 0.12, s * 0.45);
-      const greens = t.v < 0.5 ? ["#2a6127", "#357a2f", "#4a9440"] : ["#2f6a2a", "#3d8434", "#55a046"];
-      [[0, -0.75, 0.42], [-0.22, -0.55, 0.32], [0.22, -0.55, 0.32]].forEach(([dx, dy, r], i) => {
-        gc.fillStyle = greens[i === 0 ? 1 : 0];
-        gc.beginPath(); gc.arc(sx + dx * s, sy + dy * s, r * s, 0, Math.PI * 2); gc.fill();
-      });
-      gc.fillStyle = greens[2];
-      gc.beginPath(); gc.arc(sx - s * 0.1, sy - s * 0.88, s * 0.16, 0, Math.PI * 2); gc.fill();
-    }
-  });
-  groundKey = key;
-  real.drawImage(ground, 0, 0);
-}
-// Run a draw function against another 2D context (primitives use `c`).
-function withContext(ctx, fn) { const saved = c; c = ctx; try { fn(); } finally { c = saved; } }
-
-// ================================================================ buildings
-const TOPZ = { town_hall: 4.6, cannon: 1.6, archer_tower: 4.1, mortar: 1.5, wall: 1.3, gold_mine: 2.2,
-  elixir_collector: 2.4, gold_storage: 2.4, elixir_storage: 2.6, barracks: 2.4, army_camp: 0.9,
-  builder_hut: 1.8, clan_castle: 2.8, laboratory: 2.6 };
-const MUZZLE_Z = { cannon: 0.9, archer_tower: 3.0, mortar: 1.0 };
-
-function plate(b) {
-  const s = b.size, x = b.x, y = b.y;
-  poly([iso(x + 0.08, y + 0.08), iso(x + s - 0.08, y + 0.08), iso(x + s - 0.08, y + s - 0.08), iso(x + 0.08, y + s - 0.08)],
-    "rgba(70, 100, 35, .35)", null);
-}
-
-function drawBuilding(b, ctx) {
-  const x = b.x, y = b.y, s = b.size, cx = x + s / 2, cy = y + s / 2;
-  switch (b.name) {
-    case "town_hall": {
-      plate(b);
-      box(x + 0.25, y + 0.25, s - 0.5, s - 0.5, 0, 0.6, P.stone);
-      box(x + 0.6, y + 0.6, s - 1.2, s - 1.2, 0.6, 1.5, P.cream);
-      poly([iso(x + 1.6, y + s - 0.6, 0.6), iso(x + 2.4, y + s - 0.6, 0.6), iso(x + 2.4, y + s - 0.6, 1.45),
-            iso(x + 1.6, y + s - 0.6, 1.45)], "#6a4322");
-      poly([iso(x + s - 0.6, y + 1.3, 1.1), iso(x + s - 0.6, y + 1.9, 1.1), iso(x + s - 0.6, y + 1.9, 1.6),
-            iso(x + s - 0.6, y + 1.3, 1.6)], "#5b8fd6");
-      pyramid(x + 0.4, y + 0.4, s - 0.8, s - 0.8, 2.1, 1.8, P.roof);
-      sphere(cx, cy, 4.0, 0.2, "#fff1a6", "#c99a10");
-      const [fx, fy] = iso(cx, cy, 4.1), [px, py] = iso(cx, cy, 5.0);
-      c.strokeStyle = "#4a3520"; c.lineWidth = Math.max(1, U * 0.05);
-      c.beginPath(); c.moveTo(fx, fy); c.lineTo(px, py); c.stroke();
-      poly([[px, py], [px + U * 0.45, py + U * 0.12], [px, py + U * 0.24]], "#f6c632");
-      break;
-    }
-    case "cannon": {
-      plate(b);
-      box(x + 0.35, y + 0.35, s - 0.7, s - 0.7, 0, 0.45, P.plank);
-      box(x + 0.6, y + 0.6, s - 1.2, s - 1.2, 0.45, 0.12, P.stone);
-      cylinder(cx, cy, 0.55, 0.57, 0.22, P.iron);
-      const [dx, dy] = ctx.aim || [0.7071, 0.7071];
-      const [ax, ay] = iso(cx, cy, 0.9), [ex, ey] = iso(cx + dx * 1.15, cy + dy * 1.15, 1.0);
-      c.lineCap = "round";
-      c.strokeStyle = "#24262b"; c.lineWidth = U * 0.3; c.beginPath(); c.moveTo(ax, ay); c.lineTo(ex, ey); c.stroke();
-      c.strokeStyle = "#5c606a"; c.lineWidth = U * 0.1; c.beginPath(); c.moveTo(ax, ay - U * 0.05); c.lineTo(ex, ey - U * 0.05); c.stroke();
-      c.lineCap = "butt";
-      circle(ex, ey, U * 0.12, "#0d0d0f");
-      break;
-    }
-    case "archer_tower": {
-      plate(b);
-      box(x + 0.35, y + 0.35, s - 0.7, s - 0.7, 0, 0.4, P.stone);
-      for (const [lx, ly] of [[0.55, 0.55], [s - 0.85, 0.55], [0.55, s - 0.85], [s - 0.85, s - 0.85]])
-        box(x + lx, y + ly, 0.3, 0.3, 0.4, 2.0, P.wood);
-      box(x + 0.3, y + 0.3, s - 0.6, s - 0.6, 2.4, 0.3, P.plank);
-      const [hx, hy] = iso(cx + 0.3, cy + 0.3, 2.95);
-      circle(hx, hy, U * 0.16, "#f2c28c", OUTLINE);
-      c.fillStyle = "#ff57b5"; c.beginPath(); c.arc(hx, hy - U * 0.03, U * 0.17, Math.PI, 0); c.fill();
-      for (const [lx, ly] of [[0.45, 0.45], [s - 0.6, 0.45], [0.45, s - 0.6], [s - 0.6, s - 0.6]])
-        box(x + lx, y + ly, 0.15, 0.15, 2.7, 0.6, P.wood);
-      pyramid(x + 0.2, y + 0.2, s - 0.4, s - 0.4, 3.3, 1.0, P.roof);
-      break;
-    }
-    case "mortar": {
-      plate(b);
-      cylinder(cx, cy, 1.1, 0, 0.5, P.stone);
-      groundEllipse(cx, cy, 0.8, "#5b5245", null, 0.5);
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2;
-        sphere(cx + Math.cos(a) * 0.95, cy + Math.sin(a) * 0.95, 0.6, 0.18, "#d8cfa8", "#9b8f68");
-      }
-      cylinder(cx, cy, 0.45, 0.4, 0.65, P.iron);
-      groundEllipse(cx, cy, 0.3, "#0b0b0c", null, 1.05);
-      break;
-    }
-    case "wall": {
-      if (ctx.wallE) box(x + 0.5, y + 0.3, 1.0, 0.4, 0, 0.65, P.wallStone);
-      if (ctx.wallS) box(x + 0.3, y + 0.5, 0.4, 1.0, 0, 0.65, P.wallStone);
-      box(x + 0.2, y + 0.2, 0.6, 0.6, 0, 0.95, P.wallStone);
-      break;
-    }
-    case "gold_mine": {
-      plate(b);
-      box(x + 0.5, y + 0.5, s - 1, s - 1, 0, 0.85, P.wood);
-      poly([iso(x + 1.1, y + s - 0.5, 0), iso(x + 1.9, y + s - 0.5, 0), iso(x + 1.9, y + s - 0.5, 0.6),
-            iso(x + 1.1, y + s - 0.5, 0.6)], "#2b1a0c");
-      sphere(cx, cy, 1.15, 0.5, "#fff3a0", "#c8930c");
-      sphere(cx + 0.45, cy - 0.15, 0.95, 0.22, "#fff3a0", "#c8930c");
-      sphere(cx - 0.2, cy + 0.45, 0.95, 0.2, "#fff3a0", "#c8930c");
-      break;
-    }
-    case "elixir_collector": {
-      plate(b);
-      cylinder(cx, cy, 0.85, 0, 0.4, P.stone);
-      box(cx - 0.95, cy - 0.08, 0.16, 0.16, 0.4, 1.4, P.wood);
-      box(cx + 0.79, cy - 0.08, 0.16, 0.16, 0.4, 1.4, P.wood);
-      sphere(cx, cy, 1.25, 0.72, "#ffd0ff", "#a12bbd");
-      box(cx - 0.95, cy - 0.08, 1.9, 0.16, 1.8, 0.15, P.wood);
-      break;
-    }
-    case "gold_storage": {
-      plate(b);
-      box(x + 0.4, y + 0.4, s - 0.8, s - 0.8, 0, 1.1, P.plank);
-      box(x + 0.37, y + 0.37, s - 0.74, s - 0.74, 0.45, 0.14, P.iron);
-      sphere(cx, cy, 1.45, 0.75, "#fff3a0", "#d09a10");
-      sphere(cx + 0.5, cy + 0.2, 1.25, 0.3, "#fff3a0", "#d09a10");
-      break;
-    }
-    case "elixir_storage": {
-      plate(b);
-      cylinder(cx, cy, 1.05, 0, 0.3, P.iron);
-      cylinder(cx, cy, 0.92, 0.3, 1.3, P.purple);
-      const [hx, hy] = iso(cx - 0.35, cy + 0.35, 0.5), [hx2, hy2] = iso(cx - 0.35, cy + 0.35, 1.4);
-      c.strokeStyle = "rgba(255,220,255,.7)"; c.lineWidth = U * 0.09;
-      c.beginPath(); c.moveTo(hx, hy); c.lineTo(hx2, hy2); c.stroke();
-      cylinder(cx, cy, 0.95, 1.6, 0.16, P.iron);
-      cylinder(cx, cy, 0.3, 1.76, 0.2, P.iron);
-      break;
-    }
-    case "barracks": {
-      plate(b);
-      box(x + 0.45, y + 0.45, s - 0.9, s - 0.9, 0, 1.05, P.stone);
-      poly([iso(x + 1.15, y + s - 0.45, 0), iso(x + 1.85, y + s - 0.45, 0), iso(x + 1.85, y + s - 0.45, 0.7),
-            iso(x + 1.15, y + s - 0.45, 0.7)], "#5a3a1e");
-      pyramid(x + 0.3, y + 0.3, s - 0.6, s - 0.6, 1.05, 1.1, P.roof);
-      break;
-    }
-    case "army_camp": {
-      groundEllipse(cx, cy, 1.8, "#c9a66b", OUTLINE);
-      groundEllipse(cx, cy, 1.4, "#93c452", null);
-      for (let i = 0; i < 10; i++) {
-        const a = (i / 10) * Math.PI * 2;
-        sphere(cx + Math.cos(a) * 1.6, cy + Math.sin(a) * 1.6, 0.12, 0.13, "#ddd4bf", "#8e8676");
-      }
-      const [fx, fy] = iso(cx, cy, 0.05);
-      c.strokeStyle = "#5a3a1e"; c.lineWidth = U * 0.1;
-      c.beginPath(); c.moveTo(fx - U * 0.25, fy - U * 0.05); c.lineTo(fx + U * 0.25, fy + U * 0.05);
-      c.moveTo(fx - U * 0.2, fy + U * 0.08); c.lineTo(fx + U * 0.2, fy - U * 0.08); c.stroke();
-      circle(fx, fy - U * 0.18, U * 0.16, "#ff8a1e"); circle(fx, fy - U * 0.22, U * 0.09, "#ffe14d");
-      break;
-    }
-    case "builder_hut": {
-      plate(b);
-      box(x + 0.35, y + 0.35, s - 0.7, s - 0.7, 0, 0.75, P.plank);
-      pyramid(x + 0.22, y + 0.22, s - 0.44, s - 0.44, 0.75, 0.8, P.roofBlue);
-      break;
-    }
-    case "clan_castle": {
-      plate(b);
-      box(x + 0.35, y + 0.35, s - 0.7, s - 0.7, 0, 1.4, P.stone);
-      const m = 0.42;
-      for (const [mx, my] of [[0.35, 0.35], [s - 0.35 - m, 0.35], [0.35, s - 0.35 - m], [s - 0.35 - m, s - 0.35 - m],
-                              [cx - x - m / 2, 0.35], [0.35, cy - y - m / 2], [s - 0.35 - m, cy - y - m / 2], [cx - x - m / 2, s - 0.35 - m]])
-        box(x + mx, y + my, m, m, 1.4, 0.35, P.stone);
-      const [fx, fy] = iso(cx, cy, 1.4), [px, py] = iso(cx, cy, 2.7);
-      c.strokeStyle = "#4a3520"; c.lineWidth = Math.max(1, U * 0.05);
-      c.beginPath(); c.moveTo(fx, fy); c.lineTo(px, py); c.stroke();
-      poly([[px, py], [px + U * 0.5, py + U * 0.14], [px, py + U * 0.28]], "#d43b2e");
-      break;
-    }
-    case "laboratory": {
-      plate(b);
-      box(x + 0.45, y + 0.45, s - 0.9, s - 0.9, 0, 0.95, P.stone);
-      sphere(cx, cy, 1.35, 0.78, "#d2f3ff", "#2f7fc1");
-      break;
-    }
-    default:
-      plate(b);
-      box(x + 0.4, y + 0.4, s - 0.8, s - 0.8, 0, 1, P.stone);
-  }
-}
-
-function drawRubble(b) {
-  const x = b.x, y = b.y, s = b.size, rand = rng(b.id * 9301 + 49297);
-  if (b.category === "wall") {
-    for (let i = 0; i < 3; i++) box(x + 0.15 + rand() * 0.5, y + 0.15 + rand() * 0.5, 0.22, 0.22, 0, 0.14, P.wallStone);
-    return;
-  }
-  poly([iso(x + 0.2, y + 0.2), iso(x + s - 0.2, y + 0.2), iso(x + s - 0.2, y + s - 0.2), iso(x + 0.2, y + s - 0.2)],
-    "#6e5c45", "rgba(40,30,20,.5)");
-  const n = Math.round(s * s * 1.6);
-  for (let i = 0; i < n; i++) {
-    const px = x + 0.35 + rand() * (s - 0.9), py = y + 0.35 + rand() * (s - 0.9);
-    box(px, py, 0.25 + rand() * 0.2, 0.25 + rand() * 0.2, 0, 0.1 + rand() * 0.15, rand() < 0.5 ? P.stone : P.wood);
-  }
-}
-
-function hpBar(sx, sy, w, frac) {
-  const h = Math.max(3, U * 0.13);
-  c.fillStyle = "#1a1a1a"; c.fillRect(sx - w / 2 - 1, sy - 1, w + 2, h + 2);
-  c.fillStyle = frac > 0.5 ? "#5ee05a" : frac > 0.25 ? "#f3d23a" : "#ff5a3d";
-  c.fillRect(sx - w / 2, sy, w * frac, h);
-  c.fillStyle = "rgba(255,255,255,.35)"; c.fillRect(sx - w / 2, sy, w * frac, h / 3);
-}
-
-// ================================================================ troops
-function drawTroop(t, name, ox = 0, oy = 0) {
-  const [px, py] = iso(t[2] + ox, t[3] + oy, 0);
-  const u = U * 1.8;
-  c.fillStyle = "rgba(0,0,0,.25)";
-  const shadow = name === "giant" ? 0.42 : 0.24;
-  c.beginPath(); c.ellipse(px, py, shadow * u, shadow * u * 0.5, 0, 0, Math.PI * 2); c.fill();
-  let headY = py;
-  if (name === "barbarian") {
-    circle(px, py - 0.3 * u, 0.17 * u, "#b8763f", OUTLINE);
-    circle(px, py - 0.55 * u, 0.13 * u, "#f2c28c", OUTLINE);
-    c.fillStyle = "#f7d23a"; c.beginPath(); c.arc(px, py - 0.58 * u, 0.14 * u, Math.PI, 0); c.fill();
-    c.strokeStyle = "#c9c9c9"; c.lineWidth = 0.05 * u;
-    c.beginPath(); c.moveTo(px + 0.14 * u, py - 0.3 * u); c.lineTo(px + 0.34 * u, py - 0.62 * u); c.stroke();
-    headY = py - 0.72 * u;
-  } else if (name === "archer") {
-    circle(px, py - 0.28 * u, 0.14 * u, "#3f8f3a", OUTLINE);
-    c.fillStyle = "#ff57b5"; c.beginPath(); c.arc(px - 0.03 * u, py - 0.5 * u, 0.15 * u, 0, Math.PI * 2); c.fill();
-    circle(px + 0.02 * u, py - 0.48 * u, 0.11 * u, "#f2c28c");
-    c.strokeStyle = "#7a4a20"; c.lineWidth = 0.04 * u;
-    c.beginPath(); c.arc(px + 0.12 * u, py - 0.35 * u, 0.2 * u, -Math.PI / 2.4, Math.PI / 2.4); c.stroke();
-    headY = py - 0.68 * u;
-  } else if (name === "giant") {
-    circle(px - 0.3 * u, py - 0.45 * u, 0.12 * u, "#f0b884", OUTLINE);
-    circle(px + 0.3 * u, py - 0.45 * u, 0.12 * u, "#f0b884", OUTLINE);
-    circle(px, py - 0.45 * u, 0.3 * u, "#8b5a2b", OUTLINE);
-    circle(px, py - 0.88 * u, 0.2 * u, "#f0b884", OUTLINE);
-    c.fillStyle = "#f08c32"; c.beginPath(); c.arc(px, py - 0.93 * u, 0.2 * u, Math.PI * 1.05, -0.05 * Math.PI); c.fill();
-    headY = py - 1.12 * u;
-  } else if (name === "wall_breaker") {
-    circle(px, py - 0.25 * u, 0.1 * u, "#dcdcdc", OUTLINE);
-    circle(px, py - 0.45 * u, 0.14 * u, "#f4f4f4", OUTLINE);
-    circle(px - 0.05 * u, py - 0.47 * u, 0.03 * u, "#111"); circle(px + 0.05 * u, py - 0.47 * u, 0.03 * u, "#111");
-    circle(px + 0.16 * u, py - 0.22 * u, 0.15 * u, "#1d1d22", OUTLINE);
-    c.strokeStyle = "#c8a060"; c.lineWidth = 0.03 * u;
-    c.beginPath(); c.moveTo(px + 0.2 * u, py - 0.36 * u); c.lineTo(px + 0.27 * u, py - 0.46 * u); c.stroke();
-    circle(px + 0.28 * u, py - 0.48 * u, 0.05 * u, (st.frame & 2) ? "#ffe14d" : "#ff8a1e");
-    headY = py - 0.64 * u;
-  }
-  if (t[4] < 1) hpBar(px, headY - 0.12 * u, 0.5 * u, t[4]);
-  return headY;
-}
 
 // ================================================================ effects
-function lerp(a, b, p) { return a + (b - a) * p; }
 
 function drawEffects(r, f) {
   const B = r._byId;
   for (let k = Math.max(1, f - 14); k <= f; k++) {
     const fr = r.frames[k], age = f - k;
     // Defense shots.
-    for (const [bid, , tx, ty] of fr.fd) {
-      const b = B[bid], bx = b.x + b.size / 2, by = b.y + b.size / 2;
-      const [sx, sy] = iso(bx, by, MUZZLE_Z[b.name] || 1), [ex, ey] = iso(tx, ty, 0.4);
+    for (const [bid, tid, tx, ty] of fr.fd) {
+      const b = B[bid]; if (!b) continue;
+      const bx = b.x + b.size / 2, by = b.y + b.size / 2;
+      const ti = r._info[r._kind[tid]], tz = 0.4 + (ti && ti.flying ? FLY_Z : 0);
+      const [sx, sy] = iso(bx, by, MUZZLE_Z[b.name] || 1), [ex, ey] = iso(tx, ty, tz);
       if (b.name === "mortar") {
         const dur = 8;
         if (age <= dur) {
@@ -533,12 +163,17 @@ function drawEffects(r, f) {
           c.strokeStyle = "#6b4a2a"; c.lineWidth = Math.max(1, U * 0.05);
           c.beginPath(); c.moveTo(qx - Math.cos(ang) * U * 0.4, qy - Math.sin(ang) * U * 0.4); c.lineTo(qx, qy); c.stroke();
           circle(qx, qy, U * 0.04, "#ddd");
+        } else if (b.splash > 0 && age <= 6) {
+          // Any other splash defense: a small burst where the shot lands.
+          const p = (age - 2) / 4;
+          groundEllipse(tx, ty, b.splash * (0.4 + p * 0.6), `rgba(190, 120, 255, ${0.5 * (1 - p)})`, null);
         }
       }
     }
     // Troop attacks.
     for (const [tid, bid, x, y, boom] of fr.ft) {
-      const kind = r.deploys[tid] && r.deploys[tid].troop, b = B[bid];
+      const kind = r._kind[tid], b = B[bid]; if (!b) continue;
+      const info = r._info[kind], lift = info && info.flying ? FLY_Z : 0;
       const bx = b.x + b.size / 2, by = b.y + b.size / 2;
       if (boom) {
         if (age <= 7) {
@@ -548,12 +183,12 @@ function drawEffects(r, f) {
           circle(sx, sy, U * (0.4 + p * 0.8), `rgba(255, 220, 90, ${0.8 * (1 - p)})`);
           circle(sx, sy - U * 0.3, U * (0.3 + p), `rgba(90, 80, 70, ${0.5 * (1 - p)})`);
         }
-      } else if (kind === "archer") {
+      } else if (kind === "archer" || (info && info.range >= 2)) {
         if (age <= 2) {
-          const [sx, sy] = iso(x, y, 0.9), [ex, ey] = iso(bx, by, 1.0);
+          const [sx, sy] = iso(x, y, 0.9 + lift), [ex, ey] = iso(bx, by, 1.0);
           const p = (age + 1) / 3, ang = Math.atan2(ey - sy, ex - sx);
           const qx = lerp(sx, ex, p), qy = lerp(sy, ey, p);
-          c.strokeStyle = "#ff8fd0"; c.lineWidth = Math.max(1, U * 0.04);
+          c.strokeStyle = kind === "archer" ? "#ff8fd0" : troopColor(kind); c.lineWidth = Math.max(1, U * 0.04);
           c.beginPath(); c.moveTo(qx - Math.cos(ang) * U * 0.35, qy - Math.sin(ang) * U * 0.35); c.lineTo(qx, qy); c.stroke();
         }
       } else if (age <= 1) {
@@ -586,22 +221,6 @@ function drawEffects(r, f) {
 }
 
 // ================================================================ HUD
-function star(cx, cy, R, filled) {
-  c.beginPath();
-  for (let i = 0; i < 10; i++) {
-    const a = -Math.PI / 2 + (i * Math.PI) / 5, rr = i % 2 ? R * 0.45 : R;
-    c.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
-  }
-  c.closePath();
-  c.fillStyle = filled ? "#ffd23f" : "rgba(30,30,30,.55)"; c.fill();
-  c.strokeStyle = filled ? "#8a5a00" : "rgba(0,0,0,.6)"; c.lineWidth = Math.max(1.5, R * 0.12); c.stroke();
-}
-function outlinedText(text, x, y, size, align = "center", color = "#fff") {
-  c.font = `800 ${size}px ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", system-ui, sans-serif`;
-  c.textAlign = align; c.textBaseline = "middle"; c.lineJoin = "round";
-  c.strokeStyle = "rgba(0,0,0,.85)"; c.lineWidth = size * 0.22; c.strokeText(text, x, y);
-  c.fillStyle = color; c.fillText(text, x, y);
-}
 function drawHUD(fr) {
   const W = board.width, s = Math.max(12, W / 60);
   const left = Math.max(0, 180 - fr.t), m = Math.floor(left / 60), sec = Math.floor(left % 60);
@@ -618,7 +237,8 @@ function hpAt(r, f, id) { return r._hp[f * r._byId.length + id]; }
 function draw() {
   const r = st.r; if (!r) return;
   layoutView();
-  const f = st.frame, fr = r.frames[f], B = r._byId, types = r.static.troop_types;
+  const f = st.frame, fr = r.frames[f], B = r._byId;
+  animFrame = f;
   drawGround();
 
   const alive = (b) => hpAt(r, f, b.id) > 0;
@@ -664,7 +284,7 @@ function draw() {
     c.lineWidth = Math.max(1, U * 0.05);
     for (const g of r._groups) {
       if (g.frame > f) break;
-      groundEllipse(g.tx + 0.5, g.ty + 0.5, 0.45, "rgba(255,255,255,.12)", TROOP_COLORS[g.troop]);
+      groundEllipse(g.tx + 0.5, g.ty + 0.5, 0.45, "rgba(255,255,255,.12)", troopColor(g.troop));
     }
   }
 
@@ -674,7 +294,7 @@ function draw() {
   const aim = new Map();
   for (const [bid, tid] of fr.sh) {
     const t = fr.tr.find((q) => q[0] === tid), b = B[bid];
-    if (!t) continue;
+    if (!t || !b) continue;
     const dx = t[2] - (b.x + b.size / 2), dy = t[3] - (b.y + b.size / 2), d = Math.hypot(dx, dy) || 1;
     aim.set(bid, [dx / d, dy / d]);
   }
@@ -701,7 +321,7 @@ function draw() {
       const b = it.b;
       drawBuilding(b, { aim: aim.get(b.id), wallE: walls.has((b.x + 1) * N + b.y), wallS: walls.has(b.x * N + b.y + 1) });
     } else {
-      drawTroop(it.t, types[it.t[1]], it.ox, it.oy);
+      drawTroop(it.t, typeName(r, it.t), it.ox, it.oy, troopInfo(r, it.t));
     }
   }
 
@@ -709,7 +329,7 @@ function draw() {
   for (const b of B) {
     const h = hpAt(r, f, b.id);
     if (h <= 0 || h >= 1) continue;
-    const [sx, sy] = iso(b.x + b.size / 2, b.y + b.size / 2, TOPZ[b.name] || 2);
+    const [sx, sy] = iso(b.x + b.size / 2, b.y + b.size / 2, topZ(b));
     hpBar(sx, sy, b.category === "wall" ? U * 0.55 : U * b.size * 0.42, h);
   }
 
@@ -718,7 +338,7 @@ function draw() {
     for (const t of fr.tr) {
       const tg = t[6] >= 0 ? B[t[6]] : t[5] >= 0 ? B[t[5]] : null;
       if (!tg) continue;
-      const [sx, sy] = iso(t[2], t[3], 0.6), [ex, ey] = iso(tg.x + tg.size / 2, tg.y + tg.size / 2, 0.5);
+      const [sx, sy] = iso(t[2], t[3], 0.6 + flyZ(r, t)), [ex, ey] = iso(tg.x + tg.size / 2, tg.y + tg.size / 2, 0.5);
       c.strokeStyle = t[6] >= 0 ? "rgba(255,255,255,.9)" : "rgba(255,255,255,.35)";
       c.beginPath(); c.moveTo(sx, sy); c.lineTo(ex, ey); c.stroke();
     }
@@ -726,8 +346,8 @@ function draw() {
   if ($("t-aim").checked) {
     c.strokeStyle = "rgba(255, 70, 50, .85)"; c.lineWidth = Math.max(1, U * 0.05);
     for (const [bid, tid] of fr.sh) {
-      const b = B[bid], t = fr.tr.find((q) => q[0] === tid); if (!t) continue;
-      const [sx, sy] = iso(b.x + b.size / 2, b.y + b.size / 2, MUZZLE_Z[b.name] || 1), [ex, ey] = iso(t[2], t[3], 0.4);
+      const b = B[bid], t = fr.tr.find((q) => q[0] === tid); if (!t || !b) continue;
+      const [sx, sy] = iso(b.x + b.size / 2, b.y + b.size / 2, MUZZLE_Z[b.name] || 1), [ex, ey] = iso(t[2], t[3], 0.4 + flyZ(r, t));
       c.beginPath(); c.moveTo(sx, sy); c.lineTo(ex, ey); c.stroke();
     }
   }
@@ -738,15 +358,28 @@ function draw() {
 }
 
 // ================================================================ data prep
+// Troop type name / optional per-type info for a frame row [id, type, ...].
+const typeName = (r, t) => r.static.troop_types[t[1]] || "unknown";
+const troopInfo = (r, t) => r._info[typeName(r, t)] || null;
+const flyZ = (r, t) => { const i = troopInfo(r, t); return i && i.flying ? FLY_Z : 0; };
+
 function prepare(r) {
   if (r._prep) return r;
+  r._info = r.static.troop_info || {};
+  r.static.army = r.static.army || {};
+  r.deploys = r.deploys || [];
+  // Troop id -> type name. Ids are deploy order, but read the frames too so
+  // troops that were never "deployed" (spawned mid-battle) still resolve.
+  r._kind = {};
+  r.deploys.forEach((d, i) => { r._kind[d.id !== undefined ? d.id : i] = d.troop; });
+  for (const f of r.frames) for (const t of f.tr) if (!(t[0] in r._kind)) r._kind[t[0]] = typeName(r, t);
   const B = r.static.buildings, nB = B.length, nF = r.frames.length;
   const hp = new Float32Array(nF * nB), cur = new Float32Array(nB).fill(1);
   const destroyedAt = new Int32Array(nB).fill(-1);
   r.frames.forEach((f, i) => {
     for (const [id, h] of f.b) { if (h <= 0 && cur[id] > 0) destroyedAt[id] = i; cur[id] = h; }
     hp.set(cur, i * nB);
-    f.fd = f.fd || []; f.ft = f.ft || [];
+    f.fd = f.fd || []; f.ft = f.ft || []; f.sh = f.sh || [];
   });
   r._hp = hp; r._byId = B; r._destroyedAt = destroyedAt;
   const groups = [];
@@ -775,7 +408,7 @@ function drawTimeline() {
   t.lineTo(W, bottom); t.closePath(); t.fillStyle = "rgba(245, 201, 58, .18)"; t.fill();
   t.beginPath(); r.frames.forEach((fr, i) => (i ? t.lineTo : t.moveTo).call(t, xOf(i), bottom - ph * fr.d));
   t.strokeStyle = css.getPropertyValue("--accent"); t.lineWidth = 1.5 * DPR; t.stroke();
-  for (const d of r.deploys) { t.fillStyle = TROOP_COLORS[d.troop]; t.fillRect(xOf(d.frame) - DPR, H - 10 * DPR, 2 * DPR, 8 * DPR); }
+  for (const d of r.deploys) { t.fillStyle = troopColor(d.troop); t.fillRect(xOf(d.frame) - DPR, H - 10 * DPR, 2 * DPR, 8 * DPR); }
   t.fillStyle = css.getPropertyValue("--text"); t.fillRect(xOf(st.frame) - DPR, 0, 2 * DPR, H);
 }
 function scrubTo(ev) {
@@ -791,11 +424,11 @@ function updatePanel() {
   const r = st.r, fr = r.frames[st.frame], last = r.frames[r.frames.length - 1], res = r.result;
   $("clock").textContent = `${fr.t.toFixed(1)}s / ${last.t.toFixed(1)}s`;
   $("final").textContent = `${(res.destruction * 100).toFixed(0)}% · ${res.stars}★ · TH ${res.th_destroyed ? "taken" : "standing"}`;
-  const types = r.static.troop_types, army = r.static.army, deployed = {}, aliveN = {};
+  const army = r.static.army, deployed = {}, aliveN = {};
   for (const d of r.deploys) if (d.frame <= st.frame) deployed[d.troop] = (deployed[d.troop] || 0) + 1;
-  for (const t of fr.tr) aliveN[types[t[1]]] = (aliveN[types[t[1]]] || 0) + 1;
+  for (const t of fr.tr) { const k = typeName(r, t); aliveN[k] = (aliveN[k] || 0) + 1; }
   $("army").innerHTML = Object.keys(army).map((k) =>
-    `<span class="dot" style="background:${TROOP_COLORS[k]}"></span><span>${NICE(k)}</span>` +
+    `<span class="dot" style="background:${troopColor(k)}"></span><span>${NICE(k)}</span>` +
     `<b>${aliveN[k] || 0} / ${deployed[k] || 0} / ${army[k]}</b>`).join("") +
     `<span></span><span class="hint">alive / deployed / army</span><span></span>`;
   let current = -1;
@@ -806,7 +439,7 @@ function buildLog() {
   const r = st.r;
   $("agent").textContent = r.label;
   $("log").innerHTML = r._groups.map((g) =>
-    `<li data-frame="${g.frame}"><span class="dot" style="background:${TROOP_COLORS[g.troop]}"></span>` +
+    `<li data-frame="${g.frame}"><span class="dot" style="background:${troopColor(g.troop)}"></span>` +
     `<span>${g.t0.toFixed(1)}s</span><span>${g.n}× ${NICE(g.troop)}</span>` +
     `<span style="margin-left:auto">(${g.tx}, ${g.ty})</span></li>`).join("") || "<li>No troops deployed</li>";
   [...$("log").children].forEach((li) => li.addEventListener("click", () => { pause(); setFrame(+li.dataset.frame); }));
@@ -852,14 +485,8 @@ document.addEventListener("keydown", (e) => {
 // ================================================================ camera + hover
 board.addEventListener("wheel", (e) => {
   e.preventDefault();
-  const rect = board.getBoundingClientRect(), mx = e.clientX - rect.left, my = e.clientY - rect.top;
-  const old = view.zoom, z = Math.min(4, Math.max(0.6, old * Math.exp(-e.deltaY * 0.0015)));
-  // Keep the point under the cursor fixed while zooming.
-  const cx = rect.width / 2 + view.panX, k = z / old;
-  view.panX = mx - rect.width / 2 - (mx - cx) * k;
-  const oy0 = rect.height / 2 + view.panY;
-  view.panY = my - rect.height / 2 - (my - oy0) * k;
-  view.zoom = z; draw();
+  wheelZoom(view, e, board.getBoundingClientRect());
+  draw();
 }, { passive: false });
 let drag = null;
 board.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, y: e.clientY, px: view.panX, py: view.panY, moved: false }; board.setPointerCapture(e.pointerId); });
@@ -874,13 +501,14 @@ board.addEventListener("pointermove", (e) => {
   }
   const r = st.r, rect = board.getBoundingClientRect();
   const sx = (e.clientX - rect.left) * DPR, sy = (e.clientY - rect.top) * DPR;
-  const fr = r.frames[st.frame], types = r.static.troop_types;
+  const fr = r.frames[st.frame];
   let text = "";
   for (const t of fr.tr) {
-    const [px, py] = iso(t[2], t[3], 0);
+    const [px, py] = iso(t[2], t[3], flyZ(r, t));
     if (Math.hypot(px - sx, py - 0.8 * U - sy) < U * 0.7) {
-      const what = t[6] >= 0 ? "breaking a wall" : t[5] >= 0 ? `→ ${NICE(r._byId[t[5]].name)}` : "";
-      text = `${NICE(types[t[1]])} · ${(t[4] * 100).toFixed(0)}% hp ${what}`; break;
+      const tg = r._byId[t[5]];
+      const what = t[6] >= 0 ? "breaking a wall" : tg ? `→ ${NICE(tg.name)}` : "";
+      text = `${NICE(typeName(r, t))} · ${(t[4] * 100).toFixed(0)}% hp ${what}`; break;
     }
   }
   if (!text) {
@@ -909,7 +537,15 @@ function fitCanvases() {
   ground = null;
   draw();
 }
-function load(i) { pause(); st.r = prepare(REPLAYS[i]); N = st.r.static.map_size; st.frame = 0; buildLog(); draw(); }
+function load(i, frame = 0) {
+  pause(); st.r = prepare(REPLAYS[i]); N = st.r.static.map_size || 44; buildLog(); setFrame(frame);
+}
+// Start position from the URL: ?replay=1&frame=300 (or the same after #).
+function urlStart() {
+  const q = new URLSearchParams(location.search), h = new URLSearchParams(location.hash.slice(1));
+  const num = (k) => { const v = parseInt(h.get(k) ?? q.get(k) ?? "", 10); return Number.isFinite(v) ? v : 0; };
+  return { replay: Math.min(REPLAYS.length - 1, Math.max(0, num("replay"))), frame: Math.max(0, num("frame")) };
+}
 
 if (!REPLAYS || !REPLAYS.length) {
   $("app").innerHTML = '<div class="empty">No replay data. Generate one with <code>uv run python scripts/replay.py</code>.</div>';
@@ -917,7 +553,10 @@ if (!REPLAYS || !REPLAYS.length) {
   $("pick").innerHTML = REPLAYS.map((r, i) =>
     `<option value="${i}">${r.label} — ${(r.result.destruction * 100).toFixed(0)}%, ${r.result.stars}★</option>`).join("");
   $("pick").addEventListener("change", (e) => load(+e.target.value));
-  st.r = prepare(REPLAYS[0]); N = st.r.static.map_size; buildLog();
+  const start = urlStart();
+  $("pick").value = String(start.replay);
+  st.r = prepare(REPLAYS[start.replay]); N = st.r.static.map_size || 44; buildLog();
+  st.frame = Math.min(st.r.frames.length - 1, start.frame);
   new ResizeObserver(fitCanvases).observe(board.parentElement);
   fitCanvases();
 }

@@ -1,0 +1,12 @@
+[
+ {"name": "town_hall", "x": 20, "y": 20, "level": 1},
+ {"name": "cannon", "x": 23, "y": 14, "level": 2},
+ {"name": "builder_hut", "x": 3, "y": 39, "level": 1},
+ {"name": "builder_hut", "x": 39, "y": 3, "level": 1},
+ {"name": "gold_storage", "x": 26, "y": 20, "level": 1},
+ {"name": "elixir_storage", "x": 21, "y": 26, "level": 1},
+ {"name": "gold_mine", "x": 15, "y": 20, "level": 2},
+ {"name": "elixir_collector", "x": 18, "y": 15, "level": 2},
+ {"name": "barracks", "x": 15, "y": 25, "level": 3},
+ {"name": "army_camp", "x": 26, "y": 25, "level": 1}
+]

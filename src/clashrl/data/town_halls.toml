@@ -1,0 +1,101 @@
+# How many of each building, wall and trap a village can have at each town hall
+# level (Home Village). Sources in SOURCES.md.
+#
+# Levels are not listed here: the highest level of a building at a town hall is
+# the last entry in its `levels` (buildings.toml) with `th` <= that town hall, and
+# the highest troop or spell level is the last one whose `lab` requirement is met
+# by that town hall's laboratory. Army camp and spell capacity follow from the
+# army camp and spell factory counts and levels.
+#
+# The barracks is a single building since the October 2022 update. All five
+# builder's huts are available from town hall 1.
+
+[th1.buildings]
+town_hall = 1
+cannon = 1
+gold_mine = 1
+elixir_collector = 1
+gold_storage = 1
+elixir_storage = 1
+army_camp = 1
+barracks = 1
+builder_hut = 5
+
+[th2.buildings]
+town_hall = 1
+cannon = 2
+archer_tower = 1
+gold_mine = 2
+elixir_collector = 2
+gold_storage = 1
+elixir_storage = 1
+army_camp = 1
+barracks = 1
+builder_hut = 5
+wall = 25
+
+[th3.buildings]
+town_hall = 1
+cannon = 2
+archer_tower = 1
+mortar = 1
+gold_mine = 3
+elixir_collector = 3
+gold_storage = 2
+elixir_storage = 2
+army_camp = 2
+barracks = 1
+laboratory = 1
+clan_castle = 1
+builder_hut = 5
+wall = 50
+
+[th3.traps]
+bomb = 2
+
+[th4.buildings]
+town_hall = 1
+cannon = 2
+archer_tower = 2
+mortar = 1
+air_defense = 1
+gold_mine = 4
+elixir_collector = 4
+gold_storage = 2
+elixir_storage = 2
+army_camp = 2
+barracks = 1
+laboratory = 1
+clan_castle = 1
+hero_hall = 1
+builder_hut = 5
+wall = 75
+
+[th4.traps]
+bomb = 2
+spring_trap = 2
+
+[th5.buildings]
+town_hall = 1
+cannon = 3
+archer_tower = 3
+mortar = 1
+air_defense = 1
+wizard_tower = 1
+gold_mine = 5
+elixir_collector = 5
+gold_storage = 2
+elixir_storage = 2
+army_camp = 3
+barracks = 1
+laboratory = 1
+spell_factory = 1
+clan_castle = 1
+hero_hall = 1
+builder_hut = 5
+wall = 100
+
+[th5.traps]
+bomb = 4
+spring_trap = 2
+air_bomb = 2
