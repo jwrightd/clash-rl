@@ -896,8 +896,9 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
     method   "search": evolutionary plan search in the simulator.
              "ppo": per-base MaskablePPO (`init` = model to warm-start from).
              "auto": search first; if it has not found 3 stars after half the
-             budget, PPO gets the rest. (In every benchmark so far the search
-             was done within seconds and the fallback was never needed.)
+             budget, PPO gets the rest. (Measured so far, the search found a
+             3-star wherever PPO did and much sooner, so the PPO half is a
+             fallback that has yet to pay off.)
     budget_s wall-clock limit for finding a 3-star plan.
     refine_s once a 3-star plan exists, spend up to this long making it hold
              up under `refine_seeds` sim seeds and finish sooner. 0 to skip.
