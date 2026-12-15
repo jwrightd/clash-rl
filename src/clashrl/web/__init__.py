@@ -1,13 +1,15 @@
 """Builds the browser pages (replay viewer, base editor) as single HTML files.
 
 The pages share their drawing code: `iso.js` (projection, primitives, ground,
-building and troop art) and `logic.js` (layout validation, homography) live in
-this directory and are inlined into each page template at build time, together
+building, troop and spell art), `logic.js` (the editor's layout validation and
+homography) and `replay_logic.js` (how the viewer reads a replay) live in this
+directory and are inlined into each page template at build time, together
 with the page's data. The result works from file:// with no network access.
 """
 
 from __future__ import annotations
 
+import importlib
 import json
 import re
 import time
@@ -70,23 +72,82 @@ def building_catalog() -> list[dict]:
     return out
 
 
-def caps_by_town_hall() -> dict[str, dict[str, int]] | None:
-    """Per-town-hall building count caps, or None when they are not available."""
+def _layouts():
+    """The layouts module (caps, levels, validation), or None without it."""
     try:
-        from ..layouts import building_caps
+        return importlib.import_module(f"{__package__.rsplit('.', 1)[0]}.layouts")
     except Exception:
         return None
-    try:
-        th_levels = range(1, stats.max_level("building", "town_hall") + 1)
-    except Exception:
-        th_levels = range(1, 6)
-    caps = {}
-    for th in th_levels:
+
+
+def _cap_levels(layouts) -> list[int]:
+    """Every town hall level the caps table covers."""
+    out = []
+    for th in range(1, 31):
         try:
-            caps[str(th)] = {str(k): int(v) for k, v in building_caps(th).items()}
+            layouts.building_caps(th)
+        except Exception:
+            if out:
+                break
+            continue
+        out.append(th)
+    return out
+
+
+def caps_by_town_hall() -> dict[str, dict[str, int]] | None:
+    """Per-town-hall building count caps, or None when they are not available."""
+    layouts = _layouts()
+    if layouts is None or not callable(getattr(layouts, "building_caps", None)):
+        return None
+    caps = {}
+    for th in _cap_levels(layouts):
+        try:
+            caps[str(th)] = {str(k): int(v) for k, v in layouts.building_caps(th).items()}
         except Exception:
             continue
     return caps or None
+
+
+def levels_by_town_hall() -> dict[str, dict[str, int]] | None:
+    """Highest level of every catalog building at each town hall level
+    (0 = not available there), or None when the layouts module cannot say."""
+    layouts = _layouts()
+    top = getattr(layouts, "max_building_level", None)
+    if layouts is None or not callable(top):
+        return None
+    out = {}
+    for th in _cap_levels(layouts):
+        row = {}
+        for name in _building_names():
+            try:
+                level = top(name, th)
+            except Exception:
+                continue
+            if level is not None:
+                row[name] = int(level)
+        out[str(th)] = row
+    return out or None
+
+
+def town_hall_choices() -> list[int]:
+    """Town hall levels the editor offers: the ones bases can be built for."""
+    layouts = _layouts()
+    try:
+        return [int(th) for th in layouts.supported_ths()]
+    except Exception:
+        pass
+    try:
+        return list(range(1, stats.max_level("building", "town_hall") + 1))
+    except Exception:
+        return list(range(1, 6))
+
+
+def real_sizes() -> dict[str, int]:
+    """Footprints of real buildings the simulator has no data for yet (the
+    validator still checks them for bounds and overlaps)."""
+    sizes = getattr(_layouts(), "_REAL_SIZES", None)
+    known = set(_building_names())
+    return {str(k): int(v) for k, v in sizes.items() if k not in known} if isinstance(sizes, dict) else {}
 
 
 def _plain_layout(layout) -> list[dict]:
@@ -112,6 +173,9 @@ def editor_data(layout=None, layout_name: str | None = None) -> dict:
         "map_size": _map_size(),
         "catalog": building_catalog(),
         "caps": caps_by_town_hall(),
+        "levels": levels_by_town_hall(),
+        "ths": town_hall_choices(),
+        "real_sizes": real_sizes(),
         "layout": None,
         "layout_name": layout_name,
         "build": "",

@@ -41,7 +41,7 @@ const pal = (hex) => ({ base: hex, top: shade(hex, 1.12), left: shade(hex, 0.9),
 const P = {
   stone: pal("#b8b0a0"), wallStone: pal("#aaa69d"), cream: pal("#ecdcb6"), wood: pal("#9c6232"),
   plank: pal("#c28a4e"), roof: pal("#cc4a2e"), roofBlue: pal("#4d78bd"), iron: pal("#43464e"),
-  gold: pal("#f6c632"), purple: pal("#b34fd0"), dirt: pal("#c29d63"),
+  gold: pal("#f6c632"), purple: pal("#b34fd0"), dirt: pal("#c29d63"), slate: pal("#6d6a7c"),
 };
 const OUTLINE = "rgba(30, 20, 10, .45)";
 
@@ -53,7 +53,7 @@ const CATEGORY_PAL = { town_hall: P.cream, defense: pal("#9aa3b5"), trap: pal("#
   resource: pal("#d9b85a"), other: P.stone };
 
 const TROOP_COLORS = { barbarian: "#f5c93a", archer: "#ee5cb6", giant: "#f08c32", wall_breaker: "#e8e8e8",
-  goblin: "#6fce4a", balloon: "#e2483d", wizard: "#5c8df0" };
+  goblin: "#6fce4a", balloon: "#e2483d", wizard: "#5c8df0", lightning_spell: "#7fd4ff" };
 // Troops this file has no color for get the next unused one, in order of first use.
 const _EXTRA_COLORS = ["#4fc3f7", "#b39ddb", "#ff8a65", "#4db6ac", "#fff176", "#a1887f", "#90caf9", "#c5e1a5"];
 const _assignedColors = new Map();
@@ -79,6 +79,31 @@ const iso = (x, y, z = 0) => [OX + ((x - y) * TW) / 2, OY + ((x + y) * TH) / 2 -
 function unIso(sx, sy) {
   const a = (sx - OX) / (TW / 2), b = (sy - OY) / (TH / 2);
   return [(a + b) / 2, (b - a) / 2];
+}
+// Zoom and pan so the given things fill the canvas: `boxes` is a list of
+// [x, y, size] footprints (size 0 for a point). The fit is made on what they
+// cover on screen, so a base that leaves the corners of its bounding square
+// empty is shown larger. `pad` tiles of ground stay visible around them,
+// `topPx` canvas pixels stay clear above (a HUD), and the view never goes
+// further out than the whole map or further in than `maxZoom`.
+function fitBoxes(boxes, fit = false, maxZoom = 2.5, pad = 3, topPx = 0) {
+  view.zoom = 1; view.panX = view.panY = 0;
+  layoutView(fit);
+  if (!boxes.length) return;
+  // Screen position in tile units: u = x - y runs right, v = x + y runs down.
+  let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+  for (const [x, y, s] of boxes) {
+    u0 = Math.min(u0, x - (y + s)); u1 = Math.max(u1, x + s - y);
+    v0 = Math.min(v0, x + y); v1 = Math.max(v1, x + y + 2 * s);
+  }
+  u0 -= pad; u1 += pad; v0 -= pad + 6; v1 += pad;   // 6: about three tiles of height for the art
+  const z = Math.min(board.width / (((u1 - u0) * TW) / 2), (board.height - topPx) / (((v1 - v0) * TH) / 2));
+  view.zoom = Math.min(maxZoom, Math.max(1, z));
+  layoutView(fit);
+  const cx = OX + (((u0 + u1) / 2) * TW) / 2, cy = OY + (((v0 + v1) / 2) * TH) / 2;
+  view.panX = (board.width / 2 - cx) / DPR;
+  view.panY = ((board.height + topPx) / 2 - cy) / DPR;
+  layoutView(fit);
 }
 // Wheel zoom that keeps the point under the cursor fixed. Works for any view
 // whose screen position is `center + pan + zoom * something`.
@@ -219,7 +244,7 @@ function drawGround() {
 const TOPZ = { town_hall: 4.6, cannon: 1.6, archer_tower: 4.1, mortar: 1.5, wall: 1.3, gold_mine: 2.2,
   elixir_collector: 2.4, gold_storage: 2.4, elixir_storage: 2.6, barracks: 2.4, army_camp: 0.9,
   builder_hut: 1.8, clan_castle: 2.8, laboratory: 2.6, air_defense: 2.9, wizard_tower: 4.4,
-  spell_factory: 2.0, bomb: 0.9, giant_bomb: 1.3, air_bomb: 1.9, spring_trap: 0.7 };
+  spell_factory: 2.0, hero_hall: 3.6, bomb: 0.9, giant_bomb: 1.3, air_bomb: 1.9, spring_trap: 0.7 };
 const MUZZLE_Z = { cannon: 0.9, archer_tower: 3.0, mortar: 1.0, air_defense: 2.2, wizard_tower: 3.9 };
 const genericHeight = (b) => (b.category === "trap" ? 0.25 : (b.size || 1) <= 1 ? 0.7 : 0.7 + 0.25 * b.size);
 // Height at which to float a health bar (or a label) above a building.
@@ -236,12 +261,25 @@ function flag(cx, cy, z0, z1, color, len = 0.45) {
   c.beginPath(); c.moveTo(fx, fy); c.lineTo(px, py); c.stroke();
   poly([[px, py], [px + U * len, py + U * len * 0.27], [px, py + U * len * 0.54]], color);
 }
-function bombBall(cx, cy, z, r) {
+// `lit`: the fuse is burning (a trap that has been set off), so the spark flickers.
+function bombBall(cx, cy, z, r, lit = false) {
   sphere(cx, cy, z, r, "#6a6a72", "#131316");
   const [sx, sy] = iso(cx, cy, z), R = r * U * 0.7071;
   c.strokeStyle = "#c8a060"; c.lineWidth = Math.max(1, U * 0.05);
   c.beginPath(); c.moveTo(sx + R * 0.3, sy - R * 0.85); c.lineTo(sx + R * 0.75, sy - R * 1.45); c.stroke();
-  circle(sx + R * 0.8, sy - R * 1.5, Math.max(1, R * 0.28), "#ffb52e");
+  if (lit) {
+    const big = animFrame & 1;
+    circle(sx + R * 0.8, sy - R * 1.5, Math.max(2, R * (big ? 0.75 : 0.5)), "rgba(255, 190, 60, .45)");
+    circle(sx + R * 0.8, sy - R * 1.5, Math.max(1, R * 0.32), big ? "#fff3b0" : "#ff7a1e");
+  } else circle(sx + R * 0.8, sy - R * 1.5, Math.max(1, R * 0.28), "#ffb52e");
+}
+// An air bomb in flight: a small red balloon carrying a bomb, at height z.
+function airBombFlying(x, y, z, lit = true) {
+  const [sx, sy] = iso(x, y, z), [bx, by] = iso(x, y, z + 1.0);
+  c.strokeStyle = "#e9dfc8"; c.lineWidth = Math.max(1, U * 0.04);
+  c.beginPath(); c.moveTo(sx, sy); c.lineTo(bx, by); c.stroke();
+  bombBall(x, y, z, 0.3, lit);
+  sphere(x, y, z + 1.1, 0.38, "#ff9c92", "#c22a22");
 }
 
 const BUILDING_ART = {
@@ -423,15 +461,41 @@ const BUILDING_ART = {
     sphere(cx - 0.25, cy + 0.1, 1.5, 0.16, "#f6dcff", "#b34fd0");
     sphere(cx + 0.3, cy - 0.2, 1.75, 0.11, "#f6dcff", "#b34fd0");
   },
-  bomb(b) {
+  hero_hall(b) {
+    const x = b.x, y = b.y, s = b.size, cx = x + s / 2, cy = y + s / 2;
+    const gold = ["#fff1a6", "#c99a10"];
+    const pillar = (lx, ly) => {
+      box(x + lx, y + ly, 0.42, 0.42, 0.35, 1.3, P.cream);
+      sphere(x + lx + 0.21, y + ly + 0.21, 1.85, 0.2, gold[0], gold[1]);
+    };
+    plate(b);
+    box(x + 0.3, y + 0.3, s - 0.6, s - 0.6, 0, 0.35, P.stone);              // dais
+    pillar(0.3, 0.3);
+    box(x + 0.9, y + 0.9, s - 1.8, s - 1.8, 0.35, 1.3, P.slate);            // the hall
+    const fy = y + s - 0.9, mid = x + s / 2;                                // its front (left) face
+    poly([iso(mid - 0.32, fy, 0.35), iso(mid + 0.32, fy, 0.35), iso(mid + 0.32, fy, 1.15), iso(mid, fy, 1.4),
+          iso(mid - 0.32, fy, 1.15)], "#2a2030");
+    for (const bx of [mid - 0.85, mid + 0.6])                               // banners either side of the door
+      poly([iso(bx, fy, 1.5), iso(bx + 0.25, fy, 1.5), iso(bx + 0.25, fy, 0.75), iso(bx + 0.125, fy, 0.9),
+            iso(bx, fy, 0.75)], "#d43b2e");
+    pillar(s - 0.72, 0.3); pillar(0.3, s - 0.72);
+    pyramid(x + 0.75, y + 0.75, s - 1.5, s - 1.5, 1.65, 1.25, P.roofBlue);
+    const [ax, ay] = iso(cx, cy, 2.85), w = U * 0.42, h = U * 0.42;         // a crown on the roof
+    poly([[ax - w, ay], [ax - w, ay - h], [ax - w / 2, ay - h * 0.45], [ax, ay - h * 1.2], [ax + w / 2, ay - h * 0.45],
+          [ax + w, ay - h], [ax + w, ay]], "#f6c632");
+    circle(ax, ay - h * 0.28, Math.max(1, U * 0.08), "#d43b2e");
+    pillar(s - 0.72, s - 0.72);
+  },
+  // ---- traps. ctx.lit: set off, fuse burning. ctx.sprung: 0..1, how far the spring is out.
+  bomb(b, ctx) {
     const cx = b.x + b.size / 2, cy = b.y + b.size / 2;
     groundEllipse(cx, cy, 0.42 * b.size, "rgba(60, 45, 30, .35)", null);
-    bombBall(cx, cy, 0.4, 0.42 * b.size);
+    bombBall(cx, cy, 0.4, 0.42 * b.size, !!(ctx && ctx.lit));
   },
-  giant_bomb(b) {
+  giant_bomb(b, ctx) {
     const cx = b.x + b.size / 2, cy = b.y + b.size / 2;
     groundEllipse(cx, cy, 0.45 * b.size, "rgba(60, 45, 30, .35)", null);
-    bombBall(cx, cy, 0.25 * b.size + 0.2, 0.4 * b.size);
+    bombBall(cx, cy, 0.25 * b.size + 0.2, 0.4 * b.size, !!(ctx && ctx.lit));
     const [sx, sy] = iso(cx, cy, 0.25 * b.size + 0.2), R = 0.4 * b.size * U * 0.7071;
     c.strokeStyle = "#d43b2e"; c.lineWidth = Math.max(1, R * 0.22);
     c.beginPath(); c.ellipse(sx, sy, R * 0.97, R * 0.3, 0, 0.1, Math.PI - 0.1); c.stroke();
@@ -445,14 +509,17 @@ const BUILDING_ART = {
     sphere(cx, cy, 0.35, 0.3 * b.size, "#6a6a72", "#131316");
     sphere(cx, cy, 1.5, 0.36 * b.size, "#ff9c92", "#c22a22");
   },
-  spring_trap(b) {
+  spring_trap(b, ctx) {
     const x = b.x, y = b.y, s = b.size, cx = x + s / 2, cy = y + s / 2;
+    const out = Math.max(0, Math.min(1, (ctx && ctx.sprung) || 0));
     box(x + 0.12, y + 0.12, s - 0.24, s - 0.24, 0, 0.12, P.plank);
+    const coils = 3 + Math.round(out * 3), gap = 0.13 + out * 0.3;
     c.strokeStyle = "#cfd3da"; c.lineWidth = Math.max(1, U * 0.06);
-    for (let i = 0; i < 3; i++) {
-      const [sx, sy] = iso(cx, cy, 0.2 + i * 0.13);
+    for (let i = 0; i < coils; i++) {
+      const [sx, sy] = iso(cx, cy, 0.2 + i * gap);
       c.beginPath(); c.ellipse(sx, sy, 0.24 * s * TW * 0.7071, 0.12 * s * TW * 0.7071, 0, 0, Math.PI * 2); c.stroke();
     }
+    if (out > 0) box(x + 0.22, y + 0.22, s - 0.44, s - 0.44, 0.2 + coils * gap, 0.1, P.plank);   // the launch plate
   },
 };
 
@@ -526,20 +593,29 @@ function hpBar(sx, sy, w, frac) {
 const FLY_Z = 2.6;
 const troopLift = (info) => (info && info.flying ? FLY_Z * TH : 0);
 
-// t is a replay frame row: [id, type, x, y, hp, ...]. `info` is optional
-// per-type data ({flying, range, housing}); unknown names get a generic figure.
-function drawTroop(t, name, ox = 0, oy = 0, info = null) {
-  const [gx, gy] = iso(t[2] + ox, t[3] + oy, 0);
-  const u = U * 1.8, flying = !!(info && info.flying);
-  const large = name === "giant" || (!TROOP_ART[name] && info && info.housing >= 5);
-  const shadow = (large ? 0.42 : 0.24) * (flying ? 0.8 : 1);
-  c.fillStyle = flying ? "rgba(0,0,0,.16)" : "rgba(0,0,0,.25)";
-  c.beginPath(); c.ellipse(gx, gy, shadow * u, shadow * u * 0.5, 0, 0, Math.PI * 2); c.fill();
-  const px = gx, py = gy - troopLift(info);
-  const art = TROOP_ART[name];
-  const headY = art ? art(px, py, u) : genericTroop(px, py, u, name, large);
-  if (t[4] < 1) hpBar(px, headY - 0.12 * u, 0.5 * u, t[4]);
+// A troop is drawn in two parts so the viewer can put ground things between
+// them: its shadow on the ground, and the figure (lifted when it flies).
+// `info` is optional per-type data ({flying, range, housing}); names without
+// art get a generic figure.
+const isLargeTroop = (name, info) => name === "giant" || (!TROOP_ART[name] && !!info && info.housing >= 5);
+function troopShadow(x, y, name, info, flying) {
+  const [gx, gy] = iso(x, y, 0), u = U * 1.8;
+  const r = (isLargeTroop(name, info) ? 0.42 : name === "balloon" ? 0.34 : 0.24) * (flying ? 0.8 : 1);
+  c.fillStyle = flying ? "rgba(0,0,0,.2)" : "rgba(0,0,0,.25)";
+  c.beginPath(); c.ellipse(gx, gy, r * u, r * u * 0.5, 0, 0, Math.PI * 2); c.fill();
+}
+// (px, py): screen position of the figure's feet. hp < 1 adds a health bar.
+function troopFigure(px, py, name, info, hp = 1) {
+  const u = U * 1.8, art = TROOP_ART[name];
+  const headY = art ? art(px, py, u) : genericTroop(px, py, u, name, isLargeTroop(name, info));
+  if (hp < 1) hpBar(px, headY - 0.12 * u, 0.5 * u, hp);
   return headY;
+}
+// t is a replay frame row: [id, type, x, y, hp, ...].
+function drawTroop(t, name, ox = 0, oy = 0, info = null, flying = !!(info && info.flying)) {
+  troopShadow(t[2] + ox, t[3] + oy, name, info, flying);
+  const [gx, gy] = iso(t[2] + ox, t[3] + oy, flying ? FLY_Z : 0);
+  return troopFigure(gx, gy, name, info, t[4]);
 }
 
 // Each returns the y of the top of the figure (where the health bar goes).
@@ -621,4 +697,61 @@ function genericTroop(px, py, u, name, large) {
     c.fillText(String(name)[0].toUpperCase(), px, py - 0.27 * u * k);
   }
   return py - 0.7 * u * k;
+}
+
+// ================================================================ spells
+// Icons for the things an attacker drops that are not troops. (px, py) is the
+// bottom center, like troop art; each returns the y of the top.
+const SPELL_ART = {
+  lightning_spell(px, py, u) {
+    const cy = py - 0.42 * u, R = 0.36 * u;
+    const g = c.createRadialGradient(px - R * 0.3, cy - R * 0.4, R * 0.1, px, cy, R);
+    g.addColorStop(0, "#5f7ae0"); g.addColorStop(1, "#1f2a6b");
+    c.beginPath(); c.arc(px, cy, R, 0, Math.PI * 2); c.fillStyle = g; c.fill();
+    c.strokeStyle = OUTLINE; c.lineWidth = Math.max(0.6, U * 0.03); c.stroke();
+    boltGlyph(px, cy, R * 0.82, "#fff6a8", "#f6c632");
+    return cy - R;
+  },
+};
+// A lightning-bolt shape centered on (x, y), about 2r tall.
+function boltGlyph(x, y, r, fill, stroke) {
+  const pts = [[0.2, -1], [-0.55, 0.12], [-0.05, 0.12], [-0.3, 1], [0.6, -0.22], [0.08, -0.22], [0.45, -1]];
+  c.beginPath();
+  pts.forEach(([dx, dy], i) => (i ? c.lineTo(x + dx * r, y + dy * r) : c.moveTo(x + dx * r, y + dy * r)));
+  c.closePath(); c.fillStyle = fill; c.fill();
+  if (stroke) { c.strokeStyle = stroke; c.lineWidth = Math.max(0.5, r * 0.08); c.lineJoin = "round"; c.stroke(); }
+}
+function genericSpell(px, py, u, name) {
+  const cy = py - 0.42 * u, R = 0.34 * u;
+  circle(px, cy, R, troopColor(name), OUTLINE);
+  c.font = `700 ${R * 1.1}px ui-sans-serif, system-ui, sans-serif`;
+  c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = "rgba(0,0,0,.75)";
+  c.fillText(String(name)[0].toUpperCase(), px, cy);
+  return cy - R;
+}
+
+// A small picture of a troop or spell, as a data URL (for lists in the page).
+const _unitIcons = new Map();
+function unitIcon(name, spell = false, px = 22) {
+  const key = `${name}:${spell}:${px}`;
+  if (_unitIcons.has(key)) return _unitIcons.get(key);
+  const dpr = (typeof window !== "undefined" && window.devicePixelRatio) || 1;
+  const cv = document.createElement("canvas");
+  cv.width = cv.height = Math.round(px * dpr);
+  const savedU = U, savedFrame = animFrame;
+  // Size the figure so its tallest art (about 1.15 u) fills the icon.
+  const tall = name === "giant" ? 1.15 : name === "balloon" || name === "wizard" ? 1.0 : spell ? 0.8 : 0.78;
+  const u = (cv.height * 0.94) / tall;
+  U = u / 1.8; animFrame = 0;
+  try {
+    withContext(cv.getContext("2d"), () => {
+      const x = cv.width / 2, y = cv.height * 0.97;
+      if (spell) (SPELL_ART[name] || ((a, b2, c2) => genericSpell(a, b2, c2, name)))(x, y, u);
+      else if (TROOP_ART[name]) TROOP_ART[name](x, y, u);
+      else genericTroop(x, y, u, name, false);
+    });
+  } finally { U = savedU; animFrame = savedFrame; }
+  const url = cv.toDataURL();
+  _unitIcons.set(key, url);
+  return url;
 }
