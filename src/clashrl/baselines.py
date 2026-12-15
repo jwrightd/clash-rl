@@ -36,7 +36,9 @@ class FunnelAgent:
         tx, ty = th.center
         cells = np.flatnonzero(env._cell_mask())
         gx, gy = np.divmod(cells, G)
-        d = (gx * env.cell + env.cell / 2 - tx) ** 2 + (gy * env.cell + env.cell / 2 - ty) ** 2
+        ring = getattr(env, "ring", 0)   # tiles the deploy grid starts before tile 0
+        d = ((gx * env.cell + env.cell / 2 - ring - tx) ** 2
+             + (gy * env.cell + env.cell / 2 - ring - ty) ** 2)
         cell = int(cells[np.argmin(d)])
 
         tanks_left = sum(w.army_left.get(name, 0) for name in self.TANKS)
@@ -56,7 +58,7 @@ class FunnelAgent:
                 if not defenses:
                     break
                 cx, cy = max(defenses, key=lambda b: b.stats.dps).center
-                cell = int(cx // env.cell) * G + int(cy // env.cell)
+                cell = int((cx + ring) // env.cell) * G + int((cy + ring) // env.cell)
                 return 1 + DEPLOY_TYPES.index(name) * G * G + cell
         return 0
 
