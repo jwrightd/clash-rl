@@ -1,0 +1,25 @@
+# Spell definitions (Home Village). Sources in SOURCES.md.
+#
+# housing        spell housing space (the spell factory's capacity is in buildings.toml)
+# spell_factory  spell factory level that unlocks the spell
+# radius         tiles; a building is hit when its footprint is within this distance
+# stun           seconds a struck defense stops and drops its target
+# levels[].lab   laboratory level needed for that spell level
+#
+# Lightning (since the June 2020 rework): one bolt, full damage at once to every
+# building in the radius. Buildings marked `lightning_immune` in buildings.toml
+# (town hall, storages, clan castle) take no damage.
+
+[lightning]
+housing = 1
+spell_factory = 1
+effect = "lightning"
+radius = 2.0
+stun = 0.1
+levels = [
+  { damage = 150, lab = 0 },
+  { damage = 180, lab = 1 },
+  { damage = 210, lab = 2 },
+  { damage = 240, lab = 3 },
+]
+

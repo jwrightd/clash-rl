@@ -1,81 +1,154 @@
-# Troop definitions.
+# Troop definitions (Home Village). Every number is from the sources listed in
+# SOURCES.md unless it is marked UNVERIFIED. `levels` is indexed from level 1.
 #
-# Values are approximations of early Clash of Clans levels and are the main
-# thing to calibrate on the road to a 1:1 sim. `levels` is indexed from level 1.
-#
-# speed          movement speed in the game's own units (see stats.SPEED_TO_TILES)
+# housing        housing space in the army camps
+# barracks       barracks level that unlocks the troop
+# speed          movement speed as shown in the game
+# speed_internal game-file speed; the sim uses speed_internal / 100 tiles per second
+# flying         true = air troop: ignores walls and ground pathing, is only hit by
+#                things that can hit air, and never triggers ground traps
 # range          attack range in tiles, measured to the edge of the target footprint
 # attack_speed   seconds between hits
-# targets        any | defenses | walls   (preferred target; falls back to any)
-# housing        housing space the troop uses in the army camp
-# suicide        true = explodes on first hit and dies (wall breaker)
-# splash_radius  tiles, 0 = single target
-# wall_damage_mult  damage multiplier against walls
+# targets        any | defenses | resources | walls  (favorite target; falls back to any)
+# favorite_damage_mult  damage multiplier against the favorite target
+# splash_radius  tiles around the point of impact, 0 = single target
+# suicide        true = dies on its first hit (wall breaker)
+# death_radius   radius of the damage dealt when the troop is killed (0 = none)
+# levels[].lab   laboratory level needed for that troop level (0 = no research needed)
+# levels[].dps   damage per second; damage per hit = dps * attack_speed
+# levels[].damage        damage of the single hit, for suicide troops
+# levels[].death_damage  damage dealt around the troop when it is killed
 
 [barbarian]
 housing = 1
-speed = 16
+barracks = 1
+speed = 18
+speed_internal = 220
+flying = false
 range = 0.4
 attack_speed = 1.0
 targets = "any"
+favorite_damage_mult = 1.0
 splash_radius = 0.0
-wall_damage_mult = 1.0
 suicide = false
+death_radius = 0.0
 levels = [
-  { hp = 45,  dps = 9 },
-  { hp = 54,  dps = 12 },
-  { hp = 65,  dps = 15 },
-  { hp = 85,  dps = 18 },
-  { hp = 105, dps = 23 },
+  { hp = 45, dps = 9, lab = 0 },
+  { hp = 54, dps = 12, lab = 1 },
+  { hp = 65, dps = 15, lab = 3 },
 ]
 
 [archer]
 housing = 1
+barracks = 2
 speed = 24
+speed_internal = 300
+flying = false
 range = 3.5
 attack_speed = 1.0
 targets = "any"
+favorite_damage_mult = 1.0
 splash_radius = 0.0
-wall_damage_mult = 1.0
 suicide = false
+death_radius = 0.0
 levels = [
-  { hp = 20, dps = 7 },
-  { hp = 23, dps = 9 },
-  { hp = 28, dps = 12 },
-  { hp = 33, dps = 16 },
-  { hp = 40, dps = 20 },
+  { hp = 22, dps = 8, lab = 0 },
+  { hp = 26, dps = 10, lab = 1 },
+  { hp = 29, dps = 13, lab = 3 },
 ]
 
 [giant]
 housing = 5
+barracks = 3
 speed = 12
+speed_internal = 150
+flying = false
 range = 1.0
 attack_speed = 2.0
 targets = "defenses"
+favorite_damage_mult = 1.0
 splash_radius = 0.0
-wall_damage_mult = 1.0
 suicide = false
+death_radius = 0.0
 levels = [
-  { hp = 300, dps = 11 },
-  { hp = 360, dps = 14 },
-  { hp = 450, dps = 19 },
-  { hp = 600, dps = 24 },
-  { hp = 800, dps = 31 },
+  { hp = 400, dps = 12, lab = 0 },
+  { hp = 500, dps = 15, lab = 2 },
+  { hp = 600, dps = 20, lab = 4 },
+]
+
+[goblin]
+housing = 1
+barracks = 4
+speed = 32
+speed_internal = 400
+flying = false
+range = 0.4
+attack_speed = 1.0
+targets = "resources"
+favorite_damage_mult = 2.0
+splash_radius = 0.0
+suicide = false
+death_radius = 0.0
+levels = [
+  { hp = 25, dps = 11, lab = 0 },
+  { hp = 30, dps = 14, lab = 1 },
+  { hp = 36, dps = 19, lab = 3 },
 ]
 
 [wall_breaker]
 housing = 2
+barracks = 5
 speed = 24
+speed_internal = 300
+flying = false
 range = 1.0
 attack_speed = 1.0
 targets = "walls"
+favorite_damage_mult = 40.0
 splash_radius = 2.0
-wall_damage_mult = 40.0
 suicide = true
-# For suicide troops `dps` is the damage of the single explosion.
+death_radius = 2.0  # UNVERIFIED (assumed equal to the damage radius)
 levels = [
-  { hp = 20, dps = 6 },
-  { hp = 24, dps = 10 },
-  { hp = 29, dps = 15 },
-  { hp = 35, dps = 20 },
+  { hp = 20, damage = 10, death_damage = 6, lab = 0 },
+  { hp = 24, damage = 20, death_damage = 9, lab = 2 },
+  { hp = 29, damage = 25, death_damage = 13, lab = 4 },
 ]
+
+[balloon]
+housing = 5
+barracks = 6
+speed = 10
+speed_internal = 130
+flying = true
+range = 0.5
+attack_speed = 3.0
+targets = "defenses"
+favorite_damage_mult = 1.0
+splash_radius = 1.2
+suicide = false
+death_radius = 1.2
+levels = [
+  { hp = 150, dps = 25, death_damage = 25, lab = 0 },
+  { hp = 180, dps = 32, death_damage = 32, lab = 2 },
+  { hp = 216, dps = 48, death_damage = 48, lab = 4 },
+]
+
+[wizard]
+housing = 4
+barracks = 7
+speed = 16
+speed_internal = 200
+flying = false
+range = 3.0
+attack_speed = 1.5
+targets = "any"
+favorite_damage_mult = 1.0
+splash_radius = 0.3
+suicide = false
+death_radius = 0.0
+levels = [
+  { hp = 75, dps = 50, lab = 0 },
+  { hp = 90, dps = 70, lab = 3 },
+  { hp = 108, dps = 90, lab = 4 },
+]
+
