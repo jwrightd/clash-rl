@@ -106,9 +106,9 @@ range = 1.0
 attack_speed = 1.0
 targets = "walls"
 wall_damage_mult = 40.0
-splash_radius = 2.0
+splash_radius = 2.0  # wiki value. The sim uses [wall_breaker] blast_radius in mechanics.toml instead.
 suicide = true
-death_radius = 2.0  # UNVERIFIED (assumed equal to the damage radius)
+death_radius = 2.0  # UNVERIFIED. The sim uses [wall_breaker] death_radius in mechanics.toml instead.
 levels = [
   { hp = 20, dps = 10, death_damage = 6, lab = 0 },
   { hp = 24, dps = 20, death_damage = 9, lab = 2 },

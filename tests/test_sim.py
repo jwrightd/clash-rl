@@ -710,35 +710,119 @@ def test_wall_breaker_opens_the_ring_around_a_building():
 
 
 def test_wall_breaker_judges_walls_like_pathing_does():
-    def target_with_gap(gap):
-        layout = [Placement("builder_hut", 10, 20), Placement("builder_hut", 30, 20)]
-        layout += [p for p in wall_ring(25, 15, 36, 26) if (p.x, p.y) != gap]
+    def breaker_with_gap(gap):
+        layout = [Placement("builder_hut", 10, 20), Placement("builder_hut", 32, 20)]
+        layout += [p for p in wall_ring(25, 13, 40, 28) if (p.x, p.y) != gap]
         w = World(layout, {"wall_breaker": 1})
         w.deploy("wall_breaker", 7, 21)
         w.step()
-        return w.buildings.index(w.troops[0].target)
+        return w.troops[0], w
     # A gap on the far side is a long way round: the walls still count.
-    assert target_with_gap((36, 21)) == 1
-    # A gap right in front: the hut inside is not walled off, so nothing is.
-    assert target_with_gap((25, 21)) == 0
+    wb, w = breaker_with_gap((40, 21))
+    assert wb.target is w.buildings[1]
+    assert wb.blocking_wall.x == 25 and abs(wb.blocking_wall.y - 21) <= 1
+    # A gap right in front: the hut inside is not walled off, so nothing is
+    # (PATH-7: an open compartment does not attract it). It falls back to the
+    # nearest piece of the wall.
+    wb, w = breaker_with_gap((25, 21))
+    assert wb.target.stats.is_wall and wb.target.x == 25
+
+
+def test_wall_breaker_pays_half_for_walls():
+    # PATH-2: with the far gap about 30 tiles away a barbarian walks round
+    # (a wall costs it 40), a wall breaker counts the hut as walled in (20).
+    w = World(ring_with_far_gap(), {"barbarian": 1, "wall_breaker": 1})
+    barb = spawn(w, "barbarian", 8.5, 17.5)
+    wb = spawn(w, "wall_breaker", 8.5, 17.5)
+    w.step()
+    assert barb.blocking_wall is None
+    assert wb.blocking_wall is not None and wb.blocking_wall.x == 10
+
+
+def test_wall_breaker_blast_reaches_the_pieces_touching_its_wall():
+    # PATH-8: 0.8 tiles from the center of the piece it hits. On a straight
+    # wall of level 1 pieces that is three pieces (open question 6).
+    layout = [Placement("builder_hut", 20, 20)]
+    layout += wall_ring(14, 14, 27, 27)
+    w = World(layout, {"wall_breaker": 1})
+    wb = spawn(w, "wall_breaker", 11.5, 21.5)
+    w.run(10)
+    assert not wb.alive
+    dead = sorted((b.x, b.y) for b in w.buildings if b.stats.is_wall and not b.alive)
+    assert len(dead) == 3 and {x for x, _ in dead} == {14}
+    assert dead[2][1] - dead[0][1] == 2             # three in a row
+    assert w.buildings[0].hp == 250
 
 
 def test_wall_breaker_damage():
-    layout = [Placement("wall", 20, 20, 5), Placement("wall", 21, 20, 5), Placement("wall", 26, 20, 5),
+    layout = [Placement("wall", 20, 20, 5), Placement("wall", 21, 20, 5), Placement("wall", 22, 20, 5),
               Placement("builder_hut", 20, 21)]
     w = World(layout, {"wall_breaker": 2})
     wb = spawn(w, "wall_breaker", 20.5, 19.5)
     w._troop_attack(wb, w.buildings[0])
     assert not wb.alive
     assert w.buildings[0].hp == 1200 - 400    # x40 on walls
-    assert w.buildings[1].hp == 1200 - 400    # splash, 2 tiles
-    assert w.buildings[2].hp == 1200          # too far
+    assert w.buildings[1].hp == 1200 - 400    # the piece touching it
+    assert w.buildings[2].hp == 1200          # one piece further: out of the 0.8 tile blast
     assert w.buildings[3].hp == 250 - 10      # x1 on anything else
-    # Shot before it gets there: the smaller "damage when destroyed".
-    wb2 = spawn(w, "wall_breaker", 20.5, 19.5)
+    # Shot before it gets there: the smaller "damage when destroyed", 1.5 tiles around it.
+    wb2 = spawn(w, "wall_breaker", 20.5, 19.8)
     w._damage_troop(wb2, 1e9)
     assert w.buildings[0].hp == 1200 - 400 - 240
+    assert w.buildings[1].hp == 1200 - 400 - 240
+    assert w.buildings[2].hp == 1200          # just over 1.5 tiles away
     assert w.buildings[3].hp == 250 - 10 - 6
+
+
+def test_wall_breaker_keeps_its_wall_piece():
+    # PATH-7: it changes target only when its own wall piece is destroyed.
+    layout = [Placement("builder_hut", 20, 20), Placement("builder_hut", 40, 40)]
+    layout += wall_ring(16, 16, 25, 25, level=5)
+    w = World(layout, {"wall_breaker": 1})
+    wb = spawn(w, "wall_breaker", 8.5, 21.5)
+    w.step()
+    piece = wb.blocking_wall
+    assert wb.target is w.buildings[0] and piece.x == 16
+    # Another wall goes down, then the hut itself: it carries on to its piece.
+    other = next(b for b in w.buildings if b.stats.is_wall and (b.x, b.y) == (25, 20))
+    w._damage_building(other, 1e9)
+    w.run(0.5)
+    assert wb.blocking_wall is piece
+    w._damage_building(w.buildings[0], 1e9)
+    w.run(0.5)
+    assert wb.blocking_wall is piece
+    # Its own piece is destroyed: it looks again (after the usual short pause).
+    w._damage_building(piece, 1e9)
+    w.run(1.2)
+    assert wb.alive and wb.target is not w.buildings[0] and wb.blocking_wall is not piece
+
+
+def test_wall_breaker_with_nothing_walled_in_goes_for_a_run_of_walls():
+    # A lone piece right next to it is ignored: it needs two neighbors.
+    layout = [Placement("builder_hut", 30, 20), Placement("wall", 12, 21)]
+    layout += [Placement("wall", 18, y) for y in range(18, 25)]
+    w = World(layout, {"wall_breaker": 1})
+    wb = spawn(w, "wall_breaker", 10.5, 21.5)
+    w.step()
+    assert wb.target.stats.is_wall and wb.target.x == 18 and wb.target.y == 21
+    w.run(10)
+    assert not wb.alive and sum(not b.alive for b in w.buildings) == 3
+    assert w.buildings[1].alive and w.buildings[0].hp == 250
+
+
+def test_wall_breakers_stop_being_smart_in_a_crowd():
+    # PATH-7: over the limit of wall-seeking units the search for walled-in
+    # buildings is skipped and they take the nearest run of walls.
+    layout = [Placement("builder_hut", 30, 20)] + wall_ring(26, 16, 35, 25)
+    layout += [Placement("wall", 14, y) for y in range(19, 24)]
+    smart = World(layout, {"wall_breaker": 1})
+    crowd = World(layout, {"wall_breaker": 1}, mechanics=replace(stats.mechanics(), wb_smart_limit=0))
+    for w in (smart, crowd):
+        spawn(w, "wall_breaker", 10.5, 21.5)
+        w.step()
+    # The smart one walks round the short loose wall to the ring that encloses the hut.
+    assert smart.troops[0].target is smart.buildings[0] and smart.troops[0].blocking_wall.x == 26
+    assert crowd.troops[0].target.stats.is_wall and crowd.troops[0].target.x == 14
 
 
 def test_wall_breaker_without_walls_hits_the_nearest_building():

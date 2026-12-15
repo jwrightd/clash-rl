@@ -51,6 +51,35 @@ selected_time = 4.0
 # and slower.
 cost_refresh = 0.25
 
+# PATH-2 [likely]: per-unit multiplier on the wall cost above. Units not listed
+# use 1. Game data: wall breaker WallMovementCost = 128 out of 256.
+[wall_cost_mult]
+wall_breaker = 0.5
+
+[wall_breaker]
+# PATH-7 [likely]: a wall breaker looks at the nearest buildings within
+# smart_radius tiles, nearest first, at most smart_count of them, and goes for
+# the first one whose walk is blocked by a wall; its target is the first wall
+# piece on that walk. Game data WALL_BREAKER_SMART_RADIUS = 2500; the count of 50
+# is from the 2017 logic.
+smart_radius = 25.0
+smart_count = 50
+# PATH-7 [likely]: that search is skipped when more than this many wall-seeking
+# units are alive (WALL_BREAKER_SMART_CNT_LIMIT = 30).
+smart_limit = 30
+# PATH-7 [likely]: with no walled-in building it takes the nearest wall piece
+# that has at least this many neighbouring pieces. "Neighbouring" is read here as
+# sharing an edge, which is how wall pieces connect in the game.
+min_neighbors = 2
+# PATH-8 [unsure]: blast radius, measured from the centre of the wall piece it
+# hits. The game data says 0.8, which reaches that piece and the 8 around it;
+# wikis (and troops.toml, which follows them) say 2. The spec says to use the data
+# value until a recorded attack settles it (open question 6).
+blast_radius = 0.8
+# PATH-8 [likely]: radius of the smaller damage it deals when it is killed before
+# reaching a wall (game data DieDamageRadius).
+death_radius = 1.5
+
 [combat]
 # U-8 / DEF-3 [likely]: the first hit on a new target lands one wind-up after the
 # unit comes into range (a defense: after it picks the target), then hits repeat

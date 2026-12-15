@@ -265,7 +265,19 @@ class World:
         n = _CS * _CS
         self._terr: list[int] = [pathing.BLOCKED] * n
         self._cell_occ: list[int] = [-1] * n
-        self._extra: list[float] = [0.0] * n
+        # Wall costs, one list per multiplier in use (PATH-2: wall breakers pay
+        # half). `_cost_class` maps a troop name to the index of its list.
+        mults = [1.0]
+        self._cost_class: dict[str, int] = {}
+        for name in army:
+            if not stats.is_spell(name):
+                mult = stats.troop(name, self.troop_levels.get(name, 1)).wall_cost_mult
+                if mult not in mults:
+                    mults.append(mult)
+                self._cost_class[name] = mults.index(mult)
+        self._wall_mults = mults
+        self._extras: list[list[float]] = [[0.0] * n for _ in mults]
+        self._extra = self._extras[0]
         self._blank: list[float] = [pathing.NO_ENTRY] * n
         for x in range(1, _CS - 1):
             base = x * _CS
@@ -295,6 +307,7 @@ class World:
         self._alive = 0
         self._dirty = False
         self._scored = [b for b in self.buildings if not b.stats.is_wall]
+        self._walls = [b for b in self.buildings if b.stats.is_wall]   # standing wall pieces
         self._defenses = [b for b in self._scored if b.stats.is_defense]
         self._resources = [b for b in self._scored if b.stats.resource_target]
         for b in self._defenses:
@@ -311,11 +324,11 @@ class World:
         self.town_hall_destroyed = False
         self.troops_lost = 0
 
-        # Path fields by target building id. Thrown away whenever a building or
-        # wall goes down, because every path can change then.
+        # Path fields by target building id and wall cost class. Thrown away
+        # whenever a building or wall goes down or a wall is costed again,
+        # because every path can change then.
         self._fields: dict[int, pathing.Field] = {}
         self._terrain_version = 0   # counts destroyed walls
-        self._reach_cache: tuple | None = None
 
     # ------------------------------------------------------------------ setup
 
@@ -350,9 +363,10 @@ class World:
         if wall.selected_until > self.time:
             health *= 1.0 - m.wall_selected_discount
         cost = (m.wall_cost_base + health + wall.cost_noise) / _SUB
-        extra = self._extra
-        for i in wall.cells:
-            extra[i] = cost
+        for mult, extra in zip(self._wall_mults, self._extras):
+            c = cost * mult
+            for i in wall.cells:
+                extra[i] = c
 
     def _select_wall(self, wall: Building) -> None:
         """A troop chose to break this piece: it is cheaper for the others for
@@ -558,10 +572,7 @@ class World:
         if self._selected:
             self._expire_selected()
         pref = st.targets
-        if pref == "walls":
-            t.target = self._pick_wall_breaker_target(t)
-            if t.target is not None:
-                self._route(t, t.target)
+        if pref == "walls" and self._search_wall_breaker(t):
             return
         pool = None
         if pref == "defenses":
@@ -638,9 +649,11 @@ class World:
         wall   the first wall piece the walk runs into, or None (PATH-4)
         path   the cells to walk through, up to that wall or to the building
         """
-        field = self._fields.get(b.id)
+        cls = self._cost_class.get(t.stats.name, 0)
+        fkey = b.id * 8 + cls
+        field = self._fields.get(fkey)
         if field is None:
-            field = self._fields[b.id] = pathing.Field(self._blank, b.cells)
+            field = self._fields[fkey] = pathing.Field(self._blank, b.cells)
         q = (int(t.x * _SUB) + 1) * _CS + int(t.y * _SUB) + 1
         # Ranged troops stop as soon as they are in range, so their plans
         # depend on the range; melee troops share one plan per cell.
@@ -650,7 +663,7 @@ class World:
         plan = field.plans.get(key)
         if plan is not None:
             return plan
-        d = pathing.settle(field, self._extra, _CS, q)
+        d = pathing.settle(field, self._extras[cls], _CS, q)
         if d == _INF or d < 0.0:
             plan = (_INF, None, None)
         else:
@@ -703,30 +716,80 @@ class World:
         field.plans[key] = plan
         return plan
 
-    def _pick_wall_breaker_target(self, t: Troop) -> Building | None:
-        """A wall breaker locks onto the nearest building that walls are in the
-        way of (its cheapest walk there breaks a wall, the same judgement every
-        ground troop's pathing makes) and blows up on the first wall it meets.
-        With no such building it goes for the nearest one."""
+    def _search_wall_breaker(self, t: Troop) -> bool:
+        """PATH-7: a wall breaker goes for the wall on the way to the nearest
+        building that walls are in the way of. Its `target` is that building
+        and its `blocking_wall` the wall piece it will blow up. With no such
+        building it takes the nearest wall piece that is part of a run of
+        walls. Returns False if there is nothing for it to break (it then
+        acts like any other troop)."""
+        if not self._walls:
+            return False
+        m = self.mechanics
         t.terrain_seen = self._terrain_version
-        key = (self._terrain_version, self.destroyed_scored,
-               (int(t.x) + 1) * _S + int(t.y) + 1)
-        if self._reach_cache is None or self._reach_cache[0] != key:
-            self._reach_cache = (key, pathing.reach_flat(self._terr, _S, key[2],
-                                                         self.mechanics.wall_cost_base))
-        dist, through = self._reach_cache[1]
-        walled = []
-        for b in self._scored:
-            best, breaks = math.inf, True   # nowhere to stand next to it: walled off
-            for x in range(b.x, b.x1 + 2):
-                base = x * _S
-                for y in range(b.y, b.y1 + 2):
-                    d = dist[base + y]
-                    if d < best:
-                        best, breaks = d, through[base + y]
-            if breaks:
-                walled.append(b)
-        return self._nearest(walled or self._scored, t.x, t.y)
+        px, py = t.x, t.y
+        seekers = 0
+        for u in self._ground:
+            if u.hp > 0 and u.stats.targets == "walls":
+                seekers += 1
+        if seekers <= m.wb_smart_limit:
+            # Nearest buildings first; one it can walk to without crossing a
+            # wall is skipped (an open compartment does not attract it).
+            reach = m.wb_smart_radius ** 2
+            ranked = []
+            for b in self._scored:
+                dx = b.x - px
+                if dx < 0.0:
+                    dx = px - b.x1
+                    if dx < 0.0:
+                        dx = 0.0
+                dy = b.y - py
+                if dy < 0.0:
+                    dy = py - b.y1
+                    if dy < 0.0:
+                        dy = 0.0
+                d2 = dx * dx + dy * dy
+                if d2 <= reach:
+                    ranked.append((d2, b.id, b))
+            ranked.sort()
+            for _, _, b in ranked[:m.wb_smart_count]:
+                plan = self._plan(t, b)
+                if plan[1] is not None:
+                    t.target = b
+                    t.blocking_wall = plan[1]
+                    t.path = plan[2]
+                    t.path_i = 0
+                    self._select_wall(plan[1])
+                    return True
+        # No walled-in building: the nearest wall piece with enough neighbors.
+        occ, buildings, need = self._occ, self.buildings, m.wb_min_neighbors
+        best, best_d = None, _INF
+        for wall in self._walls:
+            dx = wall.x - px
+            if dx < 0.0:
+                dx = px - wall.x1
+                if dx < 0.0:
+                    dx = 0.0
+            dy = wall.y - py
+            if dy < 0.0:
+                dy = py - wall.y1
+                if dy < 0.0:
+                    dy = 0.0
+            d2 = dx * dx + dy * dy
+            if d2 < best_d:
+                i = (wall.x + 1) * _S + wall.y + 1
+                n = 0
+                for off in (_S, -_S, 1, -1):
+                    other = occ[i + off]
+                    if other >= 0 and buildings[other].is_wall and buildings[other].hp > 0:
+                        n += 1
+                if n >= need:
+                    best, best_d = wall, d2
+        if best is None:
+            return False
+        t.target = best
+        self._route(t, best)
+        return True
 
     # -------------------------------------------------------------- troops
 
@@ -745,23 +808,27 @@ class World:
             if target is None:
                 t.search_at = self.time + self._search_interval
                 return
+            wall = t.blocking_wall
         else:
             target = t.target
-            if target.hp <= 0:
-                # U-9: a short idle pause after the target is destroyed.
-                m = self.mechanics
-                self._search_after(t, self._rnd.uniform(m.retarget_delay_min, m.retarget_delay_max))
-                return
-            if st.targets == "walls" and t.terrain_seen != self._terrain_version:
-                # A wall went down somewhere: look again for a building that
-                # is still walled off.
-                self._search(t)
-                target = t.target
-        wall = t.blocking_wall
-        if wall is not None and wall.hp <= 0:
-            # The wall in the way is gone: plan the rest of the walk.
-            self._route(t, target)
             wall = t.blocking_wall
+            if target.hp <= 0 or (wall is not None and wall.hp <= 0):
+                if wall is not None and st.targets == "walls":
+                    # PATH-7: a wall breaker's real target is its wall piece. It
+                    # carries on when the building behind is destroyed and only
+                    # looks again when the piece itself is gone.
+                    gone = wall.hp <= 0
+                else:
+                    gone = target.hp <= 0
+                if gone:
+                    # U-9: a short idle pause after the target is destroyed.
+                    m = self.mechanics
+                    self._search_after(t, self._rnd.uniform(m.retarget_delay_min, m.retarget_delay_max))
+                    return
+                if wall.hp <= 0:
+                    # The wall in the way is gone: plan the rest of the walk.
+                    self._route(t, target)
+                    wall = t.blocking_wall
 
         # In range of what it is after (the wall in the way, else the target)?
         victim = wall or target
@@ -906,8 +973,12 @@ class World:
         st = t.stats
         dmg = st.damage_per_hit
         if st.splash_radius > 0:
-            # The blast is centered where the hit lands on the victim.
-            px, py = victim.nearest_point(t.x, t.y)
+            if victim.is_wall and st.targets == "walls":
+                # PATH-8: a wall breaker's blast is measured from the wall piece.
+                px, py = victim.cx, victim.cy
+            else:
+                # The blast is centered where the hit lands on the victim.
+                px, py = victim.nearest_point(t.x, t.y)
             self._splash_buildings(st, px, py, st.splash_radius, dmg)
         elif st.favorite_damage_mult != 1.0:
             self._damage_building(victim, dmg * self._favorite_mult(st, victim))
@@ -946,6 +1017,7 @@ class World:
         self._red_zone(b, -1)
         if b.is_wall:
             self._terrain_version += 1
+            self._walls.remove(b)
         else:
             self.destroyed_scored += 1
             self._scored.remove(b)

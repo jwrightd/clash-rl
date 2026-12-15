@@ -44,6 +44,7 @@ class TroopStats:
     barracks: int = 1   # barracks level that unlocks the troop
     lab: int = 0        # laboratory level this troop level needs
     windup: float = 0.0   # seconds from coming into range to the first hit
+    wall_cost_mult: float = 1.0   # multiplier on what a wall costs this troop's path search
 
     @property
     def is_spell(self) -> bool:
@@ -128,6 +129,15 @@ class Mechanics:
     wall_selected_discount: float
     wall_selected_time: float
     wall_cost_refresh: float
+    # [wall_cost_mult]: unit name -> multiplier
+    wall_cost_mult: tuple[tuple[str, float], ...]
+    # [wall_breaker]
+    wb_smart_radius: float
+    wb_smart_count: int
+    wb_smart_limit: int
+    wb_min_neighbors: int
+    wb_blast_radius: float
+    wb_death_radius: float
     # [combat]
     windup_cap: float
     # [first_attack_delay]: unit name -> seconds
@@ -158,7 +168,7 @@ def _load(filename: str) -> dict:
 @cache
 def mechanics() -> Mechanics:
     raw = _load("mechanics.toml")
-    tgt, walls, combat = raw["targeting"], raw["walls"], raw["combat"]
+    tgt, walls, combat, wb = raw["targeting"], raw["walls"], raw["combat"], raw["wall_breaker"]
     return Mechanics(
         target_list_size=int(tgt["target_list_size"]),
         wall_path_penalty=float(tgt["wall_path_penalty"]),
@@ -171,6 +181,13 @@ def mechanics() -> Mechanics:
         wall_selected_discount=float(walls["selected_discount"]),
         wall_selected_time=float(walls["selected_time"]),
         wall_cost_refresh=float(walls["cost_refresh"]),
+        wall_cost_mult=tuple((n, float(v)) for n, v in raw.get("wall_cost_mult", {}).items()),
+        wb_smart_radius=float(wb["smart_radius"]),
+        wb_smart_count=int(wb["smart_count"]),
+        wb_smart_limit=int(wb["smart_limit"]),
+        wb_min_neighbors=int(wb["min_neighbors"]),
+        wb_blast_radius=float(wb["blast_radius"]),
+        wb_death_radius=float(wb["death_radius"]),
         windup_cap=float(combat["windup_cap"]),
         first_attack_delay=tuple((n, float(v)) for n, v in raw.get("first_attack_delay", {}).items()),
         projectiles=tuple((n, float(v["speed"]), bool(v["homing"]))
@@ -233,6 +250,12 @@ def troop(name: str, level: int = 1) -> TroopStats:
     dps = float(lv["dps"])
     targets = raw["targets"]
     fav = float(raw.get("wall_damage_mult" if targets == "walls" else "favorite_damage_mult", 1.0))
+    mech = mechanics()
+    splash_radius = float(raw["splash_radius"])
+    death_radius = float(raw.get("death_radius", 0.0))
+    if targets == "walls":
+        # The blast of a wall breaker is a behavior constant (PATH-8).
+        splash_radius, death_radius = mech.wb_blast_radius, mech.wb_death_radius
     return TroopStats(
         name=name,
         level=level,
@@ -243,17 +266,18 @@ def troop(name: str, level: int = 1) -> TroopStats:
         range=float(raw["range"]),
         attack_speed=attack_speed,
         targets=targets,
-        splash_radius=float(raw["splash_radius"]),
+        splash_radius=splash_radius,
         wall_damage_mult=fav if targets == "walls" else 1.0,
         suicide=suicide,
         damage_per_hit=dps if suicide else dps * attack_speed,
         flying=bool(raw.get("flying", False)),
         favorite_damage_mult=fav,
         death_damage=float(lv.get("death_damage", 0.0)),
-        death_radius=float(raw.get("death_radius", 0.0)),
+        death_radius=death_radius,
         barracks=int(raw.get("barracks", 1)),
         lab=int(lv.get("lab", 0)),
-        windup=mechanics().windup(name, attack_speed),
+        windup=mech.windup(name, attack_speed),
+        wall_cost_mult=dict(mech.wall_cost_mult).get(name, 1.0),
     )
 
 

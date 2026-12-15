@@ -93,36 +93,3 @@ def settle(field: Field, extra: list[float], s: int, q: int) -> float:
                 parent[j] = i
                 push(heap, (c, j))
     return dist[q]
-
-
-def reach_flat(terr: list[int], s: int, start: int, penalty: float) -> tuple[list[float], list[bool]]:
-    """Walk outward from cell `start`, paying `penalty` to enter a wall cell.
-
-    Returns (cost, breaks_wall): the cheapest cost to stand on each cell, and
-    whether that cheapest route goes through a wall. Wall breakers use it to
-    find the buildings that walls are in the way of.
-    """
-    n = len(terr)
-    dist = [INF] * n
-    through = [False] * n
-    dist[start] = 0.0
-    heap = [(0.0, start)]
-    pop, push = heapq.heappop, heapq.heappush
-    steps = [(off, STEP) for off in (s, -s, 1, -1)] + \
-            [(off, DIAG) for off in (s + 1, s - 1, -s + 1, -s - 1)]
-    while heap:
-        cost, i = pop(heap)
-        if cost > dist[i]:
-            continue
-        via = through[i]
-        for off, step in steps:
-            j = i + off
-            t = terr[j]
-            if t == 2:
-                continue
-            c = cost + step if t == 0 else cost + step + penalty
-            if c < dist[j]:
-                dist[j] = c
-                through[j] = via or t == 1
-                push(heap, (c, j))
-    return dist, through
