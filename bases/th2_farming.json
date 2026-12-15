@@ -34,8 +34,8 @@
  {"name": "gold_mine", "x": 17, "y": 28, "level": 4},
  {"name": "elixir_collector", "x": 14, "y": 23, "level": 4},
  {"name": "barracks", "x": 25, "y": 28, "level": 4},
- {"name": "army_camp", "x": 13, "y": 18, "level": 2},
- {"name": "builder_hut", "x": 14, "y": 27, "level": 1},
- {"name": "builder_hut", "x": 21, "y": 31, "level": 1},
- {"name": "town_hall", "x": 11, "y": 7, "level": 2}
+ {"name": "army_camp", "x": 12, "y": 27, "level": 2},
+ {"name": "builder_hut", "x": 22, "y": 31, "level": 1},
+ {"name": "builder_hut", "x": 13, "y": 20, "level": 1},
+ {"name": "town_hall", "x": 11, "y": 6, "level": 2}
 ]

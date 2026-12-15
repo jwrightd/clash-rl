@@ -37,5 +37,5 @@
  {"name": "barracks", "x": 7, "y": 23, "level": 4},
  {"name": "army_camp", "x": 15, "y": 23, "level": 2},
  {"name": "builder_hut", "x": 19, "y": 30, "level": 1},
- {"name": "builder_hut", "x": 18, "y": 36, "level": 1}
+ {"name": "builder_hut", "x": 19, "y": 33, "level": 1}
 ]

@@ -99,6 +99,6 @@
  {"name": "army_camp", "x": 28, "y": 27, "level": 3},
  {"name": "builder_hut", "x": 28, "y": 10, "level": 1},
  {"name": "builder_hut", "x": 12, "y": 11, "level": 1},
- {"name": "builder_hut", "x": 33, "y": 16, "level": 1},
- {"name": "builder_hut", "x": 9, "y": 22, "level": 1}
+ {"name": "builder_hut", "x": 9, "y": 22, "level": 1},
+ {"name": "builder_hut", "x": 17, "y": 7, "level": 1}
 ]

@@ -36,6 +36,6 @@
  {"name": "elixir_collector", "x": 15, "y": 13, "level": 4},
  {"name": "barracks", "x": 27, "y": 20, "level": 4},
  {"name": "army_camp", "x": 19, "y": 28, "level": 2},
- {"name": "builder_hut", "x": 12, "y": 16, "level": 1},
+ {"name": "builder_hut", "x": 12, "y": 23, "level": 1},
  {"name": "builder_hut", "x": 19, "y": 10, "level": 1}
 ]

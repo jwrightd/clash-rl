@@ -30,11 +30,13 @@ def test_caps_cover_th1_to_th10():
 def test_caps_known_values():
     assert [L.building_caps(th)["wall"] for th in range(1, 11)] == \
         [0, 25, 50, 75, 100, 125, 175, 225, 250, 275]
+    assert [L.building_caps(th)["cannon"] for th in range(1, 11)] == [1, 2, 2, 2, 3, 3, 5, 5, 5, 6]
     th4 = L.building_caps(4)
     assert (th4["cannon"], th4["archer_tower"], th4["mortar"], th4["air_defense"]) == (2, 2, 1, 1)
     assert (th4["bomb"], th4["spring_trap"], th4["wizard_tower"]) == (2, 2, 0)
     th10 = L.building_caps(10)
     assert (th10["inferno_tower"], th10["x_bow"], th10["hidden_tesla"]) == (2, 3, 4)
+    assert (th4["hero_hall"], L.building_caps(3)["hero_hall"], th4["barracks"]) == (1, 0, 1)
 
 
 def test_caps_never_shrink_with_town_hall_level():
@@ -64,6 +66,49 @@ def test_max_building_level():
     assert L.max_building_level("mortar", 2) == 0
     assert L.max_building_level("mortar", 3) == 1
     assert L.max_building_level("no_such_thing", 3) is None
+
+
+def test_caps_follow_the_reference_table_when_it_is_present(tmp_path, monkeypatch):
+    def entry(th, cannons):
+        return {"counts": {"buildings": {"town_hall": 1, "cannon": cannons, "moon_base": 1},
+                           "walls": 25 * (th - 1), "traps": {"bomb": 9}},
+                "max_levels": {"buildings": {"town_hall": th, "cannon": th + 1}, "traps": {"bomb": 2}}}
+    ref = tmp_path / "town_halls.json"
+    ref.write_text(json.dumps({"schema_version": 1, "entries": {str(th): entry(th, 7) for th in range(1, 11)}}))
+    monkeypatch.setattr(L, "REFERENCE_FILE", ref)
+    assert L.caps_source() == str(ref)
+    caps = L.building_caps(3)
+    assert (caps["cannon"], caps["moon_base"], caps["bomb"], caps["wall"]) == (7, 1, 9, 50)
+    assert L.max_building_level("cannon", 3) == 4
+    assert L.max_building_level("moon_base", 3) == 1          # listed without a level
+    assert caps["archer_tower"] == 1                           # not in the file: built-in number
+    assert caps["clan_castle"] == 1                            # the ruin
+
+    # A file we cannot use falls back to the built-in table.
+    for text in ("{broken", json.dumps({"schema_version": 2, "entries": {}}), json.dumps({"schema_version": 1})):
+        ref.write_text(text)
+        assert L.caps_source() == "built-in table"
+        assert L.building_caps(3)["cannon"] == 2
+    monkeypatch.setattr(L, "REFERENCE_FILE", tmp_path / "missing.json")
+    assert L.caps_source() == "built-in table"
+
+
+def test_built_in_table_matches_the_reference_table():
+    """One source of truth: if the reference table is in the repo, the
+    built-in fallback must say the same thing."""
+    if not L.REFERENCE_FILE.exists():
+        pytest.skip("reference/stats/town_halls.json is not in this checkout")
+    caps, levels = L._read_reference(L.REFERENCE_FILE)
+    assert caps == L._CAPS
+    assert levels == L._MAX_LEVELS
+
+
+def test_clan_castle_ruin_is_allowed_below_th3():
+    for th in (1, 2):
+        assert L.building_caps(th)["clan_castle"] == 1
+        layout = [Placement("town_hall", 20, 20, th), Placement("clan_castle", 30, 30, 1)]
+        assert L.validate_layout(layout) == []
+        assert all(p.name != "clan_castle" for p in L.make_base(th, "turtle", np.random.default_rng(0)))
 
 
 def test_caps_cover_every_simulated_building():
@@ -114,8 +159,8 @@ def expected_inventory(th):
     want = {}
     for name in L.sim_buildings():
         n = caps.get(name, 0)
-        if name == "builder_hut":
-            n = min(n, L._TYPICAL_HUTS[th - 1])
+        if name in L._TYPICAL:
+            n = min(n, L._TYPICAL[name][th - 1])
         if name == "clan_castle" and th < 3:
             n = 0
         if n:

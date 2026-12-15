@@ -11,8 +11,13 @@ A layout is the list-of-buildings format from PLAN.md
 
 Where the numbers come from
 ---------------------------
-Counts, maximum levels and footprint sizes were read on 2026-12-15 from the
-Clash of Clans wiki on Fandom:
+Counts and maximum levels per town hall level are read at run time from the
+project's reference table, `reference/stats/town_halls.json`, when that file
+is present (it is maintained with its sources in `reference/SOURCES.md`).
+The tables below are the fallback when it is not, and hold the same numbers.
+
+They were read on 2026-12-15 from the Clash of Clans wiki on Fandom (newest
+game update known to the wiki then: 2026-11-16):
 
   * https://clashofclans.fandom.com/wiki/Town_Hall
     sections "Resource Buildings", "Army Buildings and Heroes" and
@@ -23,19 +28,24 @@ Clash of Clans wiki on Fandom:
     "number available" and "size" boxes, used to cross-check the counts and
     for _REAL_SIZES.
 
-Every count was checked against both places. They agree except where noted:
+Every count was checked against both places and against the reference table.
+All three agree except:
 
-  * cannon at TH1: the Town Hall page says 1, the Cannon page says 2. We use 2.
+  * cannon at TH1: the Town Hall page says 1, the Cannon page says 2. The
+    reference table (backed by a game-file extract) says 1; we use 1.
   * clan_castle at TH1-2: it stands on the map as a ruin (TH1: cannot be
-    rebuilt, TH2: only with bought elixir). We count the ruin as 1.
-  * builder_hut: 5 at every level is the game's limit, not what a typical
-    low-level village owns (the generators use _TYPICAL_HUTS instead).
-  * x_bow footprint (3x3): not stated in the page's size box, from memory.
+    rebuilt, TH2: only with bought elixir). The Town Hall page lists it from
+    TH2, the reference table from TH3, the game-file extract from TH1. A real
+    TH1-2 village has the ruin on its map, so here it counts as 1 at every
+    level (_RUIN) and a layout containing it is not rejected. The generators
+    do not place it below TH3.
+  * builder_hut (5 at every level) and bob_hut (TH10) are the game's limits,
+    not what a village usually owns; the generators use _TYPICAL instead.
 
 Not covered: anything first available above TH10, hero banners, obstacles and
 decorations. The game changes these numbers with updates (the hero hall moved
 to TH4 in May 2026, barracks were merged into one long ago), so re-read the
-pages before trusting this table for a different date.
+sources before trusting this table for a different date.
 """
 
 from __future__ import annotations
@@ -60,7 +70,7 @@ MIN_TH, MAX_TH = 1, 10
 _CAPS: dict[str, tuple[int, ...]] = {
     "town_hall":           (1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
     # Defenses.
-    "cannon":              (2, 2, 2, 2, 3, 3, 5, 5, 5, 6),
+    "cannon":              (1, 2, 2, 2, 3, 3, 5, 5, 5, 6),
     "archer_tower":        (0, 1, 1, 2, 3, 3, 4, 5, 6, 7),
     "mortar":              (0, 0, 1, 1, 1, 2, 3, 4, 4, 4),
     "air_defense":         (0, 0, 0, 1, 1, 2, 3, 3, 4, 4),
@@ -86,7 +96,7 @@ _CAPS: dict[str, tuple[int, ...]] = {
     "elixir_storage":      (1, 1, 2, 2, 2, 2, 2, 3, 4, 4),
     "dark_elixir_storage": (0, 0, 0, 0, 0, 0, 1, 1, 1, 1),
     # Army and everything else.
-    "clan_castle":         (1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
+    "clan_castle":         (0, 0, 1, 1, 1, 1, 1, 1, 1, 1),   # see _RUIN
     "army_camp":           (1, 1, 2, 2, 3, 3, 4, 4, 4, 4),
     "barracks":            (1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
     "laboratory":          (0, 0, 1, 1, 1, 1, 1, 1, 1, 1),
@@ -98,6 +108,7 @@ _CAPS: dict[str, tuple[int, ...]] = {
     "blacksmith":          (0, 0, 0, 0, 0, 0, 0, 1, 1, 1),
     "helper_hut":          (0, 0, 0, 0, 0, 0, 0, 0, 1, 1),
     "builder_hut":         (5, 5, 5, 5, 5, 5, 5, 5, 5, 5),
+    "bob_hut":             (0, 0, 0, 0, 0, 0, 0, 0, 0, 1),
 }
 
 # name -> highest level the building can have at TH1..TH10 (0 = not available).
@@ -126,7 +137,7 @@ _MAX_LEVELS: dict[str, tuple[int, ...]] = {
     "gold_storage":        (1, 3, 6, 8, 9, 10, 11, 11, 11, 11),
     "elixir_storage":      (1, 3, 6, 8, 9, 10, 11, 11, 11, 11),
     "dark_elixir_storage": (0, 0, 0, 0, 0, 0, 2, 4, 6, 6),
-    "clan_castle":         (1, 1, 1, 2, 2, 3, 3, 4, 5, 6),   # TH1: the ruin
+    "clan_castle":         (0, 0, 1, 2, 2, 3, 3, 4, 5, 6),   # see _RUIN
     "army_camp":           (1, 2, 3, 4, 5, 6, 6, 6, 7, 8),
     "barracks":            (3, 4, 5, 6, 7, 8, 9, 10, 11, 12),
     "laboratory":          (0, 0, 1, 2, 3, 4, 5, 6, 7, 8),
@@ -138,6 +149,7 @@ _MAX_LEVELS: dict[str, tuple[int, ...]] = {
     "blacksmith":          (0, 0, 0, 0, 0, 0, 0, 1, 2, 3),
     "helper_hut":          (0, 0, 0, 0, 0, 0, 0, 0, 1, 1),   # has no levels
     "builder_hut":         (1, 1, 1, 1, 1, 1, 1, 1, 1, 1),   # unarmed below TH14
+    "bob_hut":             (0, 0, 0, 0, 0, 0, 0, 0, 0, 1),
 }
 
 # Footprint (tiles per side) of every building above. Used to check bounds
@@ -152,14 +164,80 @@ _REAL_SIZES: dict[str, int] = {
     "clan_castle": 3, "army_camp": 4, "barracks": 3, "laboratory": 3,
     "spell_factory": 3, "hero_hall": 4, "dark_barracks": 3,
     "dark_spell_factory": 3, "squad_barracks": 3, "blacksmith": 3,
-    "helper_hut": 3, "builder_hut": 2,
+    "helper_hut": 3, "builder_hut": 2, "bob_hut": 2,
 }
 
 _TRAPS = frozenset({"bomb", "spring_trap", "air_bomb", "giant_bomb",
                     "seeking_air_mine", "skeleton_trap"})
 
 # What generated bases own instead of the cap (see the module docstring).
-_TYPICAL_HUTS = (2, 2, 3, 4, 5, 5, 5, 5, 5, 5)
+_TYPICAL: dict[str, tuple[int, ...]] = {
+    "builder_hut": (2, 2, 3, 4, 5, 5, 5, 5, 5, 5),
+    "bob_hut":     (0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+}
+_HUTS = frozenset(_TYPICAL)
+
+# The clan castle stands on the map as a ruin before it can be rebuilt (TH3):
+# name -> (count, level) used wherever the tables say 0.
+_RUIN = {"clan_castle": (1, 1)}
+_REBUILT_AT = 3
+
+# The project's reference table, used instead of _CAPS / _MAX_LEVELS when present.
+REFERENCE_FILE = Path(__file__).resolve().parents[2] / "reference" / "stats" / "town_halls.json"
+_tables_cache: dict[tuple, tuple[dict, dict, str]] = {}
+
+
+def _tables() -> tuple[dict[str, tuple[int, ...]], dict[str, tuple[int, ...]], str]:
+    """(caps, max levels, where they came from), each name -> TH1..TH10."""
+    try:
+        key = (str(REFERENCE_FILE), REFERENCE_FILE.stat().st_mtime_ns)
+    except OSError:
+        key = (None, 0)
+    if key not in _tables_cache:
+        caps, levels, source = _CAPS, _MAX_LEVELS, "built-in table"
+        if key[0] is not None:
+            try:
+                caps, levels = _read_reference(REFERENCE_FILE)
+                source = str(REFERENCE_FILE)
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                pass   # unreadable or a schema we do not know: keep the built-in table
+        caps, levels = dict(caps), dict(levels)
+        for name, (n, lv) in _RUIN.items():
+            caps[name] = tuple(c or n for c in caps.get(name, (0,) * MAX_TH))
+            levels[name] = tuple(v or lv for v in levels.get(name, (0,) * MAX_TH))
+        _tables_cache.clear()
+        _tables_cache[key] = (caps, levels, source)
+    return _tables_cache[key]
+
+
+def _read_reference(path: Path) -> tuple[dict[str, tuple[int, ...]], dict[str, tuple[int, ...]]]:
+    data = json.loads(path.read_text())
+    if data.get("schema_version") != 1:
+        raise ValueError("unknown reference schema")
+    entries = data["entries"]
+    caps: dict[str, list[int]] = {}
+    levels: dict[str, list[int]] = {}
+    for th in range(MIN_TH, MAX_TH + 1):
+        e = entries[str(th)]
+        counts = {**e["counts"]["buildings"], **e["counts"]["traps"], "wall": e["counts"]["walls"]}
+        tops = {**e["max_levels"]["buildings"], **e["max_levels"]["traps"]}
+        for table, row in ((caps, counts), (levels, tops)):
+            for name, value in row.items():
+                table.setdefault(name, [0] * MAX_TH)[th - 1] = int(value)
+    if not caps.get("town_hall") or not caps.get("wall"):
+        raise ValueError("reference table is incomplete")
+    # Buildings only the built-in table knows keep their built-in numbers.
+    for name in _CAPS:
+        caps.setdefault(name, list(_CAPS[name]))
+        levels.setdefault(name, list(_MAX_LEVELS[name]))
+    for name in caps:
+        levels.setdefault(name, [1 if c else 0 for c in caps[name]])
+    return {k: tuple(v) for k, v in caps.items()}, {k: tuple(v) for k, v in levels.items()}
+
+
+def caps_source() -> str:
+    """Where building_caps is reading from: the reference file or the built-in table."""
+    return _tables()[2]
 
 
 def _check_th(th: int) -> int:
@@ -177,7 +255,7 @@ def building_caps(th: int) -> dict[str, int]:
     not model yet.
     """
     th = _check_th(th)
-    return {name: counts[th - 1] for name, counts in _CAPS.items()}
+    return {name: counts[th - 1] for name, counts in _tables()[0].items()}
 
 
 def max_building_level(name: str, th: int) -> int | None:
@@ -186,7 +264,7 @@ def max_building_level(name: str, th: int) -> int | None:
     0 if it is not available at that level, None if the name is unknown.
     """
     th = _check_th(th)
-    levels = _MAX_LEVELS.get(name)
+    levels = _tables()[1].get(name)
     return None if levels is None else levels[th - 1]
 
 
@@ -323,7 +401,7 @@ def validate_layout(layout: Iterable, th: int | None = None, max_reports: int = 
     # Names.
     unknown = sorted({n for n, *_ in entries if n not in sim})
     for name in unknown:
-        if name in _CAPS:
+        if name in _tables()[0]:
             problems.append(f"'{name}' is a real building the simulator does not model yet")
         else:
             problems.append(f"unknown building '{name}'")
@@ -411,8 +489,7 @@ def lint_layout(layout: Iterable) -> list[str]:
                             "troops have no path to it")
 
     # Deployable tiles (more than 1 tile from every building) cut off from the border.
-    red = _box_sum(taken, 1, 1, 1) > 0
-    pockets = ~red & ~_flood_from_border(~red)
+    pockets = _pockets(taken)
     if pockets.any():
         px, py = (int(v) for v in np.argwhere(pockets)[0])
         warnings.append(f"{int(pockets.sum())} deployable tiles are enclosed inside the base "
@@ -431,19 +508,26 @@ def lint_layout(layout: Iterable) -> list[str]:
 
 def _flood_from_border(passable: np.ndarray) -> np.ndarray:
     """Tiles of `passable` 4-connected to the map border."""
-    n = MAP_SIZE
     seen = np.zeros_like(passable)
-    stack = [(x, y) for x in range(n) for y in (0, n - 1)] + [(x, y) for y in range(n) for x in (0, n - 1)]
-    stack = [p for p in stack if passable[p]]
-    for p in stack:
-        seen[p] = True
-    while stack:
-        x, y = stack.pop()
-        for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
-            if 0 <= nx < n and 0 <= ny < n and passable[nx, ny] and not seen[nx, ny]:
-                seen[nx, ny] = True
-                stack.append((nx, ny))
-    return seen
+    seen[0, :], seen[-1, :], seen[:, 0], seen[:, -1] = passable[0, :], passable[-1, :], passable[:, 0], passable[:, -1]
+    while True:
+        grown = seen.copy()
+        grown[1:, :] |= seen[:-1, :]
+        grown[:-1, :] |= seen[1:, :]
+        grown[:, 1:] |= seen[:, :-1]
+        grown[:, :-1] |= seen[:, 1:]
+        grown &= passable
+        if (grown == seen).all():
+            return seen
+        seen = grown
+
+
+def _pockets(taken: np.ndarray) -> np.ndarray:
+    """Deployable tiles (more than one tile from anything in `taken`) that
+    are cut off from the map border: places inside a base where troops
+    could be dropped behind the outer buildings."""
+    red = _box_sum(taken, 1, 1, 1) > 0
+    return ~red & ~_flood_from_border(~red)
 
 
 def _box_sum(mask: np.ndarray, w: int, h: int, pad: int) -> np.ndarray:
@@ -515,9 +599,9 @@ class _Canvas:
         self.level: dict[str, int] = {}
         for name in sim_buildings():
             n = caps.get(name, 0)
-            if name == "builder_hut":
-                n = min(n, _TYPICAL_HUTS[th - 1])
-            if name == "clan_castle" and th < 3:
+            if name in _TYPICAL:
+                n = min(n, _TYPICAL[name][th - 1])
+            if name in _RUIN and th < _REBUILT_AT:
                 n = 0   # still a ruin
             if n <= 0:
                 continue
@@ -549,7 +633,7 @@ class _Canvas:
             return "storage"
         if name == "clan_castle":
             return "castle"
-        if name == "builder_hut":
+        if name in _HUTS:
             return "hut"
         if cat == "resource":
             return "collector"
@@ -756,9 +840,11 @@ class _Canvas:
         ok &= (xs >= edge) & (ys >= edge) & (xs + s <= n - edge) & (ys + s <= n - edge)
         return ok
 
-    def place(self, name: str, score, pads=((1, 1), (1, 0), (0, 0))) -> tuple[int, int]:
+    def place(self, name: str, score, pads=((1, 1), (1, 0), (0, 0)), tries: int = 6) -> tuple[int, int]:
         """Put `name` on the fitting spot with the lowest score(cx, cy).
-        Spacing is relaxed step by step if the map is too full."""
+        Among the best few spots, one that does not wall off a pocket of
+        deployable ground inside the base is preferred. Spacing is relaxed
+        step by step if the map is too full."""
         s = self.size[name]
         n = MAP_SIZE
         xs, ys = np.meshgrid(np.arange(n), np.arange(n), indexing="ij")
@@ -769,7 +855,18 @@ class _Canvas:
                     continue
                 sc = np.asarray(score(xs + s / 2, ys + s / 2), dtype=float)
                 sc = np.where(ok, sc + self.rng.uniform(0, 0.6, size=sc.shape), np.inf)
-                x, y = (int(v) for v in np.unravel_index(np.argmin(sc), sc.shape))
+                order = np.argsort(sc, axis=None)[:tries]
+                spots = [tuple(int(v) for v in np.unravel_index(i, sc.shape)) for i in order
+                         if np.isfinite(sc.flat[i])]
+                taken = (self.grid == BUILDING) | (self.grid == WALL)
+                before = int(_pockets(taken).sum())
+                x, y = spots[0]
+                for cx, cy in spots:
+                    trial = taken.copy()
+                    trial[cx:cx + s, cy:cy + s] = True
+                    if int(_pockets(trial).sum()) <= before:
+                        x, y = cx, cy
+                        break
                 self.put(name, x, y)
                 return x, y
         raise RuntimeError(f"no room left on the map for {name}")
@@ -1218,6 +1315,18 @@ def export(out_dir: str | Path = BASES_DIR, ths: Iterable[int] = FIXTURE_THS) ->
         "",
         "Town hall 1 has no walls, so the two styles that are only about walls",
         "(compartment, funnel) start at town hall 2.",
+        "",
+        "Buildings are at the highest level their town hall allows (capped at the levels",
+        "the simulator has data for). Builder huts follow what a village of that level",
+        "usually owns (2, 2, 3, 4), not the cap of 5; the clan castle appears from town",
+        "hall 3, where it can be rebuilt.",
+        "",
+        "How hard they are for the two baseline attackers, next to bases from the random",
+        "generator:",
+        "",
+        "    uv run python -m clashrl.layouts bench                   # default (under-strength) army",
+        "    uv run python -m clashrl.layouts bench --full-army",
+        "    uv run python -m clashrl.layouts bench --basegen-levels  # same levels as generate_base",
         "",
     ]
     (out_dir / "README.md").write_text("\n".join(readme))

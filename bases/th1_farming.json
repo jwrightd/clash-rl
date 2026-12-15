@@ -1,13 +1,12 @@
 [
- {"name": "gold_storage", "x": 19, "y": 21, "level": 1},
- {"name": "cannon", "x": 19, "y": 25, "level": 2},
- {"name": "cannon", "x": 23, "y": 22, "level": 2},
- {"name": "elixir_storage", "x": 23, "y": 26, "level": 1},
- {"name": "gold_mine", "x": 19, "y": 17, "level": 2},
- {"name": "elixir_collector", "x": 23, "y": 18, "level": 2},
- {"name": "barracks", "x": 15, "y": 21, "level": 3},
- {"name": "army_camp", "x": 14, "y": 16, "level": 1},
- {"name": "builder_hut", "x": 16, "y": 25, "level": 1},
- {"name": "builder_hut", "x": 23, "y": 15, "level": 1},
- {"name": "town_hall", "x": 31, "y": 31, "level": 1}
+ {"name": "gold_storage", "x": 22, "y": 21, "level": 1},
+ {"name": "cannon", "x": 22, "y": 25, "level": 2},
+ {"name": "elixir_storage", "x": 18, "y": 22, "level": 1},
+ {"name": "gold_mine", "x": 21, "y": 17, "level": 2},
+ {"name": "elixir_collector", "x": 26, "y": 20, "level": 2},
+ {"name": "barracks", "x": 17, "y": 18, "level": 3},
+ {"name": "army_camp", "x": 25, "y": 15, "level": 1},
+ {"name": "builder_hut", "x": 26, "y": 24, "level": 1},
+ {"name": "builder_hut", "x": 19, "y": 26, "level": 1},
+ {"name": "town_hall", "x": 8, "y": 11, "level": 1}
 ]
