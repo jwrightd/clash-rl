@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from .env import TROOP_TYPES, ClashAttackEnv
+from .env import DEPLOY_TYPES, SPELL_TYPES, TROOP_TYPES, ClashAttackEnv
 
 
 class RandomAgent:
@@ -19,9 +19,10 @@ class RandomAgent:
 
 class FunnelAgent:
     """A simple human-like plan: pick the deploy cell closest to the town hall,
-    send giants and wall breakers first, wait a bit, then the rest."""
+    send the tanks and wall breakers first, wait a bit, then the rest. Spells
+    are dropped on the strongest defense still standing."""
 
-    ORDER = ["giant", "wall_breaker", "barbarian", "archer"]
+    TANKS = ["giant", "balloon", "wall_breaker"]
 
     def __init__(self, pause_seconds: int = 3):
         self.pause = pause_seconds
@@ -38,17 +39,25 @@ class FunnelAgent:
         d = (gx * env.cell + env.cell / 2 - tx) ** 2 + (gy * env.cell + env.cell / 2 - ty) ** 2
         cell = int(cells[np.argmin(d)])
 
-        tanks_left = w.army_left.get("giant", 0) + w.army_left.get("wall_breaker", 0)
+        tanks_left = sum(w.army_left.get(name, 0) for name in self.TANKS)
         if tanks_left == 0 and not self._phase_done:
             if self._waits < self.pause:
                 self._waits += 1
                 return 0
             self._phase_done = True
 
-        for name in self.ORDER:
+        order = self.TANKS + [name for name in TROOP_TYPES if name not in self.TANKS]
+        for name in order:
             if w.army_left.get(name, 0) > 0:
-                k = TROOP_TYPES.index(name)
-                return 1 + k * G * G + cell
+                return 1 + DEPLOY_TYPES.index(name) * G * G + cell
+        for name in SPELL_TYPES:
+            if w.army_left.get(name, 0) > 0:
+                defenses = [b for b in w.buildings if b.alive and b.stats.is_defense]
+                if not defenses:
+                    break
+                cx, cy = max(defenses, key=lambda b: b.stats.dps).center
+                cell = int(cx // env.cell) * G + int(cy // env.cell)
+                return 1 + DEPLOY_TYPES.index(name) * G * G + cell
         return 0
 
 

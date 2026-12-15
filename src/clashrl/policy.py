@@ -4,7 +4,7 @@ Two policies, worth comparing to understand why architecture matters in RL:
 
 FlatPolicy (ClashFeatures + SB3 defaults)
     CNN squeezes the map into one 256-vector, then a Linear layer produces all
-    1937 action logits. The net must learn "cell (x, y) is near the town
+    several thousand action logits. The net must learn "cell (x, y) is near the town
     hall" through that bottleneck. In practice it barely learns.
 
 SpatialPolicy

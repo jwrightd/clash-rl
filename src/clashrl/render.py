@@ -31,9 +31,16 @@ TROOP_COLORS = {
     "barbarian": (250, 210, 60),
     "archer": (240, 90, 180),
     "giant": (240, 140, 50),
+    "goblin": (90, 200, 90),
     "wall_breaker": (240, 240, 240),
+    "balloon": (220, 60, 60),
+    "wizard": (90, 150, 250),
 }
-DEFENSE_LABEL = {"cannon": "C", "archer_tower": "A", "mortar": "M"}
+TROOP_RADIUS = {"giant": 5, "balloon": 6}
+DEFENSE_LABEL = {"cannon": "C", "archer_tower": "A", "mortar": "M", "air_defense": "AD",
+                 "wizard_tower": "W"}
+TRAP_COLORS = {"armed": (70, 70, 70), "triggered": (255, 200, 0), "spent": (60, 100, 50)}
+SPELL_FLASH = 0.6  # seconds a spell stays drawn
 
 
 class Renderer:
@@ -68,7 +75,7 @@ class Renderer:
             if not b.alive:
                 pygame.draw.rect(s, COLORS["rubble"], r)
                 continue
-            pygame.draw.rect(s, COLORS[b.stats.category], r)
+            pygame.draw.rect(s, COLORS.get(b.stats.category, COLORS["other"]), r)
             if b.stats.is_defense:
                 cx, cy = b.center
                 lbl = self.small.render(DEFENSE_LABEL.get(b.stats.name, "D"), True, COLORS["text"])
@@ -81,13 +88,26 @@ class Renderer:
                 pygame.draw.rect(s, COLORS["hp_bg"], (r.x, r.y - 4, r.w, 3))
                 pygame.draw.rect(s, COLORS["hp"], (r.x, r.y - 4, int(r.w * frac), 3))
 
-        for t in w.troops:
+        # Traps: this is the developer's view, so hidden (armed) ones are drawn too.
+        for trap in w.traps:
+            color = TRAP_COLORS[trap.state]
+            cx, cy = int(trap.px * TILE), int(trap.py * TILE)
+            pygame.draw.line(s, color, (cx - 4, cy - 4), (cx + 4, cy + 4), 2)
+            pygame.draw.line(s, color, (cx - 4, cy + 4), (cx + 4, cy - 4), 2)
+
+        for cast in w.spells_cast:
+            if w.time - cast.time <= SPELL_FLASH:
+                pygame.draw.circle(s, (255, 255, 120), (int(cast.x * TILE), int(cast.y * TILE)),
+                                   int(cast.radius * TILE), 2)
+
+        # Ground troops first, air troops on top (drawn with a white ring).
+        for t in sorted(w.troops, key=lambda t: t.stats.flying):
             if not t.alive:
                 continue
-            rad = 5 if t.stats.name == "giant" else 3
+            rad = TROOP_RADIUS.get(t.stats.name, 3)
             pos = (int(t.x * TILE), int(t.y * TILE))
             pygame.draw.circle(s, TROOP_COLORS.get(t.stats.name, (255, 255, 255)), pos, rad)
-            pygame.draw.circle(s, (20, 20, 20), pos, rad, 1)
+            pygame.draw.circle(s, (255, 255, 255) if t.stats.flying else (20, 20, 20), pos, rad, 1)
 
         # HUD
         top = MAP_SIZE * TILE
