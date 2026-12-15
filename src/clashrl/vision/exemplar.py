@@ -209,7 +209,7 @@ class ExemplarLibrary:
     maps: dict[int, torch.Tensor] = field(default_factory=dict)           # (m, d) sprite maps
     thresholds: dict[int, float] = field(default_factory=dict)
 
-    DEFAULT_THRESHOLDS = {1: 0.40, 2: 0.45, 3: 0.35, 4: 0.30}   # from leave-one-out on the seed labels
+    DEFAULT_THRESHOLDS = {1: 0.40, 2: 0.45, 3: 0.35, 4: 0.34}   # from leave-one-out on the seed labels
 
     # ------------------------------------------------------------ building
 
