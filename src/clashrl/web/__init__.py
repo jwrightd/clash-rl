@@ -1,13 +1,15 @@
 """Builds the browser pages (replay viewer, base editor) as single HTML files.
 
 The pages share their drawing code: `iso.js` (projection, primitives, ground,
-building and troop art) and `logic.js` (layout validation, homography) live in
-this directory and are inlined into each page template at build time, together
+building, troop and spell art), `logic.js` (the editor's layout validation and
+homography) and `replay_logic.js` (how the viewer reads a replay) live in this
+directory and are inlined into each page template at build time, together
 with the page's data. The result works from file:// with no network access.
 """
 
 from __future__ import annotations
 
+import importlib
 import json
 import re
 import time
@@ -73,10 +75,9 @@ def building_catalog() -> list[dict]:
 def _layouts():
     """The layouts module (caps, levels, validation), or None without it."""
     try:
-        from .. import layouts
+        return importlib.import_module(f"{__package__.rsplit('.', 1)[0]}.layouts")
     except Exception:
         return None
-    return layouts
 
 
 def _cap_levels(layouts) -> list[int]:

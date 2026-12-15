@@ -105,6 +105,11 @@ def _num(obj, name: str, default: float = 0.0) -> float:
         return default
 
 
+def _r2(v) -> float:
+    """A position rounded for the replay, as a plain float (the sim's can be numpy scalars)."""
+    return round(float(v), 2)
+
+
 def _hp_fraction(obj) -> float:
     full = _num(obj.stats, "hp", 0.0)
     return round(max(0.0, min(1.0, obj.hp / full)), 3) if full > 0 else float(obj.hp > 0)
@@ -204,10 +209,10 @@ def _projectile_start(p) -> list[float]:
     """Where a shot was fired from, if the sim object says so ([] otherwise)."""
     src = getattr(p, "source", None)
     if src is not None and hasattr(src, "cx") and hasattr(src, "cy"):
-        return [round(float(src.cx), 2), round(float(src.cy), 2)]
+        return [_r2(src.cx), _r2(src.cy)]
     for kx, ky in (("start_x", "start_y"), ("source_x", "source_y"), ("sx", "sy"), ("x0", "y0")):
         if hasattr(p, kx) and hasattr(p, ky):
-            return [round(_num(p, kx), 2), round(_num(p, ky), 2)]
+            return [_r2(_num(p, kx)), _r2(_num(p, ky))]
     return []
 
 
@@ -276,10 +281,10 @@ class Recorder:
             frame = len(self.frames)
             self.spells.append({
                 "frame": frame, "t": when, "name": name, "level": level,
-                "x": round(x, 2), "y": round(y, 2), "radius": radius, "stun": stun, "stunned": stunned,
+                "x": _r2(x), "y": _r2(y), "radius": radius, "stun": stun, "stunned": stunned,
             })
             self.deploys.append({
-                "frame": frame, "t": when, "troop": name, "x": round(x, 2), "y": round(y, 2),
+                "frame": frame, "t": when, "troop": name, "x": _r2(x), "y": _r2(y),
                 "spell": True, "level": level, "radius": radius,
             })
         self._n_spells = len(cast)
@@ -288,8 +293,8 @@ class Recorder:
         changed = []
         for i, trap in enumerate(_traps(w)):
             state = _trap_state(trap)
-            px = round(_num(trap, "px", _num(trap, "x") + 0.5), 2)
-            py = round(_num(trap, "py", _num(trap, "y") + 0.5), 2)
+            px = _r2(_num(trap, "px", _num(trap, "x") + 0.5))
+            py = _r2(_num(trap, "py", _num(trap, "y") + 0.5))
             # A trap nothing has been recorded for yet is armed, on its own tile.
             key = (state, px, py)
             if key == self._trap.get(i, (TRAP_ARMED, _num(trap, "x") + 0.5, _num(trap, "y") + 0.5)):
@@ -313,8 +318,8 @@ class Recorder:
                 known = (self._next_shot, p)
                 self._next_shot += 1
             seen[id(p)] = known
-            rows.append([known[0], round(_num(p, "x"), 2), round(_num(p, "y"), 2),
-                         round(_num(p, "target_x", _num(p, "x")), 2), round(_num(p, "target_y", _num(p, "y")), 2),
+            rows.append([known[0], _r2(_num(p, "x")), _r2(_num(p, "y")),
+                         _r2(_num(p, "target_x", _num(p, "x"))), _r2(_num(p, "target_y", _num(p, "y"))),
                          str(getattr(p, "kind", "")), _num(p, "splash"), *_projectile_start(p)])
         self._shots = seen
         return rows
@@ -325,7 +330,7 @@ class Recorder:
             self._type_index(t)
             self.deploys.append({
                 "frame": len(self.frames), "t": round(_num(t, "deployed_at", w.time), 1),
-                "troop": t.stats.name, "x": round(t.x, 2), "y": round(t.y, 2), "id": t.id,
+                "troop": t.stats.name, "x": _r2(t.x), "y": _r2(t.y), "id": int(t.id),
             })
         self._n_troops = len(w.troops)
         self._new_spells(w)
@@ -348,7 +353,7 @@ class Recorder:
             if _alive(t):
                 troops.append([
                     t.id, self._type_index(t),
-                    round(t.x, 2), round(t.y, 2), _hp_fraction(t),
+                    _r2(t.x), _r2(t.y), _hp_fraction(t),
                     _building_id(getattr(t, "target", None)),
                     _building_id(getattr(t, "blocking_wall", None)),
                     FLAG_FLYING if _troop_flies(t) else 0,
@@ -357,7 +362,7 @@ class Recorder:
                 self._dead.add(t.id)
                 self._type_index(t)
                 flags = DEATH_EJECTED if getattr(t, "ejected", False) else 0
-                deaths.append([t.id, round(t.x, 2), round(t.y, 2), flags])
+                deaths.append([t.id, _r2(t.x), _r2(t.y), flags])
 
         shots = []
         # Attacks that happened this tick (for projectile/explosion animation).
@@ -378,7 +383,7 @@ class Recorder:
             speed = _num(st, "attack_speed")
             # The shot that kills its target still counts as fired.
             if speed > 0 and getattr(b, "cooldown", None) == speed and w.time > 0:
-                fired.append([b.id, tgt.id, round(tgt.x, 2), round(tgt.y, 2)])
+                fired.append([b.id, tgt.id, _r2(tgt.x), _r2(tgt.y)])
         hits = []
         for t in w.troops:
             speed = _num(t.stats, "attack_speed")
@@ -396,7 +401,7 @@ class Recorder:
                 continue
             victim = getattr(t, "blocking_wall", None) or getattr(t, "target", None)
             if _is_building(victim):
-                hits.append([t.id, victim.id, round(t.x, 2), round(t.y, 2), int(boom)])
+                hits.append([t.id, victim.id, _r2(t.x), _r2(t.y), int(boom)])
 
         frame = {
             "t": round(w.time, 1), "b": changed, "tr": troops, "sh": shots,

@@ -5,9 +5,11 @@
     uv run python scripts/editor.py --out renders/editor.html --no-open
 
 Writes one self-contained HTML file (works offline, straight from disk). In it
-you place buildings on the 44x44 map, or load a screenshot, mark the four map
-corners and trace the base over it. It exports layout JSON for the simulator
-and screenshot labels for the base parser (formats: see PLAN.md).
+you place buildings and traps on the 44x44 map, or load a screenshot, mark the
+four map corners and trace the base over it. The town hall selector sets how
+many of each building are allowed and how far they can be upgraded; the checks
+are the ones clashrl.layouts.validate_layout makes. It exports layout JSON for
+the simulator and screenshot labels for the base parser (formats: see PLAN.md).
 """
 
 from __future__ import annotations

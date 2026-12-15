@@ -86,7 +86,7 @@ body.side-closed #side { display: none; }
 #selchip { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; gap: 6px;
   align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
   padding: 5px 8px; box-shadow: 0 4px 14px #0006; white-space: nowrap; max-width: calc(100% - 20px); }
-#selchip[hidden] { display: none; }
+[hidden] { display: none !important; }
 #selchip b { font-weight: 650; } #selchip span { color: var(--muted); font-variant-numeric: tabular-nums; }
 #selchip button { padding: 2px 8px; }
 #issue-badge { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 4px; border-radius: 9px;
