@@ -6,3 +6,6 @@ models/
 renders/
 .pytest_cache/
 *.log
+
+# local screenshots contain game art
+data/screenshots/

@@ -1,0 +1,108 @@
+# Plan: screenshot in, 3-star attack out
+
+**Goal.** Give the tool a screenshot of any Clash of Clans base. It rebuilds
+that base in the simulator, finds an attack that 3-stars it there, and shows the
+attack as a step-by-step plan and a replay.
+
+The tool only simulates. It never touches the game client or plays for you.
+
+## Pipeline
+
+```
+screenshot ──► base parser ──► layout.json ──► simulator ◄──► solver ──► plan.json + replay
+               (vision)        (data)          (1:1 rules)   (search/RL)
+```
+
+| Stage | What it has to do | State today |
+|---|---|---|
+| Base parser | Find every building, its level and its tile position in a screenshot | nothing yet |
+| Layout | One plain-data format every stage agrees on | exists (`Placement` list) |
+| Simulator | Behave like the real game: stats, targeting, pathing, air, traps, spells, heroes | TH1-4 ground only, approximate stats |
+| Solver | Find a 3-star attack on *this* base, with *this* army | PPO 3-stars one fixed base in ~300k steps |
+| Output | Deploy plan a human can follow, plus the replay viewer | viewer exists |
+
+Two facts shape the design:
+
+1. **Solve per base, don't rely on generalizing.** An agent trained on one base
+   3-stars it every time; an agent trained on many is barely better than random
+   on a new one. So the solver optimizes against the given base directly. A
+   general agent is still worth having, but as a warm start that makes the
+   per-base search fast (the AlphaZero idea: prior + search).
+2. **A sim 3-star only means something if the sim is right.** Fidelity is the
+   long pole. It is done town hall by town hall, each level checked against
+   reference data before moving on.
+
+## Shared formats (the contracts between stages)
+
+**Layout** (`save_layout` / `load_layout`): a JSON list of buildings.
+`x, y` is the footprint's top-left tile on the 44x44 map.
+
+```json
+[{"name": "town_hall", "x": 20, "y": 20, "level": 3}, ...]
+```
+
+**Screenshot label** (written by the editor, read by the vision code): the
+screenshot, where the map's four corners are in the image, and the layout.
+Corners are the pixel positions of tile corners (0,0), (44,0), (44,44), (0,44).
+
+```json
+{"image": "th3_001.png",
+ "corners": {"top": [960, 80], "right": [1790, 540], "bottom": [960, 1000], "left": [130, 540]},
+ "layout": [ ... ]}
+```
+
+**Attack plan** (written by the solver): everything needed to replay the attack
+exactly. `x, y` is the tile the troop is dropped on, `t` is seconds from start.
+
+```json
+{"army": {"giant": 4, "archer": 20}, "troop_level": 3, "sim_seed": 0,
+ "deploys": [{"t": 0.0, "troop": "giant", "x": 5, "y": 21}, ...],
+ "result": {"destruction": 1.0, "stars": 3, "time_used": 141.2}}
+```
+
+## Milestones
+
+| # | Milestone | Done when |
+|---|---|---|
+| M1 | **Solve a base you type in** | editor -> layout.json -> `solve` -> 3-star plan + replay, for TH1-4 |
+| M2 | **TH1-5 rules are right** | air units, air defense, wizard tower, traps, goblins, balloons, wizards, lightning; every stat matches the reference tables |
+| M3 | **Screenshot to layout** | parser recovers a labeled TH<=5 screenshot with >=95% of buildings on the right tile |
+| M4 | **Fast solve** | a new TH5 base is solved in under 5 minutes on a laptop (general prior + per-base search) |
+| M5 | **TH6-TH10** | heroes, more spells, teslas, x-bows, inferno towers, clan castle troops |
+| M6 | **TH11+** | eagle artillery, scattershot, siege machines, hero equipment, and so on |
+
+## Round 1 workstreams (run in parallel)
+
+Each workstream owns its files and touches nothing else. No workstream edits
+`pyproject.toml`, `uv.lock`, `README.md` or `PLAN.md`; those are integrated
+afterwards.
+
+| Workstream | Owns | Delivers |
+|---|---|---|
+| **solve** | `src/clashrl/solve.py`, `scripts/solve.py`, `tests/test_solve.py` | `solve` command: layout + army -> 3-star plan JSON + replay. Compares per-base PPO against a direct plan search. Replays a plan deterministically. |
+| **editor** | `src/clashrl/replay_viewer.html`, `src/clashrl/editor.html`, `src/clashrl/web/`, `src/clashrl/replay.py`, `scripts/editor.py`, `scripts/replay.py`, `tests/test_replay.py` | Base editor in the browser with a screenshot underlay and corner calibration; exports layouts and screenshot labels. Shared drawing code for editor and viewer. Unknown buildings and troops still render. |
+| **vision** | `src/clashrl/vision/`, `scripts/parse_screenshot.py`, `scripts/train_parser.py`, `tests/test_vision.py` | Screenshot + corners -> layout: map geometry, dataset builder from labels, a small detector and its training script, accuracy report. Proven end to end on synthetic images until real labels exist. |
+| **sim** | `src/clashrl/world.py`, `pathing.py`, `stats.py`, `basegen.py`, `env.py`, `baselines.py`, `render.py`, `src/clashrl/data/`, `tests/test_sim.py` | M2: the TH1-5 rule set with sourced stats. Troop and channel lists in the env become data-driven. |
+| **bases** | `src/clashrl/layouts.py`, `bases/`, `tests/test_layouts.py` | Layout validation (bounds, overlaps, per-TH building caps) and a set of realistic hand-style bases per TH to benchmark the solver on. |
+| **ref-stats** | `reference/stats/`, `reference/SOURCES.md`, `scripts/check_reference.py` | Machine-readable stat tables for every building, troop, spell, trap and hero up to TH10, with sources. |
+| **ref-mechanics** | `reference/mechanics.md` | A sourced spec of how the real game behaves: targeting, pathing, walls, traps, spells, deploy rules, stars, timing. Each rule tagged with how sure we are. |
+
+## Round 2 (after round 1 is merged)
+
+- Wire `reference/stats` into the sim data and add a test that fails on any mismatch.
+- Adapt the policy and solver to the new troops and spells; add army choice to the solver.
+- Speed: profile training and the sim, vectorize the hot paths.
+- Train a general prior on the realistic bases and use it to warm-start `solve`.
+- Label real screenshots in the editor, train the parser on them, measure M3.
+
+## Known limits
+
+- **Traps and clan castle troops are invisible in a screenshot.** The solver
+  will have to plan against likely trap spots (sample several placements and
+  prefer plans that survive most of them).
+- **The attacker's army is not in the screenshot.** You give `solve` your army
+  and troop levels, or let it pick one that fits your camps.
+- **Real stats change with game updates.** The reference tables carry a date
+  and source so they can be refreshed.
+- **The parser needs real labeled screenshots** to be accurate. Screenshots
+  contain the game's art, so they stay out of the repo (`data/screenshots/`).
