@@ -138,7 +138,7 @@ def to_tensor(image) -> torch.Tensor:
     arr = np.asarray(image)
     if arr.ndim == 2:
         arr = np.repeat(arr[:, :, None], 3, axis=2)
-    arr = np.ascontiguousarray(arr[:, :, :3])
+    arr = np.array(arr[:, :, :3], copy=True)
     return torch.from_numpy(arr).permute(2, 0, 1).float().div_(255.0)
 
 
