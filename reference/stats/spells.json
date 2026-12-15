@@ -1,0 +1,336 @@
+{
+  "schema_version": 1,
+  "category": "spells",
+  "retrieved": "2026-12-15",
+  "game_update": {
+    "stated_by_source": true,
+    "version": "Version 19",
+    "update_date": "2026-11-16",
+    "note": "Newest entry of the wiki's Version History page when retrieved (Town Hall 19 update). Individual stat pages do not state a game version; their last-edit timestamps are in `sources`.",
+    "source": "https://clashofclans.fandom.com/wiki/Version_History"
+  },
+  "sources": [
+    {"id": "wiki:Bat_Spell", "url": "https://clashofclans.fandom.com/wiki/Bat_Spell", "revision_id": 626888, "revision_timestamp": "2026-11-27T23:25:36Z"},
+    {"id": "wiki:Clone_Spell", "url": "https://clashofclans.fandom.com/wiki/Clone_Spell", "revision_id": 626423, "revision_timestamp": "2026-11-17T06:05:07Z"},
+    {"id": "wiki:Dark_Spell_Factory", "url": "https://clashofclans.fandom.com/wiki/Dark_Spell_Factory", "revision_id": 626593, "revision_timestamp": "2026-11-19T15:05:48Z"},
+    {"id": "wiki:Earthquake_Spell", "url": "https://clashofclans.fandom.com/wiki/Earthquake_Spell", "revision_id": 626760, "revision_timestamp": "2026-11-25T13:46:48Z"},
+    {"id": "wiki:Freeze_Spell", "url": "https://clashofclans.fandom.com/wiki/Freeze_Spell", "revision_id": 626422, "revision_timestamp": "2026-11-17T06:03:34Z"},
+    {"id": "wiki:Haste_Spell", "url": "https://clashofclans.fandom.com/wiki/Haste_Spell", "revision_id": 626761, "revision_timestamp": "2026-11-25T13:48:30Z"},
+    {"id": "wiki:Healing_Spell/Home_Village", "url": "https://clashofclans.fandom.com/wiki/Healing_Spell/Home_Village", "revision_id": 626762, "revision_timestamp": "2026-11-25T13:49:19Z"},
+    {"id": "wiki:Jump_Spell/Home_Village", "url": "https://clashofclans.fandom.com/wiki/Jump_Spell/Home_Village", "revision_id": 626421, "revision_timestamp": "2026-11-17T06:01:41Z"},
+    {"id": "wiki:Laboratory", "url": "https://clashofclans.fandom.com/wiki/Laboratory", "revision_id": 626315, "revision_timestamp": "2026-11-16T08:09:56Z"},
+    {"id": "wiki:Lightning_Spell/Home_Village", "url": "https://clashofclans.fandom.com/wiki/Lightning_Spell/Home_Village", "revision_id": 626764, "revision_timestamp": "2026-11-25T13:51:56Z"},
+    {"id": "wiki:Poison_Spell", "url": "https://clashofclans.fandom.com/wiki/Poison_Spell", "revision_id": 626766, "revision_timestamp": "2026-11-25T13:54:24Z"},
+    {"id": "wiki:Rage_Spell/Home_Village", "url": "https://clashofclans.fandom.com/wiki/Rage_Spell/Home_Village", "revision_id": 626432, "revision_timestamp": "2026-11-17T07:15:11Z"},
+    {"id": "wiki:Skeleton_Spell", "url": "https://clashofclans.fandom.com/wiki/Skeleton_Spell", "revision_id": 626767, "revision_timestamp": "2026-11-25T13:57:40Z"},
+    {"id": "wiki:Spell_Factory", "url": "https://clashofclans.fandom.com/wiki/Spell_Factory", "revision_id": 626592, "revision_timestamp": "2026-11-19T15:04:50Z"}
+  ],
+  "cross_check": {
+    "second_source": {"id": "coc.py:static_data", "url": "https://github.com/mathsman5133/coc.py/blob/master/coc/static/static_data.json", "commit_date": "2025-12-01", "note": "Game-file extract shipped with the coc.py library; about one year older than the wiki data."},
+    "note": "Entries carry a cross_check block only where a compared value differs."
+  },
+  "entries": {
+    "lightning_spell": {
+      "name": "lightning_spell",
+      "display_name": "Lightning Spell",
+      "category": "spell",
+      "verified": true,
+      "sources": ["wiki:Lightning_Spell/Home_Village"],
+      "resource": "elixir",
+      "housing": 1,
+      "spell_factory_required": 1,
+      "unlock_town_hall": 5,
+      "levels": [
+        {"level": 1, "damage": 150, "town_hall_required": 5},
+        {"level": 2, "damage": 180, "laboratory_required": 1, "town_hall_required": 5},
+        {"level": 3, "damage": 210, "laboratory_required": 2, "town_hall_required": 5},
+        {"level": 4, "damage": 240, "laboratory_required": 3, "town_hall_required": 5},
+        {"level": 5, "damage": 270, "laboratory_required": 6, "town_hall_required": 8},
+        {"level": 6, "damage": 320, "laboratory_required": 7, "town_hall_required": 9},
+        {"level": 7, "damage": 400, "laboratory_required": 8, "town_hall_required": 10},
+        {"level": 8, "damage": 480, "laboratory_required": 9, "town_hall_required": 11},
+        {"level": 9, "damage": 560, "laboratory_required": 10, "town_hall_required": 12},
+        {"level": 10, "damage": 600, "laboratory_required": 13, "town_hall_required": 15},
+        {"level": 11, "damage": 640, "laboratory_required": 14, "town_hall_required": 16},
+        {"level": 12, "damage": 680, "laboratory_required": 15, "town_hall_required": 17},
+        {"level": 13, "damage": 720, "laboratory_required": 16, "town_hall_required": 18},
+        {"level": 14, "damage": 760, "laboratory_required": 17, "town_hall_required": 19}
+      ],
+      "radius": 2,
+      "stun_time": 0.1,
+      "notes": ["Instant damage to buildings and enemy troops in the radius; a defense or unit that is hit is stunned briefly and picks a new target.", "Resource storages, the Town Hall and the Clan Castle take no damage from it (no_damage_to)."],
+      "no_damage_to": ["gold_storage", "elixir_storage", "dark_elixir_storage", "town_hall", "clan_castle"]
+    },
+    "healing_spell": {
+      "name": "healing_spell",
+      "display_name": "Healing Spell",
+      "category": "spell",
+      "verified": true,
+      "sources": ["wiki:Healing_Spell/Home_Village"],
+      "resource": "elixir",
+      "housing": 2,
+      "spell_factory_required": 2,
+      "unlock_town_hall": 6,
+      "levels": [
+        {"level": 1, "total_heal": 615, "heal_per_pulse": 15, "total_heal_heroes": 338.25, "town_hall_required": 6},
+        {"level": 2, "total_heal": 820, "heal_per_pulse": 20, "total_heal_heroes": 451, "laboratory_required": 2, "town_hall_required": 6},
+        {"level": 3, "total_heal": 1025, "heal_per_pulse": 25, "total_heal_heroes": 563.75, "laboratory_required": 4, "town_hall_required": 6},
+        {"level": 4, "total_heal": 1230, "heal_per_pulse": 30, "total_heal_heroes": 676.5, "laboratory_required": 5, "town_hall_required": 7},
+        {"level": 5, "total_heal": 1435, "heal_per_pulse": 35, "total_heal_heroes": 789.25, "laboratory_required": 6, "town_hall_required": 8},
+        {"level": 6, "total_heal": 1640, "heal_per_pulse": 40, "total_heal_heroes": 902, "laboratory_required": 7, "town_hall_required": 9},
+        {"level": 7, "total_heal": 1845, "heal_per_pulse": 45, "total_heal_heroes": 1014.75, "laboratory_required": 8, "town_hall_required": 10},
+        {"level": 8, "total_heal": 2050, "heal_per_pulse": 50, "total_heal_heroes": 1127.5, "laboratory_required": 11, "town_hall_required": 13},
+        {"level": 9, "total_heal": 2255, "heal_per_pulse": 55, "total_heal_heroes": 1240.25, "laboratory_required": 13, "town_hall_required": 15},
+        {"level": 10, "total_heal": 2460, "heal_per_pulse": 60, "total_heal_heroes": 1353, "laboratory_required": 14, "town_hall_required": 16},
+        {"level": 11, "total_heal": 2747, "heal_per_pulse": 67, "total_heal_heroes": 1510.85, "laboratory_required": 15, "town_hall_required": 17},
+        {"level": 12, "total_heal": 3075, "heal_per_pulse": 75, "total_heal_heroes": 1691.25, "laboratory_required": 16, "town_hall_required": 18},
+        {"level": 13, "total_heal": 3485, "heal_per_pulse": 85, "total_heal_heroes": 1916.75, "laboratory_required": 17, "town_hall_required": 19}
+      ],
+      "radius": 5,
+      "pulses": 41,
+      "pulse_interval": 0.3,
+      "duration": 12,
+      "notes": ["Heals friendly units (ground and air) in the radius once per pulse; first pulse immediately, last at the end of the duration.", "Heroes receive less (total_heal_heroes)."],
+      "recent_changes": [
+        {"date": "2025-11-17", "summary": "pulses 40 -> 41 at all levels; level 11 heal per pulse 65 -> 67."}
+      ]
+    },
+    "rage_spell": {
+      "name": "rage_spell",
+      "display_name": "Rage Spell",
+      "category": "spell",
+      "verified": true,
+      "sources": ["wiki:Rage_Spell/Home_Village"],
+      "resource": "elixir",
+      "housing": 2,
+      "spell_factory_required": 3,
+      "unlock_town_hall": 7,
+      "levels": [
+        {"level": 1, "damage_percent": 130, "speed_increase": 20, "town_hall_required": 7},
+        {"level": 2, "damage_percent": 140, "speed_increase": 22, "laboratory_required": 3, "town_hall_required": 7},
+        {"level": 3, "damage_percent": 150, "speed_increase": 24, "laboratory_required": 4, "town_hall_required": 7},
+        {"level": 4, "damage_percent": 160, "speed_increase": 26, "laboratory_required": 5, "town_hall_required": 7},
+        {"level": 5, "damage_percent": 170, "speed_increase": 28, "laboratory_required": 6, "town_hall_required": 8},
+        {"level": 6, "damage_percent": 180, "speed_increase": 30, "laboratory_required": 10, "town_hall_required": 12},
+        {"level": 7, "damage_percent": 190, "speed_increase": 32, "laboratory_required": 16, "town_hall_required": 18}
+      ],
+      "radius": 5,
+      "pulses": 60,
+      "pulse_interval": 0.3,
+      "boost_time": 1,
+      "notes": ["damage_percent is the damage of raged units as a percentage of normal (130 = +30%); speed_increase is added to the in-game movement speed number.", "Each pulse refreshes the boost for boost_time seconds, so units keep it briefly after leaving the circle."]
+    },
+    "jump_spell": {
+      "name": "jump_spell",
+      "display_name": "Jump Spell",
+      "category": "spell",
+      "verified": true,
+      "sources": ["wiki:Jump_Spell/Home_Village"],
+      "resource": "elixir",
+      "housing": 2,
+      "spell_factory_required": 4,
+      "unlock_town_hall": 9,
+      "levels": [
+        {"level": 1, "duration": 20, "town_hall_required": 9},
+        {"level": 2, "duration": 40, "laboratory_required": 5, "town_hall_required": 9},
+        {"level": 3, "duration": 60, "laboratory_required": 8, "town_hall_required": 10},
+        {"level": 4, "duration": 80, "laboratory_required": 11, "town_hall_required": 13},
+        {"level": 5, "duration": 100, "laboratory_required": 13, "town_hall_required": 15}
+      ],
+      "radius": 3.5,
+      "boost_time": 1,
+      "notes": ["Ground troops can cross walls inside the radius while it lasts."]
+    },
+    "freeze_spell": {
+      "name": "freeze_spell",
+      "display_name": "Freeze Spell",
+      "category": "spell",
+      "verified": true,
+      "sources": ["wiki:Freeze_Spell"],
+      "resource": "elixir",
+      "housing": 1,
+      "spell_factory_required": 4,
+      "unlock_town_hall": 9,
+      "levels": [
+        {"level": 1, "freeze_time": 2.5, "town_hall_required": 9},
+        {"level": 2, "freeze_time": 3, "laboratory_required": 7, "town_hall_required": 9},
+        {"level": 3, "freeze_time": 3.5, "laboratory_required": 8, "town_hall_required": 10},
+        {"level": 4, "freeze_time": 4, "laboratory_required": 8, "town_hall_required": 10},
+        {"level": 5, "freeze_time": 4.5, "laboratory_required": 8, "town_hall_required": 10},
+        {"level": 6, "freeze_time": 5, "laboratory_required": 9, "town_hall_required": 11},
+        {"level": 7, "freeze_time": 5.5, "laboratory_required": 10, "town_hall_required": 12},
+        {"level": 8, "freeze_time": 6, "laboratory_required": 16, "town_hall_required": 18}
+      ],
+      "radius": 3.5,
+      "notes": ["Defenses and defending units in the radius stop acting for freeze_time seconds."]
+    },
+    "clone_spell": {
+      "name": "clone_spell",
+      "display_name": "Clone Spell",
+      "category": "spell",
+      "verified": true,
+      "sources": ["wiki:Clone_Spell"],
+      "resource": "elixir",
+      "housing": 3,
+      "spell_factory_required": 5,
+      "unlock_town_hall": 10,
+      "levels": [
+        {"level": 1, "clone_capacity": 22, "town_hall_required": 10},
+        {"level": 2, "clone_capacity": 24, "laboratory_required": 8, "town_hall_required": 10},
+        {"level": 3, "clone_capacity": 26, "laboratory_required": 8, "town_hall_required": 10},
+        {"level": 4, "clone_capacity": 28, "laboratory_required": 9, "town_hall_required": 11},
+        {"level": 5, "clone_capacity": 30, "laboratory_required": 9, "town_hall_required": 11},
+        {"level": 6, "clone_capacity": 34, "laboratory_required": 11, "town_hall_required": 13},
+        {"level": 7, "clone_capacity": 38, "laboratory_required": 12, "town_hall_required": 14},
+        {"level": 8, "clone_capacity": 42, "laboratory_required": 13, "town_hall_required": 15},
+        {"level": 9, "clone_capacity": 48, "laboratory_required": 16, "town_hall_required": 18}
+      ],
+      "radius": 3.5,
+      "duration": 18,
+      "clone_lifespan": 30,
+      "notes": ["Copies friendly troops entering the circle, up to clone_capacity housing space; copies vanish after clone_lifespan seconds."]
+    },
+    "poison_spell": {
+      "name": "poison_spell",
+      "display_name": "Poison Spell",
+      "category": "spell",
+      "verified": true,
+      "sources": ["wiki:Poison_Spell"],
+      "resource": "dark_elixir",
+      "housing": 1,
+      "dark_spell_factory_required": 1,
+      "unlock_town_hall": 8,
+      "levels": [
+        {"level": 1, "max_dps": 90, "speed_decrease_percent": 26, "attack_rate_decrease_percent": 35, "town_hall_required": 8},
+        {"level": 2, "max_dps": 115, "speed_decrease_percent": 30, "attack_rate_decrease_percent": 40, "laboratory_required": 6, "town_hall_required": 8},
+        {"level": 3, "max_dps": 145, "speed_decrease_percent": 34, "attack_rate_decrease_percent": 45, "laboratory_required": 7, "town_hall_required": 9},
+        {"level": 4, "max_dps": 180, "speed_decrease_percent": 38, "attack_rate_decrease_percent": 50, "laboratory_required": 8, "town_hall_required": 10},
+        {"level": 5, "max_dps": 220, "speed_decrease_percent": 40, "attack_rate_decrease_percent": 55, "laboratory_required": 9, "town_hall_required": 11},
+        {"level": 6, "max_dps": 260, "speed_decrease_percent": 42, "attack_rate_decrease_percent": 60, "laboratory_required": 10, "town_hall_required": 12},
+        {"level": 7, "max_dps": 280, "speed_decrease_percent": 44, "attack_rate_decrease_percent": 65, "laboratory_required": 11, "town_hall_required": 13},
+        {"level": 8, "max_dps": 300, "speed_decrease_percent": 46, "attack_rate_decrease_percent": 68, "laboratory_required": 12, "town_hall_required": 14},
+        {"level": 9, "max_dps": 320, "speed_decrease_percent": 48, "attack_rate_decrease_percent": 70, "laboratory_required": 13, "town_hall_required": 15},
+        {"level": 10, "max_dps": 340, "speed_decrease_percent": 50, "attack_rate_decrease_percent": 72, "laboratory_required": 14, "town_hall_required": 16},
+        {"level": 11, "max_dps": 360, "speed_decrease_percent": 51, "attack_rate_decrease_percent": 73, "laboratory_required": 15, "town_hall_required": 17},
+        {"level": 12, "max_dps": 380, "speed_decrease_percent": 52, "attack_rate_decrease_percent": 74, "laboratory_required": 16, "town_hall_required": 18},
+        {"level": 13, "max_dps": 400, "speed_decrease_percent": 53, "attack_rate_decrease_percent": 75, "laboratory_required": 17, "town_hall_required": 19}
+      ],
+      "radius": 4,
+      "duration": 16,
+      "hits_ground": true,
+      "hits_air": true,
+      "linger_after_leaving": 6,
+      "notes": ["Only affects defending units (Clan Castle troops, heroes, skeletons), never buildings.", "Damage ramps up toward max_dps the longer a unit stays in it, and keeps ticking for linger_after_leaving seconds after it leaves."]
+    },
+    "earthquake_spell": {
+      "name": "earthquake_spell",
+      "display_name": "Earthquake Spell",
+      "category": "spell",
+      "verified": true,
+      "sources": ["wiki:Earthquake_Spell"],
+      "resource": "dark_elixir",
+      "housing": 1,
+      "dark_spell_factory_required": 2,
+      "unlock_town_hall": 8,
+      "levels": [
+        {"level": 1, "building_damage_percent": 14.5, "radius": 3.5, "town_hall_required": 8},
+        {"level": 2, "building_damage_percent": 17, "radius": 3.8, "laboratory_required": 6, "town_hall_required": 8},
+        {"level": 3, "building_damage_percent": 21, "radius": 4.1, "laboratory_required": 7, "town_hall_required": 9},
+        {"level": 4, "building_damage_percent": 25, "radius": 4.4, "laboratory_required": 8, "town_hall_required": 10},
+        {"level": 5, "building_damage_percent": 29, "radius": 4.7, "laboratory_required": 9, "town_hall_required": 11},
+        {"level": 6, "building_damage_percent": 29, "troop_damage_percent": 5, "radius": 4.7, "laboratory_required": 12, "town_hall_required": 14},
+        {"level": 7, "building_damage_percent": 29, "troop_damage_percent": 10, "radius": 4.7, "laboratory_required": 14, "town_hall_required": 16},
+        {"level": 8, "building_damage_percent": 29, "troop_damage_percent": 14.5, "radius": 4.7, "laboratory_required": 16, "town_hall_required": 18}
+      ],
+      "notes": [
+        "Damages buildings by a percentage of their maximum hitpoints; radius grows with level.",
+        "Repeat quakes on the same building do 1/3, 1/5, 1/7 ... of the first.",
+        "Walls take much more: the n-th quake deals 1/n of the base amount plus an extra 5*(n-1)^2 percent of the wall's hitpoints, so four quakes break any wall.",
+        "Level 1 shows as 14% in game; the wiki lists the game-file value 14.5."
+      ]
+    },
+    "haste_spell": {
+      "name": "haste_spell",
+      "display_name": "Haste Spell",
+      "category": "spell",
+      "verified": true,
+      "sources": ["wiki:Haste_Spell"],
+      "resource": "dark_elixir",
+      "housing": 1,
+      "dark_spell_factory_required": 3,
+      "unlock_town_hall": 9,
+      "levels": [
+        {"level": 1, "speed_increase": 28, "duration": 10, "radius": 4, "town_hall_required": 9},
+        {"level": 2, "speed_increase": 34, "duration": 15, "radius": 4, "laboratory_required": 7, "town_hall_required": 9},
+        {"level": 3, "speed_increase": 40, "duration": 20, "radius": 4, "laboratory_required": 8, "town_hall_required": 10},
+        {"level": 4, "speed_increase": 46, "duration": 25, "radius": 4, "laboratory_required": 8, "town_hall_required": 10},
+        {"level": 5, "speed_increase": 52, "duration": 30, "radius": 4, "laboratory_required": 9, "town_hall_required": 11},
+        {"level": 6, "speed_increase": 56, "duration": 30, "radius": 4, "laboratory_required": 15, "town_hall_required": 17},
+        {"level": 7, "speed_increase": 56, "duration": 30, "radius": 5, "laboratory_required": 16, "town_hall_required": 18},
+        {"level": 8, "speed_increase": 60, "duration": 30, "radius": 5, "laboratory_required": 17, "town_hall_required": 19}
+      ],
+      "notes": ["Speed only (no damage boost); speed_increase is added to the in-game movement speed number."]
+    },
+    "skeleton_spell": {
+      "name": "skeleton_spell",
+      "display_name": "Skeleton Spell",
+      "category": "spell",
+      "verified": true,
+      "sources": ["wiki:Skeleton_Spell"],
+      "resource": "dark_elixir",
+      "housing": 1,
+      "dark_spell_factory_required": 4,
+      "unlock_town_hall": 9,
+      "levels": [
+        {"level": 1, "skeletons": 12, "town_hall_required": 9},
+        {"level": 2, "skeletons": 13, "laboratory_required": 8, "town_hall_required": 10},
+        {"level": 3, "skeletons": 14, "laboratory_required": 8, "town_hall_required": 10},
+        {"level": 4, "skeletons": 15, "laboratory_required": 9, "town_hall_required": 11},
+        {"level": 5, "skeletons": 16, "laboratory_required": 10, "town_hall_required": 12},
+        {"level": 6, "skeletons": 17, "laboratory_required": 10, "town_hall_required": 12},
+        {"level": 7, "skeletons": 18, "laboratory_required": 11, "town_hall_required": 13},
+        {"level": 8, "skeletons": 19, "laboratory_required": 13, "town_hall_required": 15}
+      ],
+      "radius": 3.5,
+      "summons": "spell_skeleton",
+      "notes": ["Spawns `skeletons` skeletons (see spell_skeleton in troops.json)."],
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {"field": "radius", "reference": 3.5, "second_source": 2.2, "status": "unresolved", "note": "No wiki history entry explains this; the snapshot's radius may describe something else (e.g. spawn spread). Unresolved.", "levels": "all compared levels"}
+        ]
+      }
+    },
+    "bat_spell": {
+      "name": "bat_spell",
+      "display_name": "Bat Spell",
+      "category": "spell",
+      "verified": true,
+      "sources": ["wiki:Bat_Spell"],
+      "resource": "dark_elixir",
+      "housing": 1,
+      "dark_spell_factory_required": 5,
+      "unlock_town_hall": 10,
+      "levels": [
+        {"level": 1, "bats": 7, "bat_level": 1, "town_hall_required": 10},
+        {"level": 2, "bats": 9, "bat_level": 1, "laboratory_required": 8, "town_hall_required": 10},
+        {"level": 3, "bats": 11, "bat_level": 1, "laboratory_required": 8, "town_hall_required": 10},
+        {"level": 4, "bats": 16, "bat_level": 1, "laboratory_required": 9, "town_hall_required": 11},
+        {"level": 5, "bats": 21, "bat_level": 1, "laboratory_required": 10, "town_hall_required": 12},
+        {"level": 6, "bats": 23, "bat_level": 1, "laboratory_required": 13, "town_hall_required": 15},
+        {"level": 7, "bats": 25, "bat_level": 1, "laboratory_required": 15, "town_hall_required": 17},
+        {"level": 8, "bats": 27, "bat_level": 1, "laboratory_required": 16, "town_hall_required": 18},
+        {"level": 9, "bats": 29, "bat_level": 2, "laboratory_required": 17, "town_hall_required": 19}
+      ],
+      "radius": 3.5,
+      "summons": "bat",
+      "notes": ["Spawns `bats` bats of bat_level (see bat in troops.json)."],
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {"field": "radius", "reference": 3.5, "second_source": 2.2, "status": "unresolved", "note": "No wiki history entry explains this; the snapshot's radius may describe something else (e.g. spawn spread). Unresolved.", "levels": "all compared levels"}
+        ]
+      }
+    }
+  }
+}

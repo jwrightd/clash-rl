@@ -1,0 +1,576 @@
+"""Validate the reference stat tables and compare the simulator's data to them.
+
+    uv run python scripts/check_reference.py            # validate + list mismatches
+    uv run python scripts/check_reference.py --all      # also list values that match
+
+Part 1 checks every file in reference/stats/ against the schema described in
+reference/stats/README.md plus basic sanity rules (levels contiguous from 1,
+hitpoints never drop with level, counts never drop with Town Hall level, no
+nulls in verified entries, ...). Any failure makes the script exit with 1.
+
+Part 2 prints, for every building and troop level the simulator has in
+src/clashrl/data/*.toml, the simulator's value next to the reference value.
+Mismatches there are the to-do list for the simulator; they do not change the
+exit code.
+
+Standard library only.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import sys
+import tomllib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+REF = ROOT / "reference" / "stats"
+SIM_DATA = ROOT / "src" / "clashrl" / "data"
+SIM_STATS = ROOT / "src" / "clashrl" / "stats.py"
+
+FILES = {
+    "defenses.json": "defenses",
+    "traps.json": "traps",
+    "buildings.json": "buildings",
+    "troops.json": "troops",
+    "spells.json": "spells",
+    "heroes.json": "heroes",
+    "town_halls.json": "town_halls",
+    "constants.json": "constants",
+}
+BUILDING_CATEGORIES = {"town_hall", "wall", "resource", "other"}
+DAMAGE_TYPES = {"single", "splash", "multi_target", "none", "heal_splash"}
+FAVORITE_TARGETS = {"none", "defenses", "walls", "resources", "air_defense", "highest_housing_space"}
+NUM = (int, float)
+
+
+# --------------------------------------------------------------------------
+# Part 1: validation
+# --------------------------------------------------------------------------
+class Checker:
+    def __init__(self) -> None:
+        self.errors: list[str] = []
+        self.checks = 0
+
+    def ok(self, cond: bool, msg: str) -> bool:
+        self.checks += 1
+        if not cond:
+            self.errors.append(msg)
+        return cond
+
+    def need(self, obj: dict, key: str, types, where: str) -> bool:
+        if not self.ok(key in obj, f"{where}: missing '{key}'"):
+            return False
+        val = obj[key]
+        good = isinstance(val, types) and not (isinstance(val, bool) and types in (NUM, int, float))
+        return self.ok(good, f"{where}: '{key}' has wrong type ({type(val).__name__})")
+
+
+def is_num(v) -> bool:
+    return isinstance(v, NUM) and not isinstance(v, bool)
+
+
+def find_nulls(obj, path: str, out: list[str]) -> None:
+    if obj is None:
+        out.append(path)
+    elif isinstance(obj, dict):
+        for k, v in obj.items():
+            find_nulls(v, f"{path}.{k}", out)
+    elif isinstance(obj, list):
+        for i, v in enumerate(obj):
+            find_nulls(v, f"{path}[{i}]", out)
+
+
+def check_numbers(c: Checker, obj, path: str) -> None:
+    """Every number in the file must be finite and not negative."""
+    if is_num(obj):
+        c.ok(obj >= 0 and obj == obj and obj not in (float("inf"),), f"{path}: bad number {obj!r}")
+    elif isinstance(obj, dict):
+        for k, v in obj.items():
+            check_numbers(c, v, f"{path}.{k}")
+    elif isinstance(obj, list):
+        for i, v in enumerate(obj):
+            check_numbers(c, v, f"{path}[{i}]")
+
+
+def check_levels(c: Checker, levels, where: str, start: int = 1, require=(), monotone=("hp",)) -> None:
+    if not c.ok(isinstance(levels, list) and len(levels) > 0, f"{where}: 'levels' must be a non-empty list"):
+        return
+    prev: dict[str, float] = {}
+    for i, lv in enumerate(levels):
+        w = f"{where} level#{i + 1}"
+        if not c.ok(isinstance(lv, dict), f"{w}: not an object"):
+            continue
+        c.ok(lv.get("level") == start + i, f"{w}: levels must be contiguous from {start} (got {lv.get('level')!r})")
+        for key in require:
+            c.ok(is_num(lv.get(key)), f"{w}: missing numeric '{key}'")
+        for key, val in lv.items():
+            if isinstance(val, (dict, list)):
+                continue
+            c.ok(is_num(val), f"{w}: '{key}' is not a number")
+        for key in monotone:
+            if is_num(lv.get(key)):
+                if key in prev:
+                    c.ok(lv[key] >= prev[key], f"{w}: '{key}' drops from {prev[key]} to {lv[key]}")
+                prev[key] = lv[key]
+
+
+def check_hit_consistency(c: Checker, entry: dict, where: str) -> None:
+    """damage_per_hit should equal dps * attack_speed (catches shifted columns)."""
+    speed = entry.get("attack_speed")
+    if not is_num(speed):
+        return
+    for lv in entry.get("levels", []):
+        for per_s, per_hit in (("dps", "damage_per_hit"), ("heal_per_second", "heal_per_pulse")):
+            if is_num(lv.get(per_s)) and is_num(lv.get(per_hit)):
+                want = lv[per_s] * speed
+                c.ok(abs(want - lv[per_hit]) <= max(0.06, 0.01 * want),
+                     f"{where} level {lv.get('level')}: {per_hit} {lv[per_hit]} != {per_s} {lv[per_s]} x attack_speed {speed}")
+
+
+def check_attack_fields(c: Checker, obj: dict, where: str, need_damage_type: bool = True) -> None:
+    for key in ("range", "min_range"):
+        c.need(obj, key, NUM, where)
+    for key in ("hits_ground", "hits_air"):
+        c.need(obj, key, bool, where)
+    if need_damage_type:
+        c.need(obj, "attack_speed", NUM, where)
+        if c.need(obj, "damage_type", str, where):
+            c.ok(obj["damage_type"] in DAMAGE_TYPES, f"{where}: unknown damage_type {obj['damage_type']!r}")
+
+
+def check_entry_common(c: Checker, key: str, entry: dict, where: str, source_ids: set[str]) -> None:
+    c.ok(entry.get("name") == key, f"{where}: 'name' must equal its key")
+    c.need(entry, "verified", bool, where)
+    if c.need(entry, "sources", list, where):
+        c.ok(len(entry["sources"]) > 0, f"{where}: no sources")
+        for s in entry["sources"]:
+            c.ok(s in source_ids, f"{where}: source {s!r} is not listed in the file's sources")
+    for field, src in (entry.get("field_sources") or {}).items():
+        c.ok(src in source_ids, f"{where}: field_sources.{field} names unlisted source {src!r}")
+    if entry.get("verified", False):
+        nulls: list[str] = []
+        find_nulls(entry, where, nulls)
+        c.ok(not nulls, f"{where}: null in a verified entry at {', '.join(nulls[:3])}")
+    if "favorite_target" in entry:
+        c.ok(entry["favorite_target"] in FAVORITE_TARGETS, f"{where}: unknown favorite_target {entry['favorite_target']!r}")
+    for note_key in ("notes", "conflicts"):
+        if note_key in entry:
+            c.ok(isinstance(entry[note_key], list) and all(isinstance(n, str) for n in entry[note_key]),
+                 f"{where}: '{note_key}' must be a list of strings")
+
+
+def check_defense(c: Checker, e: dict, w: str) -> None:
+    c.ok(e.get("category") == "defense", f"{w}: category must be 'defense'")
+    c.need(e, "size", int, w)
+    c.need(e, "unlock_town_hall", int, w)
+    c.need(e, "favorite_target", str, w)
+    check_levels(c, e.get("levels"), w, require=("hp", "town_hall_required"), monotone=("hp", "town_hall_required", "dps"))
+    modes = e.get("modes", {})
+    c.ok(isinstance(modes, dict), f"{w}: 'modes' must be an object")
+    full_modes = [m for m in modes.values() if isinstance(m, dict) and "range" in m and "hits_ground" in m]
+    if "range" in e:
+        check_attack_fields(c, e, w)
+        check_hit_consistency(c, e, w)
+    else:
+        c.ok(len(full_modes) > 0, f"{w}: needs range/targets at the top level or in a mode")
+    for mname, mode in modes.items():
+        mw = f"{w} mode '{mname}'"
+        check_attack_fields(c, mode, mw, need_damage_type="attack_speed" in mode)
+        if "levels" in mode:
+            check_levels(c, mode["levels"], mw, start=mode.get("min_level", 1), monotone=("dps", "dps_initial"))
+            c.ok(mode["levels"][-1]["level"] == e["levels"][-1]["level"], f"{mw}: levels must run up to the building's top level")
+
+
+def check_trap(c: Checker, e: dict, w: str) -> None:
+    c.ok(e.get("category") == "trap", f"{w}: category must be 'trap'")
+    c.need(e, "size", int, w)
+    c.need(e, "trigger_radius", NUM, w)
+    c.need(e, "unlock_town_hall", int, w)
+    check_levels(c, e.get("levels"), w, require=("town_hall_required",),
+                 monotone=("damage", "town_hall_required", "spring_capacity", "spawned_units"))
+    if "modes" not in e:
+        c.need(e, "hits_ground", bool, w)
+        c.need(e, "hits_air", bool, w)
+    for mname, mode in e.get("modes", {}).items():
+        check_levels(c, mode.get("skeleton_levels"), f"{w} mode '{mname}'", require=("hp", "dps"))
+
+
+def check_building(c: Checker, e: dict, w: str) -> None:
+    c.ok(e.get("category") in BUILDING_CATEGORIES, f"{w}: unknown category {e.get('category')!r}")
+    c.need(e, "size", int, w)
+    c.need(e, "counts_toward_destruction", bool, w)
+    c.ok(e.get("counts_toward_destruction") == (e.get("category") != "wall"), f"{w}: only walls are excluded from destruction")
+    c.need(e, "unlock_town_hall", int, w)
+    check_levels(c, e.get("levels"), w, require=("hp", "town_hall_required"), monotone=("hp", "town_hall_required"))
+
+
+def check_troop(c: Checker, e: dict, w: str) -> None:
+    c.ok(e.get("category") == "troop", f"{w}: category must be 'troop'")
+    c.ok(e.get("resource") in ("elixir", "dark_elixir"), f"{w}: bad resource")
+    c.need(e, "flying", bool, w)
+    for key in ("speed", "attack_speed", "range"):
+        c.need(e, key, NUM, w)
+    for key in ("hits_ground", "hits_air"):
+        c.need(e, key, bool, w)
+    if c.need(e, "damage_type", str, w):
+        c.ok(e["damage_type"] in DAMAGE_TYPES, f"{w}: unknown damage_type")
+    c.need(e, "favorite_target", str, w)
+    if "summoned_by" not in e:
+        c.need(e, "housing", int, w)
+        c.need(e, "unlock_town_hall", int, w)
+        check_levels(c, e.get("levels"), w, require=("hp", "town_hall_required"), monotone=("hp", "town_hall_required"))
+    else:
+        check_levels(c, e.get("levels"), w, require=("hp",))
+    if "speed_internal" in e:
+        c.ok(abs(e["speed_internal"] / 100 - e.get("speed_tiles_per_second", -1)) < 1e-9,
+             f"{w}: speed_tiles_per_second must be speed_internal / 100")
+        c.ok(abs(e["speed_internal"] / 12.5 - e["speed"]) <= 0.5, f"{w}: speed_internal / 12.5 should round to speed")
+    check_hit_consistency(c, e, w)
+
+
+def check_spell(c: Checker, e: dict, w: str) -> None:
+    c.ok(e.get("category") == "spell", f"{w}: category must be 'spell'")
+    c.ok(e.get("resource") in ("elixir", "dark_elixir"), f"{w}: bad resource")
+    c.need(e, "housing", int, w)
+    c.need(e, "unlock_town_hall", int, w)
+    check_levels(c, e.get("levels"), w, require=("town_hall_required",), monotone=("town_hall_required",))
+    has_radius = is_num(e.get("radius")) or all(is_num(lv.get("radius")) for lv in e.get("levels", [{}]))
+    c.ok(has_radius, f"{w}: needs a radius (constant or per level)")
+
+
+def check_hero(c: Checker, e: dict, w: str, equipment: dict) -> None:
+    c.ok(e.get("category") == "hero", f"{w}: category must be 'hero'")
+    c.need(e, "flying", bool, w)
+    for key in ("speed", "attack_speed", "range", "search_radius"):
+        c.need(e, key, NUM, w)
+    for key in ("hits_ground", "hits_air"):
+        c.need(e, key, bool, w)
+    c.need(e, "unlock_town_hall", int, w)
+    check_levels(c, e.get("levels"), w, require=("hp", "dps", "town_hall_required", "hero_hall_required"),
+                 monotone=("hp", "dps", "town_hall_required", "hero_hall_required"))
+    check_hit_consistency(c, e, w)
+    for name in e.get("equipment", []):
+        c.ok(name in equipment, f"{w}: equipment {name!r} not defined")
+
+
+def check_equipment(c: Checker, key: str, e: dict, w: str, heroes: dict) -> None:
+    c.ok(e.get("category") == "hero_equipment", f"{w}: category must be 'hero_equipment'")
+    c.ok(e.get("hero") in heroes, f"{w}: unknown hero {e.get('hero')!r}")
+    c.ok(e.get("ability_type") in ("active", "passive"), f"{w}: bad ability_type")
+    check_levels(c, e.get("levels"), w, monotone=())
+
+
+def check_town_halls(c: Checker, doc: dict, docs: dict) -> None:
+    entries = doc["entries"]
+    keys = list(entries)
+    c.ok(keys == [str(i) for i in range(1, len(keys) + 1)], "town_halls: keys must be '1'..'N' in order")
+    known = {}
+    for fn in ("defenses.json", "buildings.json", "traps.json", "troops.json", "spells.json", "heroes.json"):
+        if fn in docs:
+            known[fn] = docs[fn]["entries"]
+    structures = {**known.get("defenses.json", {}), **known.get("buildings.json", {})}
+    groups = {"buildings": structures, "traps": known.get("traps.json", {}), "troops": known.get("troops.json", {}),
+              "spells": known.get("spells.json", {}), "heroes": known.get("heroes.json", {})}
+    prev = None
+    for k in keys:
+        e = entries[k]
+        w = f"town_halls[{k}]"
+        nulls: list[str] = []
+        find_nulls(e, w, nulls)
+        c.ok(not nulls, f"{w}: contains null")
+        c.ok(e.get("town_hall") == int(k), f"{w}: 'town_hall' must equal its key")
+        counts = e.get("counts", {})
+        levels = e.get("max_levels", {})
+        for part in ("buildings", "traps"):
+            for name, n in counts.get(part, {}).items():
+                c.ok(name in groups[part], f"{w}: counts.{part} names unknown entity {name!r}")
+                c.ok(isinstance(n, int) and n > 0, f"{w}: counts.{part}.{name} must be a positive integer")
+                c.ok(name in levels.get(part, {}), f"{w}: {name} has a count but no max level")
+        c.ok(isinstance(counts.get("walls"), int), f"{w}: counts.walls must be an integer")
+        for part, group in groups.items():
+            for name, lvl in levels.get(part, {}).items():
+                if not c.ok(name in group, f"{w}: max_levels.{part} names unknown entity {name!r}"):
+                    continue
+                top = len(group[name]["levels"])
+                c.ok(isinstance(lvl, int) and 1 <= lvl <= top, f"{w}: max_levels.{part}.{name}={lvl!r} outside 1..{top}")
+        for key in ("army_camp_capacity", "spell_capacity"):
+            c.ok(isinstance(e.get(key), int), f"{w}: '{key}' must be an integer")
+        cc = e.get("clan_castle_capacity", {})
+        c.ok(all(isinstance(cc.get(x), int) for x in ("troops", "spells", "siege_machines")), f"{w}: bad clan_castle_capacity")
+        if prev is not None:
+            pw = f"town_halls[{k}] vs [{int(k) - 1}]"
+            for part in ("buildings", "traps"):
+                for name, n in prev["counts"].get(part, {}).items():
+                    c.ok(counts.get(part, {}).get(name, 0) >= n, f"{pw}: count of {name} drops")
+            c.ok(counts.get("walls", 0) >= prev["counts"].get("walls", 0), f"{pw}: wall count drops")
+            for part in groups:
+                for name, lvl in prev["max_levels"].get(part, {}).items():
+                    c.ok(levels.get(part, {}).get(name, 0) >= lvl, f"{pw}: max level of {name} drops")
+            for key in ("army_camp_capacity", "spell_capacity"):
+                c.ok(e.get(key, 0) >= prev.get(key, 0), f"{pw}: {key} drops")
+            for x in ("troops", "spells", "siege_machines"):
+                c.ok(cc.get(x, 0) >= prev["clan_castle_capacity"].get(x, 0), f"{pw}: clan castle {x} capacity drops")
+        prev = e
+
+
+def validate() -> tuple[Checker, dict]:
+    c = Checker()
+    docs: dict[str, dict] = {}
+    for fn, category in FILES.items():
+        path = REF / fn
+        if not c.ok(path.exists(), f"{fn}: file missing"):
+            continue
+        try:
+            doc = json.loads(path.read_text())
+        except json.JSONDecodeError as exc:
+            c.ok(False, f"{fn}: invalid JSON ({exc})")
+            continue
+        docs[fn] = doc
+        c.ok(doc.get("schema_version") == 1, f"{fn}: schema_version must be 1")
+        c.ok(doc.get("category") == category, f"{fn}: category must be {category!r}")
+        c.ok(isinstance(doc.get("retrieved"), str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", doc.get("retrieved", "")) is not None,
+             f"{fn}: 'retrieved' must be a YYYY-MM-DD date")
+        c.ok(isinstance(doc.get("game_update"), dict), f"{fn}: missing game_update")
+        sources = doc.get("sources")
+        source_ids: set[str] = set()
+        if c.ok(isinstance(sources, list) and len(sources) > 0, f"{fn}: needs a non-empty 'sources' list"):
+            for s in sources:
+                good = isinstance(s, dict) and isinstance(s.get("id"), str) and str(s.get("url", "")).startswith("https://")
+                c.ok(good, f"{fn}: every source needs an id and an https url")
+                if good:
+                    source_ids.add(s["id"])
+        if not c.ok(isinstance(doc.get("entries"), dict) and len(doc["entries"]) > 0, f"{fn}: needs non-empty 'entries'"):
+            continue
+        check_numbers(c, doc["entries"], fn)
+        if category == "town_halls":
+            continue
+        for key, e in doc["entries"].items():
+            w = f"{fn}:{key}"
+            if not c.ok(isinstance(e, dict), f"{w}: not an object"):
+                continue
+            check_entry_common(c, key, e, w, source_ids)
+            if category == "defenses":
+                check_defense(c, e, w)
+            elif category == "traps":
+                check_trap(c, e, w)
+            elif category == "buildings":
+                check_building(c, e, w)
+            elif category == "troops":
+                check_troop(c, e, w)
+            elif category == "spells":
+                check_spell(c, e, w)
+            elif category == "heroes":
+                check_hero(c, e, w, doc.get("equipment", {}))
+        if category == "heroes":
+            for key, e in doc.get("equipment", {}).items():
+                w = f"{fn}:equipment.{key}"
+                check_entry_common(c, key, e, w, source_ids)
+                check_equipment(c, key, e, w, doc["entries"])
+    if "town_halls.json" in docs:
+        check_town_halls(c, docs["town_halls.json"], docs)
+    # entity names must be unique across the structure files
+    seen: dict[str, str] = {}
+    for fn in ("defenses.json", "traps.json", "buildings.json"):
+        for key in docs.get(fn, {}).get("entries", {}):
+            c.ok(key not in seen, f"{fn}:{key}: name already used in {seen.get(key)}")
+            seen[key] = fn
+    return c, docs
+
+
+# --------------------------------------------------------------------------
+# Part 2: simulator vs reference
+# --------------------------------------------------------------------------
+class Report:
+    def __init__(self, show_all: bool) -> None:
+        self.show_all = show_all
+        self.rows: list[tuple[str, str, str, object, object, str]] = []
+
+    def add(self, kind: str, name: str, what: str, sim, ref, note: str = "") -> None:
+        if ref is None:
+            status = "NO-REF"
+        elif same(sim, ref):
+            status = "ok"
+        else:
+            status = "MISMATCH"
+        self.rows.append((status, f"{kind} {name}", what, sim, ref, note))
+
+    def count(self, status: str) -> int:
+        return sum(1 for r in self.rows if r[0] == status)
+
+    def print(self) -> None:
+        last = None
+        for status, who, what, sim, ref, note in self.rows:
+            if status == "ok" and not self.show_all:
+                continue
+            if who != last:
+                print(f"  {who}")
+                last = who
+            ref_txt = "(not in reference)" if ref is None else fmt(ref)
+            tail = f"   [{note}]" if note else ""
+            print(f"    {status:<8} {what:<22} sim={fmt(sim):<8} ref={ref_txt}{tail}")
+
+
+def fmt(v) -> str:
+    if isinstance(v, float) and v == int(v):
+        return str(int(v))
+    return str(v)
+
+
+def same(a, b) -> bool:
+    if isinstance(a, bool) or isinstance(b, bool):
+        return a == b
+    if is_num(a) and is_num(b):
+        return abs(a - b) < 1e-9
+    return a == b
+
+
+def sim_speed_factor() -> float | None:
+    """Read SPEED_TO_TILES from the simulator source without importing it."""
+    if not SIM_STATS.exists():
+        return None
+    m = re.search(r"^SPEED_TO_TILES\s*=\s*([\d.]+)\s*(?:/\s*([\d.]+))?", SIM_STATS.read_text(), flags=re.M)
+    if not m:
+        return None
+    return float(m.group(1)) / float(m.group(2) or 1)
+
+
+def compare_buildings(docs: dict, rep: Report) -> list[str]:
+    sim = tomllib.loads((SIM_DATA / "buildings.toml").read_text())
+    ref_all = {**docs["defenses.json"]["entries"], **docs["buildings.json"]["entries"], **docs["traps.json"]["entries"]}
+    for name, s in sim.items():
+        r = ref_all.get(name)
+        if r is None:
+            rep.add("building", name, "(whole entry)", "present", None)
+            continue
+        ref_cat = r["category"]
+        rep.add("building", name, "category", s.get("category"), ref_cat)
+        rep.add("building", name, "size", s.get("size"), r.get("size"))
+        if s.get("category") == "defense":
+            for key in ("range", "min_range", "attack_speed", "splash_radius", "hits_ground", "hits_air"):
+                if key in s:
+                    rep.add("building", name, key, s[key], r.get(key))
+        ref_levels = r["levels"]
+        for i, lv in enumerate(s.get("levels", []), start=1):
+            rl = ref_levels[i - 1] if i <= len(ref_levels) else None
+            for key in ("hp", "dps"):
+                if key in lv:
+                    rep.add("building", name, f"L{i} {key}", lv[key], None if rl is None else rl.get(key))
+    return sorted(set(ref_all) - set(sim))
+
+
+def compare_troops(docs: dict, rep: Report) -> list[str]:
+    sim = tomllib.loads((SIM_DATA / "troops.toml").read_text())
+    ref_all = docs["troops.json"]["entries"]
+    factor = sim_speed_factor()
+    target_map = {"any": "none"}
+    for name, s in sim.items():
+        r = ref_all.get(name)
+        if r is None:
+            rep.add("troop", name, "(whole entry)", "present", None)
+            continue
+        rep.add("troop", name, "housing", s.get("housing"), r.get("housing"))
+        rep.add("troop", name, "speed", s.get("speed"), r.get("speed"), "in-game speed number")
+        if factor is not None and "speed" in s and "speed_tiles_per_second" in r:
+            rep.add("troop", name, "speed tiles/s", round(s["speed"] * factor, 4), r["speed_tiles_per_second"],
+                    "sim = speed x SPEED_TO_TILES; ref = internal speed / 100")
+        rep.add("troop", name, "range", s.get("range"), r.get("range"))
+        rep.add("troop", name, "attack_speed", s.get("attack_speed"), r.get("attack_speed"))
+        rep.add("troop", name, "targets", target_map.get(s.get("targets"), s.get("targets")), r.get("favorite_target"),
+                "sim 'any' = ref 'none'")
+        rep.add("troop", name, "splash_radius", s.get("splash_radius"), r.get("splash_radius"))
+        rep.add("troop", name, "suicide", s.get("suicide", False), r.get("suicide", False))
+        ref_mult = r.get("favorite_target_damage_mult", 1) if r.get("favorite_target") == "walls" else 1
+        rep.add("troop", name, "wall_damage_mult", s.get("wall_damage_mult", 1.0), ref_mult)
+        ref_levels = r["levels"]
+        for i, lv in enumerate(s.get("levels", []), start=1):
+            rl = ref_levels[i - 1] if i <= len(ref_levels) else None
+            rep.add("troop", name, f"L{i} hp", lv.get("hp"), None if rl is None else rl.get("hp"))
+            if s.get("suicide"):
+                rep.add("troop", name, f"L{i} dps", lv.get("dps"), None if rl is None else rl.get("damage"),
+                        "suicide troop: sim dps = ref damage (one explosion)")
+            else:
+                rep.add("troop", name, f"L{i} dps", lv.get("dps"), None if rl is None else rl.get("dps"))
+    return sorted(k for k in set(ref_all) - set(sim) if "summoned_by" not in ref_all[k])
+
+
+def compare(docs: dict, show_all: bool) -> None:
+    print()
+    print("=" * 72)
+    print("Part 2: simulator data vs reference")
+    print("=" * 72)
+    if not SIM_DATA.exists():
+        print("  simulator data directory not found, nothing to compare")
+        return
+    rep = Report(show_all)
+    missing_b = compare_buildings(docs, rep)
+    missing_t = compare_troops(docs, rep)
+    rep.print()
+    n_ok, n_bad, n_noref = rep.count("ok"), rep.count("MISMATCH"), rep.count("NO-REF")
+    print()
+    print(f"  compared {len(rep.rows)} simulator values: {n_ok} match, {n_bad} MISMATCH, {n_noref} have no reference value")
+    factor = sim_speed_factor()
+    if factor is not None:
+        units = docs["constants.json"]["entries"]["units"]["movement_speed"]
+        ref_factor = units["in_game_to_internal"] / units["internal_per_tile_per_second"]
+        print(f"  speed conversion: sim SPEED_TO_TILES = {factor:g} tiles/s per speed point; reference rule of thumb = "
+              f"{ref_factor:g} (exact per troop: speed_tiles_per_second)")
+    by_entity: dict[str, int] = {}
+    for status, who, *_ in rep.rows:
+        if status == "MISMATCH":
+            by_entity[who] = by_entity.get(who, 0) + 1
+    if by_entity:
+        print("  mismatches per entity: " + ", ".join(f"{k.split(' ', 1)[1]} {v}" for k, v in by_entity.items()))
+    th = docs["town_halls.json"]["entries"]
+    top = max(int(k) for k in th)
+    print(f"  in the reference but not in the simulator (through Town Hall {top}):")
+    print("    structures and traps: " + (", ".join(missing_b) or "none"))
+    print("    troops: " + (", ".join(missing_t) or "none"))
+    print("    spells: " + ", ".join(docs["spells.json"]["entries"]))
+    print("    heroes: " + ", ".join(docs["heroes.json"]["entries"]))
+    # levels the reference has within the early Town Halls that the simulator lacks
+    sim_b = tomllib.loads((SIM_DATA / "buildings.toml").read_text())
+    sim_t = tomllib.loads((SIM_DATA / "troops.toml").read_text())
+    short = []
+    for th_key in sorted(th, key=int):
+        ml = th[th_key]["max_levels"]
+        for name, lvl in {**ml["buildings"], **ml["troops"]}.items():
+            have = len((sim_b.get(name) or sim_t.get(name) or {}).get("levels", []))
+            if have and lvl > have:
+                short.append((name, have, int(th_key), lvl))
+    first: dict[str, tuple[int, int, int]] = {}
+    for name, have, th_n, lvl in short:
+        first.setdefault(name, (have, th_n, lvl))
+    if first:
+        print("  simulator level lists that stop short of the Town Hall cap (name: sim levels, first Town Hall needing more):")
+        print("    " + ", ".join(f"{n}: {h} (TH{t} allows {l})" for n, (h, t, l) in first.items()))
+
+
+def main() -> int:
+    show_all = "--all" in sys.argv[1:]
+    print("=" * 72)
+    print("Part 1: reference validation")
+    print("=" * 72)
+    c, docs = validate()
+    for fn in FILES:
+        if fn in docs:
+            entries = docs[fn]["entries"]
+            n_levels = sum(len(e.get("levels", [])) for e in entries.values() if isinstance(e, dict))
+            extra = ""
+            if fn == "heroes.json":
+                eq = docs[fn].get("equipment", {})
+                extra = f", {len(eq)} equipment ({sum(len(e.get('levels', [])) for e in eq.values())} level rows)"
+            unverified = sum(1 for e in entries.values() if isinstance(e, dict) and e.get("verified") is False)
+            print(f"  {fn:<18} {len(entries):>3} entries, {n_levels:>4} level rows{extra}"
+                  + (f", {unverified} unverified" if unverified else ""))
+    print(f"  {c.checks} checks, {len(c.errors)} failed")
+    for err in c.errors:
+        print(f"  FAIL {err}")
+    if len(docs) == len(FILES):
+        compare(docs, show_all)
+    return 1 if c.errors else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

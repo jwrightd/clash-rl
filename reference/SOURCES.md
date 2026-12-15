@@ -1,0 +1,285 @@
+# Sources for `reference/stats/`
+
+Retrieved: 2026-12-15.
+
+Game update at retrieval: the newest entry of the wiki's Version History page
+was "Version 19", the Town Hall 19 update of 2026-11-16. Stat pages do not
+state a game version themselves; each file records the revision id and
+timestamp of every page it was built from.
+
+Only numbers and facts were recorded. Notes in the JSON files are written for
+this project and are not source text.
+
+## Primary source: Clash of Clans wiki (Fandom)
+
+Base URL: `https://clashofclans.fandom.com/wiki/<page>`
+
+Read as page source through the wiki's API (`api.php?action=query&prop=revisions`),
+then parsed table by table. 88 pages:
+
+| Page | Revision | Last edited | Used in |
+| --- | --- | --- | --- |
+| `Air_Defense/Home_Village` | 626597 | 2026-11-19 | defenses |
+| `Air_Sweeper` | 626043 | 2026-11-13 | defenses |
+| `Archer_Tower/Home_Village` | 626096 | 2026-11-14 | defenses |
+| `Bomb_Tower/Home_Village` | 626587 | 2026-11-19 | defenses |
+| `Cannon/Home_Village` | 626093 | 2026-11-14 | defenses |
+| `Hidden_Tesla/Home_Village` | 626599 | 2026-11-19 | defenses |
+| `Inferno_Tower/Home_Village` | 626612 | 2026-11-19 | defenses |
+| `Mortar` | 626607 | 2026-11-19 | defenses |
+| `Wizard_Tower` | 626701 | 2026-11-21 | defenses |
+| `X-Bow/Home_Village` | 626604 | 2026-11-19 | defenses |
+| `Air_Bomb` | 626946 | 2026-11-30 | traps |
+| `Bomb` | 626615 | 2026-11-19 | traps |
+| `Giant_Bomb` | 626616 | 2026-11-19 | traps |
+| `Seeking_Air_Mine` | 626618 | 2026-11-19 | traps |
+| `Skeleton_Trap` | 626915 | 2026-11-28 | traps |
+| `Spring_Trap/Home_Village` | 626914 | 2026-11-28 | traps |
+| `Army_Camp/Home_Village` | 626619 | 2026-11-19 | buildings, town_halls |
+| `B.O.B's_Hut` | 624826 | 2026-07-27 | buildings, town_halls |
+| `Barracks` | 626620 | 2026-11-19 | buildings, troops |
+| `Blacksmith` | 627095 | 2026-12-10 | buildings, heroes, town_halls |
+| `Builder's_Hut` | 626797 | 2026-11-26 | buildings |
+| `Clan_Castle` | 626623 | 2026-11-19 | buildings, town_halls |
+| `Dark_Barracks` | 626754 | 2026-11-25 | buildings, troops |
+| `Dark_Elixir_Drill` | 626785 | 2026-11-26 | buildings |
+| `Dark_Elixir_Storage` | 626678 | 2026-11-21 | buildings |
+| `Dark_Spell_Factory` | 626593 | 2026-11-19 | buildings, spells, town_halls |
+| `Elixir_Collector/Home_Village` | 626637 | 2026-11-19 | buildings |
+| `Elixir_Storage/Home_Village` | 626675 | 2026-11-21 | buildings |
+| `Gold_Mine/Home_Village` | 626636 | 2026-11-19 | buildings |
+| `Gold_Storage/Home_Village` | 626625 | 2026-11-19 | buildings |
+| `Helper_Hut` | 626123 | 2026-11-14 | buildings |
+| `Hero_Hall` | 626892 | 2026-11-27 | buildings, heroes, town_halls |
+| `Laboratory` | 626315 | 2026-11-16 | buildings, troops, spells, town_halls |
+| `Spell_Factory` | 626592 | 2026-11-19 | buildings, spells, town_halls |
+| `Squad_Barracks` | 626880 | 2026-11-27 | buildings |
+| `Town_Hall` | 626898 | 2026-11-28 | buildings, town_halls |
+| `Wall/Home_Village` | 626630 | 2026-11-19 | buildings |
+| `Category:Air_Troops` | - | - | troops, heroes |
+| `Category:Ground_Troops` | - | - | troops |
+| `Archer` | 626270 | 2026-11-16 | troops |
+| `Baby_Dragon/Home_Village` | 627078 | 2026-12-10 | troops |
+| `Balloon` | 627116 | 2026-12-12 | troops |
+| `Barbarian/Home_Village` | 626269 | 2026-11-16 | troops |
+| `Bat_Spell/Bat` | 626890 | 2026-11-27 | troops |
+| `Bowler` | 627015 | 2026-12-05 | troops |
+| `Dragon` | 626977 | 2026-12-02 | troops |
+| `Giant` | 627122 | 2026-12-12 | troops |
+| `Goblin` | 627118 | 2026-12-12 | troops |
+| `Golem` | 627111 | 2026-12-12 | troops |
+| `Golem/Golemite` | 627113 | 2026-12-12 | troops |
+| `Healer` | 627133 | 2026-12-14 | troops |
+| `Hog_Rider` | 627011 | 2026-12-05 | troops |
+| `Lava_Hound` | 627062 | 2026-12-09 | troops |
+| `Lava_Hound/Lava_Pup` | 625525 | 2026-10-02 | troops |
+| `Miner` | 627132 | 2026-12-14 | troops |
+| `Minion` | 627117 | 2026-12-12 | troops |
+| `P.E.K.K.A` | 627020 | 2026-12-06 | troops |
+| `Skeleton_Spell` | 626767 | 2026-11-25 | troops, spells |
+| `Troop_Movement_Speed` | 625858 | 2026-11-07 | troops, heroes, constants |
+| `Valkyrie` | 626712 | 2026-11-21 | troops |
+| `Wall_Breaker` | 627075 | 2026-12-10 | troops |
+| `Witch` | 626716 | 2026-11-21 | troops |
+| `Witch/Skeleton` | 624632 | 2026-07-18 | troops |
+| `Wizard` | 626287 | 2026-11-16 | troops |
+| `Bat_Spell` | 626888 | 2026-11-27 | spells |
+| `Clone_Spell` | 626423 | 2026-11-17 | spells |
+| `Earthquake_Spell` | 626760 | 2026-11-25 | spells |
+| `Freeze_Spell` | 626422 | 2026-11-17 | spells |
+| `Haste_Spell` | 626761 | 2026-11-25 | spells |
+| `Healing_Spell/Home_Village` | 626762 | 2026-11-25 | spells |
+| `Jump_Spell/Home_Village` | 626421 | 2026-11-17 | spells |
+| `Lightning_Spell/Home_Village` | 626764 | 2026-11-25 | spells |
+| `Poison_Spell` | 626766 | 2026-11-25 | spells |
+| `Rage_Spell/Home_Village` | 626432 | 2026-11-17 | spells |
+| `Archer_Puppet` | 621670 | 2026-02-22 | heroes |
+| `Archer_Queen` | 626966 | 2026-12-01 | heroes |
+| `Barbarian_King` | 627123 | 2026-12-13 | heroes |
+| `Barbarian_Puppet` | 623371 | 2026-05-27 | heroes |
+| `Dark_Orb` | 622302 | 2026-03-19 | heroes |
+| `Earthquake_Boots` | 626504 | 2026-11-18 | heroes |
+| `Giant_Arrow` | 623346 | 2026-05-26 | heroes |
+| `Henchmen_Puppet` | 621392 | 2026-02-18 | heroes |
+| `Invisibility_Vial` | 626503 | 2026-11-18 | heroes |
+| `Metal_Pants` | 625669 | 2026-10-11 | heroes |
+| `Minion_Prince` | 626492 | 2026-11-18 | heroes |
+| `Rage_Vial` | 626501 | 2026-11-18 | heroes |
+| `Vampstache` | 621314 | 2026-02-14 | heroes |
+| `Multiplayer_Battles` | 625177 | 2026-09-01 | constants |
+
+The two category pages have no revision of their own; they were read as
+category member lists and are used only for the `flying` flag.
+
+Also read, but not recorded as a per-entry source: `Version_History` (game
+update at retrieval) and each page's history section (for `recent_changes`).
+
+## Second source: game-file extract in coc.py
+
+`https://raw.githubusercontent.com/mathsman5133/coc.py/master/coc/static/static_data.json`
+(repository `mathsman5133/coc.py`, file last committed 2025-12-01).
+
+This is a dump of the game's own data tables, independent of the wiki, but about
+one year older than the wiki pages. It is used in two ways:
+
+1. Cross-check of everything both sources have (see below).
+2. To fill seven fields the wiki's tables do not state. These are marked with
+   `field_sources` in the JSON:
+   - `x_bow.size` (the wiki page has no footprint)
+   - `miner.hits_ground` / `hits_air`, `bowler.hits_ground` / `hits_air`
+   - `barbarian_king.flying`, `archer_queen.flying`
+
+Its units differ from the wiki's (speed as the internal number, attack speed in
+milliseconds, range in hundredths of a tile); values were converted before
+comparing.
+
+## Other sources
+
+- Map size: International Business Times report on the December 2015 update,
+  `https://ibtimes.com.au/clash-clans-sneak-peek-new-44x44-village-map-extended-attack-times-1487700`
+  (village grew from 40x40 to 44x44 tiles). Old and secondary; see "Missing".
+
+## Cross-check result
+
+Every value present in both sources was compared: hitpoints, dps, Town Hall
+requirement and capacity per level; range, attack speed, speed, housing space,
+footprint and targeting per entity; building and trap counts per Town Hall.
+
+- 2865 values agree.
+- 63 raw differences, which collapse to the items below.
+- 105 items could not be compared: levels added after the extract was made, and
+  six entities it does not contain (`squad_barracks`, `golemite`, `skeleton`,
+  `lava_pup`, `bat`, `spell_skeleton`).
+
+Differences are also recorded on the affected entries (`cross_check`).
+
+### Explained: the wiki is newer (dated balance changes in the wiki's history)
+
+| Entity | Change | Date |
+| --- | --- | --- |
+| `pekka` | dps raised at levels 8-13 (610 -> 660 ... 940 -> 1015) | 2026-10-20 |
+| `miner` | hp level 11 1750 -> 1850, level 12 2050 -> 2150 | 2026-10-20 |
+| `hog_rider` | hp raised at levels 8-15 (810 -> 870 ... 1500 -> 1600) | 2026-10-20 |
+| `bowler` | level 10 dps 156 -> 160, hp 850 -> 860 | 2026-04-27 |
+| `air_defense` | level 16 hp 2000 -> 2050 | 2026-11-16 |
+| `hero_hall` | unlock moved from Town Hall 7 to 4; hp levels 1-3 2000/2400/2800 -> 800/1600/2400 | 2026-05-26 |
+| `barbarian_king` | unlock moved from Town Hall 7 to 4 (level 1 only, scaled stats, until Town Hall 7) | 2026-05-26 |
+
+The reference records the newer (wiki) values.
+
+### Unresolved: no dated change explains the difference
+
+The reference records the wiki value; treat these as uncertain until checked in
+game.
+
+| Entity | Field | Wiki | Extract |
+| --- | --- | --- | --- |
+| `wall_breaker` | range | 1 | 0.5 |
+| `balloon` | range | 0.5 | 0 |
+| `healer` | range | 5 | 4.5 |
+| `dragon` | range | 3 | 2.5 |
+| `baby_dragon` | range | 2.75 | 2.25 |
+| `minion` | range | 2.75 | 2.25 |
+| `lava_hound` | range | 1 | 0.25 |
+| `miner` | range | 0.5 | 0.6 |
+| `minion_prince` | range | 3.5 | 4.5 |
+| `skeleton_spell` | radius | 3.5 | 2.2 |
+| `bat_spell` | radius | 3.5 | 2.2 |
+| `cannon`, `gold_mine`, `elixir_collector` level 2; `barracks` levels 2-3 | Town Hall required | 1 | 2 |
+| `clan_castle` level 1 | Town Hall required | 2 | 3 |
+| `clan_castle` | count at Town Hall 1 and 2 | 0 | 1 |
+
+Most of the range rows differ by exactly half a tile, which suggests the two
+sources measure range from a different point rather than that one is wrong; the
+wiki does not say so, so this is a guess. The Clan Castle rows are about the
+ruin that stands on the map before it is rebuilt: the extract counts it from
+Town Hall 1, the wiki counts the Clan Castle from Town Hall 3.
+
+Not counted as differences: the extract stores a placeholder Town Hall
+requirement for level 1 of the Town Hall and of every trap.
+
+## Conflicts inside the wiki
+
+- **Barbarian King cap at Town Hall 4-6**: the Hero Hall table gives level 10,
+  the hero's own page says he stays at level 1 until Town Hall 7. The reference
+  uses 1.
+- **Building totals at Town Hall 4-6**: the Town Hall page states 29 / 36 / 42;
+  its own per-building table sums to 30 / 37 / 43. The stated totals predate
+  the Hero Hall moving to Town Hall 4 (2026-05-26). Both numbers are in
+  `town_halls.json` (`totals`). At every other Town Hall the sums match the
+  stated totals, and trap totals match at all ten.
+- **Cannons at Town Hall 1**: the Town Hall page's table says 1, the Cannon
+  page's header says 2. The reference uses 1 (the extract agrees).
+- **Baby Dragon speed**: own page 20, Troop Movement Speed page 16. The
+  reference uses 20 (the extract's internal speed, 250, agrees) and leaves out
+  `speed_internal` / `speed_tiles_per_second`.
+- **Bat speed**: own page 56, Troop Movement Speed page 57 (internal 700). The
+  reference uses 56 and leaves out the converted speed.
+
+## Recent changes worth knowing
+
+Recorded per entry as `recent_changes`. Those that touch low Town Halls:
+
+- 2026-05-26: Hero Hall and Barbarian King available from Town Hall 4.
+- 2026-11-16: Squad Barracks added (available from Town Hall 8).
+- 2025-10-06: Spring Trap reworked (ejects a single unit).
+- 2025-06-16: Barbarian speed 16 -> 18.
+- 2025-03-24: Seeking Air Mine only triggers on units of 5+ housing space.
+
+## Spot check
+
+After the files were built, pages were fetched again through a different route
+(the wiki's rendered HTML, `api.php?action=parse`, rather than page source) and
+read with a separate, simpler table reader.
+
+- Two random samples over all recorded values: 45 and 40 checked, 0 disagreed.
+- One random value from each of 71 entities: 69 checked automatically, 2 read
+  by hand (table layouts the simple reader could not follow), 0 disagreed.
+
+Total 156 values, 0 disagreements. This guards against transcription and
+parsing mistakes; it cannot catch an error in the wiki itself, which is what
+the cross-check above is for.
+
+## Missing
+
+Values the task wanted that no fetched source states, or that were left out on
+purpose. Nothing in the files is filled in from memory, and no entry is marked
+`"verified": false`.
+
+Not found in any source:
+
+- **Map**: width of the deployment border around the buildable area, and so the
+  full map size. The 44x44 buildable area comes from a 2015 news report, not
+  from a current primary source.
+- **Bowler**: splash radius of the boulder.
+- **Air Sweeper**: how long a push takes (the push distance, the 90 degree
+  turning arc and the roughly 10 degree gust are recorded).
+- **Spring Trap**: length of the activation delay and of the stun (the wiki
+  only calls both "short").
+- **Lightning Spell**: stun length is recorded (0.1 s) but not how retargeting
+  after the stun works.
+- **Inferno Tower**: the ramp times are recorded; the wiki says the ramp resets
+  when the beam is interrupted but gives no further timing.
+- **Baby Dragon, Bat**: speed in tiles per second (the wiki's pages disagree,
+  see above).
+- **Clan Castle ruin**: whether the un-rebuilt Clan Castle counts as a building
+  for destruction at Town Hall 1-2.
+- Retargeting rules, pathfinding and hit-box details. The wiki describes these
+  in prose only; they are not stats and are not recorded.
+
+Stated only by the second source (recorded, marked with `field_sources`):
+
+- X-Bow footprint; Miner and Bowler ground/air targeting; whether the Barbarian
+  King and Archer Queen fly.
+
+Left out on purpose:
+
+- Costs, build and research times, experience.
+- Anything first available above Town Hall 10 (Eagle Artillery, Scattershot,
+  later troops, spells, heroes, pets, siege machines), and super troops.
+- Squads (the Squad Barracks itself is recorded as a building).
+- Epic (event) hero equipment; only the common pieces obtainable by Town Hall
+  10 are recorded.
+- Defending Clan Castle troops and loot amounts.
+- Per-Town-Hall tables above Town Hall 10. (Per-level stats of in-scope
+  entities do run to their top level.)

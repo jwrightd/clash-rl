@@ -1,0 +1,228 @@
+{
+  "schema_version": 1,
+  "category": "traps",
+  "retrieved": "2026-12-15",
+  "game_update": {
+    "stated_by_source": true,
+    "version": "Version 19",
+    "update_date": "2026-11-16",
+    "note": "Newest entry of the wiki's Version History page when retrieved (Town Hall 19 update). Individual stat pages do not state a game version; their last-edit timestamps are in `sources`.",
+    "source": "https://clashofclans.fandom.com/wiki/Version_History"
+  },
+  "sources": [
+    {"id": "wiki:Air_Bomb", "url": "https://clashofclans.fandom.com/wiki/Air_Bomb", "revision_id": 626946, "revision_timestamp": "2026-11-30T19:07:43Z"},
+    {"id": "wiki:Bomb", "url": "https://clashofclans.fandom.com/wiki/Bomb", "revision_id": 626615, "revision_timestamp": "2026-11-19T15:35:19Z"},
+    {"id": "wiki:Giant_Bomb", "url": "https://clashofclans.fandom.com/wiki/Giant_Bomb", "revision_id": 626616, "revision_timestamp": "2026-11-19T15:35:58Z"},
+    {"id": "wiki:Seeking_Air_Mine", "url": "https://clashofclans.fandom.com/wiki/Seeking_Air_Mine", "revision_id": 626618, "revision_timestamp": "2026-11-19T15:37:13Z"},
+    {"id": "wiki:Skeleton_Trap", "url": "https://clashofclans.fandom.com/wiki/Skeleton_Trap", "revision_id": 626915, "revision_timestamp": "2026-11-28T06:59:47Z"},
+    {"id": "wiki:Spring_Trap/Home_Village", "url": "https://clashofclans.fandom.com/wiki/Spring_Trap/Home_Village", "revision_id": 626914, "revision_timestamp": "2026-11-28T06:46:42Z"}
+  ],
+  "cross_check": {
+    "second_source": {"id": "coc.py:static_data", "url": "https://github.com/mathsman5133/coc.py/blob/master/coc/static/static_data.json", "commit_date": "2025-12-01", "note": "Game-file extract shipped with the coc.py library; about one year older than the wiki data."},
+    "note": "Entries carry a cross_check block only where a compared value differs."
+  },
+  "entries": {
+    "bomb": {
+      "name": "bomb",
+      "display_name": "Bomb",
+      "category": "trap",
+      "verified": true,
+      "sources": ["wiki:Bomb"],
+      "size": 1,
+      "trigger_radius": 1.5,
+      "damage_radius": 3,
+      "damage_type": "splash",
+      "hits_ground": true,
+      "hits_air": false,
+      "favorite_target": "none",
+      "levels": [
+        {"level": 1, "damage": 20, "town_hall_required": 3},
+        {"level": 2, "damage": 24, "town_hall_required": 3},
+        {"level": 3, "damage": 29, "town_hall_required": 5},
+        {"level": 4, "damage": 35, "town_hall_required": 7},
+        {"level": 5, "damage": 42, "town_hall_required": 8},
+        {"level": 6, "damage": 54, "town_hall_required": 9},
+        {"level": 7, "damage": 72, "town_hall_required": 10},
+        {"level": 8, "damage": 92, "town_hall_required": 11},
+        {"level": 9, "damage": 125, "town_hall_required": 13},
+        {"level": 10, "damage": 140, "town_hall_required": 14},
+        {"level": 11, "damage": 155, "town_hall_required": 15},
+        {"level": 12, "damage": 170, "town_hall_required": 16},
+        {"level": 13, "damage": 185, "town_hall_required": 17},
+        {"level": 14, "damage": 200, "town_hall_required": 18}
+      ],
+      "unlock_town_hall": 3
+    },
+    "spring_trap": {
+      "name": "spring_trap",
+      "display_name": "Spring Trap",
+      "category": "trap",
+      "verified": true,
+      "sources": ["wiki:Spring_Trap/Home_Village"],
+      "size": 1,
+      "trigger_radius": 1,
+      "damage_type": "single",
+      "hits_ground": true,
+      "hits_air": false,
+      "favorite_target": "highest_housing_space",
+      "levels": [
+        {"level": 1, "spring_capacity": 10, "damage": 0, "town_hall_required": 4},
+        {"level": 2, "spring_capacity": 12, "damage": 250, "town_hall_required": 7},
+        {"level": 3, "spring_capacity": 14, "damage": 300, "town_hall_required": 8},
+        {"level": 4, "spring_capacity": 16, "damage": 350, "town_hall_required": 9},
+        {"level": 5, "spring_capacity": 18, "damage": 400, "town_hall_required": 10},
+        {"level": 6, "spring_capacity": 18, "damage": 500, "town_hall_required": 11},
+        {"level": 7, "spring_capacity": 18, "damage": 600, "town_hall_required": 12},
+        {"level": 8, "spring_capacity": 18, "damage": 750, "town_hall_required": 13},
+        {"level": 9, "spring_capacity": 18, "damage": 900, "town_hall_required": 14},
+        {"level": 10, "spring_capacity": 18, "damage": 1050, "town_hall_required": 15},
+        {"level": 11, "spring_capacity": 18, "damage": 1200, "town_hall_required": 16},
+        {"level": 12, "spring_capacity": 18, "damage": 1300, "town_hall_required": 17},
+        {"level": 13, "spring_capacity": 18, "damage": 1400, "town_hall_required": 18},
+        {"level": 14, "spring_capacity": 18, "damage": 1500, "town_hall_required": 19}
+      ],
+      "notes": [
+        "Ejects one ground troop: the highest-housing-space unit in its trigger radius, if that unit's housing space is at most spring_capacity.",
+        "A unit too big to eject is launched upward, stunned briefly and (from level 2) takes `damage`; if that damage is fatal it is still removed (heroes excepted). Heroes, pets and siege machines take half damage.",
+        "It has a short activation delay, so very fast units (speed 32+) can run across it."
+      ],
+      "unlock_town_hall": 4,
+      "recent_changes": [
+        {"date": "2025-10-06", "summary": "Reworked: ejects only one troop (the highest housing space that fits) instead of several adding up to the capacity; troops too big are launched, stunned and damaged. Levels 6-12 added."}
+      ]
+    },
+    "giant_bomb": {
+      "name": "giant_bomb",
+      "display_name": "Giant Bomb",
+      "category": "trap",
+      "verified": true,
+      "sources": ["wiki:Giant_Bomb"],
+      "size": 2,
+      "trigger_radius": 2,
+      "damage_type": "splash",
+      "hits_ground": true,
+      "hits_air": false,
+      "favorite_target": "none",
+      "levels": [
+        {"level": 1, "damage": 175, "damage_radius": 3, "town_hall_required": 6},
+        {"level": 2, "damage": 200, "damage_radius": 3.5, "town_hall_required": 6},
+        {"level": 3, "damage": 225, "damage_radius": 3.5, "town_hall_required": 8},
+        {"level": 4, "damage": 250, "damage_radius": 4, "town_hall_required": 10},
+        {"level": 5, "damage": 275, "damage_radius": 4, "town_hall_required": 11},
+        {"level": 6, "damage": 325, "damage_radius": 4, "town_hall_required": 13},
+        {"level": 7, "damage": 375, "damage_radius": 4, "town_hall_required": 13},
+        {"level": 8, "damage": 400, "damage_radius": 4, "town_hall_required": 14},
+        {"level": 9, "damage": 425, "damage_radius": 4, "town_hall_required": 15},
+        {"level": 10, "damage": 450, "damage_radius": 4, "town_hall_required": 16},
+        {"level": 11, "damage": 475, "damage_radius": 4, "town_hall_required": 17},
+        {"level": 12, "damage": 490, "damage_radius": 4.2, "town_hall_required": 18}
+      ],
+      "notes": ["damage_radius grows with level, so it is listed per level."],
+      "unlock_town_hall": 6
+    },
+    "air_bomb": {
+      "name": "air_bomb",
+      "display_name": "Air Bomb",
+      "category": "trap",
+      "verified": true,
+      "sources": ["wiki:Air_Bomb"],
+      "size": 1,
+      "trigger_radius": 4,
+      "damage_radius": 3,
+      "damage_type": "splash",
+      "hits_ground": false,
+      "hits_air": true,
+      "favorite_target": "none",
+      "levels": [
+        {"level": 1, "damage": 100, "town_hall_required": 5},
+        {"level": 2, "damage": 120, "town_hall_required": 5},
+        {"level": 3, "damage": 144, "town_hall_required": 7},
+        {"level": 4, "damage": 173, "town_hall_required": 9},
+        {"level": 5, "damage": 208, "town_hall_required": 11},
+        {"level": 6, "damage": 232, "town_hall_required": 12},
+        {"level": 7, "damage": 252, "town_hall_required": 13},
+        {"level": 8, "damage": 280, "town_hall_required": 13},
+        {"level": 9, "damage": 325, "town_hall_required": 14},
+        {"level": 10, "damage": 350, "town_hall_required": 15},
+        {"level": 11, "damage": 375, "town_hall_required": 16},
+        {"level": 12, "damage": 400, "town_hall_required": 17},
+        {"level": 13, "damage": 425, "town_hall_required": 18},
+        {"level": 14, "damage": 450, "town_hall_required": 19}
+      ],
+      "unlock_town_hall": 5
+    },
+    "seeking_air_mine": {
+      "name": "seeking_air_mine",
+      "display_name": "Seeking Air Mine",
+      "category": "trap",
+      "verified": true,
+      "sources": ["wiki:Seeking_Air_Mine"],
+      "size": 1,
+      "trigger_radius": 4,
+      "damage_type": "single",
+      "hits_ground": false,
+      "hits_air": true,
+      "favorite_target": "none",
+      "levels": [
+        {"level": 1, "damage": 1500, "town_hall_required": 7},
+        {"level": 2, "damage": 1800, "town_hall_required": 9},
+        {"level": 3, "damage": 2100, "town_hall_required": 10},
+        {"level": 4, "damage": 2500, "town_hall_required": 13},
+        {"level": 5, "damage": 2800, "town_hall_required": 15},
+        {"level": 6, "damage": 3000, "town_hall_required": 16},
+        {"level": 7, "damage": 3200, "town_hall_required": 17},
+        {"level": 8, "damage": 3350, "town_hall_required": 18}
+      ],
+      "min_target_housing": 5,
+      "notes": ["Hits one air unit. Only air units of at least min_target_housing housing space trigger it or are hit (so not minions, lava pups or bats)."],
+      "unlock_town_hall": 7,
+      "recent_changes": [
+        {"date": "2025-03-24", "summary": "minimum housing space of a unit that triggers it: 4 -> 5."}
+      ]
+    },
+    "skeleton_trap": {
+      "name": "skeleton_trap",
+      "display_name": "Skeleton Trap",
+      "category": "trap",
+      "verified": true,
+      "sources": ["wiki:Skeleton_Trap"],
+      "size": 1,
+      "trigger_radius": 5,
+      "favorite_target": "none",
+      "levels": [
+        {"level": 1, "spawned_units": 2, "skeleton_level": 1, "town_hall_required": 8},
+        {"level": 2, "spawned_units": 3, "skeleton_level": 1, "town_hall_required": 8},
+        {"level": 3, "spawned_units": 4, "skeleton_level": 1, "town_hall_required": 9},
+        {"level": 4, "spawned_units": 5, "skeleton_level": 1, "town_hall_required": 10},
+        {"level": 5, "spawned_units": 5, "skeleton_level": 2, "town_hall_required": 18},
+        {"level": 6, "spawned_units": 6, "skeleton_level": 2, "town_hall_required": 19}
+      ],
+      "modes": {
+        "ground": {
+          "hits_ground": true,
+          "hits_air": false,
+          "skeleton_attack_speed": 0.7,
+          "skeleton_range": 0.4,
+          "skeleton_speed": 24,
+          "skeleton_levels": [
+            {"level": 1, "dps": 25, "damage_per_hit": 17.5, "hp": 30},
+            {"level": 2, "dps": 30, "damage_per_hit": 21, "hp": 45}
+          ]
+        },
+        "air": {
+          "hits_ground": false,
+          "hits_air": true,
+          "skeleton_attack_speed": 0.7,
+          "skeleton_range": 0.4,
+          "skeleton_speed": 17.6,
+          "skeleton_levels": [
+            {"level": 1, "dps": 25, "damage_per_hit": 17.5, "hp": 30},
+            {"level": 2, "dps": 30, "damage_per_hit": 21, "hp": 45}
+          ]
+        }
+      },
+      "notes": ["Releases spawned_units skeletons of skeleton_level when triggered.", "The defender sets it to ground or air mode; skeletons then only attack that unit type."],
+      "unlock_town_hall": 8
+    }
+  }
+}
