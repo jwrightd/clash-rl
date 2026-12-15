@@ -7,13 +7,13 @@
 <style>
 :root {
   --bg: #12151a; --panel: #1b2027; --panel-2: #232a33; --line: #2e3641;
-  --text: #e8ecf1; --muted: #8b96a5; --accent: #f5c93a; --good: #5fd38a; --bad: #ff6b5e;
+  --text: #e8ecf1; --muted: #8b96a5; --accent: #f5c93a;
   color-scheme: dark;
 }
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
     --bg: #f3f5f8; --panel: #ffffff; --panel-2: #eef1f5; --line: #d8dee6;
-    --text: #18202a; --muted: #5d6877; --accent: #b8860b; --good: #1f9d55; --bad: #d63c2f;
+    --text: #18202a; --muted: #5d6877; --accent: #b8860b;
     color-scheme: light;
   }
 }
@@ -29,12 +29,12 @@ select, button { font: inherit; color: var(--text); background: var(--panel-2);
 select { max-width: 100%; }
 button:hover, select:hover { border-color: var(--muted); }
 button.on { background: var(--accent); color: #111; border-color: var(--accent); }
-main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; padding: 16px; }
+main { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; padding: 16px; }
 @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
-.stage { display: flex; flex-direction: column; gap: 10px; min-width: 0; align-items: center; }
-#board { display: block; border-radius: 10px; background: #5e9440; max-width: 100%;
-  box-shadow: 0 1px 0 var(--line); touch-action: none; }
-.timeline-wrap { width: 100%; }
+.stage { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+#board { display: block; width: 100%; border-radius: 12px; background: #2d5a27;
+  cursor: grab; touch-action: none; }
+#board.dragging { cursor: grabbing; }
 #timeline { display: block; width: 100%; height: 56px; border-radius: 8px; cursor: pointer;
   background: var(--panel); border: 1px solid var(--line); touch-action: none; }
 .controls { display: flex; align-items: center; gap: 6px; width: 100%; flex-wrap: wrap; }
@@ -45,24 +45,19 @@ aside { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
 .card h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted);
   margin: 0 0 8px; font-weight: 600; }
-.big { display: flex; align-items: baseline; gap: 14px; }
-.big .pct { font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.stars { font-size: 22px; letter-spacing: 2px; }
-.stars .off { color: var(--line); }
-.stars .on { color: var(--accent); }
 .kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; color: var(--muted); }
 .kv b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 .troops { display: grid; grid-template-columns: 14px 1fr auto; gap: 4px 8px; align-items: center; }
-.dot { width: 12px; height: 12px; border-radius: 50%; border: 1px solid #0006; }
+.dot { width: 12px; height: 12px; border-radius: 50%; border: 1px solid #0006; flex: none; }
 .toggles label { display: flex; align-items: center; gap: 8px; padding: 2px 0; cursor: pointer; }
-#log { max-height: 260px; overflow: auto; margin: 0; padding: 0; list-style: none; }
+#log { max-height: 240px; overflow: auto; margin: 0; padding: 0; list-style: none; }
 #log li { display: flex; gap: 8px; align-items: center; padding: 4px 6px; border-radius: 6px;
   cursor: pointer; color: var(--muted); font-variant-numeric: tabular-nums; }
 #log li:hover { background: var(--panel-2); }
 #log li.past { color: var(--text); }
 #log li.current { background: var(--panel-2); outline: 1px solid var(--accent); }
 .hint { color: var(--muted); font-size: 12px; }
-#tip { position: fixed; pointer-events: none; background: #000c; color: #fff; padding: 4px 8px;
+#tip { position: fixed; pointer-events: none; background: #000d; color: #fff; padding: 4px 8px;
   border-radius: 6px; font-size: 12px; display: none; z-index: 5; white-space: nowrap; }
 .empty { padding: 40px; text-align: center; color: var(--muted); }
 </style>
@@ -74,8 +69,8 @@ aside { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 </header>
 <main id="app">
   <section class="stage">
-    <canvas id="board" width="704" height="704"></canvas>
-    <div class="timeline-wrap"><canvas id="timeline" height="56"></canvas></div>
+    <canvas id="board"></canvas>
+    <canvas id="timeline" height="56"></canvas>
     <div class="controls">
       <button id="restart" title="Start (Home)">⏮</button>
       <button id="back" title="Back 1 tick (←, Shift = 1s)">◀</button>
@@ -87,10 +82,9 @@ aside { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
   </section>
   <aside>
     <div class="card">
-      <h2>Live</h2>
-      <div class="big"><span class="pct" id="pct">0%</span><span class="stars" id="stars"></span></div>
-      <div class="kv" style="margin-top:6px">
-        <span>time</span><b id="time">0.0s</b>
+      <h2>Result</h2>
+      <div class="kv">
+        <span>agent</span><b id="agent"></b>
         <span>final</span><b id="final"></b>
       </div>
     </div>
@@ -100,9 +94,9 @@ aside { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
     </div>
     <div class="card toggles">
       <h2>Overlays</h2>
-      <label><input type="checkbox" id="t-red" checked> Red zone (no deploy)</label>
+      <label><input type="checkbox" id="t-red" checked> Deploy boundary</label>
       <label><input type="checkbox" id="t-range"> Defense ranges</label>
-      <label><input type="checkbox" id="t-shots" checked> Defense shots</label>
+      <label><input type="checkbox" id="t-aim"> Defense aim lines</label>
       <label><input type="checkbox" id="t-targets"> Troop targets</label>
       <label><input type="checkbox" id="t-drops" checked> Deploy spots</label>
     </div>
@@ -110,229 +104,680 @@ aside { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
       <h2>Deploys <span class="hint">· click to jump</span></h2>
       <ul id="log"></ul>
     </div>
-    <p class="hint">Space play/pause · ←/→ step a tick (Shift: 1 s) · Home/End · hover the map for details</p>
+    <p class="hint">Space play/pause · ←/→ step (Shift: 1 s) · Home/End<br>
+      Scroll to zoom · drag to pan · double-click to reset view · hover for details</p>
   </aside>
 </main>
 <div id="tip"></div>
 <script>
 const REPLAYS = /*__REPLAY_DATA__*/null;
 
-const CAT_COLORS = { town_hall: "#d6a840", defense: "#b9443a", wall: "#8a8a94",
-  resource: "#9a72c8", other: "#8f6d4c" };
-const TROOP_COLORS = { barbarian: "#f5c93a", archer: "#ee5cb6", giant: "#f08c32", wall_breaker: "#f4f4f4" };
-const TROOP_RADIUS = { barbarian: 0.28, archer: 0.26, giant: 0.48, wall_breaker: 0.28 };
-const LABELS = { town_hall: "TH", cannon: "C", archer_tower: "AT", mortar: "M", gold_mine: "G",
-  elixir_collector: "E", gold_storage: "GS", elixir_storage: "ES", barracks: "B", army_camp: "AC",
-  builder_hut: "BH", clan_castle: "CC", laboratory: "L" };
-const SPEEDS = [0.5, 1, 2, 4, 8];
+// ================================================================ setup
 const $ = (id) => document.getElementById(id);
+const board = $("board");
+let c = board.getContext("2d");  // `let`: withContext() swaps it to draw into the ground cache
+const tl = $("timeline"), tctx = tl.getContext("2d");
+const SPEEDS = [0.5, 1, 2, 4, 8];
+const TROOP_COLORS = { barbarian: "#f5c93a", archer: "#ee5cb6", giant: "#f08c32", wall_breaker: "#e8e8e8" };
+const NICE = (s) => s.replace(/_/g, " ");
 
 const st = { r: null, frame: 0, playing: false, speed: 2, acc: 0, last: 0 };
+const view = { zoom: 1, panX: 0, panY: 0 };
+let DPR = 1, N = 44, TW = 16, TH = 8, U = 16, OX = 0, OY = 0;
 
+// ================================================================ colors
+const _shadeCache = new Map();
+function shade(hex, f) {
+  const key = hex + f;
+  if (_shadeCache.has(key)) return _shadeCache.get(key);
+  const n = parseInt(hex.slice(1), 16);
+  const cl = (v) => Math.max(0, Math.min(255, Math.round(v * f)));
+  const out = `rgb(${cl((n >> 16) & 255)},${cl((n >> 8) & 255)},${cl(n & 255)})`;
+  _shadeCache.set(key, out);
+  return out;
+}
+const pal = (hex) => ({ base: hex, top: shade(hex, 1.12), left: shade(hex, 0.9), right: shade(hex, 0.7) });
+const P = {
+  stone: pal("#b8b0a0"), wallStone: pal("#aaa69d"), cream: pal("#ecdcb6"), wood: pal("#9c6232"),
+  plank: pal("#c28a4e"), roof: pal("#cc4a2e"), roofBlue: pal("#4d78bd"), iron: pal("#43464e"),
+  gold: pal("#f6c632"), purple: pal("#b34fd0"), dirt: pal("#c29d63"),
+};
+const OUTLINE = "rgba(30, 20, 10, .45)";
+
+// ================================================================ projection
+// Tile (x, y, z) -> screen. x grows right-down, y grows left-down, z is up
+// (in half-tile units). This is the classic 2:1 isometric diamond.
+function layoutView() {
+  const base = board.width / (N + 6);
+  TW = base * view.zoom; TH = TW / 2; U = TW;
+  OX = board.width / 2 + view.panX * DPR;
+  OY = board.height / 2 - (N * TH) / 2 + view.panY * DPR + TH * 1.5;
+}
+const iso = (x, y, z = 0) => [OX + ((x - y) * TW) / 2, OY + ((x + y) * TH) / 2 - z * TH];
+function unIso(sx, sy) {
+  const a = (sx - OX) / (TW / 2), b = (sy - OY) / (TH / 2);
+  return [(a + b) / 2, (b - a) / 2];
+}
+
+// ================================================================ primitives
+function poly(pts, fill, stroke = OUTLINE) {
+  c.beginPath(); c.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) c.lineTo(pts[i][0], pts[i][1]);
+  c.closePath();
+  if (fill) { c.fillStyle = fill; c.fill(); }
+  if (stroke) { c.strokeStyle = stroke; c.lineWidth = Math.max(0.6, U * 0.025); c.stroke(); }
+}
+// Axis-aligned box on footprint (x, y, w, d) from height z0 to z0 + h.
+function box(x, y, w, d, z0, h, p) {
+  const Nt = iso(x, y, z0 + h), Et = iso(x + w, y, z0 + h), St = iso(x + w, y + d, z0 + h), Wt = iso(x, y + d, z0 + h);
+  const Eb = iso(x + w, y, z0), Sb = iso(x + w, y + d, z0), Wb = iso(x, y + d, z0);
+  poly([Wt, St, Sb, Wb], p.left);
+  poly([St, Et, Eb, Sb], p.right);
+  poly([Nt, Et, St, Wt], p.top);
+}
+function pyramid(x, y, w, d, z0, h, p) {
+  const Nb = iso(x, y, z0), Eb = iso(x + w, y, z0), Sb = iso(x + w, y + d, z0), Wb = iso(x, y + d, z0);
+  const A = iso(x + w / 2, y + d / 2, z0 + h);
+  poly([Nb, Eb, A], p.top); poly([Wb, Nb, A], p.top);
+  poly([Wb, Sb, A], p.left); poly([Sb, Eb, A], p.right);
+}
+function cylinder(cx, cy, r, z0, h, p) {
+  const rx = r * TW * 0.7071, ry = rx / 2;
+  const [bx, by] = iso(cx, cy, z0), [tx, ty] = iso(cx, cy, z0 + h);
+  const g = c.createLinearGradient(bx - rx, 0, bx + rx, 0);
+  g.addColorStop(0, p.top); g.addColorStop(0.45, p.left); g.addColorStop(1, p.right);
+  c.beginPath(); c.ellipse(bx, by, rx, ry, 0, 0, Math.PI); c.lineTo(tx - rx, ty); c.lineTo(tx + rx, ty); c.closePath();
+  c.fillStyle = g; c.fill(); c.strokeStyle = OUTLINE; c.lineWidth = Math.max(0.6, U * 0.025); c.stroke();
+  c.beginPath(); c.ellipse(tx, ty, rx, ry, 0, 0, Math.PI * 2); c.fillStyle = p.top; c.fill(); c.stroke();
+}
+function sphere(cx, cy, z, r, light, dark) {
+  const [sx, sy] = iso(cx, cy, z), R = r * U * 0.7071;
+  const g = c.createRadialGradient(sx - R * 0.35, sy - R * 0.4, R * 0.1, sx, sy, R);
+  g.addColorStop(0, light); g.addColorStop(1, dark);
+  c.beginPath(); c.arc(sx, sy, R, 0, Math.PI * 2); c.fillStyle = g; c.fill();
+  c.strokeStyle = OUTLINE; c.lineWidth = Math.max(0.6, U * 0.025); c.stroke();
+}
+function groundEllipse(cx, cy, r, fill, stroke, z = 0) {
+  const [sx, sy] = iso(cx, cy, z), rx = r * TW * 0.7071;
+  c.beginPath(); c.ellipse(sx, sy, rx, rx / 2, 0, 0, Math.PI * 2);
+  if (fill) { c.fillStyle = fill; c.fill(); }
+  if (stroke) { c.strokeStyle = stroke; c.stroke(); }
+}
+function circle(x, y, r, fill, stroke) {
+  c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2);
+  if (fill) { c.fillStyle = fill; c.fill(); }
+  if (stroke) { c.strokeStyle = stroke; c.lineWidth = Math.max(0.6, U * 0.03); c.stroke(); }
+}
+function rng(seed) { let s = seed >>> 0 || 1; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
+
+// ================================================================ ground (cached)
+let ground = null, groundKey = "";
+const TREES = (() => {
+  const rand = rng(7), out = [];
+  for (let i = 0; i < 900; i++) {
+    const x = -14 + rand() * (44 + 28), y = -14 + rand() * (44 + 28);
+    if (x > -1.2 && x < 45.2 && y > -1.2 && y < 45.2) continue;
+    out.push({ x, y, s: 0.75 + rand() * 0.6, v: rand() });
+  }
+  return out.sort((a, b) => a.x + a.y - (b.x + b.y));
+})();
+
+function drawGround() {
+  const key = `${board.width}x${board.height}:${view.zoom}:${view.panX}:${view.panY}`;
+  if (ground && groundKey === key) { c.drawImage(ground, 0, 0); return; }
+  ground = ground || document.createElement("canvas");
+  ground.width = board.width; ground.height = board.height;
+  const real = c;
+  // Draw into the cache using the same primitives.
+  const gc = ground.getContext("2d");
+  withContext(gc, () => {
+    gc.fillStyle = "#2f5e28"; gc.fillRect(0, 0, ground.width, ground.height);
+    // Dirt rim just outside the village.
+    poly([iso(-1, -1), iso(N + 1, -1), iso(N + 1, N + 1), iso(-1, N + 1)], "#3d7330", null);
+    // Grass checkerboard.
+    for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) {
+      poly([iso(x, y), iso(x + 1, y), iso(x + 1, y + 1), iso(x, y + 1)],
+        ((x >> 1) + (y >> 1)) & 1 ? "#86c047" : "#8fc84e", null);
+    }
+    poly([iso(0, 0), iso(N, 0), iso(N, N), iso(0, N)], null, "rgba(20,40,10,.35)");
+    // Forest around the village.
+    for (const t of TREES) {
+      const [sx, sy] = iso(t.x, t.y);
+      if (sx < -U * 2 || sx > ground.width + U * 2 || sy < -U * 3 || sy > ground.height + U * 2) continue;
+      const s = t.s * U;
+      gc.fillStyle = "rgba(0,0,0,.18)";
+      gc.beginPath(); gc.ellipse(sx, sy, s * 0.5, s * 0.22, 0, 0, Math.PI * 2); gc.fill();
+      gc.fillStyle = "#6b4a2a"; gc.fillRect(sx - s * 0.06, sy - s * 0.45, s * 0.12, s * 0.45);
+      const greens = t.v < 0.5 ? ["#2a6127", "#357a2f", "#4a9440"] : ["#2f6a2a", "#3d8434", "#55a046"];
+      [[0, -0.75, 0.42], [-0.22, -0.55, 0.32], [0.22, -0.55, 0.32]].forEach(([dx, dy, r], i) => {
+        gc.fillStyle = greens[i === 0 ? 1 : 0];
+        gc.beginPath(); gc.arc(sx + dx * s, sy + dy * s, r * s, 0, Math.PI * 2); gc.fill();
+      });
+      gc.fillStyle = greens[2];
+      gc.beginPath(); gc.arc(sx - s * 0.1, sy - s * 0.88, s * 0.16, 0, Math.PI * 2); gc.fill();
+    }
+  });
+  groundKey = key;
+  real.drawImage(ground, 0, 0);
+}
+// Run a draw function against another 2D context (primitives use `c`).
+function withContext(ctx, fn) { const saved = c; c = ctx; try { fn(); } finally { c = saved; } }
+
+// ================================================================ buildings
+const TOPZ = { town_hall: 4.6, cannon: 1.6, archer_tower: 4.1, mortar: 1.5, wall: 1.3, gold_mine: 2.2,
+  elixir_collector: 2.4, gold_storage: 2.4, elixir_storage: 2.6, barracks: 2.4, army_camp: 0.9,
+  builder_hut: 1.8, clan_castle: 2.8, laboratory: 2.6 };
+const MUZZLE_Z = { cannon: 0.9, archer_tower: 3.0, mortar: 1.0 };
+
+function plate(b) {
+  const s = b.size, x = b.x, y = b.y;
+  poly([iso(x + 0.08, y + 0.08), iso(x + s - 0.08, y + 0.08), iso(x + s - 0.08, y + s - 0.08), iso(x + 0.08, y + s - 0.08)],
+    "rgba(70, 100, 35, .35)", null);
+}
+
+function drawBuilding(b, ctx) {
+  const x = b.x, y = b.y, s = b.size, cx = x + s / 2, cy = y + s / 2;
+  switch (b.name) {
+    case "town_hall": {
+      plate(b);
+      box(x + 0.25, y + 0.25, s - 0.5, s - 0.5, 0, 0.6, P.stone);
+      box(x + 0.6, y + 0.6, s - 1.2, s - 1.2, 0.6, 1.5, P.cream);
+      poly([iso(x + 1.6, y + s - 0.6, 0.6), iso(x + 2.4, y + s - 0.6, 0.6), iso(x + 2.4, y + s - 0.6, 1.45),
+            iso(x + 1.6, y + s - 0.6, 1.45)], "#6a4322");
+      poly([iso(x + s - 0.6, y + 1.3, 1.1), iso(x + s - 0.6, y + 1.9, 1.1), iso(x + s - 0.6, y + 1.9, 1.6),
+            iso(x + s - 0.6, y + 1.3, 1.6)], "#5b8fd6");
+      pyramid(x + 0.4, y + 0.4, s - 0.8, s - 0.8, 2.1, 1.8, P.roof);
+      sphere(cx, cy, 4.0, 0.2, "#fff1a6", "#c99a10");
+      const [fx, fy] = iso(cx, cy, 4.1), [px, py] = iso(cx, cy, 5.0);
+      c.strokeStyle = "#4a3520"; c.lineWidth = Math.max(1, U * 0.05);
+      c.beginPath(); c.moveTo(fx, fy); c.lineTo(px, py); c.stroke();
+      poly([[px, py], [px + U * 0.45, py + U * 0.12], [px, py + U * 0.24]], "#f6c632");
+      break;
+    }
+    case "cannon": {
+      plate(b);
+      box(x + 0.35, y + 0.35, s - 0.7, s - 0.7, 0, 0.45, P.plank);
+      box(x + 0.6, y + 0.6, s - 1.2, s - 1.2, 0.45, 0.12, P.stone);
+      cylinder(cx, cy, 0.55, 0.57, 0.22, P.iron);
+      const [dx, dy] = ctx.aim || [0.7071, 0.7071];
+      const [ax, ay] = iso(cx, cy, 0.9), [ex, ey] = iso(cx + dx * 1.15, cy + dy * 1.15, 1.0);
+      c.lineCap = "round";
+      c.strokeStyle = "#24262b"; c.lineWidth = U * 0.3; c.beginPath(); c.moveTo(ax, ay); c.lineTo(ex, ey); c.stroke();
+      c.strokeStyle = "#5c606a"; c.lineWidth = U * 0.1; c.beginPath(); c.moveTo(ax, ay - U * 0.05); c.lineTo(ex, ey - U * 0.05); c.stroke();
+      c.lineCap = "butt";
+      circle(ex, ey, U * 0.12, "#0d0d0f");
+      break;
+    }
+    case "archer_tower": {
+      plate(b);
+      box(x + 0.35, y + 0.35, s - 0.7, s - 0.7, 0, 0.4, P.stone);
+      for (const [lx, ly] of [[0.55, 0.55], [s - 0.85, 0.55], [0.55, s - 0.85], [s - 0.85, s - 0.85]])
+        box(x + lx, y + ly, 0.3, 0.3, 0.4, 2.0, P.wood);
+      box(x + 0.3, y + 0.3, s - 0.6, s - 0.6, 2.4, 0.3, P.plank);
+      const [hx, hy] = iso(cx + 0.3, cy + 0.3, 2.95);
+      circle(hx, hy, U * 0.16, "#f2c28c", OUTLINE);
+      c.fillStyle = "#ff57b5"; c.beginPath(); c.arc(hx, hy - U * 0.03, U * 0.17, Math.PI, 0); c.fill();
+      for (const [lx, ly] of [[0.45, 0.45], [s - 0.6, 0.45], [0.45, s - 0.6], [s - 0.6, s - 0.6]])
+        box(x + lx, y + ly, 0.15, 0.15, 2.7, 0.6, P.wood);
+      pyramid(x + 0.2, y + 0.2, s - 0.4, s - 0.4, 3.3, 1.0, P.roof);
+      break;
+    }
+    case "mortar": {
+      plate(b);
+      cylinder(cx, cy, 1.1, 0, 0.5, P.stone);
+      groundEllipse(cx, cy, 0.8, "#5b5245", null, 0.5);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        sphere(cx + Math.cos(a) * 0.95, cy + Math.sin(a) * 0.95, 0.6, 0.18, "#d8cfa8", "#9b8f68");
+      }
+      cylinder(cx, cy, 0.45, 0.4, 0.65, P.iron);
+      groundEllipse(cx, cy, 0.3, "#0b0b0c", null, 1.05);
+      break;
+    }
+    case "wall": {
+      if (ctx.wallE) box(x + 0.5, y + 0.3, 1.0, 0.4, 0, 0.65, P.wallStone);
+      if (ctx.wallS) box(x + 0.3, y + 0.5, 0.4, 1.0, 0, 0.65, P.wallStone);
+      box(x + 0.2, y + 0.2, 0.6, 0.6, 0, 0.95, P.wallStone);
+      break;
+    }
+    case "gold_mine": {
+      plate(b);
+      box(x + 0.5, y + 0.5, s - 1, s - 1, 0, 0.85, P.wood);
+      poly([iso(x + 1.1, y + s - 0.5, 0), iso(x + 1.9, y + s - 0.5, 0), iso(x + 1.9, y + s - 0.5, 0.6),
+            iso(x + 1.1, y + s - 0.5, 0.6)], "#2b1a0c");
+      sphere(cx, cy, 1.15, 0.5, "#fff3a0", "#c8930c");
+      sphere(cx + 0.45, cy - 0.15, 0.95, 0.22, "#fff3a0", "#c8930c");
+      sphere(cx - 0.2, cy + 0.45, 0.95, 0.2, "#fff3a0", "#c8930c");
+      break;
+    }
+    case "elixir_collector": {
+      plate(b);
+      cylinder(cx, cy, 0.85, 0, 0.4, P.stone);
+      box(cx - 0.95, cy - 0.08, 0.16, 0.16, 0.4, 1.4, P.wood);
+      box(cx + 0.79, cy - 0.08, 0.16, 0.16, 0.4, 1.4, P.wood);
+      sphere(cx, cy, 1.25, 0.72, "#ffd0ff", "#a12bbd");
+      box(cx - 0.95, cy - 0.08, 1.9, 0.16, 1.8, 0.15, P.wood);
+      break;
+    }
+    case "gold_storage": {
+      plate(b);
+      box(x + 0.4, y + 0.4, s - 0.8, s - 0.8, 0, 1.1, P.plank);
+      box(x + 0.37, y + 0.37, s - 0.74, s - 0.74, 0.45, 0.14, P.iron);
+      sphere(cx, cy, 1.45, 0.75, "#fff3a0", "#d09a10");
+      sphere(cx + 0.5, cy + 0.2, 1.25, 0.3, "#fff3a0", "#d09a10");
+      break;
+    }
+    case "elixir_storage": {
+      plate(b);
+      cylinder(cx, cy, 1.05, 0, 0.3, P.iron);
+      cylinder(cx, cy, 0.92, 0.3, 1.3, P.purple);
+      const [hx, hy] = iso(cx - 0.35, cy + 0.35, 0.5), [hx2, hy2] = iso(cx - 0.35, cy + 0.35, 1.4);
+      c.strokeStyle = "rgba(255,220,255,.7)"; c.lineWidth = U * 0.09;
+      c.beginPath(); c.moveTo(hx, hy); c.lineTo(hx2, hy2); c.stroke();
+      cylinder(cx, cy, 0.95, 1.6, 0.16, P.iron);
+      cylinder(cx, cy, 0.3, 1.76, 0.2, P.iron);
+      break;
+    }
+    case "barracks": {
+      plate(b);
+      box(x + 0.45, y + 0.45, s - 0.9, s - 0.9, 0, 1.05, P.stone);
+      poly([iso(x + 1.15, y + s - 0.45, 0), iso(x + 1.85, y + s - 0.45, 0), iso(x + 1.85, y + s - 0.45, 0.7),
+            iso(x + 1.15, y + s - 0.45, 0.7)], "#5a3a1e");
+      pyramid(x + 0.3, y + 0.3, s - 0.6, s - 0.6, 1.05, 1.1, P.roof);
+      break;
+    }
+    case "army_camp": {
+      groundEllipse(cx, cy, 1.8, "#c9a66b", OUTLINE);
+      groundEllipse(cx, cy, 1.4, "#93c452", null);
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2;
+        sphere(cx + Math.cos(a) * 1.6, cy + Math.sin(a) * 1.6, 0.12, 0.13, "#ddd4bf", "#8e8676");
+      }
+      const [fx, fy] = iso(cx, cy, 0.05);
+      c.strokeStyle = "#5a3a1e"; c.lineWidth = U * 0.1;
+      c.beginPath(); c.moveTo(fx - U * 0.25, fy - U * 0.05); c.lineTo(fx + U * 0.25, fy + U * 0.05);
+      c.moveTo(fx - U * 0.2, fy + U * 0.08); c.lineTo(fx + U * 0.2, fy - U * 0.08); c.stroke();
+      circle(fx, fy - U * 0.18, U * 0.16, "#ff8a1e"); circle(fx, fy - U * 0.22, U * 0.09, "#ffe14d");
+      break;
+    }
+    case "builder_hut": {
+      plate(b);
+      box(x + 0.35, y + 0.35, s - 0.7, s - 0.7, 0, 0.75, P.plank);
+      pyramid(x + 0.22, y + 0.22, s - 0.44, s - 0.44, 0.75, 0.8, P.roofBlue);
+      break;
+    }
+    case "clan_castle": {
+      plate(b);
+      box(x + 0.35, y + 0.35, s - 0.7, s - 0.7, 0, 1.4, P.stone);
+      const m = 0.42;
+      for (const [mx, my] of [[0.35, 0.35], [s - 0.35 - m, 0.35], [0.35, s - 0.35 - m], [s - 0.35 - m, s - 0.35 - m],
+                              [cx - x - m / 2, 0.35], [0.35, cy - y - m / 2], [s - 0.35 - m, cy - y - m / 2], [cx - x - m / 2, s - 0.35 - m]])
+        box(x + mx, y + my, m, m, 1.4, 0.35, P.stone);
+      const [fx, fy] = iso(cx, cy, 1.4), [px, py] = iso(cx, cy, 2.7);
+      c.strokeStyle = "#4a3520"; c.lineWidth = Math.max(1, U * 0.05);
+      c.beginPath(); c.moveTo(fx, fy); c.lineTo(px, py); c.stroke();
+      poly([[px, py], [px + U * 0.5, py + U * 0.14], [px, py + U * 0.28]], "#d43b2e");
+      break;
+    }
+    case "laboratory": {
+      plate(b);
+      box(x + 0.45, y + 0.45, s - 0.9, s - 0.9, 0, 0.95, P.stone);
+      sphere(cx, cy, 1.35, 0.78, "#d2f3ff", "#2f7fc1");
+      break;
+    }
+    default:
+      plate(b);
+      box(x + 0.4, y + 0.4, s - 0.8, s - 0.8, 0, 1, P.stone);
+  }
+}
+
+function drawRubble(b) {
+  const x = b.x, y = b.y, s = b.size, rand = rng(b.id * 9301 + 49297);
+  if (b.category === "wall") {
+    for (let i = 0; i < 3; i++) box(x + 0.15 + rand() * 0.5, y + 0.15 + rand() * 0.5, 0.22, 0.22, 0, 0.14, P.wallStone);
+    return;
+  }
+  poly([iso(x + 0.2, y + 0.2), iso(x + s - 0.2, y + 0.2), iso(x + s - 0.2, y + s - 0.2), iso(x + 0.2, y + s - 0.2)],
+    "#6e5c45", "rgba(40,30,20,.5)");
+  const n = Math.round(s * s * 1.6);
+  for (let i = 0; i < n; i++) {
+    const px = x + 0.35 + rand() * (s - 0.9), py = y + 0.35 + rand() * (s - 0.9);
+    box(px, py, 0.25 + rand() * 0.2, 0.25 + rand() * 0.2, 0, 0.1 + rand() * 0.15, rand() < 0.5 ? P.stone : P.wood);
+  }
+}
+
+function hpBar(sx, sy, w, frac) {
+  const h = Math.max(3, U * 0.13);
+  c.fillStyle = "#1a1a1a"; c.fillRect(sx - w / 2 - 1, sy - 1, w + 2, h + 2);
+  c.fillStyle = frac > 0.5 ? "#5ee05a" : frac > 0.25 ? "#f3d23a" : "#ff5a3d";
+  c.fillRect(sx - w / 2, sy, w * frac, h);
+  c.fillStyle = "rgba(255,255,255,.35)"; c.fillRect(sx - w / 2, sy, w * frac, h / 3);
+}
+
+// ================================================================ troops
+function drawTroop(t, name, ox = 0, oy = 0) {
+  const [px, py] = iso(t[2] + ox, t[3] + oy, 0);
+  const u = U * 1.8;
+  c.fillStyle = "rgba(0,0,0,.25)";
+  const shadow = name === "giant" ? 0.42 : 0.24;
+  c.beginPath(); c.ellipse(px, py, shadow * u, shadow * u * 0.5, 0, 0, Math.PI * 2); c.fill();
+  let headY = py;
+  if (name === "barbarian") {
+    circle(px, py - 0.3 * u, 0.17 * u, "#b8763f", OUTLINE);
+    circle(px, py - 0.55 * u, 0.13 * u, "#f2c28c", OUTLINE);
+    c.fillStyle = "#f7d23a"; c.beginPath(); c.arc(px, py - 0.58 * u, 0.14 * u, Math.PI, 0); c.fill();
+    c.strokeStyle = "#c9c9c9"; c.lineWidth = 0.05 * u;
+    c.beginPath(); c.moveTo(px + 0.14 * u, py - 0.3 * u); c.lineTo(px + 0.34 * u, py - 0.62 * u); c.stroke();
+    headY = py - 0.72 * u;
+  } else if (name === "archer") {
+    circle(px, py - 0.28 * u, 0.14 * u, "#3f8f3a", OUTLINE);
+    c.fillStyle = "#ff57b5"; c.beginPath(); c.arc(px - 0.03 * u, py - 0.5 * u, 0.15 * u, 0, Math.PI * 2); c.fill();
+    circle(px + 0.02 * u, py - 0.48 * u, 0.11 * u, "#f2c28c");
+    c.strokeStyle = "#7a4a20"; c.lineWidth = 0.04 * u;
+    c.beginPath(); c.arc(px + 0.12 * u, py - 0.35 * u, 0.2 * u, -Math.PI / 2.4, Math.PI / 2.4); c.stroke();
+    headY = py - 0.68 * u;
+  } else if (name === "giant") {
+    circle(px - 0.3 * u, py - 0.45 * u, 0.12 * u, "#f0b884", OUTLINE);
+    circle(px + 0.3 * u, py - 0.45 * u, 0.12 * u, "#f0b884", OUTLINE);
+    circle(px, py - 0.45 * u, 0.3 * u, "#8b5a2b", OUTLINE);
+    circle(px, py - 0.88 * u, 0.2 * u, "#f0b884", OUTLINE);
+    c.fillStyle = "#f08c32"; c.beginPath(); c.arc(px, py - 0.93 * u, 0.2 * u, Math.PI * 1.05, -0.05 * Math.PI); c.fill();
+    headY = py - 1.12 * u;
+  } else if (name === "wall_breaker") {
+    circle(px, py - 0.25 * u, 0.1 * u, "#dcdcdc", OUTLINE);
+    circle(px, py - 0.45 * u, 0.14 * u, "#f4f4f4", OUTLINE);
+    circle(px - 0.05 * u, py - 0.47 * u, 0.03 * u, "#111"); circle(px + 0.05 * u, py - 0.47 * u, 0.03 * u, "#111");
+    circle(px + 0.16 * u, py - 0.22 * u, 0.15 * u, "#1d1d22", OUTLINE);
+    c.strokeStyle = "#c8a060"; c.lineWidth = 0.03 * u;
+    c.beginPath(); c.moveTo(px + 0.2 * u, py - 0.36 * u); c.lineTo(px + 0.27 * u, py - 0.46 * u); c.stroke();
+    circle(px + 0.28 * u, py - 0.48 * u, 0.05 * u, (st.frame & 2) ? "#ffe14d" : "#ff8a1e");
+    headY = py - 0.64 * u;
+  }
+  if (t[4] < 1) hpBar(px, headY - 0.12 * u, 0.5 * u, t[4]);
+  return headY;
+}
+
+// ================================================================ effects
+function lerp(a, b, p) { return a + (b - a) * p; }
+
+function drawEffects(r, f) {
+  const B = r._byId;
+  for (let k = Math.max(1, f - 14); k <= f; k++) {
+    const fr = r.frames[k], age = f - k;
+    // Defense shots.
+    for (const [bid, , tx, ty] of fr.fd) {
+      const b = B[bid], bx = b.x + b.size / 2, by = b.y + b.size / 2;
+      const [sx, sy] = iso(bx, by, MUZZLE_Z[b.name] || 1), [ex, ey] = iso(tx, ty, 0.4);
+      if (b.name === "mortar") {
+        const dur = 8;
+        if (age <= dur) {
+          const p = (age + 0.5) / (dur + 0.5), arc = Math.sin(Math.PI * p) * U * 4;
+          const qx = lerp(sx, ex, p), qy = lerp(sy, ey, p) - arc;
+          circle(qx, qy, U * 0.17, "#2a2a2e", "#000");
+          circle(qx - U * 0.05, qy - U * 0.05, U * 0.05, "#888");
+        } else if (age <= dur + 5) {
+          const p = (age - dur) / 5;
+          groundEllipse(tx, ty, 1.5 * (0.4 + p * 0.6), `rgba(255, 150, 40, ${0.55 * (1 - p)})`, null);
+          groundEllipse(tx, ty, 0.9 * (0.4 + p), `rgba(120, 100, 80, ${0.6 * (1 - p)})`, null, 0.3 + p);
+        }
+      } else if (b.name === "cannon") {
+        if (age <= 2) {
+          const p = (age + 1) / 3;
+          circle(lerp(sx, ex, p), lerp(sy, ey, p), U * 0.12, "#1a1a1e");
+          if (age === 0) circle(sx, sy, U * 0.25, "rgba(255, 210, 120, .8)");
+        } else if (age === 3) circle(ex, ey, U * 0.25, "rgba(200, 190, 170, .6)");
+      } else {
+        if (age <= 2) {
+          const p = (age + 1) / 3, ang = Math.atan2(ey - sy, ex - sx);
+          const qx = lerp(sx, ex, p), qy = lerp(sy, ey, p);
+          c.strokeStyle = "#6b4a2a"; c.lineWidth = Math.max(1, U * 0.05);
+          c.beginPath(); c.moveTo(qx - Math.cos(ang) * U * 0.4, qy - Math.sin(ang) * U * 0.4); c.lineTo(qx, qy); c.stroke();
+          circle(qx, qy, U * 0.04, "#ddd");
+        }
+      }
+    }
+    // Troop attacks.
+    for (const [tid, bid, x, y, boom] of fr.ft) {
+      const kind = r.deploys[tid] && r.deploys[tid].troop, b = B[bid];
+      const bx = b.x + b.size / 2, by = b.y + b.size / 2;
+      if (boom) {
+        if (age <= 7) {
+          const p = age / 7;
+          groundEllipse(x, y, 2 * (0.3 + 0.7 * p), `rgba(255, 120, 30, ${0.6 * (1 - p)})`, null);
+          const [sx, sy] = iso(x, y, 0.5 + p * 1.5);
+          circle(sx, sy, U * (0.4 + p * 0.8), `rgba(255, 220, 90, ${0.8 * (1 - p)})`);
+          circle(sx, sy - U * 0.3, U * (0.3 + p), `rgba(90, 80, 70, ${0.5 * (1 - p)})`);
+        }
+      } else if (kind === "archer") {
+        if (age <= 2) {
+          const [sx, sy] = iso(x, y, 0.9), [ex, ey] = iso(bx, by, 1.0);
+          const p = (age + 1) / 3, ang = Math.atan2(ey - sy, ex - sx);
+          const qx = lerp(sx, ex, p), qy = lerp(sy, ey, p);
+          c.strokeStyle = "#ff8fd0"; c.lineWidth = Math.max(1, U * 0.04);
+          c.beginPath(); c.moveTo(qx - Math.cos(ang) * U * 0.35, qy - Math.sin(ang) * U * 0.35); c.lineTo(qx, qy); c.stroke();
+        }
+      } else if (age <= 1) {
+        // Melee hit: a spark between the troop and what it's hitting.
+        const hx = lerp(x, Math.max(b.x, Math.min(x, b.x + b.size)), 0.7);
+        const hy = lerp(y, Math.max(b.y, Math.min(y, b.y + b.size)), 0.7);
+        const [sx, sy] = iso(hx, hy, 0.6), R = U * (kind === "giant" ? 0.3 : 0.18);
+        c.strokeStyle = `rgba(255, 245, 200, ${1 - age * 0.5})`; c.lineWidth = Math.max(1, U * 0.05);
+        c.beginPath();
+        for (let i = 0; i < 4; i++) {
+          const a = (i / 4) * Math.PI * 2 + 0.4;
+          c.moveTo(sx + Math.cos(a) * R * 0.3, sy + Math.sin(a) * R * 0.3); c.lineTo(sx + Math.cos(a) * R, sy + Math.sin(a) * R);
+        }
+        c.stroke();
+      }
+    }
+  }
+  // Buildings collapsing: a dust cloud.
+  for (const b of B) {
+    const df = r._destroyedAt[b.id];
+    if (df < 0 || df > f || f - df > 12) continue;
+    const p = (f - df) / 12, bx = b.x + b.size / 2, by = b.y + b.size / 2, rand = rng(b.id + 11);
+    const n = b.category === "wall" ? 3 : 7;
+    for (let i = 0; i < n; i++) {
+      const a = rand() * Math.PI * 2, d = rand() * b.size * 0.5 * (0.5 + p);
+      const [sx, sy] = iso(bx + Math.cos(a) * d, by + Math.sin(a) * d, 0.4 + p * 1.2 + rand());
+      circle(sx, sy, U * (0.25 + p * 0.5) * (b.category === "wall" ? 0.6 : 1), `rgba(150, 135, 115, ${0.55 * (1 - p)})`);
+    }
+  }
+}
+
+// ================================================================ HUD
+function star(cx, cy, R, filled) {
+  c.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + (i * Math.PI) / 5, rr = i % 2 ? R * 0.45 : R;
+    c.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
+  }
+  c.closePath();
+  c.fillStyle = filled ? "#ffd23f" : "rgba(30,30,30,.55)"; c.fill();
+  c.strokeStyle = filled ? "#8a5a00" : "rgba(0,0,0,.6)"; c.lineWidth = Math.max(1.5, R * 0.12); c.stroke();
+}
+function outlinedText(text, x, y, size, align = "center", color = "#fff") {
+  c.font = `800 ${size}px ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", system-ui, sans-serif`;
+  c.textAlign = align; c.textBaseline = "middle"; c.lineJoin = "round";
+  c.strokeStyle = "rgba(0,0,0,.85)"; c.lineWidth = size * 0.22; c.strokeText(text, x, y);
+  c.fillStyle = color; c.fillText(text, x, y);
+}
+function drawHUD(fr) {
+  const W = board.width, s = Math.max(12, W / 60);
+  const left = Math.max(0, 180 - fr.t), m = Math.floor(left / 60), sec = Math.floor(left % 60);
+  outlinedText("Battle ends in:", W / 2, s * 1.4, s * 0.85);
+  outlinedText(`${m}m ${String(sec).padStart(2, "0")}s`, W / 2, s * 2.7, s * 1.5);
+  outlinedText("Overall damage", W - s * 1.2, s * 1.4, s * 0.85, "right");
+  outlinedText(`${Math.floor(fr.d * 100)}%`, W - s * 1.2, s * 2.9, s * 2.1, "right");
+  for (let i = 0; i < 3; i++) star(W - s * 7.6 + i * s * 2.1, s * 5.2, s * 0.9, i < fr.s);
+}
+
+// ================================================================ main draw
+function hpAt(r, f, id) { return r._hp[f * r._byId.length + id]; }
+
+function draw() {
+  const r = st.r; if (!r) return;
+  layoutView();
+  const f = st.frame, fr = r.frames[f], B = r._byId, types = r.static.troop_types;
+  drawGround();
+
+  const alive = (b) => hpAt(r, f, b.id) > 0;
+
+  // Deploy boundary: shade the no-deploy area and outline it in white.
+  if ($("t-red").checked) {
+    const red = new Uint8Array(N * N);
+    for (const b of B) if (alive(b))
+      for (let x = Math.max(0, b.x - 1); x < Math.min(N, b.x + b.size + 1); x++)
+        for (let y = Math.max(0, b.y - 1); y < Math.min(N, b.y + b.size + 1); y++) red[x * N + y] = 1;
+    c.beginPath();
+    for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) if (red[x * N + y]) {
+      const a = iso(x, y), b2 = iso(x + 1, y), d = iso(x + 1, y + 1), e = iso(x, y + 1);
+      c.moveTo(a[0], a[1]); c.lineTo(b2[0], b2[1]); c.lineTo(d[0], d[1]); c.lineTo(e[0], e[1]); c.closePath();
+    }
+    c.fillStyle = "rgba(40, 70, 20, .16)"; c.fill();
+    c.beginPath();
+    const R = (x, y) => x >= 0 && y >= 0 && x < N && y < N && red[x * N + y];
+    const seg = (p, q) => { c.moveTo(p[0], p[1]); c.lineTo(q[0], q[1]); };
+    for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) if (red[x * N + y]) {
+      if (!R(x, y - 1)) seg(iso(x, y), iso(x + 1, y));
+      if (!R(x, y + 1)) seg(iso(x, y + 1), iso(x + 1, y + 1));
+      if (!R(x - 1, y)) seg(iso(x, y), iso(x, y + 1));
+      if (!R(x + 1, y)) seg(iso(x + 1, y), iso(x + 1, y + 1));
+    }
+    c.strokeStyle = "rgba(255,255,255,.6)"; c.lineWidth = Math.max(1, U * 0.05); c.stroke();
+  }
+
+  if ($("t-range").checked) {
+    for (const b of B) if (b.category === "defense" && alive(b)) {
+      const cx = b.x + b.size / 2, cy = b.y + b.size / 2;
+      c.lineWidth = Math.max(1, U * 0.05);
+      groundEllipse(cx, cy, b.range, "rgba(255,255,255,.07)", "rgba(255,255,255,.55)");
+      if (b.min_range > 0) {
+        c.setLineDash([U * 0.3, U * 0.3]);
+        groundEllipse(cx, cy, b.min_range, "rgba(255,60,40,.08)", "rgba(255,120,100,.7)");
+        c.setLineDash([]);
+      }
+    }
+  }
+
+  if ($("t-drops").checked) {
+    c.lineWidth = Math.max(1, U * 0.05);
+    for (const g of r._groups) {
+      if (g.frame > f) break;
+      groundEllipse(g.tx + 0.5, g.ty + 0.5, 0.45, "rgba(255,255,255,.12)", TROOP_COLORS[g.troop]);
+    }
+  }
+
+  // Flat things first (rubble, camps), then everything else back-to-front.
+  for (const b of B) if (!alive(b)) drawRubble(b);
+  const walls = new Set(B.filter((b) => b.category === "wall" && alive(b)).map((b) => b.x * N + b.y));
+  const aim = new Map();
+  for (const [bid, tid] of fr.sh) {
+    const t = fr.tr.find((q) => q[0] === tid), b = B[bid];
+    if (!t) continue;
+    const dx = t[2] - (b.x + b.size / 2), dy = t[3] - (b.y + b.size / 2), d = Math.hypot(dx, dy) || 1;
+    aim.set(bid, [dx / d, dy / d]);
+  }
+  const items = [];
+  for (const b of B) {
+    if (!alive(b)) continue;
+    if (b.name === "army_camp") { drawBuilding(b, {}); continue; }
+    items.push({ k: b.x + b.y + b.size, b });
+  }
+  // Troops don't collide in the sim, so a group often sits on one exact spot.
+  // Fan each stack out into a small crowd (visual only) so you can see how many.
+  const stackRank = new Map();
+  for (const t of fr.tr) {
+    const key = `${Math.round(t[2] * 2)}:${Math.round(t[3] * 2)}`;
+    const i = stackRank.get(key) || 0;
+    stackRank.set(key, i + 1);
+    const a = i * 2.39996, rad = 0.24 * Math.sqrt(i);
+    const ox = Math.cos(a) * rad, oy = Math.sin(a) * rad;
+    items.push({ k: t[2] + ox + t[3] + oy, t, ox, oy });
+  }
+  items.sort((a, b) => a.k - b.k);
+  for (const it of items) {
+    if (it.b) {
+      const b = it.b;
+      drawBuilding(b, { aim: aim.get(b.id), wallE: walls.has((b.x + 1) * N + b.y), wallS: walls.has(b.x * N + b.y + 1) });
+    } else {
+      drawTroop(it.t, types[it.t[1]], it.ox, it.oy);
+    }
+  }
+
+  // Health bars on damaged buildings.
+  for (const b of B) {
+    const h = hpAt(r, f, b.id);
+    if (h <= 0 || h >= 1) continue;
+    const [sx, sy] = iso(b.x + b.size / 2, b.y + b.size / 2, TOPZ[b.name] || 2);
+    hpBar(sx, sy, b.category === "wall" ? U * 0.55 : U * b.size * 0.42, h);
+  }
+
+  if ($("t-targets").checked) {
+    c.lineWidth = Math.max(1, U * 0.04);
+    for (const t of fr.tr) {
+      const tg = t[6] >= 0 ? B[t[6]] : t[5] >= 0 ? B[t[5]] : null;
+      if (!tg) continue;
+      const [sx, sy] = iso(t[2], t[3], 0.6), [ex, ey] = iso(tg.x + tg.size / 2, tg.y + tg.size / 2, 0.5);
+      c.strokeStyle = t[6] >= 0 ? "rgba(255,255,255,.9)" : "rgba(255,255,255,.35)";
+      c.beginPath(); c.moveTo(sx, sy); c.lineTo(ex, ey); c.stroke();
+    }
+  }
+  if ($("t-aim").checked) {
+    c.strokeStyle = "rgba(255, 70, 50, .85)"; c.lineWidth = Math.max(1, U * 0.05);
+    for (const [bid, tid] of fr.sh) {
+      const b = B[bid], t = fr.tr.find((q) => q[0] === tid); if (!t) continue;
+      const [sx, sy] = iso(b.x + b.size / 2, b.y + b.size / 2, MUZZLE_Z[b.name] || 1), [ex, ey] = iso(t[2], t[3], 0.4);
+      c.beginPath(); c.moveTo(sx, sy); c.lineTo(ex, ey); c.stroke();
+    }
+  }
+
+  drawEffects(r, f);
+  drawHUD(fr);
+  drawTimeline(); updatePanel();
+}
+
+// ================================================================ data prep
 function prepare(r) {
   if (r._prep) return r;
   const B = r.static.buildings, nB = B.length, nF = r.frames.length;
-  const hp = new Float32Array(nF * nB);
-  const cur = new Float32Array(nB).fill(1);
+  const hp = new Float32Array(nF * nB), cur = new Float32Array(nB).fill(1);
+  const destroyedAt = new Int32Array(nB).fill(-1);
   r.frames.forEach((f, i) => {
-    for (const [id, h] of f.b) cur[id] = h;
+    for (const [id, h] of f.b) { if (h <= 0 && cur[id] > 0) destroyedAt[id] = i; cur[id] = h; }
     hp.set(cur, i * nB);
+    f.fd = f.fd || []; f.ft = f.ft || [];
   });
-  r._hp = hp;
-  r._byId = B;
-  // Group consecutive deploys of the same troop at the same spot.
+  r._hp = hp; r._byId = B; r._destroyedAt = destroyedAt;
   const groups = [];
   for (const d of r.deploys) {
-    const g = groups[groups.length - 1];
-    const tx = Math.floor(d.x), ty = Math.floor(d.y);
+    const g = groups[groups.length - 1], tx = Math.floor(d.x), ty = Math.floor(d.y);
     if (g && g.troop === d.troop && Math.abs(g.tx - tx) <= 1 && Math.abs(g.ty - ty) <= 1 && d.frame - g.lastFrame <= 3) {
-      g.n++; g.lastFrame = d.frame; g.t1 = d.t;
-    } else groups.push({ troop: d.troop, tx, ty, n: 1, frame: d.frame, lastFrame: d.frame, t0: d.t, t1: d.t });
+      g.n++; g.lastFrame = d.frame;
+    } else groups.push({ troop: d.troop, tx, ty, n: 1, frame: d.frame, lastFrame: d.frame, t0: d.t });
   }
   r._groups = groups;
   r._prep = true;
   return r;
 }
 
-// ------------------------------------------------------------- board
-const board = $("board"), bctx = board.getContext("2d");
-const tl = $("timeline"), tctx = tl.getContext("2d");
-
-function fitCanvases() {
-  const dpr = window.devicePixelRatio || 1;
-  const stage = board.parentElement.getBoundingClientRect();
-  const maxH = window.innerHeight - 200;
-  const size = Math.max(280, Math.min(stage.width, maxH, 880));
-  board.style.width = board.style.height = size + "px";
-  board.width = board.height = Math.round(size * dpr);
-  const tw = tl.getBoundingClientRect().width;
-  tl.width = Math.round(tw * dpr); tl.height = Math.round(56 * dpr);
-  draw();
-}
-
-function hpAt(r, f, id) { return r._hp[f * r._byId.length + id]; }
-
-function draw() {
-  const r = st.r; if (!r) return;
-  const f = st.frame, fr = r.frames[f], N = r.static.map_size;
-  const S = board.width / N, c = bctx;
-  // grass
-  c.fillStyle = "#5e9440"; c.fillRect(0, 0, board.width, board.height);
-  c.fillStyle = "#58893c";
-  for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) if ((x + y) & 1) c.fillRect(x * S, y * S, S, S);
-
-  const B = r._byId;
-  const alive = (b) => hpAt(r, f, b.id) > 0;
-
-  if ($("t-red").checked) {
-    const red = new Uint8Array(N * N);
-    for (const b of B) if (alive(b))
-      for (let x = Math.max(0, b.x - 1); x < Math.min(N, b.x + b.size + 1); x++)
-        for (let y = Math.max(0, b.y - 1); y < Math.min(N, b.y + b.size + 1); y++) red[x * N + y] = 1;
-    c.fillStyle = "rgba(120, 30, 20, 0.22)";
-    for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) if (red[x * N + y]) c.fillRect(x * S, y * S, S, S);
-  }
-
-  // buildings
-  for (const b of B) {
-    const h = hpAt(r, f, b.id), px = b.x * S, py = b.y * S, w = b.size * S;
-    const inset = b.category === "wall" ? S * 0.08 : S * 0.12;
-    if (h <= 0) {
-      c.fillStyle = "#4f4638"; c.fillRect(px + inset, py + inset, w - 2 * inset, w - 2 * inset);
-      if (b.category !== "wall") {
-        c.strokeStyle = "#3a332a"; c.lineWidth = Math.max(1, S * 0.08);
-        c.beginPath(); c.moveTo(px + inset * 2, py + inset * 2); c.lineTo(px + w - inset * 2, py + w - inset * 2);
-        c.moveTo(px + w - inset * 2, py + inset * 2); c.lineTo(px + inset * 2, py + w - inset * 2); c.stroke();
-      }
-      continue;
-    }
-    c.fillStyle = CAT_COLORS[b.category] || "#999";
-    roundRect(c, px + inset, py + inset, w - 2 * inset, w - 2 * inset, S * 0.25); c.fill();
-    c.strokeStyle = "rgba(0,0,0,.35)"; c.lineWidth = Math.max(1, S * 0.06); c.stroke();
-    if (b.category !== "wall" && S * b.size >= 22) {
-      c.fillStyle = "rgba(255,255,255,.92)";
-      c.font = `600 ${Math.max(9, S * (b.size >= 3 ? 0.7 : 0.55))}px ui-sans-serif, -apple-system, sans-serif`;
-      c.textAlign = "center"; c.textBaseline = "middle";
-      c.fillText(LABELS[b.name] || "", px + w / 2, py + w / 2);
-    }
-    if (h < 1 && b.category !== "wall") {
-      const bw = w - 2 * inset, by = py + inset - S * 0.32;
-      c.fillStyle = "rgba(0,0,0,.55)"; c.fillRect(px + inset, by, bw, S * 0.2);
-      c.fillStyle = h > 0.5 ? "#5fd38a" : h > 0.25 ? "#f5c93a" : "#ff6b5e";
-      c.fillRect(px + inset, by, bw * h, S * 0.2);
-    }
-  }
-
-  if ($("t-range").checked) {
-    for (const b of B) if (b.category === "defense" && alive(b)) {
-      const cx = (b.x + b.size / 2) * S, cy = (b.y + b.size / 2) * S;
-      c.strokeStyle = "rgba(255, 90, 70, .55)"; c.fillStyle = "rgba(255, 90, 70, .06)";
-      c.lineWidth = Math.max(1, S * 0.07);
-      c.beginPath(); c.arc(cx, cy, b.range * S, 0, Math.PI * 2); c.fill(); c.stroke();
-      if (b.min_range > 0) {
-        c.setLineDash([S * 0.3, S * 0.3]);
-        c.beginPath(); c.arc(cx, cy, b.min_range * S, 0, Math.PI * 2); c.stroke(); c.setLineDash([]);
-      }
-    }
-  }
-
-  if ($("t-drops").checked) {
-    for (const g of r._groups) {
-      if (g.frame > f) break;
-      const x = (g.tx + 0.5) * S, y = (g.ty + 0.5) * S, rad = S * 0.55;
-      c.strokeStyle = TROOP_COLORS[g.troop]; c.lineWidth = Math.max(1.5, S * 0.12);
-      c.beginPath(); c.moveTo(x - rad, y - rad); c.lineTo(x + rad, y + rad);
-      c.moveTo(x + rad, y - rad); c.lineTo(x - rad, y + rad); c.stroke();
-    }
-  }
-
-  const troopsById = new Map(fr.tr.map((t) => [t[0], t]));
-  const types = r.static.troop_types;
-
-  if ($("t-targets").checked) {
-    c.lineWidth = Math.max(1, S * 0.05);
-    for (const t of fr.tr) {
-      const tgt = t[6] >= 0 ? B[t[6]] : t[5] >= 0 ? B[t[5]] : null;
-      if (!tgt) continue;
-      c.strokeStyle = t[6] >= 0 ? "rgba(255,255,255,.8)" : "rgba(255,255,255,.28)";
-      c.beginPath(); c.moveTo(t[2] * S, t[3] * S);
-      c.lineTo((tgt.x + tgt.size / 2) * S, (tgt.y + tgt.size / 2) * S); c.stroke();
-    }
-  }
-
-  if ($("t-shots").checked) {
-    c.strokeStyle = "rgba(255, 70, 50, .85)"; c.lineWidth = Math.max(1, S * 0.08);
-    for (const [bid, tid] of fr.sh) {
-      const b = B[bid], t = troopsById.get(tid); if (!t) continue;
-      c.beginPath(); c.moveTo((b.x + b.size / 2) * S, (b.y + b.size / 2) * S); c.lineTo(t[2] * S, t[3] * S); c.stroke();
-    }
-  }
-
-  // Troops don't collide in the sim, so groups often sit exactly on top of
-  // each other. Count stacks so "1 dot" doesn't hide 8 barbarians.
-  const stacks = new Map();
-  for (const t of fr.tr) {
-    const key = `${t[1]}:${Math.round(t[2] * 2)}:${Math.round(t[3] * 2)}`;
-    const s = stacks.get(key);
-    if (s) s.n++; else stacks.set(key, { n: 1, x: t[2], y: t[3], name: types[t[1]] });
-  }
-
-  for (const t of fr.tr) {
-    const name = types[t[1]], rad = TROOP_RADIUS[name] * S;
-    c.fillStyle = TROOP_COLORS[name];
-    c.beginPath(); c.arc(t[2] * S, t[3] * S, rad, 0, Math.PI * 2); c.fill();
-    c.strokeStyle = "rgba(0,0,0,.7)"; c.lineWidth = Math.max(1, S * 0.07); c.stroke();
-    if (t[4] < 1) {
-      c.strokeStyle = t[4] > 0.5 ? "#5fd38a" : "#ff6b5e"; c.lineWidth = Math.max(1, S * 0.09);
-      c.beginPath(); c.arc(t[2] * S, t[3] * S, rad + S * 0.12, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * t[4]); c.stroke();
-    }
-  }
-  c.font = `700 ${Math.max(9, S * 0.6)}px ui-sans-serif, -apple-system, sans-serif`;
-  c.textAlign = "center"; c.textBaseline = "middle";
-  for (const s of stacks.values()) {
-    if (s.n < 2) continue;
-    const bx = s.x * S + TROOP_RADIUS[s.name] * S * 0.9, by = s.y * S - TROOP_RADIUS[s.name] * S * 0.9;
-    const br = Math.max(7, S * 0.42);
-    c.fillStyle = "rgba(0,0,0,.8)"; c.beginPath(); c.arc(bx, by, br, 0, Math.PI * 2); c.fill();
-    c.fillStyle = TROOP_COLORS[s.name]; c.fillText(String(s.n), bx, by + 0.5);
-  }
-
-  drawTimeline(); updatePanel();
-}
-
-function roundRect(c, x, y, w, h, rr) {
-  rr = Math.min(rr, w / 2, h / 2);
-  c.beginPath(); c.moveTo(x + rr, y); c.arcTo(x + w, y, x + w, y + h, rr); c.arcTo(x + w, y + h, x, y + h, rr);
-  c.arcTo(x, y + h, x, y, rr); c.arcTo(x, y, x + w, y, rr); c.closePath();
-}
-
-// ------------------------------------------------------------- timeline
+// ================================================================ timeline
 function drawTimeline() {
-  const r = st.r, c = tctx, W = tl.width, H = tl.height, n = r.frames.length;
-  const dpr = window.devicePixelRatio || 1, css = getComputedStyle(document.documentElement);
-  c.clearRect(0, 0, W, H);
+  const r = st.r, t = tctx, W = tl.width, H = tl.height, n = r.frames.length;
+  const css = getComputedStyle(document.documentElement);
+  t.clearRect(0, 0, W, H);
   const xOf = (i) => (n <= 1 ? 0 : (i / (n - 1)) * W);
-  const top = 6 * dpr, bottom = H - 14 * dpr, ph = bottom - top;
-  // 50% line
-  c.strokeStyle = css.getPropertyValue("--line"); c.lineWidth = dpr; c.setLineDash([4 * dpr, 4 * dpr]);
-  c.beginPath(); c.moveTo(0, bottom - ph * 0.5); c.lineTo(W, bottom - ph * 0.5); c.stroke(); c.setLineDash([]);
-  // destruction curve
-  c.beginPath(); c.moveTo(0, bottom);
-  r.frames.forEach((fr, i) => c.lineTo(xOf(i), bottom - ph * fr.d));
-  c.lineTo(W, bottom); c.closePath();
-  c.fillStyle = "rgba(245, 201, 58, .18)"; c.fill();
-  c.beginPath(); r.frames.forEach((fr, i) => (i ? c.lineTo : c.moveTo).call(c, xOf(i), bottom - ph * fr.d));
-  c.strokeStyle = css.getPropertyValue("--accent"); c.lineWidth = 1.5 * dpr; c.stroke();
-  // deploy ticks
-  for (const d of r.deploys) {
-    c.fillStyle = TROOP_COLORS[d.troop];
-    c.fillRect(xOf(d.frame) - dpr, H - 10 * dpr, 2 * dpr, 8 * dpr);
-  }
-  // playhead
-  c.fillStyle = css.getPropertyValue("--text");
-  c.fillRect(xOf(st.frame) - dpr, 0, 2 * dpr, H);
+  const top = 6 * DPR, bottom = H - 14 * DPR, ph = bottom - top;
+  t.strokeStyle = css.getPropertyValue("--line"); t.lineWidth = DPR; t.setLineDash([4 * DPR, 4 * DPR]);
+  t.beginPath(); t.moveTo(0, bottom - ph * 0.5); t.lineTo(W, bottom - ph * 0.5); t.stroke(); t.setLineDash([]);
+  t.beginPath(); t.moveTo(0, bottom);
+  r.frames.forEach((fr, i) => t.lineTo(xOf(i), bottom - ph * fr.d));
+  t.lineTo(W, bottom); t.closePath(); t.fillStyle = "rgba(245, 201, 58, .18)"; t.fill();
+  t.beginPath(); r.frames.forEach((fr, i) => (i ? t.lineTo : t.moveTo).call(t, xOf(i), bottom - ph * fr.d));
+  t.strokeStyle = css.getPropertyValue("--accent"); t.lineWidth = 1.5 * DPR; t.stroke();
+  for (const d of r.deploys) { t.fillStyle = TROOP_COLORS[d.troop]; t.fillRect(xOf(d.frame) - DPR, H - 10 * DPR, 2 * DPR, 8 * DPR); }
+  t.fillStyle = css.getPropertyValue("--text"); t.fillRect(xOf(st.frame) - DPR, 0, 2 * DPR, H);
 }
-
 function scrubTo(ev) {
   const rect = tl.getBoundingClientRect();
   const p = Math.min(1, Math.max(0, (ev.clientX - rect.left) / rect.width));
@@ -341,53 +786,34 @@ function scrubTo(ev) {
 tl.addEventListener("pointerdown", (e) => { tl.setPointerCapture(e.pointerId); pause(); scrubTo(e); });
 tl.addEventListener("pointermove", (e) => { if (e.buttons) scrubTo(e); });
 
-// ------------------------------------------------------------- panel
-function starsHTML(n) {
-  return [0, 1, 2].map((i) => `<span class="${i < n ? "on" : "off"}">★</span>`).join("");
-}
-
+// ================================================================ panel
 function updatePanel() {
-  const r = st.r, fr = r.frames[st.frame];
-  $("pct").textContent = `${(fr.d * 100).toFixed(0)}%`;
-  $("stars").innerHTML = starsHTML(fr.s);
-  $("time").textContent = `${fr.t.toFixed(1)}s`;
-  const last = r.frames[r.frames.length - 1];
+  const r = st.r, fr = r.frames[st.frame], last = r.frames[r.frames.length - 1], res = r.result;
   $("clock").textContent = `${fr.t.toFixed(1)}s / ${last.t.toFixed(1)}s`;
-  const res = r.result;
   $("final").textContent = `${(res.destruction * 100).toFixed(0)}% · ${res.stars}★ · TH ${res.th_destroyed ? "taken" : "standing"}`;
-
-  const types = r.static.troop_types, army = r.static.army;
-  const deployed = {}, aliveN = {};
+  const types = r.static.troop_types, army = r.static.army, deployed = {}, aliveN = {};
   for (const d of r.deploys) if (d.frame <= st.frame) deployed[d.troop] = (deployed[d.troop] || 0) + 1;
   for (const t of fr.tr) aliveN[types[t[1]]] = (aliveN[types[t[1]]] || 0) + 1;
   $("army").innerHTML = Object.keys(army).map((k) =>
-    `<span class="dot" style="background:${TROOP_COLORS[k]}"></span><span>${k.replace("_", " ")}</span>` +
-    `<b title="alive / deployed / army">${aliveN[k] || 0} / ${deployed[k] || 0} / ${army[k]}</b>`).join("") +
+    `<span class="dot" style="background:${TROOP_COLORS[k]}"></span><span>${NICE(k)}</span>` +
+    `<b>${aliveN[k] || 0} / ${deployed[k] || 0} / ${army[k]}</b>`).join("") +
     `<span></span><span class="hint">alive / deployed / army</span><span></span>`;
-
   let current = -1;
   r._groups.forEach((g, i) => { if (g.frame <= st.frame) current = i; });
-  [...$("log").children].forEach((li, i) => {
-    li.classList.toggle("past", i <= current);
-    li.classList.toggle("current", i === current);
-  });
+  [...$("log").children].forEach((li, i) => { li.classList.toggle("past", i <= current); li.classList.toggle("current", i === current); });
 }
-
 function buildLog() {
   const r = st.r;
+  $("agent").textContent = r.label;
   $("log").innerHTML = r._groups.map((g) =>
     `<li data-frame="${g.frame}"><span class="dot" style="background:${TROOP_COLORS[g.troop]}"></span>` +
-    `<span>${g.t0.toFixed(1)}s</span><span>${g.n}× ${g.troop.replace("_", " ")}</span>` +
-    `<span style="margin-left:auto">(${g.tx}, ${g.ty})</span></li>`).join("") ||
-    `<li>No troops deployed</li>`;
+    `<span>${g.t0.toFixed(1)}s</span><span>${g.n}× ${NICE(g.troop)}</span>` +
+    `<span style="margin-left:auto">(${g.tx}, ${g.ty})</span></li>`).join("") || "<li>No troops deployed</li>";
   [...$("log").children].forEach((li) => li.addEventListener("click", () => { pause(); setFrame(+li.dataset.frame); }));
 }
 
-// ------------------------------------------------------------- playback
-function setFrame(i) {
-  st.frame = Math.max(0, Math.min(st.r.frames.length - 1, i));
-  draw();
-}
+// ================================================================ playback
+function setFrame(i) { st.frame = Math.max(0, Math.min(st.r.frames.length - 1, i)); draw(); }
 function play() {
   if (st.frame >= st.r.frames.length - 1) st.frame = 0;
   st.playing = true; st.last = performance.now(); st.acc = 0;
@@ -399,23 +825,20 @@ function loop(now) {
   st.acc += ((now - st.last) / 1000) * st.speed; st.last = now;
   const tick = st.r.static.tick, steps = Math.floor(st.acc / tick);
   if (steps > 0) {
-    st.acc -= steps * tick;
-    setFrame(st.frame + steps);
+    st.acc -= steps * tick; setFrame(st.frame + steps);
     if (st.frame >= st.r.frames.length - 1) { pause(); return; }
   }
   requestAnimationFrame(loop);
 }
-
 $("play").onclick = () => (st.playing ? pause() : play());
 $("restart").onclick = () => { pause(); setFrame(0); };
 $("back").onclick = () => { pause(); setFrame(st.frame - 1); };
 $("fwd").onclick = () => { pause(); setFrame(st.frame + 1); };
 $("speeds").innerHTML = SPEEDS.map((s) => `<button data-s="${s}">${s}×</button>`).join("");
-function markSpeed() { [...$("speeds").children].forEach((b) => b.classList.toggle("on", +b.dataset.s === st.speed)); }
+const markSpeed = () => [...$("speeds").children].forEach((b) => b.classList.toggle("on", +b.dataset.s === st.speed));
 [...$("speeds").children].forEach((b) => b.addEventListener("click", () => { st.speed = +b.dataset.s; markSpeed(); }));
 markSpeed();
-for (const id of ["t-red", "t-range", "t-shots", "t-targets", "t-drops"]) $(id).addEventListener("change", draw);
-
+for (const id of ["t-red", "t-range", "t-aim", "t-targets", "t-drops"]) $(id).addEventListener("change", draw);
 document.addEventListener("keydown", (e) => {
   if (e.target.tagName === "SELECT" || e.target.tagName === "INPUT") return;
   const big = e.shiftKey ? Math.round(1 / st.r.static.tick) : 1;
@@ -426,25 +849,46 @@ document.addEventListener("keydown", (e) => {
   else if (e.key === "End") { pause(); setFrame(st.r.frames.length - 1); }
 });
 
-// hover tooltip
+// ================================================================ camera + hover
+board.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  const rect = board.getBoundingClientRect(), mx = e.clientX - rect.left, my = e.clientY - rect.top;
+  const old = view.zoom, z = Math.min(4, Math.max(0.6, old * Math.exp(-e.deltaY * 0.0015)));
+  // Keep the point under the cursor fixed while zooming.
+  const cx = rect.width / 2 + view.panX, k = z / old;
+  view.panX = mx - rect.width / 2 - (mx - cx) * k;
+  const oy0 = rect.height / 2 + view.panY;
+  view.panY = my - rect.height / 2 - (my - oy0) * k;
+  view.zoom = z; draw();
+}, { passive: false });
+let drag = null;
+board.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, y: e.clientY, px: view.panX, py: view.panY, moved: false }; board.setPointerCapture(e.pointerId); });
+board.addEventListener("pointerup", () => { drag = null; board.classList.remove("dragging"); });
+board.addEventListener("dblclick", () => { view.zoom = 1; view.panX = view.panY = 0; draw(); });
 const tip = $("tip");
 board.addEventListener("pointermove", (e) => {
-  const r = st.r, rect = board.getBoundingClientRect(), N = r.static.map_size;
-  const mx = ((e.clientX - rect.left) / rect.width) * N, my = ((e.clientY - rect.top) / rect.height) * N;
-  const fr = r.frames[st.frame];
+  if (drag && e.buttons) {
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (Math.abs(dx) + Math.abs(dy) > 3) { drag.moved = true; board.classList.add("dragging"); }
+    view.panX = drag.px + dx; view.panY = drag.py + dy; tip.style.display = "none"; draw(); return;
+  }
+  const r = st.r, rect = board.getBoundingClientRect();
+  const sx = (e.clientX - rect.left) * DPR, sy = (e.clientY - rect.top) * DPR;
+  const fr = r.frames[st.frame], types = r.static.troop_types;
   let text = "";
-  const types = r.static.troop_types;
   for (const t of fr.tr) {
-    if (Math.hypot(t[2] - mx, t[3] - my) < Math.max(0.6, TROOP_RADIUS[types[t[1]]] + 0.2)) {
-      const tgt = t[6] >= 0 ? "breaking a wall" : t[5] >= 0 ? `→ ${r._byId[t[5]].name.replace("_", " ")}` : "";
-      text = `${types[t[1]].replace("_", " ")} · ${(t[4] * 100).toFixed(0)}% hp ${tgt}`; break;
+    const [px, py] = iso(t[2], t[3], 0);
+    if (Math.hypot(px - sx, py - 0.8 * U - sy) < U * 0.7) {
+      const what = t[6] >= 0 ? "breaking a wall" : t[5] >= 0 ? `→ ${NICE(r._byId[t[5]].name)}` : "";
+      text = `${NICE(types[t[1]])} · ${(t[4] * 100).toFixed(0)}% hp ${what}`; break;
     }
   }
-  if (!text) for (const b of r._byId) {
-    if (mx >= b.x && mx < b.x + b.size && my >= b.y && my < b.y + b.size) {
+  if (!text) {
+    const [mx, my] = unIso(sx, sy);
+    for (const b of r._byId) if (mx >= b.x && mx < b.x + b.size && my >= b.y && my < b.y + b.size) {
       const h = hpAt(r, st.frame, b.id);
-      text = `${b.name.replace("_", " ")} (lvl ${b.level}) · ${h > 0 ? (h * 100).toFixed(0) + "% hp" : "destroyed"}`;
-      if (b.category === "defense") text += ` · range ${b.range}${b.min_range ? ` (min ${b.min_range})` : ""}`;
+      text = `${NICE(b.name)} (lvl ${b.level}) · ${h > 0 ? (h * 100).toFixed(0) + "% hp" : "destroyed"}`;
+      if (b.category === "defense") text += ` · range ${b.range}${b.min_range ? ` (blind < ${b.min_range})` : ""}`;
       break;
     }
   }
@@ -454,14 +898,18 @@ board.addEventListener("pointermove", (e) => {
 });
 board.addEventListener("pointerleave", () => (tip.style.display = "none"));
 
-// ------------------------------------------------------------- init
-function load(i) {
-  pause();
-  st.r = prepare(REPLAYS[i]);
-  st.frame = 0;
-  buildLog();
+// ================================================================ init
+function fitCanvases() {
+  DPR = window.devicePixelRatio || 1;
+  const w = board.parentElement.getBoundingClientRect().width;
+  const h = Math.min(w * 0.62, window.innerHeight - 170);
+  board.style.height = h + "px";
+  board.width = Math.round(w * DPR); board.height = Math.round(h * DPR);
+  tl.width = Math.round(tl.getBoundingClientRect().width * DPR); tl.height = Math.round(56 * DPR);
+  ground = null;
   draw();
 }
+function load(i) { pause(); st.r = prepare(REPLAYS[i]); N = st.r.static.map_size; st.frame = 0; buildLog(); draw(); }
 
 if (!REPLAYS || !REPLAYS.length) {
   $("app").innerHTML = '<div class="empty">No replay data. Generate one with <code>uv run python scripts/replay.py</code>.</div>';
@@ -469,10 +917,8 @@ if (!REPLAYS || !REPLAYS.length) {
   $("pick").innerHTML = REPLAYS.map((r, i) =>
     `<option value="${i}">${r.label} — ${(r.result.destruction * 100).toFixed(0)}%, ${r.result.stars}★</option>`).join("");
   $("pick").addEventListener("change", (e) => load(+e.target.value));
-  st.r = prepare(REPLAYS[0]);
-  buildLog();
-  new ResizeObserver(fitCanvases).observe(document.querySelector(".stage"));
-  window.addEventListener("resize", fitCanvases);
+  st.r = prepare(REPLAYS[0]); N = st.r.static.map_size; buildLog();
+  new ResizeObserver(fitCanvases).observe(board.parentElement);
   fitCanvases();
 }
 </script>

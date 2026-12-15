@@ -19,7 +19,8 @@ uv run python scripts/replay.py --agent random --agent models/spatial_th3/final.
 ```
 
 `scripts/replay.py` records attacks tick by tick into `renders/replay.html`, a
-self-contained viewer: play/pause/scrub, step frame by frame, a destruction
+self-contained viewer with an isometric, Clash-style look (original art drawn in
+code, no game assets): play/pause/scrub, zoom/pan, step frame by frame, a destruction
 timeline with deploy markers, a clickable deploy log, and overlays (red zone,
 defense ranges, defense shots, troop targets). Add `:sampled` to a model path to
 sample its actions instead of taking the argmax, and `--fixed-base SEED` to
@@ -91,6 +92,8 @@ Evaluated on 100 bases never seen in training (`scripts/evaluate.py`, seeds 1000
 | flat PPO, 215k steps (stopped) | ~67% | 1.04 | 0% | — |
 | spatial PPO, 1M steps, sampled actions | 70.8% | 1.09 | 0% | 9% |
 | spatial PPO, 1M steps, argmax actions | 49.2% | 0.68 | 2% | 15% |
+| fixed-base PPO, 300k steps, on its own base | 100% | 3.00 | 100% | 100% |
+| fixed-base PPO, 300k steps, on unseen bases (sampled) | 57.0% | 0.96 | 0% | 21% |
 
 What we learned so far:
 - **Flat policy: no learning.** Explained variance stayed around 0. The critic
@@ -101,8 +104,11 @@ What we learned so far:
   *order* (giants → wall breakers → archers → barbarians) but drops everything on
   one cell, which the mortar's splash punishes. Spreading out only happens through
   the policy's randomness. It hasn't learned to spread troops on purpose yet.
-- Open next steps: train longer (5–10M), sanity-check that it can master a single
-  fixed base, reward shaping, curriculum.
+- **Sanity check passed, generalization failed.** Trained on one fixed base
+  (`--fixed-base 7`), the agent 3-stars it every time, so the pipeline can learn.
+  On unseen bases the same agent is *worse* than random: it memorized one layout.
+- Open next steps: train longer (5–10M), reward shaping, curriculum from fixed
+  bases to random ones, more base diversity per batch.
 
 ## Roadmap to a 1:1 attack sim
 
