@@ -93,7 +93,9 @@ afterwards.
 - Adapt the policy and solver to the new troops and spells; add army choice to the solver.
 - Speed: profile training and the sim, vectorize the hot paths.
 - Train a general prior on the realistic bases and use it to warm-start `solve`.
-- Label real screenshots in the editor, train the parser on them, measure M3.
+- Parser on real screenshots with no hand labeling by the user: detect the map
+  grid automatically, seed a few labels by reviewing overlay images, cut building
+  exemplars from those, auto-label the rest, then measure M3.
 
 ## Known limits
 
@@ -104,5 +106,8 @@ afterwards.
   and troop levels, or let it pick one that fits your camps.
 - **Real stats change with game updates.** The reference tables carry a date
   and source so they can be refreshed.
-- **The parser needs real labeled screenshots** to be accurate. Screenshots
-  contain the game's art, so they stay out of the repo (`data/screenshots/`).
+- **The parser needs real screenshots** to be built against. The user only
+  drops raw screenshots into `data/screenshots/`; corners are detected
+  automatically and the few seed labels are made by reviewing overlays, not by
+  hand in the editor. Screenshots contain the game's art, so they stay out of
+  the repo.
