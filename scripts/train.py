@@ -44,13 +44,13 @@ class AttackStatsCallback(BaseCallback):
             self.destruction, self.stars = [], []
 
 
-def make_env(th: int, seed: int, fixed_base: int | None = None):
+def make_env(th: int, seed: int, fixed_base: int | None = None, num_bases: int | None = None):
     def _init():
         layout = None
         if fixed_base is not None:
             # Same layout every episode: a sanity check that the agent can learn at all.
             layout = generate_base(th, np.random.default_rng(fixed_base))
-        env = Monitor(ClashAttackEnv(th_level=th, fixed_layout=layout))
+        env = Monitor(ClashAttackEnv(th_level=th, fixed_layout=layout, base_pool=num_bases))
         env.reset(seed=seed)
         return env
     return _init
@@ -69,11 +69,15 @@ def main():
     p.add_argument("--lr", type=float, default=2.5e-4)
     p.add_argument("--fixed-base", type=int, default=None, metavar="SEED",
                    help="train on one base layout (generated from SEED) instead of random ones")
+    p.add_argument("--num-bases", type=int, default=None, metavar="K",
+                   help="train on a fixed pool of K bases (default: a fresh random base every episode)")
+    p.add_argument("--seed", type=int, default=0, help="random seed for the agent and envs")
     args = p.parse_args()
 
     out = Path("models") / args.name
     out.mkdir(parents=True, exist_ok=True)
-    env = SubprocVecEnv([make_env(args.th, seed=i, fixed_base=args.fixed_base)
+    env = SubprocVecEnv([make_env(args.th, seed=args.seed * 1000 + i, fixed_base=args.fixed_base,
+                                  num_bases=args.num_bases)
                          for i in range(args.n_envs)])
 
     if args.resume:
@@ -100,6 +104,7 @@ def main():
             ent_coef=0.01,        # keep exploring the huge action space
             clip_range=0.2,
             tensorboard_log="runs",
+            seed=args.seed,
             device=args.device,
             verbose=1,
         )

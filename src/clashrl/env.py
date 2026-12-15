@@ -73,6 +73,7 @@ class ClashAttackEnv(gym.Env):
         wait_seconds: float = 1.0,
         star_bonus: float = 0.25,
         fixed_layout: list[Placement] | None = None,
+        base_pool: int | None = None,
         render_mode: str | None = None,
     ):
         super().__init__()
@@ -86,6 +87,10 @@ class ClashAttackEnv(gym.Env):
         self.wait_ticks = int(round(wait_seconds / TICK))
         self.star_bonus = star_bonus
         self.fixed_layout = fixed_layout
+        # Train on a finite set of bases: layouts from seeds 0..base_pool-1.
+        # (Evaluation uses seeds 10000+, so these never overlap.)
+        self.base_pool = base_pool
+        self._pool_cache: dict[int, list[Placement]] = {}
         self.render_mode = render_mode
         self._renderer = None
         # Optional fn(world) called after every sim tick (used by the viewer).
@@ -102,7 +107,15 @@ class ClashAttackEnv(gym.Env):
 
     def reset(self, *, seed: int | None = None, options: dict | None = None):
         super().reset(seed=seed)
-        layout = self.fixed_layout or generate_base(self.th_level, self.np_random)
+        if self.fixed_layout is not None:
+            layout = self.fixed_layout
+        elif self.base_pool:
+            s = int(self.np_random.integers(self.base_pool))
+            if s not in self._pool_cache:
+                self._pool_cache[s] = generate_base(self.th_level, np.random.default_rng(s))
+            layout = self._pool_cache[s]
+        else:
+            layout = generate_base(self.th_level, self.np_random)
         self.world = World(layout, self.army, self.troop_levels,
                            seed=int(self.np_random.integers(1 << 31)))
         self._threat = None

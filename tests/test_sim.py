@@ -85,3 +85,12 @@ def test_layouts_are_json_serializable(tmp_path):
     layout = generate_base(3, np.random.default_rng(0))
     save_layout(layout, tmp_path / "base.json")
     assert load_layout(tmp_path / "base.json") == layout
+
+
+def test_base_pool_only_uses_pool_layouts():
+    env = ClashAttackEnv(base_pool=3)
+    seen = set()
+    for i in range(30):
+        env.reset(seed=i)
+        seen.add(tuple((b.stats.name, b.x, b.y) for b in env.world.buildings))
+    assert len(seen) == 3
