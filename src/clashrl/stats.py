@@ -122,6 +122,7 @@ class Mechanics:
     search_interval: float
     retarget_delay_min: float
     retarget_delay_max: float
+    forget_target_time: float
     # [walls]
     wall_cost_base: float
     wall_cost_health: float
@@ -129,6 +130,7 @@ class Mechanics:
     wall_selected_discount: float
     wall_selected_time: float
     wall_cost_refresh: float
+    wall_research_delay_max: float
     # [wall_cost_mult]: unit name -> multiplier
     wall_cost_mult: tuple[tuple[str, float], ...]
     # [wall_breaker]
@@ -175,12 +177,14 @@ def mechanics() -> Mechanics:
         search_interval=float(tgt["search_interval"]),
         retarget_delay_min=float(tgt["retarget_delay_min"]),
         retarget_delay_max=float(tgt["retarget_delay_max"]),
+        forget_target_time=float(tgt["forget_target_time"]),
         wall_cost_base=float(walls["cost_base"]),
         wall_cost_health=float(walls["cost_health"]),
         wall_cost_random=float(walls["cost_random"]),
         wall_selected_discount=float(walls["selected_discount"]),
         wall_selected_time=float(walls["selected_time"]),
         wall_cost_refresh=float(walls["cost_refresh"]),
+        wall_research_delay_max=float(walls["research_delay_max"]),
         wall_cost_mult=tuple((n, float(v)) for n, v in raw.get("wall_cost_mult", {}).items()),
         wb_smart_radius=float(wb["smart_radius"]),
         wb_smart_count=int(wb["smart_count"]),

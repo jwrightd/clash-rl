@@ -26,6 +26,11 @@ search_interval = 0.5
 # time between these two before it looks for the next one.
 retarget_delay_min = 0.2
 retarget_delay_max = 1.0
+# TGT-7 [likely]: a troop keeps its target until it is destroyed, except that
+# after this long without getting into range it searches again. This is the only
+# way a walking troop notices a new gap or a newly exposed building. Game data
+# FORGET_TARGET_TIME = 6000.
+forget_target_time = 6.0
 
 [walls]
 # PATH-2 / PATH-3 [likely]: what crossing one wall piece costs the path search, in
@@ -44,6 +49,11 @@ cost_random = 2.55
 # Game data SELECTED_WALL_TIME = 4000.
 selected_discount = 0.25
 selected_time = 4.0
+# PATH-5 [likely]: when any wall piece is destroyed, every troop that is breaking
+# (or walking up to) a wall drops it and searches again after a random time
+# between 0 and this. That is how a group hammering different pieces all pours
+# through the first hole. Wall breakers are not affected (PATH-7).
+research_delay_max = 0.8
 # [sim]: paths are searched again with the new wall costs once a piece has lost
 # this fraction of its full health since its cost was last looked at (and always
 # when a piece is selected, a selection runs out, or anything is destroyed).

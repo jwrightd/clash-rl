@@ -229,6 +229,7 @@ class World:
         self.mechanics = m = mechanics or stats.mechanics()
         self._wall_refresh = m.wall_cost_refresh
         self._search_interval = m.search_interval
+        self._forget_time = m.forget_target_time
         self._list_size = m.target_list_size
         self._wall_path_penalty = m.wall_path_penalty
         self.time = 0.0
@@ -813,22 +814,14 @@ class World:
             target = t.target
             wall = t.blocking_wall
             if target.hp <= 0 or (wall is not None and wall.hp <= 0):
-                if wall is not None and st.targets == "walls":
-                    # PATH-7: a wall breaker's real target is its wall piece. It
-                    # carries on when the building behind is destroyed and only
-                    # looks again when the piece itself is gone.
-                    gone = wall.hp <= 0
-                else:
-                    gone = target.hp <= 0
-                if gone:
+                # PATH-7: a wall breaker's real target is its wall piece. It
+                # carries on when the building behind is destroyed and only
+                # looks again when the piece itself is gone.
+                if wall is None or wall.hp <= 0 or st.targets != "walls":
                     # U-9: a short idle pause after the target is destroyed.
                     m = self.mechanics
                     self._search_after(t, self._rnd.uniform(m.retarget_delay_min, m.retarget_delay_max))
                     return
-                if wall.hp <= 0:
-                    # The wall in the way is gone: plan the rest of the walk.
-                    self._route(t, target)
-                    wall = t.blocking_wall
 
         # In range of what it is after (the wall in the way, else the target)?
         victim = wall or target
@@ -864,6 +857,15 @@ class World:
             t.cooldown = st.attack_speed
             return
         t.engaged = None
+
+        if self.time - t.last_search >= self._forget_time and st.targets != "walls":
+            # TGT-7: this long on the way without getting into range: look again.
+            self._search(t)
+            target = t.target
+            if target is None:
+                t.search_at = self.time + self._search_interval
+                return
+            victim = t.blocking_wall or target
 
         if st.flying:
             self._step_toward(t, target.cx, target.cy, st.speed * TICK)
@@ -1018,6 +1020,13 @@ class World:
         if b.is_wall:
             self._terrain_version += 1
             self._walls.remove(b)
+            # PATH-5: every troop that is after a wall drops it and looks again
+            # shortly, so a group pours through the first hole. Wall breakers
+            # keep their piece (PATH-7).
+            delay = self.mechanics.wall_research_delay_max
+            for t in self._ground:
+                if t.blocking_wall is not None and t.hp > 0 and t.stats.targets != "walls":
+                    self._search_after(t, self._rnd.uniform(0.0, delay))
         else:
             self.destroyed_scored += 1
             self._scored.remove(b)

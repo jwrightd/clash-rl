@@ -198,6 +198,48 @@ def test_barbarian_destroys_undefended_hut():
     assert w.destruction == 1.0 and w.done
 
 
+# ------------------------------------------------------- looking again
+
+def test_wall_attackers_pour_through_the_first_hole():
+    # PATH-5: when any wall piece goes down, troops breaking other pieces drop
+    # theirs and search again within 0.8 s.
+    layout = [Placement("builder_hut", 20, 20)] + wall_ring(18, 18, 23, 23, level=5)
+    w = World(layout, {"barbarian": 2})
+    left = spawn(w, "barbarian", 15.5, 20.5)
+    right = spawn(w, "barbarian", 26.5, 21.5)
+    w.run(3)
+    a, b = left.blocking_wall, right.blocking_wall
+    assert a.x == 18 and b.x == 23 and a.hp < 1200 and b.hp < 1200
+    w._damage_building(a, 1e9)                    # the left piece falls
+    hp = b.hp
+    w.run(1.5)
+    assert right.blocking_wall is None and left.blocking_wall is None
+    w.run(20)
+    assert b.hp >= hp - 9                         # at most the swing already under way
+    assert right.x < 22                           # it went round and in through the hole
+    assert sum(not x.alive for x in w.buildings[1:]) == 1
+    assert w.buildings[0].hp < 250
+
+
+def test_walking_troop_looks_again_after_six_seconds():
+    # TGT-7: a troop on its way does not switch to a building that became
+    # reachable, until 6 s have passed without it getting into range.
+    layout = [Placement("builder_hut", 24, 20), Placement("builder_hut", 4, 20)]
+    layout += wall_ring(2, 18, 7, 23) + wall_ring(1, 17, 8, 24)
+    w = World(layout, {"barbarian": 1})
+    barb = spawn(w, "barbarian", 9.5, 20.5)
+    barb.stats = replace(barb.stats, speed=0.5)
+    far, near = w.buildings[:2]
+    w.step()
+    assert barb.target is far                     # two walls in the way of the near one
+    for wall in w.buildings[2:]:
+        w._damage_building(wall, 1e9)
+    w.run(5.7)
+    assert barb.target is far and barb.x > 9.5    # still walking to its first choice
+    w.run(0.4)
+    assert barb.target is near
+
+
 # -------------------------------------------------------------- target choice
 
 def walled_and_open_huts():
