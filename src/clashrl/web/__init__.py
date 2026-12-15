@@ -18,7 +18,6 @@ from .. import stats
 WEB_DIR = Path(__file__).parent
 EDITOR_TEMPLATE = WEB_DIR.parent / "editor.html"
 EDITOR_DATA_PLACEHOLDER = "/*__EDITOR_DATA__*/null"
-MAP_SIZE = 44
 
 # `/*__INLINE:iso.js__*/` in a template is replaced by that file's content.
 _INLINE = re.compile(r"/\*__INLINE:([\w.\-]+)__\*/")
@@ -37,10 +36,21 @@ def embed_json(data) -> str:
 
 
 def _building_names() -> list[str]:
+    """Names in the building table, however the stats module exposes them."""
     names = getattr(stats, "building_names", None)
     if callable(names):
         return list(names())
-    return list(stats._load("buildings.toml").keys())
+    load = getattr(stats, "_load", None)
+    if callable(load):
+        try:
+            return list(load("buildings.toml").keys())
+        except Exception:
+            pass
+    import tomllib
+
+    data_dir = Path(getattr(stats, "DATA_DIR", Path(stats.__file__).parent / "data"))
+    with open(data_dir / "buildings.toml", "rb") as f:
+        return list(tomllib.load(f).keys())
 
 
 def building_catalog() -> list[dict]:
@@ -89,9 +99,17 @@ def _plain_layout(layout) -> list[dict]:
     return out
 
 
+def _map_size() -> int:
+    try:
+        from ..world import MAP_SIZE
+        return int(MAP_SIZE)
+    except Exception:
+        return 44
+
+
 def editor_data(layout=None, layout_name: str | None = None) -> dict:
     data = {
-        "map_size": MAP_SIZE,
+        "map_size": _map_size(),
         "catalog": building_catalog(),
         "caps": caps_by_town_hall(),
         "layout": None,
@@ -106,13 +124,16 @@ def editor_data(layout=None, layout_name: str | None = None) -> dict:
     return data
 
 
-def build_editor(out: str | Path, layout=None, layout_name: str | None = None) -> Path:
-    """Write the self-contained editor page. `layout` (optional) is preloaded."""
+def render_editor(data: dict) -> str:
+    """The editor page as a string, with the shared code and `data` inlined."""
     html = EDITOR_TEMPLATE.read_text()
     assert EDITOR_DATA_PLACEHOLDER in html
-    html = inline_shared(html)
-    html = html.replace(EDITOR_DATA_PLACEHOLDER, embed_json(editor_data(layout, layout_name)))
+    return inline_shared(html).replace(EDITOR_DATA_PLACEHOLDER, embed_json(data))
+
+
+def build_editor(out: str | Path, layout=None, layout_name: str | None = None) -> Path:
+    """Write the self-contained editor page. `layout` (optional) is preloaded."""
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(html)
+    out.write_text(render_editor(editor_data(layout, layout_name)))
     return out

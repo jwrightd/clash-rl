@@ -54,22 +54,23 @@ const CATEGORY_PAL = { town_hall: P.cream, defense: pal("#9aa3b5"), trap: pal("#
 
 const TROOP_COLORS = { barbarian: "#f5c93a", archer: "#ee5cb6", giant: "#f08c32", wall_breaker: "#e8e8e8",
   goblin: "#6fce4a", balloon: "#e2483d", wizard: "#5c8df0" };
+// Troops this file has no color for get the next unused one, in order of first use.
 const _EXTRA_COLORS = ["#4fc3f7", "#b39ddb", "#ff8a65", "#4db6ac", "#fff176", "#a1887f", "#90caf9", "#c5e1a5"];
+const _assignedColors = new Map();
 function troopColor(name) {
   if (TROOP_COLORS[name]) return TROOP_COLORS[name];
-  let h = 0;
-  for (const ch of String(name)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return _EXTRA_COLORS[h % _EXTRA_COLORS.length];
+  if (!_assignedColors.has(name)) _assignedColors.set(name, _EXTRA_COLORS[_assignedColors.size % _EXTRA_COLORS.length]);
+  return _assignedColors.get(name);
 }
 
 // ================================================================ projection
 // Tile (x, y, z) -> screen. x grows right-down, y grows left-down, z is up
 // (in half-tile units). This is the classic 2:1 isometric diamond.
-// `fit` also shrinks the map so its full height fits the canvas (the editor
-// uses it; the viewer keeps its width-based scale).
+// `fit` sizes the map to fill the canvas in both directions (the editor uses
+// it; the viewer keeps its width-based scale).
 function layoutView(fit = false) {
   let base = board.width / (N + 6);
-  if (fit) base = Math.min(base, (2 * board.height) / (N + 5));
+  if (fit) base = Math.min(board.width / (N + 3), (2 * board.height) / (N + 5));
   TW = base * view.zoom; TH = TW / 2; U = TW;
   OX = board.width / 2 + view.panX * DPR;
   OY = board.height / 2 - (N * TH) / 2 + view.panY * DPR + TH * 1.5;
@@ -470,7 +471,7 @@ function genericBuilding(b) {
     top = h + 0.45;
   }
   const [lx, ly] = iso(x + s / 2, y + s / 2, top);
-  const size = U * Math.min(0.85, 0.2 + 0.2 * s);
+  const size = U * Math.min(0.62, 0.16 + 0.15 * s);
   if (size >= 5) outlinedText(shortLabel(b.name), lx, ly, size, "center", cat === "trap" ? "#ffd6ff" : "#fff");
 }
 

@@ -23,6 +23,16 @@ Replay format (all additions so far are optional keys, old replays still load):
 The recorder only relies on the long-standing parts of the sim (World.buildings /
 troops / time / destruction / stars and the basic Building and Troop fields);
 everything else is read with a default, so new sim features do not break it.
+
+Two ways to record:
+
+    replay = record_episode(env, agent, seed, label)      # an agent playing the env
+
+    rec = Recorder(world)                                  # or any World you drive yourself
+    rec(world)                                             #   frame 0, then once after every world.step()
+    replay = rec.replay(label)
+
+    write_viewer([replay, ...], "renders/replay.html")
 """
 
 from __future__ import annotations
@@ -66,8 +76,11 @@ def _flying(stats) -> bool:
     return any(bool(getattr(stats, k, False)) for k in _FLYING_FLAGS)
 
 
-def _static(w, troop_types: list[str], troop_info: dict) -> dict:
+def _static(w, troop_types: list[str] | None = None, troop_info: dict | None = None) -> dict:
     from .world import MAP_SIZE, TICK
+
+    if troop_types is None:
+        troop_types = _env_troop_types()
 
     buildings = []
     for b in w.buildings:
@@ -89,20 +102,22 @@ def _static(w, troop_types: list[str], troop_info: dict) -> dict:
         "map_size": MAP_SIZE,
         "tick": TICK,
         "troop_types": list(troop_types),
-        "troop_info": troop_info,
+        "troop_info": troop_info or {},
         "buildings": buildings,
         "army": {str(k): int(v) for k, v in army.items()},
     }
 
 
-class _Recorder:
+class Recorder:
+    """Call it with the world once per tick; it collects the frames of a replay."""
+
     def __init__(self, w, troop_types: list[str] | None = None):
         self.w = w
         self.frames: list[dict] = []
         self.deploys: list[dict] = []
         # Type names by index. Starts from the env's list (so indices match
         # older replays) and grows when the sim fields a troop it did not list.
-        self.troop_types: list[str] = list(troop_types or [])
+        self.troop_types: list[str] = list(_env_troop_types() if troop_types is None else troop_types)
         self.troop_info: dict[str, dict] = {}
         self._hp: dict[int, float] = {}
         self._n_troops = 0
@@ -189,6 +204,27 @@ class _Recorder:
         })
 
 
+    def replay(self, label: str, seed: int = 0, result: dict | None = None) -> dict:
+        """Everything recorded so far as a replay dict (see the module docstring)."""
+        w = self.w
+        res = {
+            "destruction": float(w.destruction), "stars": int(w.stars),
+            "th_destroyed": bool(getattr(w, "town_hall_destroyed", False)), "time": float(w.time),
+        }
+        res.update(result or {})
+        return {
+            "label": label,
+            "seed": seed,
+            "static": _static(w, self.troop_types, self.troop_info),
+            "frames": self.frames,
+            "deploys": self.deploys,
+            "result": res,
+        }
+
+
+_Recorder = Recorder  # the name it had before it was public
+
+
 def _env_troop_types() -> list[str]:
     try:
         from . import env as env_module
@@ -202,9 +238,8 @@ def record_episode(env, agent, seed: int, label: str) -> dict:
     env.reset(seed=seed)
     if hasattr(agent, "_waits"):
         agent._waits, agent._phase_done = 0, False
-    w = env.world
-    rec = _Recorder(w, _env_troop_types())
-    rec(w)  # frame 0: before anything happens
+    rec = Recorder(env.world)
+    rec(env.world)  # frame 0: before anything happens
     env.on_tick = rec
     info: dict = {}
     try:
@@ -214,21 +249,11 @@ def record_episode(env, agent, seed: int, label: str) -> dict:
             done = bool(terminated or truncated)
     finally:
         env.on_tick = None
-    w = env.world
-    town_hall_down = info.get("th_destroyed", getattr(w, "town_hall_destroyed", False))
-    return {
-        "label": label,
-        "seed": seed,
-        "static": _static(w, rec.troop_types, rec.troop_info),
-        "frames": rec.frames,
-        "deploys": rec.deploys,
-        "result": {
-            "destruction": float(info.get("destruction", w.destruction)),
-            "stars": int(info.get("stars", w.stars)),
-            "th_destroyed": bool(town_hall_down),
-            "time": float(info.get("time", w.time)),
-        },
-    }
+    result = {}
+    for key, cast in (("destruction", float), ("stars", int), ("th_destroyed", bool), ("time", float)):
+        if key in info:
+            result[key] = cast(info[key])
+    return rec.replay(label, seed, result)
 
 
 def render_viewer(replays: list[dict]) -> str:
