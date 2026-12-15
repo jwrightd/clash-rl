@@ -102,62 +102,115 @@ function countByName(items) {
   return n;
 }
 
-// Check a layout. `caps` is {name: max count} for the chosen town hall level,
-// or null when caps are unknown. Returns {issues, bad, counts}: each issue is
-// {kind, severity: "error" | "warning", msg, idx: [item indices]}, and `bad`
-// maps an item index to the worst severity that touches it.
-function validateLayout(items, catalog, caps, n, capLabel = "") {
+// Town hall level a layout is checked as: the level of its town hall when it
+// has exactly one, else null (the same rule as clashrl.layouts.validate_layout).
+function inferTownHall(items) {
+  const levels = items.filter((it) => it.name === "town_hall").map((it) => it.level);
+  return levels.length === 1 ? levels[0] : null;
+}
+
+// Check a layout the way clashrl.layouts.validate_layout does: same checks,
+// one issue here for every problem it reports (a test runs both on the same
+// layouts). `rules` carries the per-town-hall tables the page was built with:
+//   th      town hall level to check as, or null to take it from the layout
+//   caps    {th: {name: max count}}      (null = caps unknown: not checked)
+//   levels  {th: {name: max level}}      (0 = not available at that level)
+//   sizes   {name: size} for real buildings that are not in the catalog
+//   noCaps  true = skip the per-town-hall checks (counts and levels)
+// Returns {issues, bad, counts, th}: each issue is {kind, severity, msg, idx:
+// [item indices]}, `bad` maps an item index to the worst severity touching it,
+// `th` is the level the counts were checked against (null = none).
+// Kinds: town_hall, th_range, th_mismatch, unknown, bounds, overlap, cap,
+// level_low, level_sim, level_th.
+function validateLayout(items, catalog, n, rules = {}) {
   const issues = [], bad = new Map();
-  const add = (kind, severity, msg, idx) => {
+  const add = (kind, msg, idx, severity = "error") => {
     issues.push({ kind, severity, msg, idx });
     for (const i of idx) if (severity === "error" || !bad.has(i)) bad.set(i, severity);
   };
   const at = (it) => `(${it.x}, ${it.y})`;
   const nice = (s) => String(s).replace(/_/g, " ");
+  const caps = rules.caps || null, levels = rules.levels || null, sizes = rules.sizes || {};
+  const where = (pred) => { const idx = []; items.forEach((it, i) => { if (pred(it)) idx.push(i); }); return idx; };
+  const counts = countByName(items);
 
-  const occ = new Int32Array(n * n).fill(-1), pairs = new Set();
+  // Town hall, and the level everything else is checked against.
+  const halls = where((it) => it.name === "town_hall");
+  if (!halls.length) add("town_hall", "no town hall", []);
+  else if (halls.length > 1) add("town_hall", `${halls.length} town halls (a base has exactly one)`, halls.slice(1));
+  let th = null;
+  const known = (lv) => !!caps && Object.prototype.hasOwnProperty.call(caps, String(lv));
+  if (rules.th == null) {
+    th = halls.length === 1 ? items[halls[0]].level : null;
+    if (th !== null && caps && !known(th)) {
+      const ths = Object.keys(caps).map(Number);
+      add("th_range", `town hall level ${th} is outside ${Math.min(...ths)}..${Math.max(...ths)}; caps not checked`, halls);
+      th = null;
+    }
+  } else {
+    th = Number(rules.th);
+    for (const i of halls) if (items[i].level !== th)
+      add("th_mismatch", `town hall is level ${items[i].level} but the layout is being checked as TH${th}`, [i]);
+  }
+  if (rules.noCaps || !caps || !known(th)) th = null;
+
+  // Names the simulator does not know.
+  const anyCaps = caps ? Object.values(caps) : [];
+  for (const name of Object.keys(counts).filter((k) => !catalog[k]).sort()) {
+    const real = anyCaps.some((row) => Object.prototype.hasOwnProperty.call(row, name));
+    add("unknown", real ? `${nice(name)} is a real building the simulator does not model yet` : `unknown building '${name}'`,
+      where((it) => it.name === name));
+  }
+
+  // Bounds and overlaps. Traps are 1x1 entries like any other: nothing may
+  // share a tile with them, but they may sit right next to a building.
+  const owner = new Int32Array(n * n).fill(-1);
   items.forEach((it, i) => {
-    const info = catalog[it.name], s = sizeOf(it, catalog);
-    if (!info) add("unknown", "warning", `${nice(it.name)} at ${at(it)} is not in the simulator's catalog`, [i]);
-    else if (it.level < 1 || it.level > info.max_level)
-      add("level", "warning", `${nice(it.name)} at ${at(it)} has level ${it.level} (the catalog has 1-${info.max_level})`, [i]);
-    if (it.x < 0 || it.y < 0 || it.x + s > n || it.y + s > n)
-      add("bounds", "error", `${nice(it.name)} at ${at(it)} is off the map`, [i]);
-    for (let x = Math.max(0, it.x); x < Math.min(n, it.x + s); x++)
-      for (let y = Math.max(0, it.y); y < Math.min(n, it.y + s); y++) {
-        const j = occ[x * n + y];
-        if (j === -1) { occ[x * n + y] = i; continue; }
-        const key = j * items.length + i;
-        if (pairs.has(key)) continue;
-        pairs.add(key);
-        add("overlap", "error", `${nice(it.name)} at ${at(it)} overlaps ${nice(items[j].name)} at ${at(items[j])}`, [j, i]);
-      }
+    const s = catalog[it.name] ? catalog[it.name].size : sizes[it.name];
+    if (!s) return;   // unknown footprint: already reported by name
+    if (it.x < 0 || it.y < 0 || it.x + s > n || it.y + s > n) {
+      add("bounds", `${nice(it.name)} at ${at(it)} is off the ${n}x${n} map`, [i]);
+      return;
+    }
+    const hit = new Set();
+    for (let x = it.x; x < it.x + s; x++) for (let y = it.y; y < it.y + s; y++) {
+      const j = owner[x * n + y];
+      if (j >= 0) hit.add(j);
+      owner[x * n + y] = i;
+    }
+    for (const j of [...hit].sort((p, q) => p - q))
+      add("overlap", `${nice(it.name)} at ${at(it)} overlaps ${nice(items[j].name)} at ${at(items[j])}`, [j, i]);
   });
 
-  const counts = countByName(items);
-  if (caps) {
-    const where = capLabel ? ` at ${capLabel}` : "";
-    for (const name of Object.keys(counts)) {
-      const cap = caps[name], have = counts[name];
-      if (cap !== undefined && have <= cap) continue;
+  // Counts against the caps of the town hall level.
+  if (th !== null) {
+    const row = caps[String(th)];
+    for (const name of Object.keys(counts).sort()) {
+      if (name === "town_hall" || !Object.prototype.hasOwnProperty.call(row, name)) continue;
+      const cap = row[name], have = counts[name];
+      if (have <= cap) continue;
       // The extra ones (in placement order) are the ones flagged.
-      const idx = [];
-      items.forEach((it, i) => { if (it.name === name) idx.push(i); });
-      if (cap === undefined) add("cap", "warning", `${nice(name)} has no cap${where} (not available?)`, idx);
-      else add("cap", "warning", `${nice(name)}: ${have} placed, cap is ${cap}${where}`, idx.slice(cap));
+      add("cap", `${have} x ${nice(name)}: TH${th} ${cap === 0 ? "has none" : `allows ${cap}`}`, where((it) => it.name === name).slice(cap));
     }
   }
-  if (items.length && catalog.town_hall && !caps) {
-    const th = counts.town_hall || 0;
-    if (th > 1) {
-      const idx = [];
-      items.forEach((it, i) => { if (it.name === "town_hall") idx.push(i); });
-      add("cap", "warning", `town hall: ${th} placed, a base has one`, idx.slice(1));
+
+  // Levels: one issue per (building, level).
+  const seen = new Set();
+  for (const it of items) {
+    const key = `${it.name}:${it.level}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const idx = where((q) => q.name === it.name && q.level === it.level);
+    if (it.level < 1) { add("level_low", `${nice(it.name)} at ${at(it)} has level ${it.level} (levels start at 1)`, idx); continue; }
+    const info = catalog[it.name];
+    if (info && it.level > info.max_level)
+      add("level_sim", `${nice(it.name)} level ${it.level}: the simulator only has data up to level ${info.max_level}`, idx);
+    if (th !== null && it.name !== "town_hall" && levels && levels[String(th)]) {
+      const top = levels[String(th)][it.name];
+      if (top && it.level > top) add("level_th", `${nice(it.name)} level ${it.level}: TH${th} allows at most level ${top}`, idx);
     }
   }
-  if (items.length && catalog.town_hall && !counts.town_hall)
-    add("missing", "warning", "no town hall placed", []);
-  return { issues, bad, counts };
+  return { issues, bad, counts, th };
 }
 
 // Tiles on the straight line between two tiles (inclusive): drag-painting walls.
@@ -177,5 +230,5 @@ function lineTiles(x0, y0, x1, y1) {
 
 if (typeof module !== "undefined" && module.exports) {
   module.exports = { solveLinear, homography, applyH, invertH, mapHomography, cornerTiles, CORNER_NAMES,
-    sizeOf, parseLayoutJSON, serializeLayout, makeLabel, countByName, validateLayout, lineTiles };
+    sizeOf, parseLayoutJSON, serializeLayout, makeLabel, countByName, inferTownHall, validateLayout, lineTiles };
 }

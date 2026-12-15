@@ -47,11 +47,13 @@ aside { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
   margin: 0 0 8px; font-weight: 600; }
 .kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; color: var(--muted); }
 .kv b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
-.troops { display: grid; grid-template-columns: 14px 1fr auto; gap: 4px 8px; align-items: center; }
+.troops { display: grid; grid-template-columns: 22px 1fr auto; gap: 3px 8px; align-items: center; }
+.uicon { width: 22px; height: 22px; display: block; flex: none; }
 .dot { width: 12px; height: 12px; border-radius: 50%; border: 1px solid #0006; flex: none; }
 .toggles label { display: flex; align-items: center; gap: 8px; padding: 2px 0; cursor: pointer; }
+.toggles label .hint { margin-left: auto; }
 #log { max-height: 240px; overflow: auto; margin: 0; padding: 0; list-style: none; }
-#log li { display: flex; gap: 8px; align-items: center; padding: 4px 6px; border-radius: 6px;
+#log li { display: flex; gap: 8px; align-items: center; padding: 2px 6px; border-radius: 6px;
   cursor: pointer; color: var(--muted); font-variant-numeric: tabular-nums; }
 #log li:hover { background: var(--panel-2); }
 #log li.past { color: var(--text); }
@@ -99,9 +101,10 @@ aside { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
       <label><input type="checkbox" id="t-aim"> Defense aim lines</label>
       <label><input type="checkbox" id="t-targets"> Troop targets</label>
       <label><input type="checkbox" id="t-drops" checked> Deploy spots</label>
+      <label title="Traps are hidden from the attacker until something sets them off"><input type="checkbox" id="t-traps"> Show traps <span class="hint" id="trap-count"></span></label>
     </div>
     <div class="card">
-      <h2>Deploys <span class="hint">· click to jump</span></h2>
+      <h2>Deploys and spells <span class="hint">· click to jump</span></h2>
       <ul id="log"></ul>
     </div>
     <p class="hint">Space play/pause · ←/→ step (Shift: 1 s) · Home/End<br>
@@ -113,31 +116,165 @@ aside { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 /*__INLINE:iso.js__*/
 </script>
 <script>
+/*__INLINE:replay_logic.js__*/
+</script>
+<script>
 const REPLAYS = /*__REPLAY_DATA__*/null;
 
 // The projection, primitives, ground and building/troop art come from the
-// shared drawing code inlined above (clashrl/web/iso.js).
+// shared drawing code inlined above (clashrl/web/iso.js); the tables this page
+// draws from are built by prepareReplay (clashrl/web/replay_logic.js).
 
 // ================================================================ setup
 const $ = (id) => document.getElementById(id);
 useCanvas($("board"));
 const tl = $("timeline"), tctx = tl.getContext("2d");
 const SPEEDS = [0.5, 1, 2, 4, 8];
+const TRAP_COLOR = "#e07be8";
 
 const st = { r: null, frame: 0, playing: false, speed: 2, acc: 0, last: 0 };
 
+// Height of a flying troop this frame (a slow bob, different for each one).
+const flyLift = (id) => FLY_Z + Math.sin(animFrame * 0.22 + id * 1.7) * 0.12;
+const lw = (k) => Math.max(1, U * k);
+function line(x0, y0, x1, y1, color, width) {
+  c.strokeStyle = color; c.lineWidth = width;
+  c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+}
+
+// ================================================================ effect pieces
+// A blast on the ground (z = 0) or in the air: fire, a shock ring out to
+// `radius` tiles and smoke. p runs 0..1 over its life.
+function blast(x, y, z, radius, p, rgb = "255, 140, 40") {
+  const grow = 0.3 + 0.7 * Math.min(1, p * 1.6);
+  c.lineWidth = lw(0.07);
+  groundEllipse(x, y, radius * grow, `rgba(${rgb}, ${0.45 * (1 - p)})`, `rgba(255, 235, 170, ${0.9 * (1 - p)})`, z);
+  const [sx, sy] = iso(x, y, z + 0.4 + p * 1.4), R = U * Math.min(radius, 2.2);
+  circle(sx, sy, R * (0.35 + p * 0.5), `rgba(255, 225, 110, ${0.85 * (1 - p)})`);
+  circle(sx, sy - R * 0.25, R * (0.25 + p * 0.7), `rgba(80, 72, 64, ${0.5 * (1 - p)})`);
+}
+function puff(x, y, z, p, rgb = "235, 225, 215", size = 0.3) {
+  const [sx, sy] = iso(x, y, z + p * 1.2);
+  circle(sx, sy, U * (size + p * 0.35), `rgba(${rgb}, ${0.6 * (1 - p)})`);
+}
+function star4(x, y, R, color) {
+  c.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4, rr = i % 2 ? R * 0.38 : R;
+    c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+  }
+  c.closePath(); c.fillStyle = color; c.fill();
+}
+// A small dark bomb falling from (x0, y0, z0) to the ground at (x1, y1).
+function fallingBomb(x0, y0, z0, x1, y1, p) {
+  const [sx, sy] = iso(lerp(x0, x1, p), lerp(y0, y1, p), lerp(z0, 0.3, p * p));
+  circle(sx, sy, U * 0.16, "#1d1d22", "#000");
+  circle(sx - U * 0.05, sy - U * 0.05, U * 0.045, "#8a8a92");
+}
+
+// One lightning strike: storm cloud, forked bolt, flash, and a ring at its radius.
+function drawLightning(s, age, seed) {
+  if (age > 12) return;
+  const R = s.radius || 2, p = age / 12;
+  c.lineWidth = lw(0.09);
+  groundEllipse(s.x, s.y, R, `rgba(150, 215, 255, ${0.38 * (1 - p)})`, `rgba(200, 238, 255, ${0.95 * (1 - p)})`);
+  const SKY = 15, [gx, gy] = iso(s.x, s.y, 0), [tx, ty] = iso(s.x, s.y, SKY);
+  if (age <= 5) {
+    // The bolt flickers: a new shape every other tick.
+    const rand = rng(seed * 131 + (age >> 1) * 17 + 5), segs = 9, pts = [[tx, ty]];
+    for (let i = 1; i < segs; i++) {
+      const q = i / segs;
+      pts.push([lerp(tx, gx, q) + (rand() - 0.5) * U * 1.7 * (1 - q * 0.4), lerp(ty, gy, q)]);
+    }
+    pts.push([gx, gy]);
+    const fork = 3 + Math.floor(rand() * 3), fx = pts[fork][0], fy = pts[fork][1];
+    const side = rand() < 0.5 ? -1 : 1;
+    const branch = [[fx, fy], [fx + side * U * 0.9, fy + U * 0.9], [fx + side * U * 1.1, fy + U * 1.9], [fx + side * U * 1.9, fy + U * 2.6]];
+    const fade = age <= 2 ? 1 : 1 - (age - 2) / 4;
+    c.lineJoin = "round"; c.lineCap = "round";
+    for (const [width, color] of [[0.75, `rgba(110, 180, 255, ${0.35 * fade})`], [0.3, `rgba(200, 235, 255, ${0.85 * fade})`],
+                                  [0.11, `rgba(255, 255, 255, ${fade})`]]) {
+      c.strokeStyle = color; c.lineWidth = lw(width);
+      c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke();
+      c.lineWidth = lw(width * 0.6);
+      c.beginPath(); branch.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke();
+    }
+    c.lineCap = "butt";
+    circle(gx, gy - U * 0.3, U * (1.3 - age * 0.15), `rgba(255, 255, 255, ${0.8 * fade})`);
+  }
+  // Sparks crackling inside the radius.
+  const rand = rng(seed * 977 + age * 31 + 1);
+  for (let i = 0; i < 5; i++) {
+    const a = rand() * Math.PI * 2, d = rand() * R * 0.9;
+    const [sx, sy] = iso(s.x + Math.cos(a) * d, s.y + Math.sin(a) * d, 0.3 + rand() * 1.5);
+    boltGlyph(sx, sy, U * 0.28, `rgba(255, 250, 190, ${1 - p})`, null);
+  }
+  // The cloud it came from.
+  const fadeCloud = Math.min(1, (12 - age) / 6);
+  for (const [dx, dy, r] of [[-0.9, 0.1, 0.8], [0, -0.15, 1.05], [0.95, 0.12, 0.75], [0.3, 0.3, 0.7]])
+    circle(tx + dx * U, ty + dy * U, r * U, `rgba(${age <= 2 ? "150, 160, 190" : "70, 76, 96"}, ${0.8 * fadeCloud})`);
+}
+
+// A shot in flight, drawn where the sim says it is. `kind` is what fired it.
+function drawShot(r, fr, p) {
+  const [, x, y, tx, ty, kind] = p;
+  const q = shotProgress(r, p), start = r._projStart.get(p[0]) || [x, y];
+  // Height: from the muzzle down (or up) to the target; a mortar shell is lobbed.
+  let endZ = 0.4;
+  if (kind === "air_defense") endZ = FLY_Z + 0.4;
+  else for (const t of fr.tr) if (Math.abs(t[2] - tx) < 0.35 && Math.abs(t[3] - ty) < 0.35 && isFlying(r, t)) { endZ = FLY_Z + 0.4; break; }
+  const startZ = MUZZLE_Z[kind] || 1;
+  let z = lerp(startZ, endZ, q);
+  if (kind === "mortar") z += Math.sin(Math.PI * q) * Math.min(9, 2 + Math.hypot(tx - start[0], ty - start[1]) * 0.7);
+  const [sx, sy] = iso(x, y, z);
+  // Heading on screen, from a point a little further back along the path.
+  const back = Math.max(0, q - 0.08);
+  let bz = lerp(startZ, endZ, back);
+  if (kind === "mortar") bz += Math.sin(Math.PI * back) * Math.min(9, 2 + Math.hypot(tx - start[0], ty - start[1]) * 0.7);
+  const [px, py] = iso(lerp(start[0], tx, back), lerp(start[1], ty, back), bz);
+  const ang = Math.atan2(sy - py, sx - px) || 0, cos = Math.cos(ang), sin = Math.sin(ang);
+  if (kind === "mortar") {
+    groundEllipse(x, y, 0.22, "rgba(0,0,0,.25)", null);
+    circle(sx, sy, U * 0.2, "#2a2a2e", "#000");
+    circle(sx - U * 0.06, sy - U * 0.06, U * 0.06, "#8a8a92");
+  } else if (kind === "cannon") {
+    line(sx - cos * U * 0.5, sy - sin * U * 0.5, sx, sy, "rgba(60, 60, 66, .35)", lw(0.12));
+    circle(sx, sy, U * 0.14, "#1a1a1e", "#000");
+  } else if (kind === "wizard_tower") {
+    line(sx - cos * U * 0.9, sy - sin * U * 0.9, sx, sy, "rgba(200, 130, 255, .5)", lw(0.2));
+    circle(sx, sy, U * 0.3, "rgba(190, 110, 255, .45)");
+    circle(sx, sy, U * 0.16, "#f4e0ff");
+  } else if (kind === "air_defense") {
+    line(sx - cos * U * 1.1, sy - sin * U * 1.1, sx - cos * U * 0.45, sy - sin * U * 0.45, "rgba(255, 200, 90, .8)", lw(0.16));
+    line(sx - cos * U * 0.5, sy - sin * U * 0.5, sx, sy, "#efe9d8", lw(0.17));
+    circle(sx, sy, U * 0.11, "#d43b2e");
+  } else if (kind === "archer_tower" || kind === "archer") {
+    line(sx - cos * U * 0.5, sy - sin * U * 0.5, sx, sy, "#6b4a2a", lw(0.05));
+    circle(sx, sy, U * 0.05, "#e6e6e6");
+  } else {
+    line(sx - cos * U * 0.5, sy - sin * U * 0.5, sx, sy, "rgba(255, 240, 200, .6)", lw(0.08));
+    circle(sx, sy, U * 0.1, "#fff3c0");
+  }
+}
+
 // ================================================================ effects
+const EFFECT_FRAMES = 16;   // how far back an event still shows
 
 function drawEffects(r, f) {
-  const B = r._byId;
-  for (let k = Math.max(1, f - 14); k <= f; k++) {
+  const B = r._byId, T = r._traps;
+  for (let k = Math.max(1, f - EFFECT_FRAMES); k <= f; k++) {
     const fr = r.frames[k], age = f - k;
     // Defense shots.
     for (const [bid, tid, tx, ty] of fr.fd) {
       const b = B[bid]; if (!b) continue;
       const bx = b.x + b.size / 2, by = b.y + b.size / 2;
-      const ti = r._info[r._kind[tid]], tz = 0.4 + (ti && ti.flying ? FLY_Z : 0);
+      const air = !!r._flies[tid], tz = 0.4 + (air ? FLY_Z : 0);
       const [sx, sy] = iso(bx, by, MUZZLE_Z[b.name] || 1), [ex, ey] = iso(tx, ty, tz);
+      if (r._projKinds.has(b.name)) {
+        // The shot itself is drawn from its recorded position: only the muzzle flashes.
+        if (age === 0) circle(sx, sy, U * 0.25, "rgba(255, 210, 120, .8)");
+        continue;
+      }
       if (b.name === "mortar") {
         const dur = 8;
         if (age <= dur) {
@@ -145,23 +282,38 @@ function drawEffects(r, f) {
           const qx = lerp(sx, ex, p), qy = lerp(sy, ey, p) - arc;
           circle(qx, qy, U * 0.17, "#2a2a2e", "#000");
           circle(qx - U * 0.05, qy - U * 0.05, U * 0.05, "#888");
-        } else if (age <= dur + 5) {
-          const p = (age - dur) / 5;
-          groundEllipse(tx, ty, 1.5 * (0.4 + p * 0.6), `rgba(255, 150, 40, ${0.55 * (1 - p)})`, null);
-          groundEllipse(tx, ty, 0.9 * (0.4 + p), `rgba(120, 100, 80, ${0.6 * (1 - p)})`, null, 0.3 + p);
-        }
+        } else if (age <= dur + 5) blast(tx, ty, 0, b.splash || 1.5, (age - dur) / 6);
       } else if (b.name === "cannon") {
         if (age <= 2) {
           const p = (age + 1) / 3;
           circle(lerp(sx, ex, p), lerp(sy, ey, p), U * 0.12, "#1a1a1e");
           if (age === 0) circle(sx, sy, U * 0.25, "rgba(255, 210, 120, .8)");
         } else if (age === 3) circle(ex, ey, U * 0.25, "rgba(200, 190, 170, .6)");
+      } else if (b.name === "air_defense") {
+        if (age <= 3) {
+          const p = (age + 1) / 4, ang = Math.atan2(ey - sy, ex - sx), cos = Math.cos(ang), sin = Math.sin(ang);
+          const qx = lerp(sx, ex, p), qy = lerp(sy, ey, p);
+          line(qx - cos * U * 1.1, qy - sin * U * 1.1, qx - cos * U * 0.45, qy - sin * U * 0.45, "rgba(255, 200, 90, .8)", lw(0.16));
+          line(qx - cos * U * 0.5, qy - sin * U * 0.5, qx, qy, "#efe9d8", lw(0.17));
+          circle(qx, qy, U * 0.11, "#d43b2e");
+          if (age === 0) circle(sx, sy, U * 0.3, "rgba(255, 230, 170, .7)");
+        } else if (age <= 7) puff(tx, ty, tz, (age - 3) / 5, "255, 190, 110", 0.25);
+      } else if (b.name === "wizard_tower") {
+        if (age <= 2) {
+          const p = (age + 1) / 3, qx = lerp(sx, ex, p), qy = lerp(sy, ey, p);
+          line(lerp(sx, ex, Math.max(0, p - 0.25)), lerp(sy, ey, Math.max(0, p - 0.25)), qx, qy, "rgba(200, 130, 255, .5)", lw(0.2));
+          circle(qx, qy, U * 0.3, "rgba(190, 110, 255, .45)");
+          circle(qx, qy, U * 0.16, "#f4e0ff");
+        } else if (age <= 7) {
+          const p = (age - 2) / 6;
+          c.lineWidth = lw(0.06);
+          groundEllipse(tx, ty, (b.splash || 1) * (0.4 + p * 0.6), `rgba(190, 120, 255, ${0.5 * (1 - p)})`, `rgba(235, 200, 255, ${0.8 * (1 - p)})`, air ? FLY_Z : 0);
+        }
       } else {
         if (age <= 2) {
           const p = (age + 1) / 3, ang = Math.atan2(ey - sy, ex - sx);
           const qx = lerp(sx, ex, p), qy = lerp(sy, ey, p);
-          c.strokeStyle = "#6b4a2a"; c.lineWidth = Math.max(1, U * 0.05);
-          c.beginPath(); c.moveTo(qx - Math.cos(ang) * U * 0.4, qy - Math.sin(ang) * U * 0.4); c.lineTo(qx, qy); c.stroke();
+          line(qx - Math.cos(ang) * U * 0.4, qy - Math.sin(ang) * U * 0.4, qx, qy, "#6b4a2a", lw(0.05));
           circle(qx, qy, U * 0.04, "#ddd");
         } else if (b.splash > 0 && age <= 6) {
           // Any other splash defense: a small burst where the shot lands.
@@ -173,30 +325,35 @@ function drawEffects(r, f) {
     // Troop attacks.
     for (const [tid, bid, x, y, boom] of fr.ft) {
       const kind = r._kind[tid], b = B[bid]; if (!b) continue;
-      const info = r._info[kind], lift = info && info.flying ? FLY_Z : 0;
+      const info = r._info[kind] || {}, air = !!r._flies[tid], lift = air ? FLY_Z : 0;
       const bx = b.x + b.size / 2, by = b.y + b.size / 2;
+      // Where the hit lands: the nearest point of the building.
+      const hx = Math.max(b.x, Math.min(x, b.x + b.size)), hy = Math.max(b.y, Math.min(y, b.y + b.size));
       if (boom) {
-        if (age <= 7) {
-          const p = age / 7;
-          groundEllipse(x, y, 2 * (0.3 + 0.7 * p), `rgba(255, 120, 30, ${0.6 * (1 - p)})`, null);
-          const [sx, sy] = iso(x, y, 0.5 + p * 1.5);
-          circle(sx, sy, U * (0.4 + p * 0.8), `rgba(255, 220, 90, ${0.8 * (1 - p)})`);
-          circle(sx, sy - U * 0.3, U * (0.3 + p), `rgba(90, 80, 70, ${0.5 * (1 - p)})`);
-        }
-      } else if (kind === "archer" || (info && info.range >= 2)) {
+        if (age <= 8) blast(x, y, 0, info.splash || 2, age / 8, "255, 120, 30");
+      } else if (air && info.splash > 0) {
+        // Dropped from above: the bomb falls, then goes off on the building.
+        if (age <= 2) fallingBomb(x, y, lift, hx, hy, (age + 1) / 3);
+        else if (age <= 9) blast(hx, hy, 0.6, info.splash, (age - 2) / 7);
+      } else if (kind === "wizard") {
+        const [sx, sy] = iso(x, y, 0.9 + lift), [ex, ey] = iso(bx, by, 1.0);
+        if (age <= 2) {
+          const p = (age + 1) / 3, qx = lerp(sx, ex, p), qy = lerp(sy, ey, p);
+          line(lerp(sx, ex, Math.max(0, p - 0.3)), lerp(sy, ey, Math.max(0, p - 0.3)), qx, qy, "rgba(255, 150, 40, .55)", lw(0.16));
+          circle(qx, qy, U * 0.2, "rgba(255, 170, 50, .6)");
+          circle(qx, qy, U * 0.1, "#fff0b0");
+        } else if (age <= 5) puff(bx, by, 0.8, (age - 2) / 4, "255, 170, 70", 0.3);
+      } else if (kind === "archer" || info.range >= 2) {
         if (age <= 2) {
           const [sx, sy] = iso(x, y, 0.9 + lift), [ex, ey] = iso(bx, by, 1.0);
           const p = (age + 1) / 3, ang = Math.atan2(ey - sy, ex - sx);
           const qx = lerp(sx, ex, p), qy = lerp(sy, ey, p);
-          c.strokeStyle = kind === "archer" ? "#ff8fd0" : troopColor(kind); c.lineWidth = Math.max(1, U * 0.04);
-          c.beginPath(); c.moveTo(qx - Math.cos(ang) * U * 0.35, qy - Math.sin(ang) * U * 0.35); c.lineTo(qx, qy); c.stroke();
+          line(qx - Math.cos(ang) * U * 0.35, qy - Math.sin(ang) * U * 0.35, qx, qy, kind === "archer" ? "#ff8fd0" : troopColor(kind), lw(0.04));
         }
       } else if (age <= 1) {
         // Melee hit: a spark between the troop and what it's hitting.
-        const hx = lerp(x, Math.max(b.x, Math.min(x, b.x + b.size)), 0.7);
-        const hy = lerp(y, Math.max(b.y, Math.min(y, b.y + b.size)), 0.7);
-        const [sx, sy] = iso(hx, hy, 0.6), R = U * (kind === "giant" ? 0.3 : 0.18);
-        c.strokeStyle = `rgba(255, 245, 200, ${1 - age * 0.5})`; c.lineWidth = Math.max(1, U * 0.05);
+        const [sx, sy] = iso(lerp(x, hx, 0.7), lerp(y, hy, 0.7), 0.6 + lift), R = U * (kind === "giant" ? 0.3 : 0.18);
+        c.strokeStyle = `rgba(255, 245, 200, ${1 - age * 0.5})`; c.lineWidth = lw(0.05);
         c.beginPath();
         for (let i = 0; i < 4; i++) {
           const a = (i / 4) * Math.PI * 2 + 0.4;
@@ -205,7 +362,66 @@ function drawEffects(r, f) {
         c.stroke();
       }
     }
+    // Troops that died this tick.
+    for (const d of r._deaths[k] || []) {
+      const info = r._info[d.kind] || {};
+      if (d.flags & DEATH_EXPLODED) continue;          // its own explosion is drawn above
+      if (d.flags & DEATH_EJECTED) {
+        // Thrown out by a spring trap: up and away, fading as it goes.
+        if (age > 14) continue;
+        const z = 0.6 + age * 1.5, side = d.x + d.y < N ? -1 : 1;
+        const [sx, sy] = iso(d.x + side * age * 0.12, d.y + side * age * 0.12, z);
+        c.globalAlpha = age <= 8 ? 1 : Math.max(0, 1 - (age - 8) / 7);
+        troopFigure(sx, sy, d.kind, info);
+        c.globalAlpha = 1;
+        for (let i = 1; i <= 3; i++) {   // motion streaks under it
+          const [qx, qy] = iso(d.x + side * age * 0.12, d.y + side * age * 0.12, z - i * 0.7);
+          line(qx - U * 0.15, qy, qx + U * 0.15, qy, `rgba(255, 255, 255, ${0.5 - i * 0.12})`, lw(0.05));
+        }
+      } else if (d.flying) {
+        // Shot down: it drops, and a balloon's load goes off where it lands.
+        const fall = 4;
+        if (age <= fall) {
+          const q = age / fall, [sx, sy] = iso(d.x, d.y, FLY_Z * (1 - q * q));
+          c.globalAlpha = 0.85; troopFigure(sx, sy, d.kind, info); c.globalAlpha = 1;
+          puff(d.x, d.y, FLY_Z * (1 - q * q) + 1, q, "70, 64, 60", 0.25);
+        } else if (info.death_radius > 0) { if (age <= fall + 8) blast(d.x, d.y, 0, info.death_radius, (age - fall) / 8); }
+        else if (age <= fall + 5) puff(d.x, d.y, 0.2, (age - fall) / 5);
+      } else if (info.death_radius > 0) {
+        if (age <= 8) blast(d.x, d.y, 0, info.death_radius, age / 8, "255, 120, 30");
+      } else if (age <= 6) puff(d.x, d.y, 0.4, age / 6, "235, 190, 235", 0.2);
+    }
+    // Traps going off.
+    for (const e of r._trapBooms[k] || []) {
+      const trap = T[e.trap]; if (!trap) continue;
+      if (trap.speed > 0 || (trap.air && !trap.ground)) {
+        if (age <= 10) blast(e.x, e.y, FLY_Z, trap.splash || 2, age / 10, "255, 110, 60");
+      } else if (trap.splash > 0) {
+        if (age <= 10) blast(e.x, e.y, 0, trap.splash, age / 10, "255, 110, 30");
+      } else if (age <= 5) {
+        // A spring: a few "boing" arcs over the plate (the art itself pops out).
+        c.strokeStyle = `rgba(255, 255, 255, ${0.8 - age * 0.14})`; c.lineWidth = lw(0.05);
+        for (let i = 0; i < 3; i++) {
+          const [sx, sy] = iso(trap.x + 0.5, trap.y + 0.5, 2.2 + i * 0.5 + age * 0.3);
+          c.beginPath(); c.ellipse(sx, sy, U * (0.35 + i * 0.12), U * (0.12 + i * 0.04), 0, Math.PI, Math.PI * 2); c.stroke();
+        }
+      }
+    }
+    // Shots that just landed (only when the sim reports shots in flight).
+    for (const hit of r._impacts[k] || []) {
+      let z = 0;
+      if (hit.kind === "air_defense") z = FLY_Z;
+      if (hit.kind === "mortar") { if (age <= 6) blast(hit.x, hit.y, 0, hit.splash || 1.5, age / 6); }
+      else if (hit.kind === "wizard_tower") {
+        if (age <= 5) { c.lineWidth = lw(0.06); groundEllipse(hit.x, hit.y, (hit.splash || 1) * (0.4 + (age / 5) * 0.6), `rgba(190, 120, 255, ${0.5 * (1 - age / 5)})`, `rgba(235, 200, 255, ${0.8 * (1 - age / 5)})`, z); }
+      } else if (hit.splash > 0) { if (age <= 5) blast(hit.x, hit.y, z, hit.splash, age / 5); }
+      else if (age <= 3) puff(hit.x, hit.y, z + 0.4, age / 3, hit.kind === "air_defense" ? "255, 190, 110" : "200, 190, 170", 0.18);
+    }
   }
+  // Spells: a strike lasts a little longer than the other effects.
+  r._spells.forEach((s, i) => { if (s.frame <= f && f - s.frame <= 12) drawLightning(s, f - s.frame, i + 1); });
+  // Shots in flight right now.
+  for (const p of r.frames[f].pj || []) drawShot(r, r.frames[f], p);
   // Buildings collapsing: a dust cloud.
   for (const b of B) {
     const df = r._destroyedAt[b.id];
@@ -231,46 +447,92 @@ function drawHUD(fr) {
   for (let i = 0; i < 3; i++) star(W - s * 7.6 + i * s * 2.1, s * 5.2, s * 0.9, i < fr.s);
 }
 
+// ================================================================ traps
+// What to show of trap i at frame f: null = nothing (still hidden, or gone).
+// A trap the attacker has not set off is only shown when "Show traps" is on.
+function trapView(r, f, i, showAll) {
+  const trap = r._traps[i], state = trapStateAt(r, f, i);
+  if (state === TRAP_ARMED) return showAll ? { trap, state, hidden: true } : null;
+  const e = trapEventAt(r, f, i);
+  const flies = trap.speed > 0;
+  if (state === TRAP_TRIGGERED) {
+    const age = e ? f - e.trigger : 0;
+    // An air bomb leaves the ground at once and climbs to the height troops fly at.
+    return { trap, state, e, age, flying: flies, z: flies ? Math.min(FLY_Z, 0.5 + age * 0.55) : 0 };
+  }
+  const since = e && e.spent >= 0 ? f - e.spent : 99;
+  if (trap.splash > 0 || flies) return showAll ? { trap, state, e, gone: true } : null;   // blown up: nothing left
+  return { trap, state, e, since };   // a sprung spring stays where it is
+}
+function drawTrapOnGround(v) {
+  const t = v.trap, b = { id: t.id, name: t.name, category: "trap", x: t.x, y: t.y, size: 1 };
+  if (v.gone) {
+    c.globalAlpha = 0.3; drawBuilding(b, {}); c.globalAlpha = 1;
+    return;
+  }
+  if (v.hidden) c.globalAlpha = 0.8;
+  let sprung = 0;
+  if (v.state === TRAP_SPENT) sprung = v.since <= 1 ? 0.6 + 0.4 * v.since : v.since <= 7 ? 1 : Math.max(0.4, 1 - (v.since - 7) * 0.1);
+  drawBuilding(b, { lit: v.state === TRAP_TRIGGERED, sprung });
+  c.globalAlpha = 1;
+}
+
 // ================================================================ main draw
-function hpAt(r, f, id) { return r._hp[f * r._byId.length + id]; }
+// The no-deploy area only changes when a building falls, so its outline is
+// built once per (buildings standing, view) and reused.
+let redCache = { key: "", fill: null, edge: null };
+function redZone(r, f) {
+  const key = `${st.ri}:${r._nDown[f]}:${TW}:${OX}:${OY}`;
+  if (redCache.key === key) return redCache;
+  const B = r._byId, red = new Uint8Array(N * N);
+  for (const b of B) if (hpAt(r, f, b.id) > 0)
+    for (let x = Math.max(0, b.x - 1); x < Math.min(N, b.x + b.size + 1); x++)
+      for (let y = Math.max(0, b.y - 1); y < Math.min(N, b.y + b.size + 1); y++) red[x * N + y] = 1;
+  const fill = new Path2D(), edge = new Path2D();
+  const R = (x, y) => x >= 0 && y >= 0 && x < N && y < N && red[x * N + y];
+  const seg = (p, q) => { edge.moveTo(p[0], p[1]); edge.lineTo(q[0], q[1]); };
+  for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) if (red[x * N + y]) {
+    const a = iso(x, y), b2 = iso(x + 1, y), d = iso(x + 1, y + 1), e = iso(x, y + 1);
+    fill.moveTo(a[0], a[1]); fill.lineTo(b2[0], b2[1]); fill.lineTo(d[0], d[1]); fill.lineTo(e[0], e[1]); fill.closePath();
+    if (!R(x, y - 1)) seg(a, b2);
+    if (!R(x, y + 1)) seg(e, d);
+    if (!R(x - 1, y)) seg(a, e);
+    if (!R(x + 1, y)) seg(b2, d);
+  }
+  redCache = { key, fill, edge };
+  return redCache;
+}
+
+// The opening view: zoomed so the base and the places troops were dropped fill
+// the canvas. It follows the window until you zoom or pan yourself.
+let autoView = true;
+function fitView() {
+  const r = st.r, boxes = r._byId.map((b) => [b.x, b.y, b.size]);
+  for (const d of r.deploys) boxes.push([d.x, d.y, 0]);
+  fitBoxes(boxes, true, 2.5, 2.5, Math.max(12, board.width / 60) * 3.2);
+}
 
 function draw() {
   const r = st.r; if (!r) return;
-  layoutView();
-  const f = st.frame, fr = r.frames[f], B = r._byId;
+  layoutView(true);
+  const f = st.frame, fr = r.frames[f], B = r._byId, T = r._traps;
   animFrame = f;
   drawGround();
 
   const alive = (b) => hpAt(r, f, b.id) > 0;
+  const showTraps = $("t-traps").checked;
 
   // Deploy boundary: shade the no-deploy area and outline it in white.
   if ($("t-red").checked) {
-    const red = new Uint8Array(N * N);
-    for (const b of B) if (alive(b))
-      for (let x = Math.max(0, b.x - 1); x < Math.min(N, b.x + b.size + 1); x++)
-        for (let y = Math.max(0, b.y - 1); y < Math.min(N, b.y + b.size + 1); y++) red[x * N + y] = 1;
-    c.beginPath();
-    for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) if (red[x * N + y]) {
-      const a = iso(x, y), b2 = iso(x + 1, y), d = iso(x + 1, y + 1), e = iso(x, y + 1);
-      c.moveTo(a[0], a[1]); c.lineTo(b2[0], b2[1]); c.lineTo(d[0], d[1]); c.lineTo(e[0], e[1]); c.closePath();
-    }
-    c.fillStyle = "rgba(40, 70, 20, .16)"; c.fill();
-    c.beginPath();
-    const R = (x, y) => x >= 0 && y >= 0 && x < N && y < N && red[x * N + y];
-    const seg = (p, q) => { c.moveTo(p[0], p[1]); c.lineTo(q[0], q[1]); };
-    for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) if (red[x * N + y]) {
-      if (!R(x, y - 1)) seg(iso(x, y), iso(x + 1, y));
-      if (!R(x, y + 1)) seg(iso(x, y + 1), iso(x + 1, y + 1));
-      if (!R(x - 1, y)) seg(iso(x, y), iso(x, y + 1));
-      if (!R(x + 1, y)) seg(iso(x + 1, y), iso(x + 1, y + 1));
-    }
-    c.strokeStyle = "rgba(255,255,255,.6)"; c.lineWidth = Math.max(1, U * 0.05); c.stroke();
+    const zone = redZone(r, f);
+    c.fillStyle = "rgba(40, 70, 20, .16)"; c.fill(zone.fill);
+    c.strokeStyle = "rgba(255,255,255,.6)"; c.lineWidth = lw(0.05); c.stroke(zone.edge);
   }
 
   if ($("t-range").checked) {
     for (const b of B) if (b.category === "defense" && alive(b)) {
       const cx = b.x + b.size / 2, cy = b.y + b.size / 2;
-      c.lineWidth = Math.max(1, U * 0.05);
+      c.lineWidth = lw(0.05);
       groundEllipse(cx, cy, b.range, "rgba(255,255,255,.07)", "rgba(255,255,255,.55)");
       if (b.min_range > 0) {
         c.setLineDash([U * 0.3, U * 0.3]);
@@ -280,61 +542,134 @@ function draw() {
     }
   }
 
+  // Ground marks: where lightning struck and where bombs went off.
+  for (const s of r._spells) if (s.frame <= f) {
+    groundEllipse(s.x, s.y, (s.radius || 2) * 0.6, "rgba(45, 40, 35, .22)", null);
+    groundEllipse(s.x, s.y, (s.radius || 2) * 0.3, "rgba(30, 26, 24, .3)", null);
+  }
+  for (const e of r._trapEvents) if (e.spent >= 0 && e.spent <= f) {
+    const trap = T[e.trap];
+    if (trap && trap.splash > 0 && !(trap.speed > 0)) groundEllipse(trap.x + 0.5, trap.y + 0.5, 0.55, "rgba(45, 36, 28, .35)", null);
+  }
+
   if ($("t-drops").checked) {
-    c.lineWidth = Math.max(1, U * 0.05);
+    c.lineWidth = lw(0.05);
     for (const g of r._groups) {
       if (g.frame > f) break;
-      groundEllipse(g.tx + 0.5, g.ty + 0.5, 0.45, "rgba(255,255,255,.12)", troopColor(g.troop));
+      if (g.spell) {
+        c.setLineDash([U * 0.25, U * 0.25]);
+        groundEllipse(g.x, g.y, g.radius || 1, null, troopColor(g.troop));
+        c.setLineDash([]);
+        const [sx, sy] = iso(g.x, g.y);
+        boltGlyph(sx, sy, U * 0.32, troopColor(g.troop), "rgba(0,0,0,.5)");
+      } else groundEllipse(g.tx + 0.5, g.ty + 0.5, 0.45, "rgba(255,255,255,.12)", troopColor(g.troop));
+    }
+  }
+
+  // Traps: which ones are visible this frame, and the area that sets each off.
+  const trapViews = [];
+  for (let i = 0; i < T.length; i++) { const v = trapView(r, f, i, showTraps); if (v) trapViews.push(v); }
+  for (const v of trapViews) {
+    const t = v.trap;
+    if (v.hidden || v.gone) {
+      // Its tile, and (while it is armed) the circle that sets it off.
+      const a = v.gone ? 0.35 : 1;
+      poly([iso(t.x, t.y), iso(t.x + 1, t.y), iso(t.x + 1, t.y + 1), iso(t.x, t.y + 1)],
+        `rgba(224, 123, 232, ${0.3 * a})`, `rgba(255, 190, 255, ${0.95 * a})`);
+      if (v.hidden) {
+        c.setLineDash([U * 0.22, U * 0.16]); c.lineWidth = lw(0.06);
+        groundEllipse(t.x + 0.5, t.y + 0.5, t.trigger_radius, "rgba(224, 123, 232, .1)", t.air && !t.ground ? "rgba(150, 215, 255, .95)" : "rgba(255, 170, 255, .95)");
+        c.setLineDash([]);
+      }
+    } else if (v.state === TRAP_TRIGGERED && v.age <= 6) {
+      // Just set off: a ring snaps out to the trigger radius.
+      const p = v.age / 6;
+      c.lineWidth = lw(0.07);
+      groundEllipse(t.x + 0.5, t.y + 0.5, t.trigger_radius * (0.3 + 0.7 * p), null, `rgba(255, 90, 70, ${1 - p})`);
     }
   }
 
   // Flat things first (rubble, camps), then everything else back-to-front.
   for (const b of B) if (!alive(b)) drawRubble(b);
-  const walls = new Set(B.filter((b) => b.category === "wall" && alive(b)).map((b) => b.x * N + b.y));
+  const walls = new Set();
+  for (const b of B) if (b.category === "wall" && alive(b)) walls.add(b.x * N + b.y);
+  const rows = new Map();
+  for (const t of fr.tr) rows.set(t[0], t);
   const aim = new Map();
   for (const [bid, tid] of fr.sh) {
-    const t = fr.tr.find((q) => q[0] === tid), b = B[bid];
+    const t = rows.get(tid), b = B[bid];
     if (!t || !b) continue;
     const dx = t[2] - (b.x + b.size / 2), dy = t[3] - (b.y + b.size / 2), d = Math.hypot(dx, dy) || 1;
     aim.set(bid, [dx / d, dy / d]);
   }
-  const items = [];
+  const items = [], flyers = [];
   for (const b of B) {
     if (!alive(b)) continue;
     if (b.name === "army_camp") { drawBuilding(b, {}); continue; }
     items.push({ k: b.x + b.y + b.size, b });
   }
+  for (const v of trapViews) {
+    if (v.flying) flyers.push({ k: r._trapX[f * T.length + v.trap.id] + r._trapY[f * T.length + v.trap.id], v });
+    else items.push({ k: v.trap.x + v.trap.y + 1, v });
+  }
   // Troops don't collide in the sim, so a group often sits on one exact spot.
   // Fan each stack out into a small crowd (visual only) so you can see how many.
   const stackRank = new Map();
   for (const t of fr.tr) {
-    const key = `${Math.round(t[2] * 2)}:${Math.round(t[3] * 2)}`;
+    const key = (Math.round(t[2] * 2) << 8) | Math.round(t[3] * 2);
     const i = stackRank.get(key) || 0;
     stackRank.set(key, i + 1);
     const a = i * 2.39996, rad = 0.24 * Math.sqrt(i);
-    const ox = Math.cos(a) * rad, oy = Math.sin(a) * rad;
-    items.push({ k: t[2] + ox + t[3] + oy, t, ox, oy });
+    const ox = Math.cos(a) * rad, oy = Math.sin(a) * rad, air = isFlying(r, t);
+    const name = typeName(r, t), info = r._info[name] || null;
+    // Shadows go on the ground now; whatever flies is drawn after everything that stands.
+    if (air) { troopShadow(t[2] + ox, t[3] + oy, name, info, true); flyers.push({ k: t[2] + ox + t[3] + oy, t, ox, oy, name, info }); }
+    else items.push({ k: t[2] + ox + t[3] + oy, t, ox, oy, name, info });
   }
   items.sort((a, b) => a.k - b.k);
   for (const it of items) {
     if (it.b) {
       const b = it.b;
       drawBuilding(b, { aim: aim.get(b.id), wallE: walls.has((b.x + 1) * N + b.y), wallS: walls.has(b.x * N + b.y + 1) });
-    } else {
-      drawTroop(it.t, typeName(r, it.t), it.ox, it.oy, troopInfo(r, it.t));
+    } else if (it.v) drawTrapOnGround(it.v);
+    else drawTroop(it.t, it.name, it.ox, it.oy, it.info, false);
+  }
+
+  // Health bars on damaged buildings, and stars circling the stunned ones.
+  for (const b of B) {
+    const h = hpAt(r, f, b.id);
+    if (h <= 0) continue;
+    const cx = b.x + b.size / 2, cy = b.y + b.size / 2;
+    if (h < 1) {
+      const [sx, sy] = iso(cx, cy, topZ(b));
+      hpBar(sx, sy, b.category === "wall" ? U * 0.55 : U * b.size * 0.42, h);
+    }
+    if (r._stun.size && stunnedAt(r, f, b.id)) {
+      poly([iso(b.x, b.y), iso(b.x + b.size, b.y), iso(b.x + b.size, b.y + b.size), iso(b.x, b.y + b.size)],
+        "rgba(150, 215, 255, .28)", "rgba(210, 240, 255, .9)");
+      const [sx, sy] = iso(cx, cy, topZ(b) + 0.9);
+      for (let i = 0; i < 3; i++) {
+        const a = f * 0.55 + i * 2.094;
+        star4(sx + Math.cos(a) * U * 0.75, sy + Math.sin(a) * U * 0.28, U * 0.24, "#fff3a0");
+      }
     }
   }
 
-  // Health bars on damaged buildings.
-  for (const b of B) {
-    const h = hpAt(r, f, b.id);
-    if (h <= 0 || h >= 1) continue;
-    const [sx, sy] = iso(b.x + b.size / 2, b.y + b.size / 2, topZ(b));
-    hpBar(sx, sy, b.category === "wall" ? U * 0.55 : U * b.size * 0.42, h);
+  // Everything in the air, back to front.
+  flyers.sort((a, b) => a.k - b.k);
+  for (const it of flyers) {
+    if (it.v) {
+      const x = r._trapX[f * T.length + it.v.trap.id], y = r._trapY[f * T.length + it.v.trap.id];
+      groundEllipse(x, y, 0.25, "rgba(0,0,0,.2)", null);
+      airBombFlying(x, y, it.v.z);
+    } else {
+      const [px, py] = iso(it.t[2] + it.ox, it.t[3] + it.oy, flyLift(it.t[0]));
+      troopFigure(px, py, it.name, it.info, it.t[4]);
+    }
   }
 
   if ($("t-targets").checked) {
-    c.lineWidth = Math.max(1, U * 0.04);
+    c.lineWidth = lw(0.04);
     for (const t of fr.tr) {
       const tg = t[6] >= 0 ? B[t[6]] : t[5] >= 0 ? B[t[5]] : null;
       if (!tg) continue;
@@ -344,9 +679,9 @@ function draw() {
     }
   }
   if ($("t-aim").checked) {
-    c.strokeStyle = "rgba(255, 70, 50, .85)"; c.lineWidth = Math.max(1, U * 0.05);
+    c.strokeStyle = "rgba(255, 70, 50, .85)"; c.lineWidth = lw(0.05);
     for (const [bid, tid] of fr.sh) {
-      const b = B[bid], t = fr.tr.find((q) => q[0] === tid); if (!t || !b) continue;
+      const b = B[bid], t = rows.get(tid); if (!t || !b) continue;
       const [sx, sy] = iso(b.x + b.size / 2, b.y + b.size / 2, MUZZLE_Z[b.name] || 1), [ex, ey] = iso(t[2], t[3], 0.4 + flyZ(r, t));
       c.beginPath(); c.moveTo(sx, sy); c.lineTo(ex, ey); c.stroke();
     }
@@ -358,49 +693,22 @@ function draw() {
 }
 
 // ================================================================ data prep
-// Troop type name / optional per-type info for a frame row [id, type, ...].
-const typeName = (r, t) => r.static.troop_types[t[1]] || "unknown";
-const troopInfo = (r, t) => r._info[typeName(r, t)] || null;
-const flyZ = (r, t) => { const i = troopInfo(r, t); return i && i.flying ? FLY_Z : 0; };
-
-function prepare(r) {
-  if (r._prep) return r;
-  r._info = r.static.troop_info || {};
-  r.static.army = r.static.army || {};
-  r.deploys = r.deploys || [];
-  // Troop id -> type name. Ids are deploy order, but read the frames too so
-  // troops that were never "deployed" (spawned mid-battle) still resolve.
-  r._kind = {};
-  r.deploys.forEach((d, i) => { r._kind[d.id !== undefined ? d.id : i] = d.troop; });
-  for (const f of r.frames) for (const t of f.tr) if (!(t[0] in r._kind)) r._kind[t[0]] = typeName(r, t);
-  const B = r.static.buildings, nB = B.length, nF = r.frames.length;
-  const hp = new Float32Array(nF * nB), cur = new Float32Array(nB).fill(1);
-  const destroyedAt = new Int32Array(nB).fill(-1);
-  r.frames.forEach((f, i) => {
-    for (const [id, h] of f.b) { if (h <= 0 && cur[id] > 0) destroyedAt[id] = i; cur[id] = h; }
-    hp.set(cur, i * nB);
-    f.fd = f.fd || []; f.ft = f.ft || []; f.sh = f.sh || [];
-  });
-  r._hp = hp; r._byId = B; r._destroyedAt = destroyedAt;
-  const groups = [];
-  for (const d of r.deploys) {
-    const g = groups[groups.length - 1], tx = Math.floor(d.x), ty = Math.floor(d.y);
-    if (g && g.troop === d.troop && Math.abs(g.tx - tx) <= 1 && Math.abs(g.ty - ty) <= 1 && d.frame - g.lastFrame <= 3) {
-      g.n++; g.lastFrame = d.frame;
-    } else groups.push({ troop: d.troop, tx, ty, n: 1, frame: d.frame, lastFrame: d.frame, t0: d.t });
-  }
-  r._groups = groups;
-  r._prep = true;
-  return r;
-}
+const flyZ = (r, t) => (isFlying(r, t) ? FLY_Z : 0);
 
 // ================================================================ timeline
-function drawTimeline() {
-  const r = st.r, t = tctx, W = tl.width, H = tl.height, n = r.frames.length;
+// The curve and the event marks do not change while a replay plays: they are
+// drawn once into a cache, and each frame only adds the playhead.
+let tlCache = null, tlKey = "";
+function timelineBase() {
+  const r = st.r, W = tl.width, H = tl.height, n = r.frames.length;
   const css = getComputedStyle(document.documentElement);
-  t.clearRect(0, 0, W, H);
+  const key = `${st.ri}:${W}x${H}:${css.getPropertyValue("--line")}`;
+  if (tlCache && tlKey === key) return tlCache;
+  tlCache = tlCache || document.createElement("canvas");
+  tlCache.width = W; tlCache.height = H;
+  const t = tlCache.getContext("2d");
   const xOf = (i) => (n <= 1 ? 0 : (i / (n - 1)) * W);
-  const top = 6 * DPR, bottom = H - 14 * DPR, ph = bottom - top;
+  const top = 9 * DPR, bottom = H - 14 * DPR, ph = bottom - top;
   t.strokeStyle = css.getPropertyValue("--line"); t.lineWidth = DPR; t.setLineDash([4 * DPR, 4 * DPR]);
   t.beginPath(); t.moveTo(0, bottom - ph * 0.5); t.lineTo(W, bottom - ph * 0.5); t.stroke(); t.setLineDash([]);
   t.beginPath(); t.moveTo(0, bottom);
@@ -408,8 +716,31 @@ function drawTimeline() {
   t.lineTo(W, bottom); t.closePath(); t.fillStyle = "rgba(245, 201, 58, .18)"; t.fill();
   t.beginPath(); r.frames.forEach((fr, i) => (i ? t.lineTo : t.moveTo).call(t, xOf(i), bottom - ph * fr.d));
   t.strokeStyle = css.getPropertyValue("--accent"); t.lineWidth = 1.5 * DPR; t.stroke();
-  for (const d of r.deploys) { t.fillStyle = troopColor(d.troop); t.fillRect(xOf(d.frame) - DPR, H - 10 * DPR, 2 * DPR, 8 * DPR); }
-  t.fillStyle = css.getPropertyValue("--text"); t.fillRect(xOf(st.frame) - DPR, 0, 2 * DPR, H);
+  // Troop drops: ticks along the bottom. Spells: a line up the chart with a diamond on it.
+  for (const d of r.deploys) {
+    const x = xOf(d.frame);
+    t.fillStyle = troopColor(d.troop);
+    if (!d.spell) { t.fillRect(x - DPR, H - 10 * DPR, 2 * DPR, 8 * DPR); continue; }
+    t.globalAlpha = 0.55; t.fillRect(x - DPR * 0.5, top, DPR, H - top - 2 * DPR); t.globalAlpha = 1;
+    const y = H - 6 * DPR, s = 4.5 * DPR;
+    t.beginPath(); t.moveTo(x, y - s); t.lineTo(x + s, y); t.lineTo(x, y + s); t.lineTo(x - s, y); t.closePath(); t.fill();
+    t.strokeStyle = "rgba(0,0,0,.6)"; t.lineWidth = DPR; t.stroke();
+  }
+  // Traps going off: small triangles along the top.
+  t.fillStyle = TRAP_COLOR;
+  for (const e of r._trapEvents) {
+    const x = xOf(e.trigger), s = 3.5 * DPR;
+    t.beginPath(); t.moveTo(x - s, 1.5 * DPR); t.lineTo(x + s, 1.5 * DPR); t.lineTo(x, 1.5 * DPR + s * 1.6); t.closePath(); t.fill();
+  }
+  tlKey = key;
+  return tlCache;
+}
+function drawTimeline() {
+  const r = st.r, t = tctx, W = tl.width, H = tl.height, n = r.frames.length;
+  t.clearRect(0, 0, W, H);
+  t.drawImage(timelineBase(), 0, 0);
+  t.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--text");
+  t.fillRect((n <= 1 ? 0 : (st.frame / (n - 1)) * W) - DPR, 0, 2 * DPR, H);
 }
 function scrubTo(ev) {
   const rect = tl.getBoundingClientRect();
@@ -420,29 +751,41 @@ tl.addEventListener("pointerdown", (e) => { tl.setPointerCapture(e.pointerId); p
 tl.addEventListener("pointermove", (e) => { if (e.buttons) scrubTo(e); });
 
 // ================================================================ panel
+const icon = (name, spell) => `<img class="uicon" alt="" src="${unitIcon(name, spell)}">`;
+const panel = { army: "", current: -2, clock: "" };
 function updatePanel() {
-  const r = st.r, fr = r.frames[st.frame], last = r.frames[r.frames.length - 1], res = r.result;
-  $("clock").textContent = `${fr.t.toFixed(1)}s / ${last.t.toFixed(1)}s`;
-  $("final").textContent = `${(res.destruction * 100).toFixed(0)}% · ${res.stars}★ · TH ${res.th_destroyed ? "taken" : "standing"}`;
-  const army = r.static.army, deployed = {}, aliveN = {};
-  for (const d of r.deploys) if (d.frame <= st.frame) deployed[d.troop] = (deployed[d.troop] || 0) + 1;
-  for (const t of fr.tr) { const k = typeName(r, t); aliveN[k] = (aliveN[k] || 0) + 1; }
-  $("army").innerHTML = Object.keys(army).map((k) =>
-    `<span class="dot" style="background:${troopColor(k)}"></span><span>${NICE(k)}</span>` +
-    `<b>${aliveN[k] || 0} / ${deployed[k] || 0} / ${army[k]}</b>`).join("") +
-    `<span></span><span class="hint">alive / deployed / army</span><span></span>`;
+  const r = st.r, fr = r.frames[st.frame], last = r.frames[r.frames.length - 1];
+  const clock = `${fr.t.toFixed(1)}s / ${last.t.toFixed(1)}s`;
+  if (clock !== panel.clock) $("clock").textContent = panel.clock = clock;
+  const counts = armyAt(r, st.frame);
+  let anySpell = false;
+  const html = Object.keys(counts).map((k) => {
+    const n = counts[k];
+    anySpell = anySpell || n.spell;
+    return `${icon(k, n.spell)}<span>${NICE(k)}</span>` +
+      (n.spell ? `<b>${n.deployed} / ${n.army} cast</b>` : `<b>${n.alive} / ${n.deployed} / ${n.army}</b>`);
+  }).join("") + `<span></span><span class="hint">alive / deployed / army${anySpell ? " · spells: cast / army" : ""}</span><span></span>`;
+  if (html !== panel.army) $("army").innerHTML = panel.army = html;
   let current = -1;
   r._groups.forEach((g, i) => { if (g.frame <= st.frame) current = i; });
-  [...$("log").children].forEach((li, i) => { li.classList.toggle("past", i <= current); li.classList.toggle("current", i === current); });
+  if (current !== panel.current) {
+    panel.current = current;
+    [...$("log").children].forEach((li, i) => { li.classList.toggle("past", i <= current); li.classList.toggle("current", i === current); });
+  }
 }
 function buildLog() {
-  const r = st.r;
+  const r = st.r, res = r.result;
   $("agent").textContent = r.label;
+  $("final").textContent = `${(res.destruction * 100).toFixed(0)}% · ${res.stars}★ · TH ${res.th_destroyed ? "taken" : "standing"}`;
   $("log").innerHTML = r._groups.map((g) =>
-    `<li data-frame="${g.frame}"><span class="dot" style="background:${troopColor(g.troop)}"></span>` +
-    `<span>${g.t0.toFixed(1)}s</span><span>${g.n}× ${NICE(g.troop)}</span>` +
-    `<span style="margin-left:auto">(${g.tx}, ${g.ty})</span></li>`).join("") || "<li>No troops deployed</li>";
-  [...$("log").children].forEach((li) => li.addEventListener("click", () => { pause(); setFrame(+li.dataset.frame); }));
+    `<li data-frame="${g.frame}">${icon(g.troop, g.spell)}` +
+    `<span>${g.t0.toFixed(1)}s</span><span>${g.spell ? "cast " : g.n + "× "}${NICE(g.troop)}</span>` +
+    `<span style="margin-left:auto">(${g.tx}, ${g.ty})</span></li>`).join("") || "<li>Nothing deployed</li>";
+  [...$("log").children].forEach((li) => li.addEventListener("click", () => { if (li.dataset.frame !== undefined) { pause(); setFrame(+li.dataset.frame); } }));
+  const nT = r._traps.length, went = new Set(r._trapEvents.map((e) => e.trap)).size;
+  $("trap-count").textContent = nT ? `${went} of ${nT} set off` : "none in this replay";
+  $("t-traps").disabled = !nT;
+  panel.army = ""; panel.current = -2; panel.clock = "";
 }
 
 // ================================================================ playback
@@ -471,7 +814,7 @@ $("speeds").innerHTML = SPEEDS.map((s) => `<button data-s="${s}">${s}×</button>
 const markSpeed = () => [...$("speeds").children].forEach((b) => b.classList.toggle("on", +b.dataset.s === st.speed));
 [...$("speeds").children].forEach((b) => b.addEventListener("click", () => { st.speed = +b.dataset.s; markSpeed(); }));
 markSpeed();
-for (const id of ["t-red", "t-range", "t-aim", "t-targets", "t-drops"]) $(id).addEventListener("change", draw);
+for (const id of ["t-red", "t-range", "t-aim", "t-targets", "t-drops", "t-traps"]) $(id).addEventListener("change", draw);
 document.addEventListener("keydown", (e) => {
   if (e.target.tagName === "SELECT" || e.target.tagName === "INPUT") return;
   const big = e.shiftKey ? Math.round(1 / st.r.static.tick) : 1;
@@ -486,18 +829,20 @@ document.addEventListener("keydown", (e) => {
 board.addEventListener("wheel", (e) => {
   e.preventDefault();
   wheelZoom(view, e, board.getBoundingClientRect());
+  autoView = false;
   draw();
 }, { passive: false });
 let drag = null;
 board.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, y: e.clientY, px: view.panX, py: view.panY, moved: false }; board.setPointerCapture(e.pointerId); });
 board.addEventListener("pointerup", () => { drag = null; board.classList.remove("dragging"); });
-board.addEventListener("dblclick", () => { view.zoom = 1; view.panX = view.panY = 0; draw(); });
+board.addEventListener("dblclick", () => { autoView = true; fitView(); draw(); });
 const tip = $("tip");
+const TRAP_STATE_TEXT = ["armed (hidden from the attacker)", "set off", "spent"];
 board.addEventListener("pointermove", (e) => {
   if (drag && e.buttons) {
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (Math.abs(dx) + Math.abs(dy) > 3) { drag.moved = true; board.classList.add("dragging"); }
-    view.panX = drag.px + dx; view.panY = drag.py + dy; tip.style.display = "none"; draw(); return;
+    view.panX = drag.px + dx; view.panY = drag.py + dy; autoView = false; tip.style.display = "none"; draw(); return;
   }
   const r = st.r, rect = board.getBoundingClientRect();
   const sx = (e.clientX - rect.left) * DPR, sy = (e.clientY - rect.top) * DPR;
@@ -508,21 +853,34 @@ board.addEventListener("pointermove", (e) => {
     if (Math.hypot(px - sx, py - 0.8 * U - sy) < U * 0.7) {
       const tg = r._byId[t[5]];
       const what = t[6] >= 0 ? "breaking a wall" : tg ? `→ ${NICE(tg.name)}` : "";
-      text = `${NICE(typeName(r, t))} · ${(t[4] * 100).toFixed(0)}% hp ${what}`; break;
+      text = `${NICE(typeName(r, t))}${isFlying(r, t) ? " (flying)" : ""} · ${(t[4] * 100).toFixed(0)}% hp ${what}`; break;
+    }
+  }
+  const [mx, my] = unIso(sx, sy);
+  if (!text) {
+    // Only the traps that are drawn can be pointed at.
+    for (let i = 0; i < r._traps.length && !text; i++) {
+      const v = trapView(r, st.frame, i, $("t-traps").checked);
+      if (!v || v.flying) continue;
+      const t = v.trap;
+      if (mx >= t.x && mx < t.x + 1 && my >= t.y && my < t.y + 1) {
+        text = `${NICE(t.name)} (lvl ${t.level}) · ${TRAP_STATE_TEXT[v.state]} · trigger radius ${t.trigger_radius}` +
+          (t.splash ? ` · blast radius ${t.splash}` : "") + ` · hits ${t.air && t.ground ? "ground and air" : t.air ? "air" : "ground"}`;
+      }
     }
   }
   if (!text) {
-    const [mx, my] = unIso(sx, sy);
     for (const b of r._byId) if (mx >= b.x && mx < b.x + b.size && my >= b.y && my < b.y + b.size) {
       const h = hpAt(r, st.frame, b.id);
       text = `${NICE(b.name)} (lvl ${b.level}) · ${h > 0 ? (h * 100).toFixed(0) + "% hp" : "destroyed"}`;
       if (b.category === "defense") text += ` · range ${b.range}${b.min_range ? ` (blind < ${b.min_range})` : ""}`;
+      if (h > 0 && stunnedAt(r, st.frame, b.id)) text += " · stunned";
       break;
     }
   }
   if (!text) { tip.style.display = "none"; return; }
   tip.textContent = text; tip.style.display = "block";
-  tip.style.left = e.clientX + 12 + "px"; tip.style.top = e.clientY + 12 + "px";
+  tip.style.left = Math.min(e.clientX + 12, window.innerWidth - tip.offsetWidth - 8) + "px"; tip.style.top = e.clientY + 12 + "px";
 });
 board.addEventListener("pointerleave", () => (tip.style.display = "none"));
 
@@ -535,10 +893,14 @@ function fitCanvases() {
   board.width = Math.round(w * DPR); board.height = Math.round(h * DPR);
   tl.width = Math.round(tl.getBoundingClientRect().width * DPR); tl.height = Math.round(56 * DPR);
   ground = null;
+  if (autoView) fitView();
   draw();
 }
 function load(i, frame = 0) {
-  pause(); st.r = prepare(REPLAYS[i]); N = st.r.static.map_size || 44; buildLog(); setFrame(frame);
+  pause();
+  st.ri = i; st.r = prepareReplay(REPLAYS[i]); N = st.r.static.map_size || 44;
+  buildLog();
+  st.frame = Math.max(0, Math.min(st.r.frames.length - 1, frame));
 }
 // Start position from the URL: ?replay=1&frame=300 (or the same after #).
 function urlStart() {
@@ -552,11 +914,10 @@ if (!REPLAYS || !REPLAYS.length) {
 } else {
   $("pick").innerHTML = REPLAYS.map((r, i) =>
     `<option value="${i}">${r.label} — ${(r.result.destruction * 100).toFixed(0)}%, ${r.result.stars}★</option>`).join("");
-  $("pick").addEventListener("change", (e) => load(+e.target.value));
+  $("pick").addEventListener("change", (e) => { load(+e.target.value); autoView = true; fitView(); draw(); });
   const start = urlStart();
   $("pick").value = String(start.replay);
-  st.r = prepare(REPLAYS[start.replay]); N = st.r.static.map_size || 44; buildLog();
-  st.frame = Math.min(st.r.frames.length - 1, start.frame);
+  load(start.replay, start.frame);
   new ResizeObserver(fitCanvases).observe(board.parentElement);
   fitCanvases();
 }
