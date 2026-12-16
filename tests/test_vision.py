@@ -160,7 +160,7 @@ def test_exemplar_matcher_recovers_a_layout_it_has_exemplars_for(tmp_path):
         pictures.append((synth.render(layout, corners, size, rng, catalog, game_ground=True), corners))
     lib = ExemplarLibrary(frame=IsoFrame(tile_w=16, tile_h=12))          # small and fast
     lib.add(pictures[0][0], pictures[0][1], layout, catalog, source="seen.png")
-    assert len(lib) > len(layout)                            # exemplars plus counter-examples
+    assert 0 < len(lib) <= len(layout)                       # sightings, a few per type and picture
     lib.save(tmp_path / "lib.pt")
     lib = ExemplarLibrary.load(tmp_path / "lib.pt")
     result = parse_image(pictures[1][0], lib, pictures[1][1])
