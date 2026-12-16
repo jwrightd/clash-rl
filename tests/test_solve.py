@@ -504,3 +504,16 @@ def test_attack_script_drops_what_the_sim_cannot_load(tmp_path, capsys):
     path.write_text(json.dumps([{"name": "cannon", "x": 20, "y": 20, "level": 1}]))
     assert attack.main(["--layout", str(path), "--out", str(tmp_path / "o")]) == 2
     assert "no town hall" in capsys.readouterr().out
+
+
+def test_attack_script_notices_a_town_hall_read_too_high():
+    attack = load_script("attack")
+    P = S.Placement
+    # Everything but the town hall is what a town hall 3 can have.
+    th3 = [p for p in base(3) if p.name != "town_hall"]
+    assert attack.lowest_th(th3 + [P("town_hall", 0, 0, 5)]) == 3
+    # One stray level does not hide it; a base of higher levels is not flagged.
+    stray = th3 + [P("cannon", 0, 0, stats.max_level("building", "cannon"))]
+    assert attack.lowest_th(stray) == 3
+    assert attack.lowest_th([p for p in base(5) if p.name != "town_hall"]) == 5
+    assert attack.lowest_th([]) is None

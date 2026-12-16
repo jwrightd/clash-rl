@@ -37,7 +37,7 @@ import numpy as np
 
 from clashrl import solve as S
 from clashrl import stats
-from clashrl.layouts import infer_th, sim_buildings, validate_layout
+from clashrl.layouts import infer_th, max_building_level, sim_buildings, validate_layout
 from clashrl.world import MAP_SIZE, Placement
 
 
@@ -114,6 +114,21 @@ def sanitize(layout: list[Placement], scores: list[float] | None = None,
     return [kept[i] for i in sorted(kept)], messages
 
 
+def lowest_th(layout: list[Placement], share: float = 0.9) -> int | None:
+    """The lowest town hall level at which nearly every building other than
+    the town hall (at least `share` of them) could have the level it was read
+    at. None if there is no such level."""
+    others = [p for p in layout if p.name != "town_hall"]
+    if not others:
+        return None
+    for th in range(1, 11):
+        tops = [max_building_level(p.name, th) for p in others]
+        fit = sum(top is None or top >= p.level for top, p in zip(tops, others))
+        if fit >= share * len(others):
+            return th
+    return None
+
+
 def summarize(layout: list[Placement]) -> str:
     counts: dict[tuple[str, int], int] = {}
     for p in layout:
@@ -167,6 +182,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--images", default="data/screenshots", help="where the labelled screenshots are")
     p.add_argument("--corners", help='"x,y x,y x,y x,y": top, right, bottom, left map corners '
                                      "in pixels, instead of automatic grid detection")
+    p.add_argument("--th", type=int, default=None,
+                   help="the base's town hall level, when the parser misreads it "
+                        "(decides the army and the traps)")
     p.add_argument("--army", default=None,
                    help='"giant=4,archer=20", or "challenge" for the env\'s small army '
                         "(default: the full army for the town hall)")
@@ -211,6 +229,14 @@ def main(argv: list[str] | None = None) -> int:
     layout, changes = sanitize(found, scores)
     for line in changes:
         print("  " + line)
+    if args.th is not None:
+        top = stats.max_level("building", "town_hall")
+        if not 1 <= args.th <= top:
+            p.error(f"--th must be 1..{top}")
+        for i, b in enumerate(layout):
+            if b.name == "town_hall" and b.level != args.th:
+                print(f"  town hall read as level {b.level}, set to level {args.th} (--th)")
+                layout[i] = Placement(b.name, b.x, b.y, args.th)
     cli.save_layout(layout, out / "layout.json")
     print(f"wrote {out / 'layout.json'} ({len(layout)} buildings and traps)")
     try:
@@ -219,6 +245,11 @@ def main(argv: list[str] | None = None) -> int:
         print("STOPPED: no town hall was found, so the base cannot be 3-starred in the "
               f"simulator. Add it to {out / 'layout.json'} and run again with --layout.")
         return 2
+    fits = lowest_th(layout)
+    if fits is not None and fits < th and args.th is None:
+        print(f"WARNING: the town hall was read as level {th}, but nearly every other "
+              f"building fits town hall {fits}. If the town hall was misread, the army below "
+              f"is too strong for this base: run again with --th {fits}.")
     problems = validate_layout(layout, th)
     if problems:
         print(f"this does not look like a legal TH{th} base (attacking it as it is):")

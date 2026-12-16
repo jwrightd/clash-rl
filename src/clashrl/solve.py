@@ -336,42 +336,61 @@ def trap_caps(th_level: int) -> dict[str, tuple[int, int]]:
     return out
 
 
+def _trap_weights(base: list[Placement]) -> np.ndarray:
+    """How likely a defender is to hide a trap on each tile of a base without
+    traps: 0 where something stands or nothing is near, more next to
+    buildings, in the lanes troops are squeezed through, and close to the
+    defenses and the town hall."""
+    n = MAP_SIZE
+    taken = np.zeros((n, n), dtype=bool)   # buildings and walls
+    solid = np.zeros((n, n), dtype=bool)   # buildings only
+    hot = np.zeros((n, n), dtype=bool)     # within three tiles of a defense or the town hall
+    for p in base:
+        st = stats.building(p.name, p.level)
+        x1, y1 = p.x + st.size, p.y + st.size
+        taken[p.x:x1, p.y:y1] = True
+        if not st.is_wall:
+            solid[p.x:x1, p.y:y1] = True
+        if st.is_defense or st.category == "town_hall":
+            hot[max(p.x - 3, 0):x1 + 3, max(p.y - 3, 0):y1 + 3] = True
+    weight = 1.0 * _grow(solid, 1) + 0.5 * _grow(solid, 2) + 0.5 * _grow(taken, 1)
+    # A lane: something solid on two opposite sides of the tile.
+    lane = np.zeros((n, n), dtype=bool)
+    lane[1:-1, :] |= taken[:-2, :] & taken[2:, :]
+    lane[:, 1:-1] |= taken[:, :-2] & taken[:, 2:]
+    weight = weight * (1.0 + 2.0 * lane) * (1.0 + 2.0 * hot)
+    weight[taken] = 0.0
+    if not weight.any():
+        weight = (~taken).astype(float)
+    return weight
+
+
 def sample_traps(layout: list[Placement], seed: int, th_level: int | None = None) -> list[Placement]:
     """The layout with its own traps replaced by a random plausible set.
 
     Every trap the town hall level allows is placed (a defender has no reason
-    to leave one out), at its highest level, on a free tile within two tiles
-    of a building; tiles close to a defense or the town hall are three times
-    as likely, since that is where people put them. The same seed gives the
-    same placement.
+    to leave one out), at its highest level, where a defender would hide it
+    (`_trap_weights`), no two side by side. The same seed gives the same
+    placement.
     """
     base = strip_traps(layout)
     th = th_level if th_level is not None else th_level_of(base)
     caps = trap_caps(th) if th is not None else {}
     if not caps:
         return base
-    taken = np.zeros((MAP_SIZE, MAP_SIZE), dtype=bool)
-    near = np.zeros((MAP_SIZE, MAP_SIZE), dtype=bool)
-    hot = np.zeros((MAP_SIZE, MAP_SIZE), dtype=bool)
-    for p in base:
-        st = stats.building(p.name, p.level)
-        x1, y1 = p.x + st.size, p.y + st.size
-        taken[p.x:x1, p.y:y1] = True
-        near[max(p.x - 2, 0):x1 + 2, max(p.y - 2, 0):y1 + 2] = True
-        if st.is_defense or st.category == "town_hall":
-            hot[max(p.x - 3, 0):x1 + 3, max(p.y - 3, 0):y1 + 3] = True
-    weight = (near & ~taken) * (1.0 + 2.0 * hot)
-    if not weight.any():
-        weight = (~taken).astype(float)
-    tiles = np.argwhere(weight > 0)
-    if not len(tiles):
-        return base
-    names = [(name, level) for name, (n, level) in sorted(caps.items()) for _ in range(n)]
+    weight = _trap_weights(base)
     rng = np.random.default_rng([int(seed), 7919])
-    w = weight[tiles[:, 0], tiles[:, 1]]
-    picks = rng.choice(len(tiles), size=min(len(names), len(tiles)), replace=False, p=w / w.sum())
-    return base + [Placement(name, int(tiles[i][0]), int(tiles[i][1]), level)
-                   for (name, level), i in zip(names, picks)]
+    out = list(base)
+    for name, (count, level) in sorted(caps.items()):
+        for _ in range(count):
+            total = weight.sum()
+            if total <= 0:
+                return out
+            i = int(rng.choice(weight.size, p=weight.ravel() / total))
+            x, y = divmod(i, MAP_SIZE)
+            out.append(Placement(name, x, y, level))
+            weight[max(x - 1, 0):x + 2, max(y - 1, 0):y + 2] = 0.0
+    return out
 
 
 # A scenario is one world a plan is tried in: (traps, sim seed). `traps` is
@@ -1432,7 +1451,7 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
              up in `refine_seeds` scenarios (other sim seeds and, with
              `hidden_traps`, other trap placements). When a plan holds up in
              all of them the number of scenarios is doubled, and refining
-             ends when one holds up in four times `refine_seeds`. 0 to skip.
+             ends when one holds up in eight times `refine_seeds`. 0 to skip.
     check_seeds  replay the final plan under this many further sim seeds and
              report the 3-star rate, once with the layout's own traps and
              once with random ones. 0 to skip.
@@ -1548,7 +1567,7 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
                           "attacks_simulated": attacks, "used": used,
                           "three_star_on": (sum(o.stars == 3 for o in r.outcomes)
                                             if r.outcomes else 0)}
-                if (not r.solved or max_evals is not None or n_sc >= 4 * refine_seeds
+                if (not r.solved or max_evals is not None or n_sc >= 8 * refine_seeds
                         or time.time() - t_refine > refine_s - 1.0):
                     break
                 n_sc *= 2
