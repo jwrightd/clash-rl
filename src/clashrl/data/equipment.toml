@@ -1,0 +1,41 @@
+# Hero equipment (Home Village). Sources in SOURCES.md.
+#
+# Since December 2023 a hero's ability comes from the two pieces of equipment he
+# carries, and each piece also adds to his hit points or damage all the time.
+# Below town hall 8 (no blacksmith) both pieces are level 1 and cannot be changed.
+#
+# hero            who carries it
+# levels[].hp / dps        added to the hero's hit points / damage per second
+# levels[].recovery        added to the hit points the ability restores
+# low_th          at town halls 4 and 5 these rows replace the level 1 hp, dps and
+#                 recovery (the hero himself is weaker there too)
+#
+# barbarian_puppet: the ability summons `summoned` barbarians (of the level the
+#   attacker has researched) that are enraged for `rage_duration` seconds: they deal
+#   `damage_increase` percent more damage and move `speed_increase` faster (on the
+#   speed scale shown in the game, where 8 is about one tile per second).
+# rage_vial: the ability enrages the hero himself for `duration` seconds, same
+#   meaning of `damage_increase` and `speed_increase`.
+
+[barbarian_puppet]
+hero = "barbarian_king"
+summons = "barbarian"
+rage_duration = 20.0
+levels = [
+  { summoned = 8, damage_increase = 100, speed_increase = 9.5, hp = 309, recovery = 110 },
+]
+low_th = [
+  { th = 4, hp = 154.5, recovery = 55 },
+  { th = 5, hp = 231.75, recovery = 82.5 },
+]
+
+[rage_vial]
+hero = "barbarian_king"
+duration = 10.0
+levels = [
+  { damage_increase = 120, speed_increase = 18, dps = 17, recovery = 150 },
+]
+low_th = [
+  { th = 4, dps = 8.5, recovery = 75 },
+  { th = 5, dps = 12.75, recovery = 112.5 },
+]

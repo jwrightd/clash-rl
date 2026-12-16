@@ -153,3 +153,32 @@ archer_tower = { speed = 18.0, homing = true }
 air_defense = { speed = 8.0, homing = true }
 mortar = { speed = 5.0, homing = false }
 wizard_tower = { speed = 5.0, homing = false }
+
+[clan_castle]
+# CC-1 [unsure]: the troops inside come out when an attacking unit is within the
+# castle's trigger radius of its centre. The radius (12) is a stat and lives in
+# buildings.toml; game data has 13 and the 2017 logic measured from a corner.
+# CC-2 [likely]: they come out one at a time, this many seconds apart, in the
+# order they are stored (game data BUNKER_SEARCH_TIME = 320). One that cannot hit
+# the attackers in reach (ground or air) stays inside.
+release_interval = 0.32
+# CC-3 [likely]: a defending troop chases attackers that are inside the castle
+# radius and within this many tiles of itself (CASTLE_DEFENDER_SEARCH_RADIUS = 9);
+# with nothing in reach it walks back to the castle. It crosses walls.
+search_radius = 9.0
+# TGT-8 [likely]: when a defending unit hits an attacker, every attacking troop
+# with no favourite target within alert_radius tiles of the victim, and not
+# already fighting a unit, turns on a defending unit within unit_radius tiles of
+# itself (ALLIANCE_ALERT_RADIUS = 700, CHAR_VS_CHAR_RADIUS_FOR_ATTACKER = 7).
+alert_radius = 7.0
+unit_radius = 7.0
+
+[heroes]
+# HERO-2 [unsure]. UNVERIFIED, not in the reference tables: an ability that was
+# never used goes off by itself when the hero is defeated. Only the part that
+# outlives him happens then (the summoned barbarians). Set false to switch off.
+auto_ability = true
+# [sim]: the barbarians a hero's ability summons appear on a circle this many
+# tiles around him, evenly spaced (on him, where the circle is blocked). The
+# reference does not say where they appear.
+summon_radius = 1.0

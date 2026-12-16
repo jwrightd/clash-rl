@@ -20,7 +20,8 @@ class RandomAgent:
 class FunnelAgent:
     """A simple human-like plan: pick the deploy cell closest to the town hall,
     send the tanks and wall breakers first, wait a bit, then the rest. Spells
-    are dropped on the strongest defense still standing."""
+    are dropped on the strongest defense still standing. A hero uses his
+    ability once he is down to half his hit points."""
 
     TANKS = ["giant", "balloon", "wall_breaker"]
 
@@ -32,6 +33,10 @@ class FunnelAgent:
     def act(self, env: ClashAttackEnv) -> int:
         w = env.world
         G = env.G
+        for name in w.abilities_ready():
+            hero = w._heroes[name]
+            if hero.hp < 0.5 * hero.stats.hp:
+                return 1 + DEPLOY_TYPES.index(name) * G * G
         th = next(b for b in w.buildings if b.stats.category == "town_hall")
         tx, ty = th.center
         cells = np.flatnonzero(env._cell_mask())

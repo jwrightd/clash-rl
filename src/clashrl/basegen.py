@@ -173,8 +173,18 @@ def generate_base(
     return out
 
 
+def placement_dict(p: Placement) -> dict:
+    """A placement as plain data: name, x, y, level, and its options (an air
+    sweeper's facing, a clan castle's troops) only when they are set."""
+    d = {"name": p.name, "x": p.x, "y": p.y, "level": p.level}
+    for key in ("facing", "troops"):
+        if getattr(p, key, None) is not None:
+            d[key] = getattr(p, key)
+    return d
+
+
 def save_layout(layout: list[Placement], path: str | Path) -> None:
-    Path(path).write_text(json.dumps([p.__dict__ for p in layout], indent=1))
+    Path(path).write_text(json.dumps([placement_dict(p) for p in layout], indent=1))
 
 
 def load_layout(path: str | Path) -> list[Placement]:

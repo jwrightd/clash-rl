@@ -127,6 +127,8 @@ class Building:
     def __post_init__(self):
         # Troops that sleep while they work on this building (see Troop.wake).
         self.watchers: list[Troop] = []
+        self.garrison: list[TroopStats] = []   # clan castle: defending troops still inside
+        self.release_at = 0.0                  # earliest time the next one comes out (CC-2)
         self.is_wall = self.stats.category == "wall"
         half = self.stats.size / 2
         self.cx = self.x + half
@@ -205,6 +207,17 @@ class Troop:
     died_at: int = 0           # ticks played when it died (its timers stop there)
     cooldowns: list | None = None   # countdown of its attack interval, per tick
     windups: list | None = None     # countdown of its wind-up, per tick
+    speed_add: float = 0.0     # tiles per second a boost adds to its speed
+    damage_mult: float = 1.0   # above 1 while enraged
+    boost_until: int = 0       # tick the boost ends on
+    # Unit against unit (TGT-5, TGT-8, CC-3): the enemy unit it is fighting
+    # instead of a building, and whether that unit was in range last tick.
+    foe: Troop | None = None
+    foe_close: bool = False
+    defender: bool = False     # fights for the base (a clan castle troop)
+    home: Building | None = None   # a defender's clan castle
+    ability_used: bool = False     # hero
+    summoned: bool = False         # came from a hero's ability, not from the army
 
     def _ticks_played(self) -> int:
         if self.hp <= 0:
@@ -224,7 +237,7 @@ class Troop:
     def windup(self) -> float:
         """Seconds until the first hit on what it just came into range of (U-8)."""
         table = self.windups
-        if table is None or not self.winding or self.engaged is None:
+        if table is None or not self.winding or (self.engaged is None and self.foe is None):
             return 0.0
         n = self._ticks_played() - 1 - self.arrive_tick
         return table[n] if 0 <= n < len(table) else 0.0
@@ -236,6 +249,11 @@ class Troop:
     @property
     def flying(self) -> bool:
         return self.stats.flying
+
+    @property
+    def speed(self) -> float:
+        """Tiles per second right now, a boost included."""
+        return self.stats.speed + self.speed_add
 
 
 @dataclass(eq=False)
@@ -314,6 +332,11 @@ class Placement:
     x: int
     y: int
     level: int = 1
+    # Options only some buildings have. Saved layouts leave them out when unset.
+    facing: int | None = None    # air sweeper: where it points, 0..7 in steps of 45 degrees
+                                 # (0 = +x, 2 = +y); None = away from the middle of the map
+    troops: list | None = None   # clan castle: the defending troops inside, in the order they
+                                 # come out: names or [name, level] pairs
 
 
 @dataclass
@@ -334,7 +357,11 @@ class World:
         troop_levels: dict[str, int] | None = None,
         seed: int | None = None,
         mechanics: Mechanics | None = None,
+        attacker_th: int | None = None,
     ):
+        """`attacker_th` is the attacker's own town hall level; it decides how
+        strong a hero is (weaker at town halls 4 and 5). Left out, the attacker
+        is taken to be of the same town hall as the base."""
         self.rng = np.random.default_rng(seed)
         # Random choices the rules call for (wall cost noise, pauses). Separate
         # from `rng` so they do not depend on how many troops were deployed.
@@ -346,6 +373,7 @@ class World:
         self._air_bonus = m.air_troop_range_bonus
         self._list_size = m.target_list_size
         self._wall_path_penalty = m.wall_path_penalty
+        self._unit_bonus = m.defense_range_bonus   # U-7: the same half tile, unit against unit
         self.time = 0.0
         self._tick = 0          # steps played; `time` is _TIMES[_tick]
         self._clock = [0]       # the same, shared with the troops (see Troop.cooldown)
@@ -361,6 +389,15 @@ class World:
         self.spells_cast: list[SpellCast] = []
         self.projectiles: list[Projectile] = []   # shots in flight
         self._shots_fired = 0
+        # The base's own units (clan castle troops once they are out), every
+        # one that ever came out, like `troops` for the attacker.
+        self.defenders: list[Troop] = []
+        self._out: list[Troop] = []        # the live ones
+        self._out_dirty = False
+        self._heroes: dict[str, Troop] = {}        # the attacker's heroes on the field
+        self.abilities_used: list[tuple[str, float]] = []   # (hero, time), for replays
+        self._boosted: list[Troop] = []            # units with a running boost
+        self._summons: list[tuple] = []            # summoned troops waiting to appear
         self.army_left: dict[str, int] = dict(army)
         self.army_total: dict[str, int] = dict(army)
         self.troop_levels = troop_levels or {}
@@ -378,6 +415,11 @@ class World:
         for p in layout:
             if stats.building(p.name, p.level).is_trap:
                 self._add_trap(p)
+        if attacker_th is None:
+            attacker_th = next((b.stats.level for b in self.buildings
+                                if b.stats.category == "town_hall"), None)
+        self.attacker_th = attacker_th
+        self._castles = [b for b in self.buildings if b.garrison]   # with troops still inside
 
         # Flat padded mirror of the occupant grid for the hot loops.
         occ = np.full((MAP_SIZE + 2, MAP_SIZE + 2), -1, dtype=np.int32)
@@ -465,6 +507,32 @@ class World:
         self.occupant[p.x:p.x + s, p.y:p.y + s] = b.id
         self.terrain[p.x:p.x + s, p.y:p.y + s] = pathing.WALL if st.is_wall else pathing.BLOCKED
         self._red_zone(b, +1)
+        if getattr(p, "troops", None):
+            b.garrison = self._read_garrison(st, p.troops)
+
+    @staticmethod
+    def _read_garrison(st: BuildingStats, items) -> list[TroopStats]:
+        """The defending troops of a clan castle, from a layout's `troops`."""
+        if st.name != "clan_castle":
+            raise ValueError(f"a {st.name} cannot hold defending troops")
+        out = []
+        for item in items:
+            if isinstance(item, str):
+                name, level = item, 1
+            elif isinstance(item, dict):
+                name, level = item["name"], item.get("level", 1)
+            else:
+                name, level = item
+            if name not in stats.troop_names() or stats.is_hero(name):
+                raise ValueError(f"{name!r} is not a troop a clan castle can hold")
+            unit = stats.troop(name, int(level))
+            if unit.suicide or unit.dps <= 0:
+                raise ValueError(f"{name} is not modeled as a defending troop")
+            out.append(unit)
+        need = sum(unit.housing for unit in out)
+        if need > st.capacity:
+            raise ValueError(f"clan castle level {st.level} holds {st.capacity} housing space, not {need}")
+        return out
 
     @staticmethod
     def _solid_cells(b: Building) -> list[int]:
@@ -603,7 +671,7 @@ class World:
         if self.destroyed_scored == self.total_scored:
             return True
         # Unused spells keep the battle going even with every troop dead.
-        if self._units_left == 0 and self._alive == 0:
+        if self._units_left == 0 and self._alive == 0 and not self._summons:
             return True
         return False
 
@@ -625,7 +693,7 @@ class World:
         """May `name` be dropped at (x, y)? A whole number means that tile;
         any other number is the exact point."""
         if self.army_left.get(name, 0) <= 0:
-            return False
+            return self.ability_ready(name)    # a hero on the field: use his ability
         if not (-RING <= x < MAP_SIZE + RING and -RING <= y < MAP_SIZE + RING):
             return False
         if stats.is_spell(name):
@@ -653,6 +721,10 @@ class World:
         (MAP-9: no snapping and no random offset)."""
         if not self.can_deploy(name, x, y):
             return False
+        if self.army_left.get(name, 0) <= 0:
+            # A hero is dropped once; "dropping" him again uses his ability,
+            # like the second tap on his button in the game.
+            return self.use_ability(name)
         if isinstance(x, (int, np.integer)):
             x = x + 0.5
         if isinstance(y, (int, np.integer)):
@@ -664,16 +736,94 @@ class World:
         if stats.is_spell(name):
             self._cast(stats.spell(name, level), x, y)
             return True
-        st = stats.troop(name, level)
-        t = Troop(id=len(self.troops), stats=st, x=x, y=y, hp=st.hp,
-                  deployed_at=self.time, search_at=self.time, clock=self._clock)
+        if stats.is_hero(name):
+            self._heroes[name] = self._spawn(stats.hero(name, level, self.attacker_th), x, y)
+        else:
+            self._spawn(stats.troop(name, level), x, y)
+        return True
+
+    def _spawn(self, st: TroopStats, x: float, y: float) -> Troop:
+        """Put one of the attacker's troops on the map."""
+        t = Troop(id=len(self.troops), stats=st, x=x, y=y, hp=st.hp, deployed_at=self.time,
+                  search_at=self.time, clock=self._clock)
         t.cooldowns, t.windups = self._countdowns(st)
         self.troops.append(t)
         self._live.append(t)
         (self._air if st.flying else self._ground).append(t)
         self._alive += 1
         self._trip_traps(t)   # dropped right on top of one
+        return t
+
+    # -------------------------------------------------------------- heroes
+
+    def ability_ready(self, name: str) -> bool:
+        """Is this hero on the field, alive, with his ability not used yet?"""
+        hero = self._heroes.get(name)
+        return hero is not None and hero.hp > 0 and not hero.ability_used
+
+    def abilities_ready(self) -> list[str]:
+        return [name for name in self._heroes if self.ability_ready(name)]
+
+    def use_ability(self, name: str) -> bool:
+        """Use a hero's ability (once per attack). What it does comes from his
+        equipment (HERO-2): he gets hit points back, is enraged for a while
+        and summons troops around him."""
+        if not self.ability_ready(name):
+            return False
+        hero = self._heroes[name]
+        hero.ability_used = True
+        ab = stats.hero_ability(name, hero.stats.level, self.attacker_th)
+        hero.hp = min(hero.hp + ab.recovery, hero.stats.hp)
+        if ab.rage_duration > 0.0:
+            self._boost(hero, ab.rage_mult, ab.rage_speed, ab.rage_duration)
+        self._summon(hero.x, hero.y, ab)
+        self.abilities_used.append((name, self.time))
         return True
+
+    def _summon(self, px: float, py: float, ab: stats.HeroAbility) -> None:
+        """The summoned troops of an ability appear on a circle around the hero."""
+        if not ab.summons or ab.summoned <= 0:
+            return
+        level = self.troop_levels.get(ab.summons)
+        if level is None:
+            th = self.attacker_th
+            level = max(1, stats.troop_level_at_th(ab.summons, th)) if th else 1
+        st = stats.troop(ab.summons, level)
+        r = self.mechanics.hero_summon_radius
+        terr = self._terr
+        for k in range(ab.summoned):
+            a = 2.0 * math.pi * k / ab.summoned
+            x, y = px + r * math.cos(a), py + r * math.sin(a)
+            inside = -RING <= x < MAP_SIZE + RING and -RING <= y < MAP_SIZE + RING
+            if not inside or terr[(int((x + RING) * _SUB) + 1) * _CS + int((y + RING) * _SUB) + 1]:
+                x, y = px, py           # the circle runs into something there
+            t = self._spawn(st, x, y)
+            t.summoned = True
+            if ab.summon_duration > 0.0:
+                self._boost(t, ab.summon_mult, ab.summon_speed, ab.summon_duration)
+
+    def _boost(self, t: Troop, mult: float, speed: float, seconds: float) -> None:
+        """Enrage a unit: `mult` times the damage and `speed` tiles per second
+        faster for `seconds`. Boosts do not add up; the stronger one stays
+        (SPELL-11)."""
+        tick = self._tick
+        if t.boost_until > tick and t.damage_mult > mult:
+            return
+        t.damage_mult = mult
+        t.speed_add = speed
+        t.boost_until = max(t.boost_until, tick + int(round(seconds / TICK)))
+        if t not in self._boosted:
+            self._boosted.append(t)
+
+    def _expire_boosts(self, tick: int) -> None:
+        keep = []
+        for t in self._boosted:
+            if t.boost_until > tick and t.hp > 0:
+                keep.append(t)
+            else:
+                t.damage_mult = 1.0
+                t.speed_add = 0.0
+        self._boosted = keep
 
     def step(self) -> None:
         """Advance the simulation by one tick."""
@@ -686,6 +836,8 @@ class World:
             self._dirty = False
         tick = self._tick
         self._clock[0] = tick + 1
+        if self._boosted:
+            self._expire_boosts(tick)
         update = self._update_troop
         for t in self._live:
             # A troop that is only waiting is skipped until its `wake` tick.
@@ -699,6 +851,21 @@ class World:
             self._update_projectiles()
         if self._active_traps:
             self._update_traps()
+        if self._castles:
+            self._update_castles()
+        if self._out:
+            if self._out_dirty:
+                self._out[:] = [d for d in self._out if d.hp > 0]
+                self._out_dirty = False
+            for d in self._out:
+                if d.hp > 0:
+                    self._update_defender(d, tick)
+        if self._summons:
+            # Troops summoned in the middle of the tick (a hero's ability going
+            # off as he falls) appear at its end.
+            waiting, self._summons = self._summons, []
+            for px, py, ab in waiting:
+                self._summon(px, py, ab)
         self._tick = tick + 1
         self.time = round(self.time + TICK, 6)
 
@@ -753,6 +920,8 @@ class World:
             self._expire_selected()
         pref = st.targets
         if pref == "walls" and self._search_wall_breaker(t):
+            return
+        if self._out and pref == "any" and self._pick_foe(t):
             return
         pool = None
         if pref == "defenses":
@@ -1017,12 +1186,17 @@ class World:
 
     def _update_troop(self, t: Troop, tick: int) -> None:
         st = t.stats
+        if t.foe is not None:
+            self._fight(t, tick)
+            return
         if t.search_at is not None:
             # Standing idle until it is time to look for a target.
             if self.time + _EPS < t.search_at:
                 t.wake = self._tick_at(t.search_at)
                 return
             self._search(t)
+            if t.foe is not None:
+                return
             target = t.target
             if target is None:
                 t.search_at = self.time + self._search_interval
@@ -1037,9 +1211,11 @@ class World:
                 # carries on when the building behind is destroyed and only
                 # looks again when the piece itself is gone.
                 if wall is None or wall.hp <= 0 or st.targets != "walls":
-                    # U-9: a short idle pause after the target is destroyed.
+                    # U-9: a short idle pause after the target is destroyed
+                    # (not for a hero).
                     m = self.mechanics
-                    self._search_after(t, self._rnd.uniform(m.retarget_delay_min, m.retarget_delay_max))
+                    self._search_after(t, 0.0 if st.hero else
+                                       self._rnd.uniform(m.retarget_delay_min, m.retarget_delay_max))
                     return
 
         # In range of what it is after (the wall in the way, else the target)?
@@ -1098,6 +1274,8 @@ class World:
         if self.time - t.last_search >= self._forget_time and st.targets != "walls":
             # TGT-7: this long on the way without getting into range: look again.
             self._search(t)
+            if t.foe is not None:
+                return
             target = t.target
             if target is None:
                 t.search_at = self.time + self._search_interval
@@ -1105,7 +1283,7 @@ class World:
             victim = t.blocking_wall or target
 
         if st.flying:
-            self._step_toward(t, target.cx, target.cy, st.speed * TICK)
+            self._step_toward(t, target.cx, target.cy, (st.speed + t.speed_add) * TICK)
             grid = self._air_trap_grid
         else:
             self._walk(t, victim)
@@ -1126,7 +1304,7 @@ class World:
     def _walk(self, t: Troop, victim: Building) -> None:
         """Move a ground troop one tick along its path, then straight at what
         it wants to hit."""
-        budget = t.stats.speed * TICK
+        budget = (t.stats.speed + t.speed_add) * TICK
         path = t.path
         r = t.stats.range
         r2 = r * r
@@ -1234,6 +1412,8 @@ class World:
     def _troop_attack(self, t: Troop, victim: Building) -> None:
         st = t.stats
         dmg = st.damage_per_hit
+        if t.damage_mult != 1.0:
+            dmg *= t.damage_mult
         if st.splash_radius > 0:
             if victim.is_wall and st.targets == "walls":
                 # PATH-8: a wall breaker's blast is measured from the wall piece.
@@ -1321,6 +1501,237 @@ class World:
         if death_damage and st.death_damage > 0:
             # A shot-down balloon crashes; a killed wall breaker's bomb goes off.
             self._splash_buildings(st, t.x, t.y, st.death_radius, st.death_damage)
+        if st.hero and not t.ability_used and not t.ejected and self.mechanics.hero_auto_ability:
+            # An ability that was never used goes off as the hero falls: the
+            # part that outlives him (the summoned troops) still happens.
+            t.ability_used = True
+            ab = stats.hero_ability(st.name, st.level, self.attacker_th)
+            self._summons.append((t.x, t.y, ab))
+            self.abilities_used.append((st.name, self.time))
+
+    # ---------------------------------------------------- unit against unit
+
+    def _update_castles(self) -> None:
+        """CC-1, CC-2: troops come out of a clan castle one at a time while an
+        attacker they can hit is inside its radius."""
+        now = self.time
+        emptied = False
+        for b in self._castles:
+            if b.hp <= 0 or not b.garrison:
+                emptied = True       # troops still inside a castle that falls are lost
+                continue
+            if now + _EPS < b.release_at:
+                continue
+            cx, cy, r2 = b.cx, b.cy, b.stats.trigger_radius ** 2
+            ground = any(t.hp > 0 and (t.x - cx) ** 2 + (t.y - cy) ** 2 <= r2 for t in self._ground)
+            air = any(t.hp > 0 and (t.x - cx) ** 2 + (t.y - cy) ** 2 <= r2 for t in self._air)
+            if not (ground or air):
+                continue
+            for k, st in enumerate(b.garrison):
+                if ground or (air and st.hits_air):
+                    del b.garrison[k]
+                    d = Troop(id=len(self.defenders), stats=st, x=cx, y=cy, hp=st.hp,
+                              deployed_at=now, search_at=now, clock=self._clock,
+                              defender=True, home=b)
+                    d.cooldowns, d.windups = self._countdowns(st)
+                    self.defenders.append(d)
+                    self._out.append(d)
+                    b.release_at = now + self.mechanics.cc_release_interval
+                    break
+        if emptied:
+            self._castles = [b for b in self._castles if b.hp > 0 and b.garrison]
+
+    def _update_defender(self, d: Troop, tick: int) -> None:
+        """CC-3: a defending troop chases attackers inside its castle's radius
+        and within its own search radius, over walls, and walks back to the
+        castle when there is nothing in reach."""
+        st = d.stats
+        home = d.home
+        foe = d.foe
+        if foe is not None and (foe.hp <= 0 or not self._in_reach(d, foe)):
+            foe = d.foe = None
+            d.foe_close = False
+        if foe is None:
+            if self.time + _EPS >= d.search_at:
+                d.search_at = self.time + self._search_interval
+                best = _INF
+                pools = (self._ground, self._air) if st.hits_air else (self._ground,)
+                for pool in pools:
+                    for t in pool:
+                        if t.hp > 0:
+                            dd = (t.x - d.x) ** 2 + (t.y - d.y) ** 2
+                            if dd < best and self._in_reach(d, t):
+                                best, foe = dd, t
+                d.foe = foe
+            if foe is None:
+                if home.hp > 0:
+                    self._step_toward(d, home.cx, home.cy, d.speed * TICK)
+                return
+        dx, dy = foe.x - d.x, foe.y - d.y
+        r = st.range + self._unit_bonus
+        if dx * dx + dy * dy <= r * r:
+            if not d.foe_close:
+                self._come_close(d, tick)
+            elif tick >= d.fire_tick:
+                self._strike(d, foe)
+                d.winding = False
+                d.hit_tick = tick
+                d.fire_tick = tick + len(d.cooldowns) - 1
+                self._alert(foe)
+            return
+        d.foe_close = False
+        self._step_toward(d, foe.x, foe.y, d.speed * TICK)
+
+    def _in_reach(self, d: Troop, t: Troop) -> bool:
+        m = self.mechanics
+        home = d.home
+        if (t.x - home.cx) ** 2 + (t.y - home.cy) ** 2 > home.stats.trigger_radius ** 2:
+            return False
+        return (t.x - d.x) ** 2 + (t.y - d.y) ** 2 <= m.cc_search_radius ** 2
+
+    def _come_close(self, u: Troop, tick: int) -> None:
+        """A unit has just come into range of the enemy unit it is after: its
+        first hit lands one wind-up later (U-8)."""
+        u.foe_close = True
+        u.arrive_tick = tick
+        if u.stats.windup > 0.0:
+            u.winding = True
+            u.fire_tick = tick + len(u.windups) - 1
+        else:
+            u.winding = False
+            u.fire_tick = max(tick + 1, u.hit_tick + len(u.cooldowns) - 1)
+
+    def _strike(self, u: Troop, victim: Troop) -> None:
+        """One hit of a unit on an enemy unit. Splash reaches the enemy units
+        of the same layer around the victim."""
+        st = u.stats
+        dmg = st.damage_per_hit * u.damage_mult
+        if st.splash_radius > 0:
+            if victim.defender:
+                pool = self._out
+            else:
+                pool = self._air if victim.stats.flying else self._ground
+            flying = victim.stats.flying
+            vx, vy, r2 = victim.x, victim.y, st.splash_radius ** 2
+            for other in tuple(pool):
+                if (other.hp > 0 and other.stats.flying == flying
+                        and (other.x - vx) ** 2 + (other.y - vy) ** 2 <= r2):
+                    self._hurt(other, dmg)
+        else:
+            self._hurt(victim, dmg)
+
+    def _hurt(self, u: Troop, dmg: float) -> None:
+        """Damage to a unit of either side."""
+        if not u.defender:
+            self._damage_troop(u, dmg)
+        elif u.hp > 0:
+            u.hp -= dmg
+            if u.hp <= 0:
+                u.died_at = self._clock[0]
+                u.hp = 0.0
+                self._out_dirty = True
+
+    def _can_fight(self, t: Troop, d: Troop, d2: float) -> bool:
+        """Can an attacking troop take on this defending unit? It has to be
+        able to hit it, and a ground troop has to be in range already or have
+        a clear straight walk to it: it does not look for a way round walls
+        to a unit that will come to it anyway."""
+        st = t.stats
+        if d.stats.flying and not st.hits_air:
+            return False
+        r = st.range + self._unit_bonus
+        if st.flying or d2 <= r * r:
+            return True
+        return pathing.line_clear(self._terr, _CS, (t.x + RING) * _SUB, (t.y + RING) * _SUB,
+                                  (d.x + RING) * _SUB, (d.y + RING) * _SUB)
+
+    def _pick_foe(self, t: Troop) -> bool:
+        """TGT-5: a troop with no favourite target takes a defending unit
+        that is nearer than the nearest building."""
+        st = t.stats
+        px, py = t.x, t.y
+        best, best_d = None, _INF
+        for d in self._out:
+            if d.hp > 0:
+                dd = (d.x - px) ** 2 + (d.y - py) ** 2
+                if dd < best_d:
+                    best, best_d = d, dd
+        if best is None or not self._can_fight(t, best, best_d):
+            return False
+        if st.flying:
+            for b in self._scored:
+                if (b.cx - px) ** 2 + (b.cy - py) ** 2 <= best_d:
+                    return False
+        else:
+            for b in self._scored:
+                dx = max(b.kx0 - px, 0.0, px - b.kx1)
+                dy = max(b.ky0 - py, 0.0, py - b.ky1)
+                if dx * dx + dy * dy <= best_d:
+                    return False
+        self._engage(t, best)
+        return True
+
+    def _engage(self, t: Troop, d: Troop) -> None:
+        """An attacking troop drops what it is doing and goes for a unit."""
+        t.foe = d
+        t.foe_close = False
+        t.target = t.blocking_wall = t.path = t.waypoint = t.engaged = None
+        t.search_at = None
+        t.wake = 0
+
+    def _alert(self, victim: Troop) -> None:
+        """TGT-8: a defending unit has hit `victim`. Attacking troops near the
+        victim that have no favourite target and are not fighting a unit turn
+        on a defending unit near themselves."""
+        m = self.mechanics
+        r2, u2 = m.alert_radius ** 2, m.alert_unit_radius ** 2
+        vx, vy = victim.x, victim.y
+        for u in self._live:
+            if (u.hp > 0 and u.foe is None and u.stats.targets == "any" and u.stats.dps > 0
+                    and (u.x - vx) ** 2 + (u.y - vy) ** 2 <= r2):
+                best, best_d = None, u2
+                for d in self._out:
+                    if d.hp > 0:
+                        dd = (d.x - u.x) ** 2 + (d.y - u.y) ** 2
+                        if dd <= best_d and self._can_fight(u, d, dd):
+                            best, best_d = d, dd
+                if best is not None:
+                    self._engage(u, best)
+
+    def _fight(self, t: Troop, tick: int) -> None:
+        """One tick of an attacking troop that is after a defending unit."""
+        foe = t.foe
+        st = t.stats
+        if foe.hp <= 0:
+            t.foe = None
+            m = self.mechanics
+            self._search_after(t, 0.0 if st.hero else
+                               self._rnd.uniform(m.retarget_delay_min, m.retarget_delay_max))
+            return
+        dx, dy = foe.x - t.x, foe.y - t.y
+        d2 = dx * dx + dy * dy
+        r = st.range + self._unit_bonus
+        if d2 <= r * r:
+            if not t.foe_close:
+                self._come_close(t, tick)
+            elif tick >= t.fire_tick:
+                self._strike(t, foe)
+                t.winding = False
+                t.hit_tick = tick
+                t.fire_tick = tick + len(t.cooldowns) - 1
+            return
+        t.foe_close = False
+        if not self._can_fight(t, foe, d2):
+            # It walked behind something: back to the buildings.
+            t.foe = None
+            self._search_after(t, 0.0)
+            return
+        self._step_toward(t, foe.x, foe.y, t.speed * TICK)
+        grid = self._air_trap_grid if st.flying else self._ground_trap_grid
+        if grid is not None:
+            traps = grid[int(t.x + RING) * _TS + int(t.y + RING)]
+            if traps is not None:
+                self._check_traps(t, traps)
 
     # ------------------------------------------------------------ defenses
 
@@ -1493,7 +1904,7 @@ class World:
             if t.hp > 0:
                 d = (t.x - trap.cx) ** 2 + (t.y - trap.cy) ** 2
                 if d <= r2:
-                    key = (-t.stats.housing, d, t.id)
+                    key = (-t.stats.trap_housing, d, t.id)
                     if best_key is None or key < best_key:
                         best, best_key = t, key
         if best is None:
@@ -1502,11 +1913,12 @@ class World:
             trap.target = None
             return
         trap.target = best
-        if best.stats.housing <= st.capacity:
+        if best.stats.trap_housing <= st.capacity:
             best.ejected = True
             self._kill_troop(best, death_damage=False)
         else:
-            self._damage_troop(best, st.damage)
+            # Too big to throw: it takes the trap's damage, a hero half (TRAP-4).
+            self._damage_troop(best, st.damage * 0.5 if best.stats.hero else st.damage)
         trap.state = SPENT
 
     def _fly_air_bomb(self, trap: Trap) -> None:
@@ -1537,5 +1949,10 @@ class World:
                     b.stun = sp.stun
                     b.target = None
                     b.search_at = 0.0   # it looks for a target as soon as the stun ends
+            # SPELL-1: and to every defending unit in the radius.
+            r2 = sp.radius * sp.radius
+            for d in tuple(self._out):
+                if d.hp > 0 and (d.x - px) ** 2 + (d.y - py) ** 2 <= r2:
+                    self._hurt(d, sp.damage)
         else:
             raise ValueError(f"unknown spell effect {sp.effect!r}")

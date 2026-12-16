@@ -12,6 +12,9 @@
 #                an air troop to its center
 # attack_speed   seconds between hits
 # targets        any | defenses | resources | walls  (favorite target; falls back to any)
+# hits_air       can it hit flying units (a defending clan castle troop against an
+#                air troop, an attacker against a flying defender); every troop
+#                here can hit ground units
 # favorite_damage_mult  damage multiplier against the favorite target
 # wall_damage_mult      the same for a troop whose favorite target is walls
 # splash_radius  tiles around the point of impact, 0 = single target
@@ -30,6 +33,7 @@ speed_internal = 220
 flying = false
 range = 0.4
 attack_speed = 1.0
+hits_air = false
 targets = "any"
 favorite_damage_mult = 1.0
 splash_radius = 0.0
@@ -49,6 +53,7 @@ speed_internal = 300
 flying = false
 range = 3.5
 attack_speed = 1.0
+hits_air = true
 targets = "any"
 favorite_damage_mult = 1.0
 splash_radius = 0.0
@@ -68,6 +73,7 @@ speed_internal = 150
 flying = false
 range = 1.0
 attack_speed = 2.0
+hits_air = false
 targets = "defenses"
 favorite_damage_mult = 1.0
 splash_radius = 0.0
@@ -87,6 +93,7 @@ speed_internal = 400
 flying = false
 range = 0.4
 attack_speed = 1.0
+hits_air = false
 targets = "resources"
 favorite_damage_mult = 2.0
 splash_radius = 0.0
@@ -106,6 +113,7 @@ speed_internal = 300
 flying = false
 range = 1.0
 attack_speed = 1.0
+hits_air = false
 targets = "walls"
 wall_damage_mult = 40.0
 splash_radius = 2.0  # wiki value. The sim uses [wall_breaker] blast_radius in mechanics.toml instead.
@@ -125,6 +133,7 @@ speed_internal = 130
 flying = true
 range = 0.5
 attack_speed = 3.0
+hits_air = false
 targets = "defenses"
 favorite_damage_mult = 1.0
 splash_radius = 1.2
@@ -144,6 +153,7 @@ speed_internal = 200
 flying = false
 range = 3.0
 attack_speed = 1.5
+hits_air = true
 targets = "any"
 favorite_damage_mult = 1.0
 splash_radius = 0.3
@@ -155,3 +165,43 @@ levels = [
   { hp = 108, dps = 90, lab = 4 },
 ]
 
+
+# ---------------------------------------------------------------- heroes
+#
+# A hero is deployed once, like a troop, and takes no army camp space.
+# hero           true
+# hero_hall      hero hall level that unlocks the hero
+# trap_housing   housing space a trap counts the hero as (HERO-1)
+# search_radius  how far a defending hero looks for a target
+# equipment      the two pieces he carries below town hall 8 (equipment.toml); they
+#                add to his hit points and damage and give him his ability
+# levels[].th    town hall level that allows the hero level
+# levels[].recovery   hit points restored when the ability is used
+# low_th         the level 1 hero is weaker at town halls 4 and 5: these rows
+#                replace the level 1 numbers there
+
+[barbarian_king]
+hero = true
+housing = 0
+trap_housing = 25
+hero_hall = 1
+speed = 16
+speed_internal = 200
+flying = false
+range = 1.0
+attack_speed = 1.2
+hits_air = false
+targets = "any"
+favorite_damage_mult = 1.0
+splash_radius = 0.0
+suicide = false
+death_radius = 0.0
+search_radius = 9.0
+equipment = ["barbarian_puppet", "rage_vial"]
+levels = [
+  { hp = 1445, dps = 102, recovery = 200, th = 4 },
+]
+low_th = [
+  { th = 4, hp = 722.5, dps = 51, recovery = 100 },
+  { th = 5, hp = 1083.75, dps = 76.5, recovery = 150 },
+]

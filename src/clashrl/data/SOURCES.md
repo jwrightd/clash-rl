@@ -22,6 +22,9 @@ not typed by hand. Anything that could not be confirmed there is marked
 | Town hall hit points; number and maximum level of every building and trap per town hall | `Town_Hall` |
 | Hit points and sizes of the other buildings; army camp and spell factory capacity | `Gold_Mine/Home_Village`, `Elixir_Collector/Home_Village`, `Gold_Storage/Home_Village`, `Elixir_Storage/Home_Village`, `Barracks`, `Army_Camp/Home_Village`, `Laboratory`, `Spell_Factory`, `Clan_Castle`, `Hero_Hall`, `Builder's_Hut` |
 | Battle length, stars, how the damage percentage is rounded | `Multiplayer_Battles` |
+| Barbarian King and his default equipment: hit points, damage, recovery, the reduced numbers at town halls 4 and 5, ability numbers | taken from the project's reference table `reference/stats/heroes.json` (wiki pages `Barbarian_King`, `Barbarian_Puppet`, `Rage_Vial`, `Hero_Hall`) |
+| Level of the barbarians the king's ability summons (the level the attacker has researched) | `Barbarian_Puppet`, page text, accessed 2026-12-16. Not in the reference tables and not cross-checked: UNVERIFIED |
+| Clan castle trigger radius and troop capacity per level; which troops can hit air | `reference/stats/buildings.json`, `reference/stats/troops.json` |
 
 ## Check against the project's reference tables
 
@@ -40,6 +43,16 @@ spell capacity. They agree, except where this file deliberately differs:
 | Archer and giant at town hall 1 | not available | level 1 | Follows from the barracks rows above. A TH1 attacker has barbarians only. |
 | Clan castle level 1 needs town hall | 3 | 2 | The reference itself counts the clan castle from town hall 3 (0 at TH1-2); the level row says 2 with a caveat (the ruin can only be rebuilt early with bought resources). |
 | Town hall level N needs town hall | N | N-1 | Same fact, different convention: here `th` is the town hall level a building level exists at. |
+
+These differences were looked at again on 2026-12-16 and kept. The reference
+itself lists the first four as unresolved (`reference/SOURCES.md`: the wiki says
+one town hall earlier than the game-file extract, "treat as uncertain until checked
+in game"), and its town hall table carries a note that cannon level 2 at town hall 1
+is normally not reachable. The sim keeps the later town hall, which is the
+game-file extract's value: a real base can then never be "too good" for its town
+hall in the sim, only the other way round, and that only at town halls 1 and 2.
+`scripts/check_reference.py` lists the four as known differences. The last row is
+a naming convention, not a difference in the game.
 
 Names follow the reference (`lightning_spell`, `air_defense`, `spring_trap`, ...).
 
@@ -100,11 +113,20 @@ These are easy to get wrong from memory or from old guides.
 
 | Value | Where | Why |
 |---|---|---|
-| Spring trap `delay = 0.6` s | `buildings.toml` | The wiki only says there is "a short activation delay", that speed-32 troops cross the trap unharmed and speed-24 troops sometimes do. 0.6 s with a 1 tile radius reproduces both. |
-| Air bomb `speed = 3.0` tiles/s | `buildings.toml` | Not on the wiki. Known only to be slower than a speed-32 troop (4 tiles/s). |
-| Air bomb `delay = 0.0` s | `buildings.toml` | The time it takes to rise is not given. |
-| Wall breaker `blast_radius = 0.8`, `death_radius = 1.5` | `mechanics.toml` | The wiki's 2 tiles does not match the game data; the sim uses the radii `reference/mechanics.md` recommends (PATH-8) in place of the two values in `troops.toml`. |
+| Spring trap `delay = 0.6` s | `buildings.toml` | Kept flagged. The two references disagree: the stat table (wiki) says "a short activation delay, so very fast units (speed 32+) can run across it", which 0.6 s with a 1 tile radius reproduces; `reference/mechanics.md` TRAP-3 gives a game-data fuse of 0.21 s, with which a speed-32 troop cannot get across a trap 2 tiles wide. The observed behavior was kept; a recorded attack (open question 10/11) settles it. |
+| Wall breaker `blast_radius = 0.8` | `mechanics.toml` | PATH-8 is marked unsure: game data 0.8, wikis 2. The spec says to use the data value until a recorded attack settles it. |
+| Level of the summoned barbarians | `world.py` | From the wiki page text only (see the table of pages). |
+| A hero's unused ability goes off when he falls (`[heroes] auto_ability`) | `mechanics.toml` | Not in the reference; from memory of the game. A switch, on. |
 | Projectile speeds, first-hit delays, core sizes | `mechanics.toml` | Not in the reference stat tables. Each has its rule ID and confidence next to it. |
+
+No longer flagged (settled from `reference/mechanics.md` on 2026-12-16):
+
+| Value | Now | Rule |
+|---|---|---|
+| Air bomb time to rise | 0.29 s (was 0.0) | TRAP-3 [likely], game data |
+| Air bomb speed | 2.5 tiles/s (was 3.0) | TRAP-3 [likely], game data |
+| Wall breaker death radius | 1.5 tiles | PATH-8 [likely], game data `DieDamageRadius` |
+| Bomb fuse | 1.5 s (wiki page); the game data's 1.46 s is the same 15 ticks | TRAP-3 |
 
 ## Rules the sim follows, simplifies or assumes
 
@@ -145,11 +167,28 @@ Followed:
   appears exactly where it is dropped. The 44x44 size is not on the wiki pages
   read; the reference tables take it from a 2015 news report on the update that
   grew the village from 40x40.
+- **Barbarian King** (HERO-1, HERO-2): deployed once like a troop, no camp space,
+  25 housing space for traps (a spring trap cannot throw him; one that does
+  damage hurts him half), no pause after a kill (U-9). His numbers are the level 1
+  hero plus his two level 1 pieces of equipment, with the reduced rows at town
+  halls 4 and 5; the attacker's town hall is `World(attacker_th=...)`, by default
+  the town hall of the base. The ability (once per attack, `World.use_ability`, or
+  dropping him a second time) gives back hit points, enrages him for 10 s and
+  summons 8 barbarians enraged for 20 s. He does not defend below town hall 7
+  (the reference says so), so a hero hall is a plain building here.
+- **Clan castle troops** (CC-1 to CC-4, TGT-5, TGT-8): a layout can list the
+  troops in a clan castle (`Placement.troops`; none by default). They come out
+  one at a time when an attacker they can hit is within 12 tiles of the castle's
+  center, chase attackers inside that radius and within 9 tiles of themselves,
+  cross walls, and walk back when nobody is in reach. Attacking troops with no
+  favourite target take a defender that is nearer than the nearest building, and
+  turn on one within 7 tiles when a defender hits a troop within 7 tiles of them.
+  Troops with a favourite target never react. Lightning hurts defenders.
 
 Simplified or assumed:
 
-- **Projectile speeds** are estimates (`mechanics.toml`); the reference tables do
-  not carry them. Troops' own ranged attacks land instantly.
+- **Projectile speeds** of defenses are the game-data values of DEF-4
+  (`mechanics.toml`); the reference stat tables do not carry them.
 - **Range half tile** (DEF-1, U-7): the 2017 logic adds half a tile to the reach of
   a defense and of an air troop. Not confirmed for the current game, so both are
   switches in `mechanics.toml`, off.
@@ -171,7 +210,23 @@ Simplified or assumed:
   the game does not have. It taps the center of a tile in the cell, give or take
   0.2 tiles (`env_tap_scatter`). The ring around the map is only offered to the
   agent with `ClashAttackEnv(deploy_ring=True)`.
-- **Not modeled**: clan castle defenders, heroes (since May 2026 the Barbarian King
-  is available from town hall 4, both attacking and defending; the hero hall is in
-  the data and on the bases as a plain building, the hero is not), healing, the
+- **Clan castle troops, simplest readings** where the spec is silent: one comes
+  out every 0.32 s, which is every fourth 0.1 s tick; defenders walk in straight
+  lines over walls and buildings; troops still inside a castle that is destroyed
+  are lost; a ground attacker only takes on a defender it can already reach or
+  walk straight to (it does not path around walls to a unit that is coming for
+  it anyway); the 1 s length of an alert is not modeled (the alerted troop picks
+  its unit at once); wall breakers and healers cannot be put in a castle; a
+  defending balloon does no crash damage. Defenders do not set off traps and
+  defenses ignore them.
+- **Hero ability, simplest readings**: the summoned barbarians appear on a circle
+  1 tile around the king (`[heroes] summon_radius`); of two boosts on one unit the
+  stronger stays and the weaker does not take over afterwards.
+- **Attack positions** (TGT-6): still not modeled. The rule comes only from the
+  2017 reconstruction (open question 18) and gives no size for the random offset
+  that spreads troops around their second and later targets, so there is nothing
+  to implement it from.
+- **Troops' own ranged shots** land instantly: the reference has shot speeds for
+  defenses only.
+- **Not modeled**: defending heroes (they only defend from town hall 7), the
   30 s scouting timer, loot.

@@ -9,7 +9,7 @@ from gymnasium.utils.env_checker import check_env
 from clashrl import pathing, stats
 from clashrl.basegen import generate_base
 from clashrl.baselines import FunnelAgent, RandomAgent, run_episode
-from clashrl.env import (CHALLENGE_ARMIES, DEPLOY_TYPES, FULL_ARMIES, GRID_CHANNELS,
+from clashrl.env import (CHALLENGE_ARMIES, DEPLOY_TYPES, FULL_ARMIES, GRID_CHANNELS, HERO_TYPES,
                          ClashAttackEnv)
 from clashrl.world import TICK, World, Placement
 
@@ -1374,9 +1374,10 @@ def test_env_spaces_follow_the_data():
     env = ClashAttackEnv(th_level=5, army=FULL_ARMIES[5])
     obs, _ = env.reset(seed=0)
     assert DEPLOY_TYPES == stats.troop_names() + stats.spell_names()
+    assert HERO_TYPES == stats.hero_names() and set(HERO_TYPES) <= set(DEPLOY_TYPES)
     assert env.action_space.n == 1 + len(DEPLOY_TYPES) * env.G * env.G
     assert obs["grid"].shape[0] == len(GRID_CHANNELS)
-    assert obs["vec"].shape == (len(DEPLOY_TYPES) + 3,)
+    assert obs["vec"].shape == (len(DEPLOY_TYPES) + len(HERO_TYPES) + 3,)
     for name in stats.defense_names():
         assert f"{name}_hp" in GRID_CHANNELS
     # Troop levels default to what the town hall's laboratory allows.
@@ -1495,6 +1496,385 @@ def test_base_pool_only_uses_pool_layouts():
     assert len(seen) == 3
 
 
+# ---------------------------------------------------------------- heroes
+
+def king_world(th=4, extra=(), army=None, levels=None):
+    layout = [Placement("town_hall", 2, 2, th), Placement("builder_hut", 20, 20), *extra]
+    return World(layout, army or {"barbarian_king": 1}, levels)
+
+
+def test_barbarian_king_is_weaker_at_town_halls_4_and_5():
+    # Level 1 hero plus his two level 1 pieces of equipment (puppet: hit points,
+    # vial: damage), with the reduced rows of town halls 4 and 5.
+    expect = {4: (722.5 + 154.5, 51 + 8.5), 5: (1083.75 + 231.75, 76.5 + 12.75), 6: (1445 + 309, 102 + 17)}
+    for th, (hp, dps) in expect.items():
+        st = stats.hero("barbarian_king", 1, th)
+        assert (st.hp, st.dps) == (hp, dps)
+        assert st.damage_per_hit == pytest.approx(dps * 1.2)
+        assert (st.speed, st.range, st.attack_speed, st.targets) == (2.0, 1.0, 1.2, "any")
+        assert st.hero and st.housing == 0 and st.trap_housing == 25
+    assert stats.hero("barbarian_king", 1) == stats.hero("barbarian_king", 1, 6)     # full strength
+    assert [stats.troop_level_at_th("barbarian_king", th) for th in range(1, 7)] == [0, 0, 0, 1, 1, 1]
+    # The attacker is taken to be of the base's town hall unless told otherwise.
+    assert king_world(4).attacker_th == 4
+    w = World([Placement("town_hall", 2, 2, 4)], {"barbarian_king": 1}, attacker_th=5)
+    assert spawn(w, "barbarian_king", 30.5, 30.5).hp == 1315.5
+
+
+def test_barbarian_king_hits_every_1_2_seconds():
+    w = king_world(4)
+    king = spawn(w, "barbarian_king", 19.6, 21.0)      # 0.9 from the hut's core: in range
+    hut = w.buildings[1]
+    hut.hp = 1e6
+    dealt = []
+    for _ in range(37):
+        w.step()
+        dealt.append(round(1e6 - hut.hp, 6))
+    # First hit one 1.2 s wind-up after arriving, then one per 1.2 s; 59.5 dps.
+    assert dealt[11] == 0.0 and dealt[12] == 71.4 and dealt[23] == 71.4 and dealt[24] == 142.8
+    assert dealt[36] == pytest.approx(214.2)
+    assert king.hp == 877.0
+
+
+def test_king_ability_heals_enrages_and_summons_barbarians():
+    w = king_world(4, levels={"barbarian": 2})
+    king = spawn(w, "barbarian_king", 19.6, 21.0)
+    hut = w.buildings[1]
+    hut.hp = 1e6
+    w.run(4.0)
+    assert not w.can_deploy("barbarian", 1, 1)
+    king.hp = 500.0
+    assert w.ability_ready("barbarian_king") and w.abilities_ready() == ["barbarian_king"]
+    assert w.deploy("barbarian_king", 1, 1)             # the second "drop" is the ability
+    assert king.hp == 500.0 + 100 + 55 + 75             # hero + puppet + vial recovery at TH4
+    assert king.damage_mult == 2.2 and king.speed == 2.0 + 18 * 0.125      # +120 %, +18 speed for 10 s
+    barbs = w.troops[1:]
+    assert len(barbs) == 8 and all(b.stats.name == "barbarian" and b.summoned for b in barbs)
+    assert all(b.stats.level == 2 for b in barbs)       # the level the attacker has researched
+    assert all(b.damage_mult == 2.0 and b.speed == pytest.approx(2.2 + 9.5 * 0.125) for b in barbs)
+    assert all(np.hypot(b.x - king.x, b.y - king.y) == pytest.approx(1.0) or (b.x, b.y) == (king.x, king.y)
+               for b in barbs)
+    assert w.abilities_used == [("barbarian_king", 4.0)]
+    # Once per attack.
+    assert not w.ability_ready("barbarian_king") and not w.use_ability("barbarian_king")
+    assert not w.deploy("barbarian_king", 1, 1) and len(w.troops) == 9
+    # 3 s on: the king hit twice at 2.2x, the barbarians twice each at 2x (12 dps at level 2).
+    before = hut.hp
+    w.run(3.0)
+    assert before - hut.hp == pytest.approx(2 * 71.4 * 2.2 + 8 * 2 * 12 * 2)
+    w.run(7.1)
+    assert king.damage_mult == 1.0 and king.speed == 2.0            # his rage lasted 10 s
+    assert all(b.damage_mult == 2.0 for b in barbs)                 # theirs lasts 20 s
+    w.run(10.0)
+    assert all(b.damage_mult == 1.0 and b.speed == 2.2 for b in barbs)
+
+
+def test_ability_heal_stops_at_full_health_and_scales_with_town_hall():
+    w = king_world(6)
+    king = spawn(w, "barbarian_king", 30.5, 30.5)
+    king.hp -= 100.0
+    assert w.use_ability("barbarian_king") and king.hp == 1754.0
+    assert stats.hero_ability("barbarian_king", 1, 6).recovery == 200 + 110 + 150
+    assert stats.hero_ability("barbarian_king", 1, 5).recovery == 150 + 82.5 + 112.5
+
+
+def test_unused_ability_goes_off_when_the_king_falls():
+    w = king_world(4)
+    king = spawn(w, "barbarian_king", 30.5, 30.5)
+    w.step()
+    w._damage_troop(king, 1e6)
+    assert not king.alive and len(w.troops) == 1
+    w.step()
+    assert len(w.troops) == 9 and not king.alive        # the barbarians come, he stays down
+    assert not w.done and w.troops_lost == 1
+    # Switched off, nothing happens.
+    off = replace(stats.mechanics(), hero_auto_ability=False)
+    w = World([Placement("town_hall", 2, 2, 4)], {"barbarian_king": 1}, mechanics=off)
+    king = spawn(w, "barbarian_king", 30.5, 30.5)
+    w._damage_troop(king, 1e6)
+    w.step()
+    assert len(w.troops) == 1 and w.done
+
+
+def test_spring_trap_cannot_throw_a_hero():
+    w = king_world(4, extra=[Placement("spring_trap", 30, 30)])
+    king = spawn(w, "barbarian_king", 30.5, 30.5)
+    pin(king)
+    w.run(1.0)
+    # 25 housing space for traps: too big for the spring (10), which is used up.
+    assert king.alive and not king.ejected and king.hp == 877.0 and w.traps[0].state == "spent"
+    # A spring that does damage hurts a hero half as much.
+    w = king_world(4, extra=[Placement("spring_trap", 30, 30)])
+    w.traps[0].stats = replace(w.traps[0].stats, damage=250.0)
+    king = pin(spawn(w, "barbarian_king", 30.5, 30.5))
+    w.run(1.0)
+    assert king.hp == 877.0 - 125.0
+
+
+def test_hero_does_not_pause_after_a_kill():
+    w = king_world(4, extra=[Placement("builder_hut", 23, 20)], army={"barbarian_king": 1, "barbarian": 1})
+    king = spawn(w, "barbarian_king", 19.6, 21.0)
+    barb = spawn(w, "barbarian", 19.6, 20.6)
+    w.buildings[1].hp = 1.0
+    w.run(1.3)                                          # the king's first hit destroys the hut
+    assert not w.buildings[1].alive
+    w.run(0.2)
+    assert king.target is w.buildings[2] and king.x > 19.6     # already on his way (search interval only)
+    assert barb.search_at is not None or barb.target is w.buildings[2]
+
+
+def test_hero_in_an_army():
+    assert stats.army_problems({"barbarian_king": 1, "barbarian": 80}, 4) == []
+    assert stats.army_problems({"barbarian_king": 2}, 4) == ["there is only one barbarian_king"]
+    assert stats.army_problems({"barbarian_king": 1}, 3) == ["barbarian_king is not unlocked at town hall 3"]
+    assert stats.army_housing({"barbarian_king": 1, "giant": 2}) == (10, 0)
+    for th in (4, 5):
+        assert FULL_ARMIES[th]["barbarian_king"] == 1 and stats.army_problems(FULL_ARMIES[th], th) == []
+    assert "barbarian_king" in stats.units_at_th(4) and "barbarian_king" not in stats.units_at_th(3)
+
+
+def test_env_hero_ability_is_the_first_cell_of_his_type():
+    env = ClashAttackEnv(th_level=4, army={"barbarian_king": 1, "barbarian": 1},
+                         fixed_layout=[Placement("town_hall", 20, 20, 4)])
+    obs, _ = env.reset(seed=0)
+    G2 = env.G * env.G
+    k = DEPLOY_TYPES.index("barbarian_king")
+    ready = len(DEPLOY_TYPES) + HERO_TYPES.index("barbarian_king")
+    assert obs["vec"].shape == (len(DEPLOY_TYPES) + len(HERO_TYPES) + 3,) and obs["vec"][ready] == 0.0
+    mask = env.action_masks()
+    cell = int(np.flatnonzero(mask[1 + k * G2:1 + (k + 1) * G2])[0])
+    obs, *_ = env.step(1 + k * G2 + cell)
+    king = env.world.troops[0]
+    assert king.stats.name == "barbarian_king" and king.hp == 877.0       # town hall 4 strength
+    assert obs["vec"][ready] == 1.0 and obs["vec"][k] == 0.0
+    assert obs["grid"][GRID_CHANNELS.index("barbarian_king")].sum() == pytest.approx(0.2)
+    mask = env.action_masks()
+    assert mask[1 + k * G2] and mask[1 + k * G2:1 + (k + 1) * G2].sum() == 1
+    b = DEPLOY_TYPES.index("barbarian")
+    cell = int(np.flatnonzero(mask[1 + b * G2:1 + (b + 1) * G2])[0])
+    obs, _, done, _, _ = env.step(1 + b * G2 + cell)
+    assert not done and env.world.time == pytest.approx(0.2)    # army is out, but the ability is a decision left
+    obs, *_ = env.step(1 + k * G2)
+    assert king.ability_used and len(env.world.troops) == 10
+    assert obs["vec"][ready] == 0.0 and not env.action_masks()[1 + k * G2]
+    assert env.world.done                                        # nothing left to decide: played out
+
+
+# ---------------------------------------------------- clan castle troops
+
+def castle_world(troops, army, level=2, extra=(), **kw):
+    layout = [Placement("town_hall", 2, 2, 4), Placement("clan_castle", 20, 20, level, troops=troops), *extra]
+    return World(layout, army, **kw)
+
+
+def test_clan_castle_is_empty_unless_the_layout_says_so():
+    w = World([Placement("town_hall", 2, 2, 4), Placement("clan_castle", 20, 20, 2)], {"barbarian": 1})
+    spawn(w, "barbarian", 21.5, 25.0)
+    w.run(5)
+    assert w.defenders == [] and w.buildings[1].garrison == []
+    assert stats.building("clan_castle", 1).capacity == 10 and stats.building("clan_castle", 2).capacity == 15
+    assert stats.building("clan_castle", 3).capacity == 20 and stats.building("clan_castle").trigger_radius == 12.0
+    with pytest.raises(ValueError, match="holds 10 housing space, not 11"):
+        castle_world(["barbarian"] * 11, {"barbarian": 1}, level=1)
+    with pytest.raises(ValueError, match="cannot hold defending troops"):
+        World([Placement("town_hall", 2, 2, 4, troops=["barbarian"])], {"barbarian": 1})
+    for bad in ("wall_breaker", "barbarian_king", "lightning_spell"):
+        with pytest.raises(ValueError):
+            castle_world([bad], {"barbarian": 1})
+
+
+def test_clan_castle_troops_come_out_one_at_a_time():
+    w = castle_world(["barbarian", ["archer", 2], "barbarian"], {"giant": 1})
+    cc = w.buildings[1]
+    giant = spawn(w, "giant", 21.5, 34.0)        # 12.5 tiles from the castle's center, walking in
+    giant.target = cc
+    out = []
+    for _ in range(14):
+        w.step()
+        out.append(len(w.defenders))
+    # Nothing until he is within 12 tiles (after 3 ticks at 1.5 tiles/s), then one
+    # per 0.32 s, which is every fourth tick here, in the stored order.
+    assert out == [0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3]
+    assert [(d.stats.name, d.stats.level) for d in w.defenders] == [("barbarian", 1), ("archer", 2), ("barbarian", 1)]
+    assert all(d.defender and (d.x, d.y) == (21.5, 21.5) for d in w.defenders) and cc.garrison == []
+    # They wait in the castle until he is within 9 tiles of them, then come for him.
+    w.run(0.8)
+    assert giant.y > 30.5 and all((d.x, d.y) == (21.5, 21.5) for d in w.defenders)
+    w.run(1.0)
+    assert giant.y < 30.5 and w.defenders[0].y > 21.5
+    # They are not buildings: nothing to destroy, no stars.
+    assert w.total_scored == 2 and w.destruction == 0.0
+
+
+def test_only_clan_castle_troops_that_can_hit_air_come_out_for_air_troops():
+    w = castle_world(["barbarian", "archer", "barbarian", "wizard"], {"balloon": 1, "barbarian": 1},
+                     extra=[Placement("cannon", 21, 30)])
+    spawn(w, "balloon", 21.5, 30.0)
+    w.run(2.0)
+    assert [d.stats.name for d in w.defenders] == ["archer", "wizard"]
+    assert [st.name for st in w.buildings[1].garrison] == ["barbarian", "barbarian"]
+    spawn(w, "barbarian", 21.5, 26.0)            # a ground troop: the rest follow
+    w.run(1.0)
+    assert [d.stats.name for d in w.defenders] == ["archer", "wizard", "barbarian", "barbarian"]
+
+
+def test_defending_archer_shoots_an_attacker_and_troops_turn_on_it():
+    # One level 1 archer (8 dps, range 3.5) defends. A giant walks at the castle
+    # with an archer of his own behind him.
+    w = castle_world(["archer"], {"giant": 1, "archer": 1})
+    cc = w.buildings[1]
+    giant = spawn(w, "giant", 21.5, 28.0)
+    mine = spawn(w, "archer", 21.5, 29.5)
+    giant.target = mine.target = cc
+    pin(giant)
+    w.step()
+    d = w.defenders[0]
+    w.run(0.5)
+    assert d.foe is giant and d.y > 21.5                 # it runs at the giant ...
+    w.run(1.0)
+    assert d.y == pytest.approx(24.5)                    # ... and stops when he is 3.5 tiles away
+    hp = []
+    for _ in range(30):
+        w.step()
+        hp.append(giant.hp)
+    assert d.y == pytest.approx(24.5)
+    assert hp[0] == 400.0 and sorted(set(hp)) == [376.0, 384.0, 392.0, 400.0]     # 8 per second
+    # TGT-8: the first arrow alerted the attacker's archer (no favourite target,
+    # within 7 tiles of the giant and of the defender). The giant never reacts.
+    assert mine.foe is d and mine.target is None and giant.foe is None and giant.target is cc
+    w.run(4.0)
+    assert not d.alive and d.hp == 0.0                   # 22 hit points, 8 per arrow: three arrows
+    w.run(1.5)
+    assert mine.foe is None and mine.target is cc        # back to the buildings
+    assert w.troops_lost == 0 and w.defenders == [d]
+
+
+def test_troop_takes_a_defender_that_is_nearer_than_any_building():
+    def run(name):
+        w = castle_world(["barbarian"], {name: 1}, extra=[Placement("builder_hut", 21, 32)])
+        t = spawn(w, name, 21.5, 29.0)           # 2.5 tiles from the hut's core
+        w.step()
+        d = w.defenders[0]
+        d.x, d.y = 21.5, 27.5                    # stands 1.5 tiles from the troop
+        t.search_at, t.target = w.time, None
+        w.step()
+        return t, d, w
+    t, d, w = run("barbarian")                   # TGT-5: no favourite target
+    assert t.foe is d and t.target is None
+    t, d, w = run("goblin")                      # TGT-2: goes for resources, ignores the defender
+    assert t.foe is None and t.target.stats.name in ("clan_castle", "town_hall")
+    # A defender farther away than the nearest building is left alone.
+    w = castle_world(["barbarian"], {"barbarian": 1}, extra=[Placement("builder_hut", 21, 32)])
+    t = spawn(w, "barbarian", 21.5, 31.0)
+    w.run(0.5)
+    assert w.defenders and t.foe is None and t.target is w.buildings[2]
+
+
+def test_defending_barbarian_fights_an_attacking_barbarian():
+    w = castle_world(["barbarian"], {"barbarian": 1}, extra=[Placement("builder_hut", 21, 30)])
+    mine = pin(spawn(w, "barbarian", 21.5, 26.0))
+    w.run(6.0)
+    d = w.defenders[0]
+    # The defender closes in to its 0.4 range; its first hit alerts my barbarian,
+    # which winds up and hits back from 1.1 s later: 9 damage a second each way,
+    # 45 hit points each. Mine falls to the fifth hit having landed three.
+    assert np.hypot(d.x - mine.x, d.y - mine.y) <= 0.4 + 1e-9
+    w.run(6.0)
+    assert not mine.alive and d.alive and d.hp == 45.0 - 3 * 9.0
+    assert w.troops_lost == 1
+    # CC-3: with nobody left in reach it walks back to the castle.
+    w.army_left["barbarian"] = 1                 # (keeps the battle going)
+    w._units_left = 1
+    w.run(6.0)
+    assert (d.x, d.y) == (21.5, 21.5)
+
+
+def test_defender_does_not_leave_the_castle_radius():
+    w = castle_world(["barbarian"], {"archer": 2})
+    lure = pin(spawn(w, "archer", 21.5, 33.0))   # 11.5 from the castle: brings it out
+    far = pin(spawn(w, "archer", 21.5, 35.0))    # 13.5: outside the radius
+    w.step()
+    lure.x, lure.y = 21.5, 35.5                  # steps back out of the radius
+    w.run(8.0)
+    d = w.defenders[0]
+    assert d.foe is None and (d.x, d.y) == (21.5, 21.5) and far.hp == far.stats.hp
+
+
+def test_lightning_hits_defending_troops():
+    w = castle_world(["barbarian", "giant"], {"lightning_spell": 1, "barbarian": 1},
+                     troop_levels={"lightning_spell": 1})
+    pin(spawn(w, "barbarian", 21.5, 32.0))       # near enough to bring them out, too far to chase
+    w.run(1.0)
+    barb, giant = w.defenders
+    assert w.deploy("lightning_spell", 21.5, 21.5)
+    assert not barb.alive and giant.hp == 400.0 - 150.0
+    assert w.buildings[1].hp == w.buildings[1].stats.hp          # the castle itself is immune
+
+
+def test_troops_inside_a_destroyed_castle_are_lost():
+    w = castle_world(["barbarian"] * 3, {"barbarian": 1})
+    w._damage_building(w.buildings[1], 1e9)
+    pin(spawn(w, "barbarian", 21.5, 25.0))
+    w.run(3.0)
+    assert w.defenders == [] and w._castles == []
+
+
+def test_splash_troop_hits_defenders_standing_together():
+    w = castle_world(["barbarian", "barbarian"], {"wizard": 1}, troop_levels={"wizard": 1})
+    wiz = pin(spawn(w, "wizard", 21.5, 26.0))
+    w.run(0.6)
+    a, b = w.defenders
+    a.x = b.x = 21.5
+    a.y, b.y = 24.0, 24.2                        # 0.2 apart, inside the wizard's 0.3 splash
+    pin(a), pin(b)
+    wiz.search_at, wiz.target = w.time, None
+    w.run(1.8)                                   # search, 1.5 s wind-up, one fireball of 75
+    assert wiz.foe is not None or not a.alive
+    assert not a.alive and not b.alive
+
+
+def test_layout_options_are_saved_only_when_set(tmp_path):
+    import json
+    from clashrl.basegen import load_layout, save_layout
+    layout = [Placement("town_hall", 2, 2, 4), Placement("clan_castle", 20, 20, 2, troops=["archer", ["giant", 2]])]
+    save_layout(layout, tmp_path / "base.json")
+    raw = json.loads((tmp_path / "base.json").read_text())
+    assert raw[0] == {"name": "town_hall", "x": 2, "y": 2, "level": 4}
+    assert raw[1]["troops"] == ["archer", ["giant", 2]]
+    again = load_layout(tmp_path / "base.json")
+    assert again == layout
+    w = World(again, {"barbarian": 1})
+    assert [(st.name, st.level) for st in w.buildings[1].garrison] == [("archer", 1), ("giant", 2)]
+
+
+def test_env_shows_defenders_once_they_are_out():
+    layout = [Placement("town_hall", 2, 2, 4), Placement("clan_castle", 20, 20, 2, troops=["archer"])]
+    env = ClashAttackEnv(th_level=4, army={"barbarian": 2}, fixed_layout=layout)
+    obs, _ = env.reset(seed=0)
+    layer = GRID_CHANNELS.index("defender")
+    assert obs["grid"][layer].sum() == 0.0
+    env.world.deploy("barbarian", 21.5, 26.0)
+    obs, *_ = env.step(0)
+    assert env.world.defenders and obs["grid"][layer].sum() == pytest.approx(0.2)
+
+
+def test_air_bomb_rises_then_flies_at_two_and_a_half_tiles_a_second():
+    st = stats.building("air_bomb")
+    assert (st.delay, st.speed) == (0.29, 2.5)
+    w = World([Placement("builder_hut", 40, 40), Placement("air_bomb", 20, 20)], {"balloon": 1})
+    b = pin(spawn(w, "balloon", 23.5, 20.5))            # 3 tiles from the trap
+    trap = w.traps[0]
+    w._trip_traps(b)
+    w.run(0.2)
+    assert (trap.px, trap.py) == (20.5, 20.5)            # still rising (0.29 s: the third tick is the first move)
+    w.run(0.4)
+    assert trap.px == pytest.approx(20.5 + 4 * 0.25) and trap.state == "triggered"
+    w.run(0.7)
+    assert trap.state == "triggered" and b.hp == b.stats.hp
+    w.run(0.1)
+    assert trap.state == "spent" and b.hp == b.stats.hp - 100      # 3 tiles took 1.2 s
+
+
 # ------------------------------------------------- speed work changes nothing
 #
 # The simulator's hot paths get reworked for speed from time to time. These
@@ -1505,6 +1885,9 @@ def test_base_pool_only_uses_pool_layouts():
 # the new results make sense and record them again:
 #
 #     uv run python tests/test_sim.py --record
+#
+# Recorded again since: the six full-army attacks at town halls 4 and 5 when the
+# Barbarian King joined those armies (the other six did not change).
 
 BASES = Path(__file__).resolve().parent.parent / "bases"
 
@@ -1514,12 +1897,12 @@ RECORDED_ATTACKS = {
     "th2_funnel/point/1": (11, 2, 102.6, 13, 13, 5796.0, 0.0, 763.3432388139432),
     "th3_compartment/line/0": (23, 3, 69.1, 22, 49, 16848.0, 1384.1999999999996, 3305.0061923101416),
     "th3_turtle/random/3": (7, 0, 71.2, 19, 19, 26928.0, 0.0, 1271.7844187615428),
-    "th4_corner/point/2": (29, 3, 141.9, 25, 44, 50968.0, 707.5, 4085.730770561901),
-    "th4_funnel/line/2": (29, 3, 94.9, 26, 44, 55760.0, 1033.0, 2767.0745818759874),
-    "th5_compartment/line/0": (33, 1, 83.3, 64, 64, 100653.0, 0.0, 3852.2652967886156),
-    "th5_turtle/random/2": (28, 1, 82.4, 64, 64, 112756.0, 0.0, 4159.835257251668),
-    "th5_spread/point/0": (37, 3, 161.4, 62, 64, 109788.0, 36.0, 4630.880602736303),
-    "th5_farming/line/2": (37, 3, 126.3, 56, 64, 93596.0, 959.8000000000002, 4033.9570517716),
+    "th4_corner/point/2": (29, 3, 116.9, 20, 45, 50968.0, 3030.2000000000003, 4232.836488882494),
+    "th4_funnel/line/2": (29, 3, 82.5, 16, 45, 56288.0, 2522.0, 2919.86738884492),
+    "th5_compartment/line/0": (37, 3, 78.6, 28, 65, 96550.0, 3638.6000000000004, 3631.542261935073),
+    "th5_turtle/random/2": (37, 3, 65.8, 42, 65, 93706.4, 2121.5, 4457.152579975914),
+    "th5_spread/point/0": (37, 3, 155.2, 63, 65, 108213.0, 979.5, 4684.254789881232),
+    "th5_farming/line/2": (37, 3, 89.4, 49, 65, 98754.0, 2711.4000000000005, 3888.5012503937605),
     "th5_funnel/random/1": (20, 1, 180.0, 30, 31, 133483.0, 29.0, 1946.9454007501843),
     "th5_corner/line/3": (22, 1, 180.0, 29, 31, 125435.0, 34.0, 2081.1868406531185),
 }
