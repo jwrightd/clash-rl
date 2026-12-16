@@ -1,0 +1,659 @@
+{
+ "image": "th4_defence_133.jpg",
+ "corners": {
+  "top": [
+   1213.7,
+   -590.59
+  ],
+  "right": [
+   2758.56,
+   568.05
+  ],
+  "bottom": [
+   1213.7,
+   1726.7
+  ],
+  "left": [
+   -331.17,
+   568.05
+  ]
+ },
+ "layout": [
+  {
+   "name": "wall",
+   "x": 24,
+   "y": 15,
+   "level": 4
+  },
+  {
+   "name": "clan_castle",
+   "x": 17,
+   "y": 25,
+   "level": 2
+  },
+  {
+   "name": "wall",
+   "x": 28,
+   "y": 14,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 20,
+   "y": 24,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 28,
+   "y": 18,
+   "level": 4
+  },
+  {
+   "name": "archer_tower",
+   "x": 25,
+   "y": 19,
+   "level": 4
+  },
+  {
+   "name": "army_camp",
+   "x": 29,
+   "y": 26,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 16,
+   "y": 28,
+   "level": 4
+  },
+  {
+   "name": "gold_mine",
+   "x": 25,
+   "y": 26,
+   "level": 8
+  },
+  {
+   "name": "builder_hut",
+   "x": 29,
+   "y": 11,
+   "level": 1
+  },
+  {
+   "name": "gold_mine",
+   "x": 29,
+   "y": 18,
+   "level": 8
+  },
+  {
+   "name": "gold_mine",
+   "x": 29,
+   "y": 22,
+   "level": 8
+  },
+  {
+   "name": "wall",
+   "x": 20,
+   "y": 27,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 28,
+   "y": 22,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 28,
+   "y": 24,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 28,
+   "y": 23,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 26,
+   "y": 25,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 22,
+   "y": 27,
+   "level": 4
+  },
+  {
+   "name": "town_hall",
+   "x": 20,
+   "y": 20,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 28,
+   "y": 25,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 28,
+   "y": 21,
+   "level": 4
+  },
+  {
+   "name": "builder_hut",
+   "x": 14,
+   "y": 29,
+   "level": 1
+  },
+  {
+   "name": "wall",
+   "x": 24,
+   "y": 24,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 25,
+   "y": 25,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 23,
+   "y": 27,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 27,
+   "y": 25,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 24,
+   "y": 23,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 24,
+   "y": 25,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 24,
+   "y": 26,
+   "level": 4
+  },
+  {
+   "name": "archer_tower",
+   "x": 18,
+   "y": 16,
+   "level": 4
+  },
+  {
+   "name": "elixir_collector",
+   "x": 25,
+   "y": 11,
+   "level": 8
+  },
+  {
+   "name": "wall",
+   "x": 28,
+   "y": 20,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 19,
+   "y": 24,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 24,
+   "y": 27,
+   "level": 4
+  },
+  {
+   "name": "spring_trap",
+   "x": 18,
+   "y": 20,
+   "level": 1
+  },
+  {
+   "name": "wall",
+   "x": 22,
+   "y": 19,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 24,
+   "y": 22,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 23,
+   "y": 19,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 24,
+   "y": 21,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 28,
+   "y": 19,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 19,
+   "y": 28,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 20,
+   "y": 26,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 24,
+   "y": 17,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 24,
+   "y": 19,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 28,
+   "y": 16,
+   "level": 4
+  },
+  {
+   "name": "builder_hut",
+   "x": 21,
+   "y": 31,
+   "level": 1
+  },
+  {
+   "name": "wall",
+   "x": 28,
+   "y": 17,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 27,
+   "y": 18,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 21,
+   "y": 15,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 20,
+   "y": 25,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 20,
+   "y": 15,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 20,
+   "y": 28,
+   "level": 4
+  },
+  {
+   "name": "gold_mine",
+   "x": 29,
+   "y": 14,
+   "level": 8
+  },
+  {
+   "name": "wall",
+   "x": 22,
+   "y": 15,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 16,
+   "y": 27,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 23,
+   "y": 15,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 28,
+   "y": 15,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 24,
+   "y": 16,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 16,
+   "y": 22,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 16,
+   "y": 23,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 17,
+   "y": 20,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 17,
+   "y": 19,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 17,
+   "y": 18,
+   "level": 4
+  },
+  {
+   "name": "elixir_collector",
+   "x": 17,
+   "y": 12,
+   "level": 8
+  },
+  {
+   "name": "wall",
+   "x": 27,
+   "y": 14,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 21,
+   "y": 27,
+   "level": 4
+  },
+  {
+   "name": "elixir_collector",
+   "x": 13,
+   "y": 25,
+   "level": 8
+  },
+  {
+   "name": "spring_trap",
+   "x": 18,
+   "y": 19,
+   "level": 1
+  },
+  {
+   "name": "wall",
+   "x": 16,
+   "y": 20,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 16,
+   "y": 21,
+   "level": 4
+  },
+  {
+   "name": "elixir_collector",
+   "x": 21,
+   "y": 28,
+   "level": 8
+  },
+  {
+   "name": "air_defense",
+   "x": 17,
+   "y": 21,
+   "level": 2
+  },
+  {
+   "name": "wall",
+   "x": 24,
+   "y": 14,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 25,
+   "y": 14,
+   "level": 4
+  },
+  {
+   "name": "army_camp",
+   "x": 13,
+   "y": 16,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 24,
+   "y": 20,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 26,
+   "y": 14,
+   "level": 4
+  },
+  {
+   "name": "cannon",
+   "x": 25,
+   "y": 22,
+   "level": 5
+  },
+  {
+   "name": "wall",
+   "x": 17,
+   "y": 17,
+   "level": 4
+  },
+  {
+   "name": "bomb",
+   "x": 24,
+   "y": 28,
+   "level": 2
+  },
+  {
+   "name": "wall",
+   "x": 18,
+   "y": 28,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 26,
+   "y": 18,
+   "level": 4
+  },
+  {
+   "name": "bomb",
+   "x": 20,
+   "y": 29,
+   "level": 2
+  },
+  {
+   "name": "wall",
+   "x": 19,
+   "y": 15,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 24,
+   "y": 18,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 16,
+   "y": 24,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 16,
+   "y": 26,
+   "level": 4
+  },
+  {
+   "name": "gold_storage",
+   "x": 25,
+   "y": 15,
+   "level": 8
+  },
+  {
+   "name": "wall",
+   "x": 17,
+   "y": 28,
+   "level": 4
+  },
+  {
+   "name": "gold_storage",
+   "x": 13,
+   "y": 21,
+   "level": 8
+  },
+  {
+   "name": "wall",
+   "x": 17,
+   "y": 16,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 21,
+   "y": 19,
+   "level": 4
+  },
+  {
+   "name": "cannon",
+   "x": 21,
+   "y": 16,
+   "level": 5
+  },
+  {
+   "name": "wall",
+   "x": 17,
+   "y": 15,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 18,
+   "y": 24,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 16,
+   "y": 25,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 20,
+   "y": 19,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 25,
+   "y": 18,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 19,
+   "y": 19,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 18,
+   "y": 15,
+   "level": 4
+  },
+  {
+   "name": "wall",
+   "x": 17,
+   "y": 24,
+   "level": 4
+  },
+  {
+   "name": "mortar",
+   "x": 21,
+   "y": 24,
+   "level": 2
+  },
+  {
+   "name": "barracks",
+   "x": 25,
+   "y": 30,
+   "level": 6
+  },
+  {
+   "name": "elixir_storage",
+   "x": 17,
+   "y": 29,
+   "level": 8
+  },
+  {
+   "name": "laboratory",
+   "x": 13,
+   "y": 12,
+   "level": 2
+  },
+  {
+   "name": "elixir_storage",
+   "x": 21,
+   "y": 12,
+   "level": 8
+  }
+ ]
+}
