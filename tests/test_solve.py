@@ -540,3 +540,209 @@ def test_sampled_traps_fit_at_every_town_hall():
             names = [p.name for p in sampled]
             assert "giant_bomb" in names
             World(sampled, {"barbarian": 1}, {"barbarian": 1}, seed=0)   # raises on overlap
+
+
+# ------------------------------------- what a screenshot does not show, taps
+
+
+def fixture(name: str):
+    from clashrl.basegen import load_layout
+    return load_layout(SCRIPTS.parent / "bases" / f"{name}.json")
+
+
+def test_tap_error_is_small_and_repeatable():
+    events = ((0, "archer", 3, 4), (5, "archer", 3.5, 4.5), (40, "barbarian_king", None, 0.5),
+              (60, "lightning_spell", 20.25, 21.75))
+    a = S.jitter(events, 1)
+    assert a == S.jitter(events, 1) and a != S.jitter(events, 2)
+    assert len(a) == len(events) and [e[0] for e in a] == sorted(e[0] for e in a)
+    span = round(S.TAP_SECONDS / TICK)
+    for e in events:
+        moved = [m for m in a if m[1] == e[1] and abs(m[0] - e[0]) <= span]
+        assert moved, e
+        if e[2] is None:
+            assert any(m[2] is None and m[3] == e[3] for m in moved)   # only the moment moves
+            continue
+        fx = e[2] + 0.5 if isinstance(e[2], int) else e[2]
+        fy = e[3] + 0.5 if isinstance(e[3], int) else e[3]
+        assert any(abs(m[2] - fx) <= S.TAP_TILES + 0.01 and abs(m[3] - fy) <= S.TAP_TILES + 0.01
+                   for m in moved)
+
+
+def test_sampled_hidden_teslas_are_legal_and_within_the_caps():
+    layout = fixture("th7_turtle")
+    caps = S.hidden_caps(7)
+    assert caps and S.hidden_caps(5) == {}
+    seen = S.strip_hidden(layout)
+    assert len(seen) == len(layout) - sum(n for n, _ in caps.values())
+    taken = set()
+    for p in seen:
+        size = stats.building(p.name, p.level).size
+        taken |= {(p.x + i, p.y + j) for i in range(size) for j in range(size)}
+    for seed in range(3):
+        sampled = S.sample_hidden(layout, seed)
+        assert sampled == S.sample_hidden(layout, seed)
+        new = [p for p in sampled if stats.building(p.name, p.level).hidden]
+        assert sorted((p.name, p.level) for p in new) == sorted(
+            (name, level) for name, (n, level) in caps.items() for _ in range(n))
+        for p in new:
+            size = stats.building(p.name, p.level).size
+            assert not taken & {(p.x + i, p.y + j) for i in range(size) for j in range(size)}
+        # The seen buildings stay as they are; traps stay last.
+        assert [p for p in sampled if not stats.building(p.name, p.level).hidden] == seen
+        World(sampled, {})
+    assert S.sample_hidden(layout, 0) != S.sample_hidden(layout, 1)
+    # The search never drops into a gap in the red zone that a hidden tesla may close.
+    army = S.full_army(7)
+    w = S.new_world(seen, army, S.default_levels(7, army), 0)
+    tiles = S._Tiles(w, army, open_only=True)
+    holes = S.red_zone_holes(seen)
+    rng = np.random.default_rng(0)
+    for _ in range(100):
+        x, y = tiles.place("giant", *rng.uniform(0, MAP_SIZE, 2))
+        if 0 <= x < MAP_SIZE and 0 <= y < MAP_SIZE:
+            assert not holes[int(x), int(y)]
+
+
+@pytest.mark.parametrize("th", [4, 7])
+def test_castle_fills_fit_the_castle(th):
+    layout = base(th)
+    castle = next(p for p in layout if p.name == S.CASTLE)
+    capacity = stats.building(castle.name, castle.level).capacity
+    fills = S.layout_castle_fills(layout)
+    assert fills[0] == [] and len(fills) >= 3
+    have = set(stats.units_at_th(th))
+    for fill in fills:
+        room = sum(stats.troop(name, level).housing for name, level in fill)
+        assert room <= capacity
+        assert all(name in have and level == stats.troop_level_at_th(name, th) for name, level in fill)
+    for i, fill in enumerate(fills):
+        filled = S.fill_castles(layout, i)
+        inside = next(p for p in filled if p.name == S.CASTLE).troops
+        assert S.castle_text(inside or ()) == S.castle_text(fill)
+        World(filled, {})
+    assert S.castle_text([]) == "empty"
+
+
+def test_hero_abilities_are_plan_events(tmp_path):
+    layout = base(5)
+    army = S.full_army(5)
+    levels = S.default_levels(5, army)
+    tiles = S._Tiles(S.new_world(layout, army, levels, 0), army)
+    groups = S._openers(army, levels, tiles, S.new_world(layout, army, levels, 0),
+                        np.random.default_rng(0))[0]
+    events = S._decode(groups, tiles)
+    plan = S.plan_from_events(army, levels, 0, events)
+    hero = "barbarian_king"
+    assert [a["hero"] for a in plan["abilities"]] == [hero]
+    when = plan["abilities"][0]["t"]
+    assert when > next(d["t"] for d in plan["deploys"] if d["troop"] == hero)
+    # Round trips: JSON, events, groups.
+    S.save_plan(plan, tmp_path / "p.json")
+    assert S.load_plan(tmp_path / "p.json") == plan
+    assert tuple(S._plan_events(plan)) == events
+    assert S._decode(S._groups_from_events(events), tiles) == events
+    assert any("use the ability" in line for line in S.describe_plan(plan))
+    # The ability is used at the tick written, not before (hp_below 0: no sooner).
+    plan["abilities"][0]["hp_below"] = 0.0
+    used_at = []
+    for t in (when + 3.0, when + 6.0):
+        trial = dict(plan, abilities=[{"t": t, "hero": hero, "hp_below": 0.0}])
+        w = S.new_world(layout, army, levels, 0)
+        orig = w.use_ability
+        w.use_ability = lambda name, w=w, orig=orig: used_at.append((name, w.time)) or orig(name)
+        S._play(w, S._plan_events(trial))
+        assert [n for n, _ in used_at] == [hero]
+        assert used_at.pop()[1] == pytest.approx(t)
+    plan["result"] = S.result_dict(S.replay_plan(layout, plan))
+    # The env plays it back the same way.
+    replay = S.record_plan(layout, plan, "test")
+    assert replay["result"]["stars"] == plan["result"]["stars"]
+    assert replay["result"]["destruction"] == plan["result"]["destruction"]
+
+
+@pytest.mark.parametrize("th", [3, 5, 6, 7])
+def test_army_candidates_fill_the_camps(th):
+    camp, room = stats.camp_capacity(th), stats.spell_capacity(th)
+    cands = S.army_candidates(th)
+    assert len(cands) >= 3
+    assert cands[0] == ("full", S.full_army(th))
+    labels = [label for label, _ in cands]
+    assert len(set(labels)) == len(labels)
+    heroes = [n for n in stats.units_at_th(th) if stats.is_hero(n)]
+    smallest = min(stats.troop(n).housing for n in stats.units_at_th(th)
+                   if not stats.is_spell(n) and not stats.is_hero(n))
+    rng = np.random.default_rng(th)
+    for label, army in cands:
+        assert stats.army_problems(army, th) == [], label
+        levels = S.default_levels(th, army)
+        troops = sum(stats.troop(n, levels[n]).housing * k for n, k in army.items()
+                     if not stats.is_spell(n) and not stats.is_hero(n))
+        spells = sum(stats.spell(n, levels[n]).housing * k for n, k in army.items() if stats.is_spell(n))
+        assert camp - smallest < troops <= camp, label
+        assert spells <= room
+        assert all(army.get(h) == 1 for h in heroes)
+        for _ in range(5):
+            other = S.mutate_army(army, th, rng)
+            if other is not None:
+                assert other != army and stats.army_problems(other, th) == []
+                assert all(other.get(h) == 1 for h in heroes)
+
+
+def test_robustness_over_teslas_castle_and_taps_is_what_replays_give():
+    layout = fixture("th7_turtle")
+    plan = random_plan(layout, seed=1)
+    n, first = 3, 1000
+    every = S.robustness(layout, plan, n, first_seed=first, random_traps=True, random_hidden=True,
+                         castles=True, tap_error=True)
+    assert (every["traps"], every["hidden"], every["castle"], every["taps"]) == (
+        "random", "random", "fills", "off")
+    assert sum(b for _, b in every["by_castle"].values()) == n
+    # By hand: run s gets trap and tesla placement s, castle fill number i, tap error s.
+    stars = []
+    for i, s in enumerate(range(first, first + n)):
+        world = S.fill_castles(S.sample_traps(S.sample_hidden(layout, s), s), i)
+        w = S.new_world(world, plan["army"], plan["troop_level"], s)
+        S._play(w, S.jitter(S._plan_events(plan), s))
+        stars.append(w.result().stars)
+    assert every["mean_stars"] == pytest.approx(sum(stars) / n)
+    assert every == S.robustness(layout, plan, n, workers=2, first_seed=first, random_traps=True,
+                                 random_hidden=True, castles=True, tap_error=True)
+
+
+def test_solve_never_looks_at_hidden_teslas_or_the_castle():
+    layout = fixture("th7_turtle")
+    army = dict(S.army_candidates(7))["air"]    # finds a 3-star at once on this base
+    kwargs = dict(method="search", max_evals=8, workers=1, refine_s=20, refine_seeds=2,
+                  check_seeds=0, hidden_traps=True, hidden_teslas=True, unknown_castle=True,
+                  tap_error=True)
+    plan = S.solve(layout, army, **kwargs)
+    info = plan["solver"]
+    assert info["hidden_teslas"] and info["unknown_castle"] and info["tap_error"]
+    assert S.result_dict(S.replay_plan(layout, plan)) == plan["result"]
+    assert plan["result"]["stars"] == 3 and info["refine"]
+    if info["refine"]:
+        r = info["refine"]
+        assert r["hidden_seeds"] == r["trap_seeds"] == [1, 2] and r["castles"] == [0, 1]
+        assert r["tap_seeds"] == [None, 1]   # the plan's own scenario has exact taps
+    # Moving the teslas and filling the castle changes nothing about the plan.
+    moved = S.fill_castles(S.sample_hidden(layout, 99), 2)
+    assert moved != layout
+    assert S.solve(moved, army, **kwargs)["deploys"] == plan["deploys"]
+
+
+def test_solve_chooses_among_armies():
+    layout = base(3, seed=1)
+    plan = S.solve(layout, method="search", max_evals=4, workers=1, refine_s=5, refine_seeds=2,
+                   check_seeds=0, choose_army=True, army_s=5)
+    info = plan["solver"]
+    tried = info["armies"]
+    assert len(tried) >= 3 and info["army"] in [t["label"] for t in tried]
+    chosen = next(t for t in tried if t["label"] == info["army"])
+    assert chosen["army"] == plan["army"] and stats.army_problems(plan["army"], 3) == []
+    assert plan["troop_level"] == S.default_levels(3, plan["army"])
+    assert {a["army"] for a in info["attempts"]} <= {t["label"].split(" +")[0] for t in tried}
+    assert S.result_dict(S.replay_plan(layout, plan)) == plan["result"]
+    # Without choose_army the full army is used, as before.
+    assert S.solve(layout, method="search", max_evals=3, workers=1, refine_s=0,
+                   check_seeds=0)["army"] == S.full_army(3)
