@@ -172,7 +172,7 @@ kbd { font: 11px ui-monospace, monospace; background: var(--panel-2); border: 1p
           <span>tile</span><b id="sel-pos"></b>
           <span>level</span><select id="sel-level"></select>
           <span id="sel-facing-label" hidden title="Where the sweeper points: it blows air troops back inside the cone drawn on the map (R turns it)">facing</span><select id="sel-facing" hidden></select>
-          <span id="sel-mode-label" hidden title="An X-Bow shoots ground only (longer range) or ground and air; a skeleton trap lets out ground or flying skeletons">mode</span><select id="sel-mode" hidden></select>
+          <span id="sel-mode-label" hidden title="An X-Bow shoots ground only (longer range) or ground and air; an inferno tower burns one target ever hotter (single) or several at once (multi, longer range); a skeleton trap lets out ground or flying skeletons">mode</span><select id="sel-mode" hidden></select>
         </div>
         <div id="sel-troops-box" hidden>
           <label for="sel-troops" id="sel-troops-label"></label>
@@ -226,7 +226,7 @@ kbd { font: 11px ui-monospace, monospace; background: var(--panel-2); border: 1p
       <kbd>Esc</kbd> select · <kbd>T</kbd> screenshot/art · <kbd>0</kbd> fit view · <kbd>B</kbd> building list ·
       <kbd>D</kbd> this panel.
       Traps may touch buildings but not share a tile with anything (a giant bomb takes 2×2 tiles, the others one).
-      Select an air sweeper to set where it points, a clan castle or hero hall to set who defends it, an X-Bow or a skeleton trap to set its mode.
+      Select an air sweeper to set where it points, a clan castle or hero hall to set who defends it, an X-Bow, an inferno tower or a skeleton trap to set its mode.
       Work is saved in this browser automatically.
     </p>
   </aside>
@@ -615,7 +615,7 @@ function ghostSweeper(ghost) {
   const i = moving ? ghost.moving : items.length - 1;
   return { item: items[i], step: facingOf(i, items) };
 }
-// The range of a building with modes (an X-Bow) in the mode it is in, in its
+// The range of a building with modes (an X-Bow, an inferno tower) in the mode it is in, in its
 // mode color; dashed when the mode also hits air.
 function drawModeRange(it) {
   const info = MODES[it.name], mode = modeOf(it), range = info && info.ranges[mode];
@@ -628,7 +628,7 @@ function drawModeRange(it) {
   c.fillStyle = "rgba(255, 255, 255, .08)"; c.fill();
   if (info.air[mode]) c.setLineDash([9 * DPR, 6 * DPR]);
   c.strokeStyle = "rgba(0, 0, 0, .45)"; c.lineWidth = 3.5 * DPR; c.stroke();
-  c.strokeStyle = xbowModeColor(mode); c.lineWidth = 1.8 * DPR; c.stroke();
+  c.strokeStyle = modeColor(mode); c.lineWidth = 1.8 * DPR; c.stroke();
   c.restore();
 }
 // Extra drawing context for a building's art: where a sweeper points.
