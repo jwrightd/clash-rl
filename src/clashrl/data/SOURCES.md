@@ -150,6 +150,7 @@ No longer flagged (settled from `reference/mechanics.md` on 2026-12-16, and from
 | Rage damage | 130 means 2.3 times the damage (was 1.3 times) | `Rage_Spell/Home_Village` (revision 626432): "After multiple independent tests, it has been confirmed that the increase is indeed additive, meaning that troops under the influence of a level 1 Rage Spell do 130% more damage", with the formula D x (100% + 130%). SPELL-3 called x1.3 "the usual reading; not verified". One source: [likely]. |
 | Rage on heroes | half of both boosts (new) | The same page: "The Rage Spell has a reduced effect on Heroes, only granting 50% of its damage and speed boosts to them." The half speed for troops with a favorite target (SPELL-11) is on the same page too. |
 | Rage on a healer | her healing is multiplied like damage (was not boosted) | The same page and `Healer`: "Rage Spells will increase the Healer's healing, just like how it increases any other troop's damage." |
+| Air sweeper blast and the blind spot | the blast also pushes a troop nearer than 1 tile (it used to skip it) | `Air_Sweeper` (revision 626043): a balloon right above the sweeper is not pushed, but "if another air troop is in range of the Air Sweeper, then the air burst can still hit troops in the blind spot". The blind spot still decides what it can aim at. Found by `reference/behavior_facts.toml`. |
 | Hog rider and buildings | he walks round buildings (he used to walk straight through) | PATH-10 lists him as ignoring walls only; `Hog_Rider` (revision 627011): "the ability to jump over enemy Walls". Buildings are in his way like in anyone's. |
 
 ## Rules the sim follows, simplifies or assumes
@@ -215,7 +216,8 @@ Followed:
   one of eight ways (`Placement.facing`) and only turns 45 degrees to either
   side. It picks the nearest air troop it can turn to, and after the usual
   wind-up blows every 5 s: every air troop within the 10 degree gust around the
-  target is thrown `push` tiles (1.6, 2.0) straight away from the sweeper. A
+  target, the ones inside its 1 tile blind spot included, is thrown `push`
+  tiles (1.6, 2.0) straight away from the sweeper. A
   troop blown out of range of its target flies back and winds up again. It is a
   defense for everything else (giants and balloons go for it, it counts in
   `defenses_alive`).

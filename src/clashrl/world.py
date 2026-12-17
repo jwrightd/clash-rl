@@ -2117,7 +2117,8 @@ class World:
 
     def _gust(self, b: Building, tgt: Troop) -> None:
         """Blow every air troop in the narrow arc around the target straight
-        away from the sweeper."""
+        away from the sweeper. The blind spot only counts for choosing the
+        target: the blast also takes a troop that is nearer than that."""
         st = b.stats
         cx, cy = b.cx, b.cy
         aim = math.atan2(tgt.y - cy, tgt.x - cx)
@@ -2129,7 +2130,7 @@ class World:
                 continue
             dx, dy = t.x - cx, t.y - cy
             d2 = dx * dx + dy * dy
-            if d2 > b.reach2 or d2 < b.min_reach2 or self._turn(math.atan2(dy, dx), aim) > half:
+            if d2 > b.reach2 or d2 < 1e-12 or self._turn(math.atan2(dy, dx), aim) > half:
                 continue
             d = math.sqrt(d2)
             t.x = min(max(t.x + dx / d * st.push, lo), hi)
