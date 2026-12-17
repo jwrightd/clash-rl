@@ -222,6 +222,7 @@ WHITE_COST = 0.35        # share of a pixel's score lost at the strongest blend
 MIN_WEIGHT = 0.03        # template pixels below this weight are not compared
 MANY = 5                 # sightings from which a template is built by agreement alone
 MIN_SUPPORT = 0.04       # a template whose weights add up to less than this share of its crop is "weak"
+VARIANT_SUPPORT = 0.10   # ... and of a wall template for one way of joining its neighbours (few pixels: it fits tiles beside a wall too)
 PER_SOURCE = 8           # sightings kept per (name, level, variant) and picture
 SIZE_BONUS = 0.04        # decoding head start per tile of footprint side
 RESCORE_FLOOR = 0.3      # anchors scoring at least this are re-scored at small shifts
@@ -452,7 +453,8 @@ class ExemplarLibrary:
             built = [build_template(key, self.crops[size][idx], self.maps[size][idx], self.unhidden[size][idx],
                                     self.clear[size][idx])
                      for key, idx in sorted(groups.items(), key=lambda t: (t[0].name, t[0].level, t[0].variant))]
-            ok = lambda t: t.support >= MIN_SUPPORT and (t.key.variant <= 0 or t.sightings >= 3)
+            ok = lambda t: (t.support >= MIN_SUPPORT if t.key.variant <= 0 else
+                            t.support >= VARIANT_SUPPORT and t.sightings >= MANY)
             solid = {(t.key.name, t.key.level) for t in built if ok(t)}
             self._templates[size] = [t for t in built if ok(t) or (t.key.name, t.key.level) not in solid]
         return self._templates[size]

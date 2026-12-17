@@ -46,6 +46,11 @@ STRONG = 0.10            # margin above the threshold that makes a candidate "st
 TH_WEIGHT = 3.0          # weight of the town hall sprite's score when choosing the level
 MISSING_BUILDING = 0.25  # cost of one expected building a level would leave missing
 MISSING_WALL = 0.02      # ... and of one wall piece
+WALL_SPREAD = 0.25       # a wall piece may score this much below the picture's typical wall piece
+REACH_OUT = 3            # a weak match is only believed this close (tiles) to the buildings already found
+RUN_GAP = 2              # longest hidden gap in a straight wall run that is closed
+HALF_HIDDEN = 0.3        # wall score that closes a gap whose piece is hidden only at the foot
+TALL = frozenset({"air_bomb"})   # one-tile pieces that hide what stands behind them (balloons)
 
 
 @dataclass(frozen=True)
@@ -95,6 +100,7 @@ class Decoded:
     scores: list[float]
     rules: TownHallRules
     notes: list[str] = field(default_factory=list)          # how each unusual placement was decided
+    assumed: list[Placement] = field(default_factory=list)  # pieces placed without having been seen
     shortfalls: dict[str, tuple[int, int]] = field(default_factory=dict)   # name -> (found, expected)
 
     def count(self, name: str) -> int:
@@ -126,17 +132,27 @@ def decode_with_rules(cands: list[Candidate], rules: TownHallRules, thresholds: 
 
     order = sorted((c for c in cands if rules.allows(c.name, c.level)),
                    key=lambda c: -(c.score + size_bonus * c.size))
+    # the wall pieces of one village look alike: judge each against the typical one
+    wall_thr = thresholds.get(1, 0.45)
+    sure = [c.score for c in order if c.name == "wall" and c.score >= wall_thr]
+    if sure:
+        wall_thr = max(wall_thr, float(np.median(sure)) - WALL_SPREAD)
     for c in order:
-        if c.score >= thresholds.get(c.size, 0.45) and counts.get(c.name, 0) < rules.cap(c.name) and _free(occ, c):
+        thr = wall_thr if c.name == "wall" else thresholds.get(c.size, 0.45)
+        if c.score >= thr and counts.get(c.name, 0) < rules.cap(c.name) and _free(occ, c):
             take(c)
-    if rules.th is not None and second_pass < 1.0:
+    if rules.th is not None and second_pass < 1.0 and out.layout:
+        xs = [p.x for p in out.layout]
+        ys = [p.y for p in out.layout]
+        x0, x1, y0, y1 = min(xs) - REACH_OUT, max(xs) + REACH_OUT, min(ys) - REACH_OUT, max(ys) + REACH_OUT
         for c in order:
             thr = thresholds.get(c.size, 0.45)
-            if c.name != "wall" and c.score >= second_pass * thr \
+            if c.name != "wall" and c.score >= second_pass * thr and x0 <= c.x <= x1 and y0 <= c.y <= y1 \
                     and counts.get(c.name, 0) < rules.expected(c.name) and _free(occ, c):
                 take(c)
                 out.notes.append(f"{c.name} at ({c.x}, {c.y}): weak match ({c.score:.2f}) accepted because "
                                  f"TH{rules.th} has {rules.expected(c.name)} and fewer were found")
+    _close_wall_runs(out, order, occ, counts, rules)
     if rules.th is not None:
         names = set(rules.caps) | {"town_hall"}
         for name in sorted(names):
@@ -144,6 +160,63 @@ def decode_with_rules(cands: list[Candidate], rules: TownHallRules, thresholds: 
             if counts.get(name, 0) < want:
                 out.shortfalls[name] = (counts.get(name, 0), want)
     return out
+
+
+def _close_wall_runs(out: Decoded, order: list[Candidate], occ: np.ndarray, counts: dict[str, int],
+                     rules: TownHallRules) -> None:
+    """Wall continuity: a gap of at most `RUN_GAP` tiles in a straight run of
+    wall, where a taller sprite in front hides whatever stands there, is
+    taken to be wall. (Archer towers and storages stand in the corners of
+    their compartments and cover the pieces right behind them.) A gap that is
+    only hidden at the foot needs a faint match as well. Never beyond the cap."""
+    walls = {(p.x, p.y): p.level for p in out.layout if p.name == "wall"}
+    if not walls:
+        return
+    level = max(set(walls.values()), key=list(walls.values()).count)
+    tall = np.zeros((N, N), dtype=bool)
+    sizes = {c.name: c.size for c in order}
+    for p in out.layout:
+        size = sizes.get(p.name, 1)
+        if size > 1 or p.name in TALL:
+            tall[p.x:p.x + size, p.y:p.y + size] = True
+    seen = {}
+    for c in order:
+        if c.name == "wall":
+            seen[(c.x, c.y)] = max(seen.get((c.x, c.y), 0.0), c.score)
+
+    def at(x: int, y: int) -> bool:
+        return 0 <= x < N and 0 <= y < N and bool(tall[x, y])
+
+    def hidden(x: int, y: int) -> bool:
+        if at(x + 1, y + 1) or at(x + 2, y + 2) or at(x + 1, y + 2) or at(x + 2, y + 1):
+            return True
+        return (at(x + 1, y) or at(x, y + 1)) and seen.get((x, y), 0.0) >= HALF_HIDDEN
+
+    changed = True
+    while changed:
+        changed = False
+        for (x, y) in sorted(walls):
+            for dx, dy in ((1, 0), (0, 1)):
+                for gap in range(1, RUN_GAP + 1):
+                    tiles = [(x + dx * k, y + dy * k) for k in range(1, gap + 1)]
+                    end = (x + dx * (gap + 1), y + dy * (gap + 1))
+                    if end not in walls or any(t in walls for t in tiles):
+                        continue
+                    if not all(0 <= tx < N and 0 <= ty < N and not occ[tx, ty] and hidden(tx, ty) for tx, ty in tiles):
+                        continue
+                    if counts.get("wall", 0) + len(tiles) > rules.cap("wall"):
+                        continue
+                    for tx, ty in tiles:
+                        piece = Placement("wall", tx, ty, level)
+                        occ[tx, ty] = True
+                        walls[(tx, ty)] = level
+                        counts["wall"] = counts.get("wall", 0) + 1
+                        out.layout.append(piece)
+                        out.scores.append(seen.get((tx, ty), 0.0))
+                        out.assumed.append(piece)
+                        out.notes.append(f"wall at ({tx}, {ty}): not seen (hidden behind the sprite in front); "
+                                         f"assumed because the run of wall continues on both sides")
+                    changed = True
 
 
 def choose_town_hall(maps: MatchMaps, thresholds: dict[int, float], levels: list[int] | None = None) -> tuple[int | None, dict]:
