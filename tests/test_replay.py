@@ -17,7 +17,7 @@ from clashrl import layouts, stats, web
 from clashrl.baselines import RandomAgent
 from clashrl.env import CHALLENGE_ARMIES, ClashAttackEnv
 from clashrl.replay import (DATA_PLACEHOLDER, DEATH_EJECTED, FLAG_FLYING, TRAP_ARMED, TRAP_SPENT, TRAP_TRIGGERED,
-                            Recorder, _static, record_episode, write_viewer)
+                            Recorder, _static, pack_replay, record_episode, unpack_replay, write_viewer)
 from clashrl.world import Placement, World
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -304,7 +304,9 @@ def test_write_viewer_embeds_the_data_and_the_shared_code(replay, tmp_path):
     html = out.read_text()
     assert DATA_PLACEHOLDER not in html
     assert "__INLINE" not in html and "__REPLAY_DATA__" not in html
-    assert _embedded(html, "REPLAYS") == [json.loads(json.dumps(replay))]
+    # The page carries the replay packed; unpacked it is the replay, to the last number.
+    (embedded,) = _embedded(html, "REPLAYS")
+    assert embedded["packed"] == 1 and unpack_replay(embedded) == json.loads(json.dumps(replay))
     # The drawing code is inlined, not referenced: one file, no network.
     assert "function drawBuilding(" in html and "function genericBuilding(" in html
     assert not re.search(r"<script[^>]*\bsrc=", html)
