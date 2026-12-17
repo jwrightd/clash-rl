@@ -2690,6 +2690,11 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
     plan["solver"] = {
         "requested": method, "found_by": tr.found_by,
         "solved": plan["result"]["stars"] == 3,
+        # A 3-star was found where the plan was searched for. With hidden
+        # traps and the like that is a random version of the base, so the
+        # plan may 3-star there and in most checks but not on `layout`
+        # under its own sim seed ("solved" false).
+        "found_3_star": any(t.found_at is not None for t in tries),
         "seconds_to_3_star": min((t.found_at for t in tries if t.found_at is not None), default=None),
         "hidden_traps": bool(hidden_traps), "hidden_teslas": hide,
         "unknown_castle": bool(fills), "tap_error": bool(tap_error),

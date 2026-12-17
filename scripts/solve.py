@@ -155,6 +155,15 @@ def print_robustness(info: dict) -> None:
             print(f"robustness, {what}: {rate_text(info[key])}")
 
 
+def unsolved_text(info: dict) -> str:
+    """What to say when the final plan does not 3-star the layout as given."""
+    if info.get("found_3_star"):
+        return ("NOT 3 STARS on the layout as given under the plan's own sim seed. The plan was "
+                "tuned on random versions of what cannot be seen; the robustness lines above say "
+                "how often it 3-stars.")
+    return "NOT SOLVED: this is the best attack found, not a 3-star."
+
+
 def print_solver(info: dict) -> None:
     """How the plan was found and how well it holds up."""
     many = bool(info.get("armies"))
@@ -212,9 +221,10 @@ def run_solve(args, layout, name: str) -> None:
     print_plan(plan)
     print_solver(info)
     if not info["solved"]:
-        print("NOT SOLVED: this is the best attack found, not a 3-star."
+        print(unsolved_text(info)
               + (" The army may be too weak for this base (without --army the solver "
-                 "picks one that fills the camps)." if args.army not in (None, "auto", "full") else ""))
+                 "picks one that fills the camps)."
+                 if args.army not in (None, "auto", "full") and not info.get("found_3_star") else ""))
 
     out = Path(args.out or f"renders/solve_{name}")
     res = plan["result"]

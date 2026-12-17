@@ -321,7 +321,7 @@ def main(argv: list[str] | None = None) -> int:
     cli.print_plan(plan)
     cli.print_solver(plan["solver"])
     if not plan["solver"]["solved"]:
-        print("NOT SOLVED: this is the best attack found, not a 3-star.")
+        print(cli.unsolved_text(plan["solver"]))
     res = plan["result"]
     viewer = cli.write_outputs(out, layout, plan, f"attack · {name} · {res['stars']} stars")
     print(f"wrote {out / 'plan.json'}, {viewer}")

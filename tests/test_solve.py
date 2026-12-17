@@ -781,3 +781,10 @@ def test_units_that_come_out_of_others_count_for_giving_up():
     r = S.search(layout, S.full_army(9), S.default_levels(9, S.full_army(9)), max_evals=2,
                  workers=1, seed=0, give_up=True)
     assert r.evaluations == 2
+
+
+def test_a_plan_tuned_on_hidden_versions_is_not_called_unsolved():
+    cli = load_script("solve")
+    found = cli.unsolved_text({"found_3_star": True})
+    assert "NOT SOLVED" not in found and "robustness" in found
+    assert "NOT SOLVED" in cli.unsolved_text({"found_3_star": False})
