@@ -977,3 +977,22 @@ def test_the_wardens_tome_is_timed_to_the_core_or_the_eagle():
     w = S.new_world(layout, army, levels, 0, modes)
     S._play(w, events)
     assert any(name == "grand_warden" for name, _ in w.abilities_used)
+
+
+def test_openers_for_lava_loon_and_queen_charge():
+    layout = fixture("th10_turtle")
+    cands = dict(S.army_candidates(10))
+    for label in ("lavaloon", "queen"):
+        army = cands[label]
+        levels = S.default_levels(10, army)
+        w = S.new_world(layout, army, levels, 0)
+        plans = S._openers(army, levels, S._Tiles(w, army), w, np.random.default_rng(0))
+        first = lambda groups, name: min(g.tick for g in groups if g.troop == name and g.ability is None)
+        if label == "lavaloon":
+            # The hounds go in first, the balloons once they draw the fire.
+            assert all(first(p, "lava_hound") < first(p, "balloon") for p in plans)
+        else:
+            charges = [p for p in plans if first(p, "archer_queen") == 0]
+            assert charges
+            for p in charges:
+                assert first(p, "healer") < first(p, "hog_rider") and first(p, "healer") < first(p, "miner")

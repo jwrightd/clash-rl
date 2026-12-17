@@ -1686,7 +1686,10 @@ def _openers(army: dict[str, int], troop_level: Levels, tiles: _Tiles, world: Wo
                 if stats.troop(name, levels[name]).targets == "any":
                     # Nothing draws these together: spread them along the side.
                     half = min(max(counts[name] * 0.75, 2.0), 8.0) * (2.0 if wide else 1.0)
-                groups.append(line(name, counts[name], theta, half, t, 2))
+                # Behind a pack of flying shields (lava hounds), the other
+                # fliers wait until the shields have drawn the fire.
+                late = 30 if shields and name not in shields else 0
+                groups.append(line(name, counts[name], theta, half, t + late, 2))
         lead = any(counts.get(n, 0) for n in of("tank") + of("air"))
         t += 15 if lead else 0
         for name in of("breaker"):
@@ -1706,6 +1709,9 @@ def _openers(army: dict[str, int], troop_level: Levels, tiles: _Tiles, world: Wo
         return groups
 
     leaders = [n for n in of("tank") + of("air") + of("melee") + of("ranged") if army.get(n, 0)]
+    shields = [n for n in of("air") if _troop_kind(stats.troop(n, levels[n])) == "air_tank"]
+    if sum(army[n] for n in shields) < 2:
+        shields = []
     # Strikes first, so that an earthquake can go with them (below).
     casts = sorted(of("spell"), key=lambda n: stats.spell(n, levels[n]).damage <= 0)
     quakes = [n for n in casts if stats.spell(n, levels[n]).percent > 0]
@@ -1830,6 +1836,12 @@ def _openers(army: dict[str, int], troop_level: Levels, tiles: _Tiles, world: Wo
             plans.append(guarded(wave(army, theta, 0, funnel, wide) + spells(k, theta), theta, k))
             k += 1
     spread = of("melee") + of("ranged")
+    # A hero who shoots from afar with three healers or more to follow her.
+    medics = [n for n in of("support") if stats.troop(n, levels[n]).heal > 0]
+    charger = None
+    if sum(army[n] for n in medics) >= 3:
+        charger = next((n for n in army if stats.is_hero(n) and roles[n] == "ranged"
+                        and not stats.troop(n, levels[n]).support), None)
     for d in range(dirs // 2):
         theta = turn + 2 * math.pi * d / dirs
         # Surround: the tanks' wave at theta, the rest in six arcs around the base.
@@ -1848,6 +1860,16 @@ def _openers(army: dict[str, int], troop_level: Levels, tiles: _Tiles, world: Wo
                              + wave(half, theta + math.pi, 0, False, False) + spells(k + 1, theta),
                              theta, k + 1))
         k += 2
+        if charger is not None:
+            # Queen charge: the hero with the healers right behind her goes
+            # in first; the rest of the army follows her a while later.
+            rest = {n: c for n, c in army.items()
+                    if roles[n] != "spell" and n != charger and n not in medics}
+            groups = [line(charger, 1, theta, 0.0, 0)] + [
+                line(n, army[n], theta, 0.0, 10, 3) for n in medics]
+            groups += wave(rest, theta, 150, False, False)
+            plans.append(guarded(groups + spells(k, theta), theta, k))
+            k += 1
     return [_with_abilities([g for g in plan if g.n > 0], tiles) for plan in plans]
 
 
