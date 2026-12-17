@@ -166,6 +166,28 @@ levels = [
 ]
 
 
+# Does no damage: every attack_speed seconds she heals the attacker's ground
+# troops within splash_radius of the troop she is on (AIR-4). levels[].heal is
+# hit points per second (per pulse = heal * attack_speed), heal_hero the same for
+# a hero. range: the reference stat table's 5; the game data says 4.5.
+[healer]
+housing = 14
+barracks = 8
+speed = 16
+speed_internal = 200
+flying = true
+range = 5.0
+attack_speed = 0.7
+hits_air = false
+targets = "any"
+favorite_damage_mult = 1.0
+splash_radius = 1.5
+suicide = false
+death_radius = 0.0
+levels = [
+  { hp = 500, dps = 0, heal = 36, heal_hero = 19, lab = 0 },
+]
+
 # ---------------------------------------------------------------- heroes
 #
 # A hero is deployed once, like a troop, and takes no army camp space.

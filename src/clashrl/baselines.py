@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import numpy as np
 
+from . import stats
 from .env import DEPLOY_TYPES, SPELL_TYPES, TROOP_TYPES, ClashAttackEnv
+from .world import MAP_SIZE
 
 
 class RandomAgent:
@@ -59,10 +61,22 @@ class FunnelAgent:
                 return 1 + DEPLOY_TYPES.index(name) * G * G + cell
         for name in SPELL_TYPES:
             if w.army_left.get(name, 0) > 0:
-                defenses = [b for b in w.buildings if b.alive and b.stats.is_defense]
-                if not defenses:
-                    break
-                cx, cy = max(defenses, key=lambda b: b.stats.dps).center
+                if stats.spell(name).heal > 0:
+                    # A healing spell goes on the most hurt troop, once a
+                    # quarter of the army is hurt.
+                    live = w.live_troops()
+                    hurt = [t for t in live if t.hp < t.stats.hp]
+                    if not hurt or 4 * len(hurt) < len(live):
+                        continue
+                    worst = max(hurt, key=lambda t: t.stats.hp - t.hp)
+                    cx, cy = worst.x, worst.y
+                else:
+                    defenses = [b for b in w.buildings if b.alive and b.stats.is_defense]
+                    if not defenses:
+                        continue
+                    cx, cy = max(defenses, key=lambda b: b.stats.dps).center
+                cx = min(max(cx, -ring), MAP_SIZE + ring - 1e-6)
+                cy = min(max(cy, -ring), MAP_SIZE + ring - 1e-6)
                 cell = int((cx + ring) // env.cell) * G + int((cy + ring) // env.cell)
                 return 1 + DEPLOY_TYPES.index(name) * G * G + cell
         return 0

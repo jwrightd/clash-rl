@@ -50,6 +50,8 @@ class TroopStats:
     hero: bool = False
     recovery: float = 0.0      # hero: hit points its ability restores
     search_radius: float = 0.0   # hero: how far it looks for a target when defending
+    heal: float = 0.0          # healer: hit points per pulse to a troop (splash_radius around her patient)
+    heal_hero: float = 0.0     # the same to a hero
 
     @property
     def is_spell(self) -> bool:
@@ -81,10 +83,18 @@ class SpellStats:
     stun: float
     spell_factory: int = 1
     lab: int = 0
+    heal: float = 0.0            # hit points per pulse to every troop of the attacker inside
+    pulses: int = 1              # a lasting spell acts this many times, the first at once
+    pulse_interval: float = 0.0  # seconds between pulses
+    hero_factor: float = 1.0     # share of a healing a hero gets
 
     @property
     def is_spell(self) -> bool:
         return True
+
+    @property
+    def duration(self) -> float:
+        return (self.pulses - 1) * self.pulse_interval
 
 
 @dataclass(frozen=True)
@@ -117,6 +127,11 @@ class BuildingStats:
     projectile_homing: bool = True
     windup: float = 0.0   # seconds from picking a target to the first shot
     core_inset: float = 0.0   # the solid core is the footprint shrunk by this on every side
+    # Air sweeper: tiles it pushes air troops back, degrees it can turn in all,
+    # degrees one gust covers.
+    push: float = 0.0
+    cone: float = 0.0
+    gust_arc: float = 0.0
 
     @property
     def is_defense(self) -> bool:
@@ -177,6 +192,10 @@ class Mechanics:
     # [heroes]
     hero_auto_ability: bool = True
     hero_summon_radius: float = 1.0
+    # [healer]
+    heal_stack: tuple[float, ...] = (1.0,)
+    healer_switch_factor: float = 1.5
+    healer_area: float = 3.0
     # [first_attack_delay]: unit name -> seconds
     first_attack_delay: tuple[tuple[str, float], ...] = ()
     # [projectiles]: defense name -> (speed, homing)
@@ -211,7 +230,7 @@ def mechanics() -> Mechanics:
     raw = _load("mechanics.toml")
     tgt, walls, combat, wb = raw["targeting"], raw["walls"], raw["combat"], raw["wall_breaker"]
     geo = raw["geometry"]
-    cc, heroes = raw.get("clan_castle", {}), raw.get("heroes", {})
+    cc, heroes, healer = raw.get("clan_castle", {}), raw.get("heroes", {}), raw.get("healer", {})
     insets = [float(geo["core_inset"]), *map(float, geo.get("core_inset_override", {}).values())]
     if any(v < 0 or (2 * v) % 1 for v in insets):
         raise ValueError("core insets must be multiples of half a tile")
@@ -249,6 +268,9 @@ def mechanics() -> Mechanics:
         alert_unit_radius=float(cc.get("unit_radius", 7.0)),
         hero_auto_ability=bool(heroes.get("auto_ability", True)),
         hero_summon_radius=float(heroes.get("summon_radius", 1.0)),
+        heal_stack=tuple(float(v) / 100.0 for v in healer.get("stack_percent", (100,))),
+        healer_switch_factor=float(healer.get("switch_factor", 1.5)),
+        healer_area=float(healer.get("area", 3.0)),
         first_attack_delay=tuple((n, float(v)) for n, v in raw.get("first_attack_delay", {}).items()),
         projectiles=tuple((n, float(v["speed"]), bool(v["homing"]))
                           for n, v in raw.get("projectiles", {}).items()),
@@ -412,6 +434,8 @@ def troop(name: str, level: int = 1) -> TroopStats:
         hero=bool(raw.get("hero", False)),
         recovery=float(lv.get("recovery", 0.0)),
         search_radius=float(raw.get("search_radius", 0.0)),
+        heal=float(lv.get("heal", 0.0)) * attack_speed,
+        heal_hero=float(lv.get("heal_hero", lv.get("heal", 0.0))) * attack_speed,
     )
 
 
@@ -426,10 +450,14 @@ def spell(name: str, level: int = 1) -> SpellStats:
         housing=int(raw["housing"]),
         effect=raw["effect"],
         radius=float(raw["radius"]),
-        damage=float(lv["damage"]),
+        damage=float(lv.get("damage", 0.0)),
         stun=float(raw.get("stun", 0.0)),
         spell_factory=int(raw.get("spell_factory", 1)),
         lab=int(lv.get("lab", 0)),
+        heal=float(lv.get("heal", 0.0)),
+        pulses=int(raw.get("pulses", 1)),
+        pulse_interval=float(raw.get("pulse_interval", 0.0)),
+        hero_factor=float(raw.get("hero_percent", 100.0)) / 100.0,
     )
 
 
@@ -459,7 +487,7 @@ def building(name: str, level: int = 1) -> BuildingStats:
         range=float(raw.get("range", 0.0)),
         min_range=float(raw.get("min_range", 0.0)),
         attack_speed=attack_speed,
-        splash_radius=float(raw.get("splash_radius", 0.0)),
+        splash_radius=float(lv.get("radius", raw.get("splash_radius", 0.0))),
         hits_ground=bool(raw.get("hits_ground", False)),
         hits_air=bool(raw.get("hits_air", False)),
         damage_per_hit=dps * attack_speed,
@@ -475,6 +503,9 @@ def building(name: str, level: int = 1) -> BuildingStats:
         projectile_homing=shot_homing,
         windup=mechanics().windup(name, attack_speed),
         core_inset=inset,
+        push=float(lv.get("push", 0.0)),
+        cone=float(raw.get("cone", 0.0)),
+        gust_arc=float(raw.get("gust_arc", 0.0)),
     )
 
 

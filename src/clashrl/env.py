@@ -76,6 +76,8 @@ FULL_ARMIES = {
         "barbarian_king": 1},
     5: {"barbarian": 16, "archer": 25, "giant": 10, "wall_breaker": 5, "balloon": 2,
         "wizard": 6, "barbarian_king": 1, "lightning_spell": 2},
+    6: {"barbarian": 15, "archer": 15, "giant": 12, "wall_breaker": 6, "balloon": 2,
+        "wizard": 6, "healer": 1, "barbarian_king": 1, "lightning_spell": 2, "healing_spell": 1},
 }
 # Deliberately under-strength so that *how* you attack matters: with a full
 # army even random deployment does well. Only TH3 is tuned so far.
@@ -86,6 +88,8 @@ CHALLENGE_ARMIES = {
     4: {"barbarian": 10, "archer": 12, "giant": 2, "wall_breaker": 2, "balloon": 1},
     5: {"barbarian": 10, "archer": 12, "giant": 4, "wall_breaker": 2, "balloon": 1,
         "wizard": 2, "lightning_spell": 1},
+    6: {"barbarian": 10, "archer": 15, "giant": 6, "wall_breaker": 3, "balloon": 1,
+        "wizard": 3, "healer": 1, "lightning_spell": 1, "healing_spell": 1},
 }
 
 

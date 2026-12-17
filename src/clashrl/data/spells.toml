@@ -6,6 +6,12 @@
 # stun           seconds a struck defense stops and drops its target
 # levels[].lab   laboratory level needed for that spell level
 #
+# effect         lightning | heal
+# pulses, pulse_interval   a lasting spell acts `pulses` times, the first at once,
+#                then every `pulse_interval` seconds
+# hero_percent   share of a healing a hero gets
+# levels[].heal  hit points per pulse to every troop of the attacker in the radius
+#
 # Lightning (since the June 2020 rework): one bolt, full damage at once to every
 # building in the radius. Buildings marked `lightning_immune` in buildings.toml
 # (town hall, storages, clan castle) take no damage.
@@ -23,3 +29,17 @@ levels = [
   { damage = 240, lab = 3 },
 ]
 
+
+[healing_spell]
+housing = 2
+spell_factory = 2
+effect = "heal"
+radius = 5.0
+pulses = 41
+pulse_interval = 0.3
+hero_percent = 55
+levels = [
+  { heal = 15, lab = 0 },
+  { heal = 20, lab = 2 },
+  { heal = 25, lab = 4 },
+]

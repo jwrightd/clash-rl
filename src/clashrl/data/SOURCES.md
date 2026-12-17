@@ -25,6 +25,8 @@ not typed by hand. Anything that could not be confirmed there is marked
 | Barbarian King and his default equipment: hit points, damage, recovery, the reduced numbers at town halls 4 and 5, ability numbers | taken from the project's reference table `reference/stats/heroes.json` (wiki pages `Barbarian_King`, `Barbarian_Puppet`, `Rage_Vial`, `Hero_Hall`) |
 | Level of the barbarians the king's ability summons (the level the attacker has researched) | `Barbarian_Puppet`, page text, accessed 2026-12-16. Not in the reference tables and not cross-checked: UNVERIFIED |
 | Clan castle trigger radius and troop capacity per level; which troops can hit air | `reference/stats/buildings.json`, `reference/stats/troops.json` |
+| Town hall 6: air sweeper (hit points, push per level, range, period, turn to either side, gust arc), giant bomb (damage and radius per level, trigger radius, size), healer (hit points, healing per second for troops and heroes, range, period, radius, stacking table), healing spell (healing per pulse, pulses, interval, radius), level 6 town hall and the higher levels of everything else, counts and level caps | taken from the project's reference tables `reference/stats/defenses.json`, `traps.json`, `troops.json`, `spells.json`, `buildings.json`, `town_halls.json` (wiki pages `Air_Sweeper`, `Giant_Bomb`, `Healer`, `Healing_Spell`, `Town_Hall` and the building pages above, as pinned there), accessed 2026-12-16 |
+| Giant bomb fuse, hero share of a healing spell, healer rules | `reference/mechanics.md` TRAP-3, SPELL-2, AIR-4 to AIR-7 (game data) |
 
 ## Check against the project's reference tables
 
@@ -34,7 +36,11 @@ these TOML files that the reference also holds was compared with it on 2026-12-1
 hit points, damage, ranges, attack speeds, radii, sizes, housing, speeds, trap and
 spell numbers, laboratory and town hall requirements, and for town halls 1-5 the
 count and maximum level of every building, trap, troop and spell and the camp and
-spell capacity. They agree, except where this file deliberately differs:
+spell capacity. Since 2026-12-16 `scripts/check_reference.py` makes the same
+comparison by itself, town hall 6 included: trap numbers, the hero and his
+equipment, healing numbers, the level each thing needs, and per town hall the
+counts, level caps and capacities. They agree, except where this file
+deliberately differs:
 
 | Value | Here | Reference | Why |
 |---|---|---|---|
@@ -118,6 +124,10 @@ These are easy to get wrong from memory or from old guides.
 | Level of the summoned barbarians | `world.py` | From the wiki page text only (see the table of pages). |
 | A hero's unused ability goes off when he falls (`[heroes] auto_ability`) | `mechanics.toml` | Not in the reference; from memory of the game. A switch, on. |
 | Projectile speeds, first-hit delays, core sizes | `mechanics.toml` | Not in the reference stat tables. Each has its rule ID and confidence next to it. |
+| Air sweeper `cone = 90` degrees | `buildings.toml` | DEF-11 is marked unsure and the sources disagree: the reference stat table says 45 degrees to either side (used here), the game data 105 in all, older wiki text 120. Open question 16 of the spec. |
+| Air sweeper `gust_arc = 10` degrees | `buildings.toml` | The reference stat table's "about 10" from the wiki; not in the game-data rule. |
+| Healer `range = 5` | `troops.toml` | The reference stat table (wiki) says 5, AIR-4 (game data) 4.5. The stat table is used. |
+| Healer `[healer] area = 3.0` | `mechanics.toml` | Not a number from the game: AIR-5 says she scores areas of the map and does not give their size. |
 
 No longer flagged (settled from `reference/mechanics.md` on 2026-12-16):
 
@@ -184,9 +194,60 @@ Followed:
   favourite target take a defender that is nearer than the nearest building, and
   turn on one within 7 tiles when a defender hits a troop within 7 tiles of them.
   Troops with a favourite target never react. Lightning hurts defenders.
+- **Giant bomb** (TRAP-3): a 2x2 trap set off by a ground troop within 2 tiles of
+  its center; 1.54 s later (the 16th tick) it hurts every ground troop within
+  3 tiles (3.5 at level 2). Air troops neither set it off nor get hurt (TRAP-7).
+- **Air sweeper** (DEF-11): no damage, air troops only, 1 to 15 tiles. It points
+  one of eight ways (`Placement.facing`) and only turns 45 degrees to either
+  side. It picks the nearest air troop it can turn to, and after the usual
+  wind-up blows every 5 s: every air troop within the 10 degree gust around the
+  target is thrown `push` tiles (1.6, 2.0) straight away from the sweeper. A
+  troop blown out of range of its target flies back and winds up again. It is a
+  defense for everything else (giants and balloons go for it, it counts in
+  `defenses_alive`).
+- **Healer** (AIR-4 to AIR-7, TRAP-6): flies, does no damage, has no target among
+  the buildings. Every 0.5 s she scores the map by the housing space of the
+  damaged ground troops and goes to the troop nearest the middle of the best
+  area; she leaves the troop she is on only for an area with 1.5 times as much.
+  Within range she pulses every 0.7 s: 36 hit points per second (19 to a hero)
+  to every ground troop of the attacker within 1.5 tiles of her troop, never
+  above full health, never air troops or healers. Several healers on one troop
+  give 100, 100, 90, 90, 70, 40, 10, 0 percent in the order they started on it.
+  Defenses that hit air shoot her, air traps go off under her.
+- **Healing spell** (SPELL-2, SPELL-11, SPELL-12): 41 pulses 0.3 s apart (12 s),
+  each giving every troop of the attacker inside 5 tiles, ground or air, its
+  hit points per pulse (15, 20, 25), a hero 55 percent of that. Troops that
+  walk in later get the pulses that are left; two spells add up.
+- **End of the battle** (MAP-13, AIR-7): it ends when no live troop that deals
+  damage is on the map and nothing is left to deploy but spells that do no
+  damage. A healer on the map and a running healing spell do not keep it going.
 
 Simplified or assumed:
 
+- **Town hall 6, simplest readings** where the spec is silent:
+  - *Air sweeper*: the push happens at once, on the tick it fires (no time for
+    the gust to travel or for the troop to slide); it turns to a target at
+    once (`AimRotateStep` is not modeled); a pushed troop is not stopped by
+    anything and stays inside the deploy ring; clan castle troops in the air
+    are not pushed. A layout without a facing gets a sweeper pointing away from
+    the middle of the base (the mean of its buildings' centers), to the nearest
+    of the eight directions: the generated bases and the fixtures rely on that.
+  - *Healer*: an area is a 3-tile square of a fixed grid (`[healer] area`); the
+    distance penalty of AIR-5 has no number, so distance only breaks ties
+    between equal areas. Her first pulse comes one period (0.7 s) after she is
+    in range, like any first hit (U-8). With nobody hurt she stays with her
+    troop, or flies to the nearest ground troop if she has none; with no ground
+    troop on the map she hovers. A healer's place in the stacking order is
+    kept while she pulses on that troop and is given up after two missed
+    pulses. She does not avoid air defenses.
+  - *Healing spell*: the first pulse lands the moment it is cast, like
+    lightning; 0.3 s is exactly 3 ticks.
+  - *Battle end*: a healer still in the hand counts as "a troop left to
+    deploy" (MAP-13 names troops without exception there and only excludes
+    healers on the field).
+  - *Random bases* (`basegen`): a 2x2 trap is placed like the others; when the
+    random tries find no room on a crowded town hall 6 map the generator takes
+    any free spot instead of giving up.
 - **Projectile speeds** of defenses are the game-data values of DEF-4
   (`mechanics.toml`); the reference stat tables do not carry them.
 - **Range half tile** (DEF-1, U-7): the 2017 logic adds half a tile to the reach of

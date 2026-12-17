@@ -110,6 +110,15 @@ def generate_base(
             if spread > MAP_SIZE:
                 pad = 0
             if spread > 8 * MAP_SIZE:
+                # Random tries found nothing (a crowded map, from town hall 6
+                # on): take any free spot, one tile clear of the rest if possible.
+                lo, hi = EDGE, MAP_SIZE - EDGE - s
+                for gap in (1, 0):
+                    free = [(x, y) for x in range(lo, hi + 1) for y in range(lo, hi + 1) if grid.fits(x, y, s, gap)]
+                    if free:
+                        x, y = free[int(rng.integers(len(free)))]
+                        place(name, x, y)
+                        return
                 raise RuntimeError(f"no room left on the map for {name}")
 
     # Town hall near the middle.
@@ -152,9 +161,10 @@ def generate_base(
     # Traps go last, on empty tiles: ground traps around the core, air bombs
     # near the air defense. They are part of the layout but hidden in a battle.
     if traps:
-        taken: set[tuple[int, int]] = set()
+        taken = np.zeros((MAP_SIZE, MAP_SIZE), dtype=bool)
         for name, n in preset["traps"].items():
             st = stats.building(name)
+            size = st.size                   # a giant bomb is 2x2
             anchors = boxes.get("air_defense") if st.hits_air else None
             for _ in range(n):
                 if anchors:
@@ -163,11 +173,11 @@ def generate_base(
                 else:
                     cx, cy, spread = th_cx, th_cy, 5.0
                 while True:
-                    x = int(round(cx + rng.normal(0, spread) - 0.5))
-                    y = int(round(cy + rng.normal(0, spread) - 0.5))
-                    if grid.fits(x, y, 1) and (x, y) not in taken:
+                    x = int(round(cx + rng.normal(0, spread) - size / 2))
+                    y = int(round(cy + rng.normal(0, spread) - size / 2))
+                    if grid.fits(x, y, size) and not taken[x:x + size, y:y + size].any():
                         break
-                taken.add((x, y))
+                taken[x:x + size, y:y + size] = True
                 out.append(Placement(name, x, y, level(name)))
 
     return out

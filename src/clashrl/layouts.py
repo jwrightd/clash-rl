@@ -1254,7 +1254,7 @@ def make_base(th: int, style: str, rng: np.random.Generator | None = None) -> li
 
 # --------------------------------------------------------------------- files
 
-FIXTURE_THS = (1, 2, 3, 4)
+FIXTURE_THS = (1, 2, 3, 4, 5, 6)
 # Styles that need walls say nothing new at TH1 (which has none).
 _NEEDS_WALLS = ("compartment", "funnel")
 BASES_DIR = Path(__file__).resolve().parents[2] / "bases"
@@ -1272,8 +1272,14 @@ def fixture_base(th: int, style: str) -> list[Placement]:
 
 
 def to_json(layout: Iterable[Placement]) -> str:
-    rows = [json.dumps({"name": p.name, "x": int(p.x), "y": int(p.y), "level": int(p.level)})
-            for p in layout]
+    rows = []
+    for p in layout:
+        row = {"name": p.name, "x": int(p.x), "y": int(p.y), "level": int(p.level)}
+        if getattr(p, "facing", None) is not None:
+            row["facing"] = int(p.facing)        # air sweeper
+        if getattr(p, "troops", None):
+            row["troops"] = p.troops             # clan castle
+        rows.append(json.dumps(row))
     return "[\n " + ",\n ".join(rows) + "\n]\n"
 
 
@@ -1307,7 +1313,11 @@ def export(out_dir: str | Path = BASES_DIR, ths: Iterable[int] = FIXTURE_THS) ->
         "",
         "Format: a JSON list of `{\"name\", \"x\", \"y\", \"level\"}`; `x, y` is the top-left tile",
         "of the footprint on the 44x44 map (see PLAN.md). Load one with",
-        "`clashrl.basegen.load_layout`.",
+        "`clashrl.basegen.load_layout`. Two optional keys, which the bases here do not",
+        "use: `\"facing\"` on an air sweeper (where it points, 0 to 7 in steps of 45",
+        "degrees, 0 = +x, 2 = +y; without it the sweeper points away from the middle of",
+        "the base) and `\"troops\"` on a clan castle (the defending troops inside, names",
+        "or `[name, level]` pairs; none without it).",
         "",
         "| File | TH | Style | Buildings | Walls | Design idea |",
         "|---|---|---|---|---|---|",
@@ -1318,7 +1328,7 @@ def export(out_dir: str | Path = BASES_DIR, ths: Iterable[int] = FIXTURE_THS) ->
         "",
         "Buildings are at the highest level their town hall allows (capped at the levels",
         "the simulator has data for). Builder huts follow what a village of that level",
-        "usually owns (2, 2, 3, 4), not the cap of 5; the clan castle appears from town",
+        "usually owns (2, 2, 3, 4, then 5), not the cap of 5; the clan castle appears from town",
         "hall 3, where it can be rebuilt.",
         "",
         "How hard they are for the two baseline attackers, next to bases from the random",

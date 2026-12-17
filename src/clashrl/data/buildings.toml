@@ -13,8 +13,10 @@
 #            hits_ground / hits_air, levels[].dps (damage per shot = dps * attack_speed)
 # Traps:     hidden from the attacker, no footprint, no red zone, not scored.
 #            trigger_radius, delay (seconds from trigger to effect), splash_radius
-#            (damage radius), hits_ground / hits_air, levels[].damage, and for the
-#            spring trap levels[].capacity (largest housing space it can eject)
+#            (damage radius; levels[].radius where it depends on the level),
+#            hits_ground / hits_air, levels[].damage, and for the spring trap
+#            levels[].capacity (largest housing space it can eject). `x, y` of a
+#            trap bigger than one tile is its top-left tile, like a building.
 
 [town_hall]
 category = "town_hall"
@@ -115,6 +117,29 @@ levels = [
   { hp = 620, dps = 11, th = 5 },
   { hp = 650, dps = 13, th = 5 },
   { hp = 680, dps = 16, th = 6 },
+]
+
+# Does no damage: every `attack_speed` seconds it blows the air troops in a narrow
+# gust `push` tiles straight away from itself (DEF-11 [unsure]).
+# cone       degrees it can turn in all: 45 to either side of where it faces. The
+#            facing is part of a layout (Placement.facing). Reference stat table:
+#            90; the game data says 105 and older wiki text 120.
+# gust_arc   degrees one gust covers ("about 10" on the wiki)
+# levels[].push   tiles a flying unit is pushed back
+[air_sweeper]
+category = "defense"
+size = 2
+range = 15.0
+min_range = 1.0
+attack_speed = 5.0
+splash_radius = 0.0
+hits_ground = false
+hits_air = true
+cone = 90.0
+gust_arc = 10.0
+levels = [
+  { hp = 750, push = 1.6, th = 6 },
+  { hp = 800, push = 2.0, th = 6 },
 ]
 
 [wall]
@@ -315,6 +340,20 @@ hits_ground = true
 hits_air = false
 levels = [
   { capacity = 10, damage = 0, th = 4 },
+]
+
+# A 2x2 trap. delay: the game data fuse of TRAP-3 [likely] (the wiki gives none).
+# levels[].radius: the damage radius grows with the level.
+[giant_bomb]
+category = "trap"
+size = 2
+trigger_radius = 2.0
+delay = 1.54
+hits_ground = true
+hits_air = false
+levels = [
+  { damage = 175, radius = 3.0, th = 6 },
+  { damage = 200, radius = 3.5, th = 6 },
 ]
 
 # Rises and flies at the air troop that set it off, then explodes.

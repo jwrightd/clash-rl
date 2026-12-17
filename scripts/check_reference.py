@@ -382,19 +382,39 @@ def validate() -> tuple[Checker, dict]:
 # --------------------------------------------------------------------------
 # Part 2: simulator vs reference
 # --------------------------------------------------------------------------
+# Places where the simulator knowingly differs from the reference tables. Each
+# is listed in src/clashrl/data/SOURCES.md; the reference itself records them as
+# unresolved differences between the wiki and the game-file extract. They are
+# reported as KNOWN, not as MISMATCH. Keyed by (entity, value).
+_EXTRACT = "sim follows the game-file extract (reference: unresolved wiki / extract difference)"
+KNOWN_DIFFERENCES = {
+    ("building cannon", "L2 th"): _EXTRACT,
+    ("building barracks", "L2 th"): _EXTRACT,
+    ("building barracks", "L3 th"): _EXTRACT,
+    ("building clan_castle", "L1 th"): "sim counts it from Town Hall 3, where it can be rebuilt",
+    ("town hall 1", "cannon level"): _EXTRACT,
+    ("town hall 1", "barracks level"): _EXTRACT,
+    ("town hall 1", "archer level"): "follows from the barracks level",
+    ("town hall 1", "giant level"): "follows from the barracks level",
+}
+
+
 class Report:
     def __init__(self, show_all: bool) -> None:
         self.show_all = show_all
         self.rows: list[tuple[str, str, str, object, object, str]] = []
 
     def add(self, kind: str, name: str, what: str, sim, ref, note: str = "") -> None:
+        who = f"{kind} {name}"
         if ref is None:
             status = "NO-REF"
         elif same(sim, ref):
             status = "ok"
+        elif (who, what) in KNOWN_DIFFERENCES:
+            status, note = "KNOWN", KNOWN_DIFFERENCES[(who, what)]
         else:
             status = "MISMATCH"
-        self.rows.append((status, f"{kind} {name}", what, sim, ref, note))
+        self.rows.append((status, who, what, sim, ref, note))
 
     def count(self, status: str) -> int:
         return sum(1 for r in self.rows if r[0] == status)
@@ -451,13 +471,163 @@ def compare_buildings(docs: dict, rep: Report) -> list[str]:
             for key in ("range", "min_range", "attack_speed", "splash_radius", "hits_ground", "hits_air"):
                 if key in s:
                     rep.add("building", name, key, s[key], r.get(key))
+            # Air sweeper: the reference gives the turn to either side, the simulator the whole cone.
+            if "cone" in s:
+                each = r.get("rotation_each_side_degrees")
+                rep.add("building", name, "cone", s["cone"], None if each is None else 2 * each,
+                        "ref = 2 x rotation_each_side_degrees")
+            if "gust_arc" in s:
+                rep.add("building", name, "gust_arc", s["gust_arc"], r.get("gust_arc_degrees"))
+        if s.get("category") == "trap":
+            for key in ("trigger_radius", "hits_ground", "hits_air"):
+                if key in s:
+                    rep.add("building", name, key, s[key], r.get(key))
+            if "splash_radius" in s:
+                # A trap that hits one unit has no damage radius in the reference: the simulator says 0.
+                ref_radius = r.get("damage_radius", 0 if r.get("damage_type") == "single" else None)
+                rep.add("building", name, "splash_radius", s["splash_radius"], ref_radius, "ref = damage_radius")
+            if "min_housing" in s:
+                rep.add("building", name, "min_housing", s["min_housing"], r.get("min_target_housing"))
+        if "trigger_radius" in s and s.get("category") != "trap":
+            rep.add("building", name, "trigger_radius", s["trigger_radius"], r.get("trigger_radius"))
         ref_levels = r["levels"]
+        # The simulator's key -> the reference's key for a per-level value.
+        level_keys = {"hp": ("hp",), "dps": ("dps",), "damage": ("damage",), "push": ("push_strength",),
+                      "radius": ("damage_radius",),
+                      "capacity": ("spring_capacity", "troop_capacity", "spell_capacity")}
         for i, lv in enumerate(s.get("levels", []), start=1):
             rl = ref_levels[i - 1] if i <= len(ref_levels) else None
-            for key in ("hp", "dps"):
+            for key, ref_keys in level_keys.items():
                 if key in lv:
-                    rep.add("building", name, f"L{i} {key}", lv[key], None if rl is None else rl.get(key))
+                    ref_v = None if rl is None else next((rl[k] for k in ref_keys if k in rl), None)
+                    rep.add("building", name, f"L{i} {key}", lv[key], ref_v)
+            if "th" in lv and name != "town_hall":
+                rep.add("building", name, f"L{i} th", lv["th"], None if rl is None else rl.get("town_hall_required"))
     return sorted(set(ref_all) - set(sim))
+
+
+def compare_heroes(docs: dict, rep: Report) -> list[str]:
+    """Heroes (troops.toml entries with hero = true) and their equipment."""
+    sim = {k: v for k, v in tomllib.loads((SIM_DATA / "troops.toml").read_text()).items() if v.get("hero")}
+    ref_all = docs["heroes.json"]["entries"]
+    for name, s in sim.items():
+        r = ref_all.get(name)
+        if r is None:
+            rep.add("hero", name, "(whole entry)", "present", None)
+            continue
+        rep.add("hero", name, "speed", s.get("speed"), r.get("speed"), "in-game speed number")
+        if "speed_internal" in s:
+            rep.add("hero", name, "speed tiles/s", round(s["speed_internal"] / 100, 4), r.get("speed_tiles_per_second"))
+        for key in ("range", "attack_speed", "search_radius", "splash_radius"):
+            if key in s:
+                rep.add("hero", name, key, s[key], r.get(key))
+        rep.add("hero", name, "flying", s.get("flying", False), r.get("flying"))
+        rep.add("hero", name, "hits_air", s.get("hits_air", False), r.get("hits_air"))
+        rep.add("hero", name, "equipment", list(s.get("equipment", [])), list(r.get("equipment", []))[:len(s.get("equipment", []))],
+                "the first pieces the reference lists are the default ones")
+        ref_levels = r["levels"]
+        for i, lv in enumerate(s.get("levels", []), start=1):
+            rl = ref_levels[i - 1] if i <= len(ref_levels) else {}
+            for key, ref_key in (("hp", "hp"), ("dps", "dps"), ("recovery", "health_recovery"), ("th", "town_hall_required")):
+                if key in lv:
+                    rep.add("hero", name, f"L{i} {key}", lv[key], rl.get(ref_key))
+        ref_low = {row["town_hall"]: row for row in r.get("low_town_hall_scaling", [])}
+        for row in s.get("low_th", []):
+            rl = ref_low.get(row.get("th"), {})
+            for key, ref_key in (("hp", "hp"), ("dps", "dps"), ("recovery", "health_recovery")):
+                if key in row:
+                    rep.add("hero", name, f"TH{row.get('th')} {key}", row[key], rl.get(ref_key))
+    path = SIM_DATA / "equipment.toml"
+    ref_eq = docs["heroes.json"].get("equipment", {})
+    if path.exists():
+        # The simulator's key -> the reference's keys (they depend on the piece).
+        keys = {"summoned": ("summoned_barbarians",),
+                "damage_increase": ("barbarian_damage_increase_percent", "damage_increase_percent"),
+                "speed_increase": ("barbarian_speed_increase", "movement_speed_increase"),
+                "hp": ("hero_hp_increase",), "dps": ("hero_dps_increase",), "recovery": ("hero_hp_recovery_increase",)}
+        for name, s in tomllib.loads(path.read_text()).items():
+            r = ref_eq.get(name)
+            if r is None:
+                rep.add("equipment", name, "(whole entry)", "present", None)
+                continue
+            rep.add("equipment", name, "hero", s.get("hero"), r.get("hero"))
+            consts = r.get("constants", {})
+            for key, ref_key in (("rage_duration", "barbarian_rage_duration"), ("duration", "ability_duration")):
+                if key in s:
+                    rep.add("equipment", name, key, s[key], consts.get(ref_key))
+            ref_levels = r["levels"]
+            for i, lv in enumerate(s.get("levels", []), start=1):
+                rl = ref_levels[i - 1] if i <= len(ref_levels) else {}
+                for key, ref_keys in keys.items():
+                    if key in lv:
+                        rep.add("equipment", name, f"L{i} {key}", lv[key], next((rl[k] for k in ref_keys if k in rl), None))
+            ref_low = {row["town_hall"]: row for row in r.get("low_town_hall_scaling", [])}
+            for row in s.get("low_th", []):
+                rl = ref_low.get(row.get("th"), {})
+                for key, ref_keys in keys.items():
+                    if key in row:
+                        rep.add("equipment", name, f"TH{row.get('th')} {key}", row[key],
+                                next((rl[k] for k in ref_keys if k in rl), None))
+    return sorted(set(ref_all) - set(sim))
+
+
+def _levels_at(levels: list, key: str, limit: int, default: int) -> int:
+    return sum(1 for lv in levels if lv.get(key, default) <= limit)
+
+
+def compare_town_halls(docs: dict, rep: Report) -> None:
+    """How many of everything a town hall has, and the highest level of each
+    building, trap, troop, spell and hero there. The simulator derives the levels
+    from the `th` / `lab` keys of its level lists, as stats.py does."""
+    path = SIM_DATA / "town_halls.toml"
+    if not path.exists():
+        return
+    sim = tomllib.loads(path.read_text())
+    sim_b = tomllib.loads((SIM_DATA / "buildings.toml").read_text())
+    sim_t = tomllib.loads((SIM_DATA / "troops.toml").read_text())
+    sim_s = tomllib.loads((SIM_DATA / "spells.toml").read_text()) if (SIM_DATA / "spells.toml").exists() else {}
+    ref = docs["town_halls.json"]["entries"]
+
+    def building_level(name: str, th: int) -> int:
+        levels = sim_b[name].get("levels", [])
+        return min(th, len(levels)) if name == "town_hall" else _levels_at(levels, "th", th, 1)
+
+    for key in sorted(sim, key=lambda k: int(k[2:])):
+        th = int(key[2:])
+        who = str(th)
+        r = ref.get(who)
+        if r is None:
+            rep.add("town hall", who, "(whole entry)", "present", None)
+            continue
+        ref_counts = {**r["counts"]["buildings"], "wall": r["counts"]["walls"], **r["counts"]["traps"]}
+        sim_counts = {**sim[key].get("buildings", {}), **sim[key].get("traps", {})}
+        for name in sorted(set(sim_counts) | set(ref_counts)):
+            if name in sim_b:        # things the simulator does not have are listed below the table
+                rep.add("town hall", who, f"{name} count", sim_counts.get(name, 0), ref_counts.get(name, 0))
+        ml = r["max_levels"]
+        for name, level in {**ml["buildings"], **ml["traps"]}.items():
+            if name in sim_b:
+                rep.add("town hall", who, f"{name} level", building_level(name, th), level)
+        lab = building_level("laboratory", th) if "laboratory" in sim_b else 0
+        ref_units = {**ml["troops"], **ml["spells"], **ml["heroes"]}
+        for name, s in {**sim_t, **sim_s}.items():
+            if s.get("hero"):
+                have = building_level("hero_hall", th) >= s.get("hero_hall", 1)
+                level = _levels_at(s["levels"], "th", th, 1) if have else 0
+            else:
+                maker, need = ("spell_factory", s.get("spell_factory", 1)) if name in sim_s else ("barracks", s.get("barracks", 1))
+                level = _levels_at(s["levels"], "lab", lab, 0) if building_level(maker, th) >= need else 0
+            rep.add("town hall", who, f"{name} level", level, ref_units.get(name, 0))
+        camps = sim[key].get("buildings", {}).get("army_camp", 0)
+        camp_levels = sim_b.get("army_camp", {}).get("levels", [])
+        if camps and all("capacity" in lv for lv in camp_levels):
+            level = building_level("army_camp", th)
+            rep.add("town hall", who, "army capacity", camps * camp_levels[level - 1]["capacity"], r.get("army_camp_capacity"),
+                    "sim = camps x capacity of their level")
+        factory = sim_b.get("spell_factory", {}).get("levels", [])
+        if all("capacity" in lv for lv in factory):
+            level = building_level("spell_factory", th) if sim[key].get("buildings", {}).get("spell_factory") else 0
+            rep.add("town hall", who, "spell capacity", factory[level - 1]["capacity"] if level else 0, r.get("spell_capacity"))
 
 
 def compare_troops(docs: dict, rep: Report) -> list[str]:
@@ -466,11 +636,18 @@ def compare_troops(docs: dict, rep: Report) -> list[str]:
     factor = sim_speed_factor()
     target_map = {"any": "none"}
     for name, s in sim.items():
+        if s.get("hero"):
+            continue                    # compare_heroes
         r = ref_all.get(name)
         if r is None:
             rep.add("troop", name, "(whole entry)", "present", None)
             continue
         rep.add("troop", name, "housing", s.get("housing"), r.get("housing"))
+        rep.add("troop", name, "flying", s.get("flying", False), r.get("flying"))
+        if "hits_air" in s:
+            rep.add("troop", name, "hits_air", s["hits_air"], r.get("hits_air"))
+        if "barracks" in s:
+            rep.add("troop", name, "barracks", s["barracks"], r.get("barracks_required"))
         rep.add("troop", name, "speed", s.get("speed"), r.get("speed"), "in-game speed number")
         if "speed_internal" in s and "speed_tiles_per_second" in r:
             rep.add("troop", name, "speed tiles/s", round(s["speed_internal"] / 100, 4), r["speed_tiles_per_second"],
@@ -493,8 +670,17 @@ def compare_troops(docs: dict, rep: Report) -> list[str]:
             if s.get("suicide"):
                 rep.add("troop", name, f"L{i} dps", lv.get("dps"), None if rl is None else rl.get("damage"),
                         "suicide troop: sim dps = ref damage (one explosion)")
+            elif "heal" in lv:
+                # A healer: no damage in the reference, healing per second instead.
+                rep.add("troop", name, f"L{i} dps", lv.get("dps"), None if rl is None else rl.get("dps", 0))
+                rep.add("troop", name, f"L{i} heal", lv["heal"], None if rl is None else rl.get("heal_per_second"))
+                if "heal_hero" in lv:
+                    rep.add("troop", name, f"L{i} heal_hero", lv["heal_hero"],
+                            None if rl is None else rl.get("heal_per_second_heroes"))
             else:
                 rep.add("troop", name, f"L{i} dps", lv.get("dps"), None if rl is None else rl.get("dps"))
+            if rl is not None:
+                rep.add("troop", name, f"L{i} lab", lv.get("lab", 0), rl.get("laboratory_required", 0))
     return sorted(k for k in set(ref_all) - set(sim) if "summoned_by" not in ref_all[k])
 
 
@@ -514,12 +700,26 @@ def compare_spells(docs: dict, rep: Report) -> list[str]:
             rep.add("spell", name, "radius", s["radius"], r.get("radius"))
         if "stun" in s:
             rep.add("spell", name, "stun", s["stun"], r.get("stun_time"))
+        if "spell_factory" in s:
+            rep.add("spell", name, "spell_factory", s["spell_factory"], r.get("spell_factory_required"))
+        for key in ("pulses", "pulse_interval"):
+            if key in s:
+                rep.add("spell", name, key, s[key], r.get(key))
+        if "pulses" in s and "pulse_interval" in s:
+            rep.add("spell", name, "duration", round((s["pulses"] - 1) * s["pulse_interval"], 6), r.get("duration"),
+                    "sim = (pulses - 1) x pulse_interval")
         ref_levels = r["levels"]
         for i, lv in enumerate(s.get("levels", []), start=1):
             rl = ref_levels[i - 1] if i <= len(ref_levels) else None
-            for key in ("damage", "heal", "duration"):
+            for key, ref_keys in (("damage", ("damage",)), ("heal", ("heal", "heal_per_pulse")), ("duration", ("duration",))):
                 if key in lv:
-                    rep.add("spell", name, f"L{i} {key}", lv[key], None if rl is None else rl.get(key))
+                    rep.add("spell", name, f"L{i} {key}", lv[key],
+                            None if rl is None else next((rl[k] for k in ref_keys if k in rl), None))
+            if "heal" in lv and "hero_percent" in s and "pulses" in s and rl is not None:
+                rep.add("spell", name, f"L{i} hero heal", round(lv["heal"] * s["pulses"] * s["hero_percent"] / 100, 6),
+                        rl.get("total_heal_heroes"), "sim = heal x pulses x hero_percent; ref = total_heal_heroes")
+            if rl is not None:
+                rep.add("spell", name, f"L{i} lab", lv.get("lab", 0), rl.get("laboratory_required", 0))
     return sorted(set(ref_all) - set(sim))
 
 
@@ -535,10 +735,13 @@ def compare(docs: dict, show_all: bool) -> None:
     missing_b = compare_buildings(docs, rep)
     missing_t = compare_troops(docs, rep)
     missing_s = compare_spells(docs, rep)
+    missing_h = compare_heroes(docs, rep)
+    compare_town_halls(docs, rep)
     rep.print()
-    n_ok, n_bad, n_noref = rep.count("ok"), rep.count("MISMATCH"), rep.count("NO-REF")
+    n_ok, n_bad, n_noref, n_known = rep.count("ok"), rep.count("MISMATCH"), rep.count("NO-REF"), rep.count("KNOWN")
     print()
-    print(f"  compared {len(rep.rows)} simulator values: {n_ok} match, {n_bad} MISMATCH, {n_noref} have no reference value")
+    print(f"  compared {len(rep.rows)} simulator values: {n_ok} match, {n_bad} MISMATCH, {n_noref} have no reference value, "
+          f"{n_known} known differences (KNOWN, explained above)")
     factor = sim_speed_factor()
     if factor is not None:
         units = docs["constants.json"]["entries"]["units"]["movement_speed"]
@@ -557,7 +760,7 @@ def compare(docs: dict, show_all: bool) -> None:
     print("    structures and traps: " + (", ".join(missing_b) or "none"))
     print("    troops: " + (", ".join(missing_t) or "none"))
     print("    spells: " + (", ".join(missing_s) or "none"))
-    print("    heroes: " + ", ".join(docs["heroes.json"]["entries"]))
+    print("    heroes: " + (", ".join(missing_h) or "none"))
     # levels the reference has within the early Town Halls that the simulator lacks
     sim_b = tomllib.loads((SIM_DATA / "buildings.toml").read_text())
     sim_t = tomllib.loads((SIM_DATA / "troops.toml").read_text())

@@ -182,3 +182,24 @@ auto_ability = true
 # tiles around him, evenly spaced (on him, where the circle is blocked). The
 # reference does not say where they appear.
 summon_radius = 1.0
+
+[healer]
+# AIR-6 [likely]: several healers on one troop give less each. In the order they
+# arrived, each heals this percent of her normal amount (game data
+# HEAL_STACK_PERCENT; the reference stat table has the same numbers).
+stack_percent = [100, 100, 90, 90, 70, 40, 10, 0]
+# AIR-5 [likely]: she moves to another group only if it is clearly better, "about
+# 1.5x" as much damaged housing space.
+switch_factor = 1.5
+# [sim] AIR-5 says she scores areas of the map by the damaged housing space in
+# them; the size of an area is not given. Here an area is a square of this many
+# tiles (the width of her healing circle).
+area = 3.0
+
+[air_sweeper]
+# [sim] The reference has no number for how long a push takes or how fast a gust
+# travels: here the push is instant, on the tick the sweeper fires. It turns to a
+# target at once (the game data's AimRotateStep is not modeled).
+# A sweeper whose layout gives no facing points away from the middle of the base
+# (the mean of its buildings' centers), to the nearest of the eight directions.
+push_time = 0.0

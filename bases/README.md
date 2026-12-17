@@ -10,7 +10,11 @@ the real building counts for each town hall level and every wall piece used:
 
 Format: a JSON list of `{"name", "x", "y", "level"}`; `x, y` is the top-left tile
 of the footprint on the 44x44 map (see PLAN.md). Load one with
-`clashrl.basegen.load_layout`.
+`clashrl.basegen.load_layout`. Two optional keys, which the bases here do not
+use: `"facing"` on an air sweeper (where it points, 0 to 7 in steps of 45
+degrees, 0 = +x, 2 = +y; without it the sweeper points away from the middle of
+the base) and `"troops"` on a clan castle (the defending troops inside, names
+or `[name, level]` pairs; none without it).
 
 | File | TH | Style | Buildings | Walls | Design idea |
 |---|---|---|---|---|---|
@@ -42,13 +46,19 @@ of the footprint on the 44x44 map (see PLAN.md). Load one with
 | `th5_funnel.json` | 5 | funnel | 45 | 100 | One ring with deliberate doors that lead troops into lanes between the defenses; the town hall sits in the middle (in its own keep when walls allow). |
 | `th5_spread.json` | 5 | spread | 45 | 100 | Anti-3-star: every defense on its own walled island, the rest two tiles apart so the base is as wide as it can be, builder huts in the map corners to run out the clock. |
 | `th5_corner.json` | 5 | corner | 45 | 100 | The whole base pushed into one corner of the map with the town hall deepest, so it can only be approached from two sides. |
+| `th6_turtle.json` | 6 | turtle | 54 | 125 | Town hall in the walled core next to the splash defense, other defenses in rooms around it, storages and the rest packed outside as a shield. |
+| `th6_compartment.json` | 6 | compartment | 54 | 125 | Every defense in its own small room, rooms sharing walls, so one breach opens only one building. |
+| `th6_farming.json` | 6 | farming | 54 | 125 | Storages and the splash defense in the core, town hall left outside far from the base: gives up a star to keep the loot. |
+| `th6_funnel.json` | 6 | funnel | 54 | 125 | One ring with deliberate doors that lead troops into lanes between the defenses; the town hall sits in the middle (in its own keep when walls allow). |
+| `th6_spread.json` | 6 | spread | 54 | 125 | Anti-3-star: every defense on its own walled island, the rest two tiles apart so the base is as wide as it can be, builder huts in the map corners to run out the clock. |
+| `th6_corner.json` | 6 | corner | 54 | 125 | The whole base pushed into one corner of the map with the town hall deepest, so it can only be approached from two sides. |
 
 Town hall 1 has no walls, so the two styles that are only about walls
 (compartment, funnel) start at town hall 2.
 
 Buildings are at the highest level their town hall allows (capped at the levels
 the simulator has data for). Builder huts follow what a village of that level
-usually owns (2, 2, 3, 4), not the cap of 5; the clan castle appears from town
+usually owns (2, 2, 3, 4, then 5), not the cap of 5; the clan castle appears from town
 hall 3, where it can be rebuilt.
 
 How hard they are for the two baseline attackers, next to bases from the random
