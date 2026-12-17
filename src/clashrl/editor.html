@@ -114,6 +114,11 @@ body.dropping .stage::after { content: "Drop a layout / label JSON or a screensh
 #issues li.error::before { color: var(--bad); } #issues li.warning::before { color: var(--warn); }
 #issues li.ok { color: var(--muted); cursor: default; } #issues li.ok::before { content: "✓"; color: #5ee05a; font-size: 12px; }
 .hint { color: var(--muted); font-size: 12px; margin: 0; }
+.hint.bad { color: var(--bad); }
+#sel-troops-box { margin-top: 8px; }
+#sel-troops-box label { display: block; color: var(--muted); margin-bottom: 3px; }
+#sel-troops { width: 100%; font-family: ui-monospace, monospace; font-size: 12px; }
+#sel-troops-note { margin-top: 4px; }
 kbd { font: 11px ui-monospace, monospace; background: var(--panel-2); border: 1px solid var(--line);
   border-radius: 4px; padding: 0 4px; }
 </style>
@@ -165,6 +170,12 @@ kbd { font: 11px ui-monospace, monospace; background: var(--panel-2); border: 1p
           <span>building</span><b id="sel-name"></b>
           <span>tile</span><b id="sel-pos"></b>
           <span>level</span><select id="sel-level"></select>
+          <span id="sel-facing-label" hidden title="Where the sweeper points: it blows air troops back inside the cone drawn on the map (R turns it)">facing</span><select id="sel-facing" hidden></select>
+        </div>
+        <div id="sel-troops-box" hidden>
+          <label for="sel-troops" id="sel-troops-label"></label>
+          <input type="text" id="sel-troops" spellcheck="false" autocomplete="off" autocapitalize="off">
+          <p class="hint" id="sel-troops-note"></p>
         </div>
         <div class="row">
           <button id="sel-delete" title="Delete / Backspace">Delete</button>
@@ -209,9 +220,12 @@ kbd { font: 11px ui-monospace, monospace; background: var(--panel-2); border: 1p
     <p class="hint">
       <kbd>click</kbd> place · <kbd>drag</kbd> move a building, paint walls, or pan on empty ground ·
       <kbd>Space</kbd>+drag or right-drag pans anywhere · <kbd>wheel</kbd> zoom · <kbd>Del</kbd> remove ·
-      <kbd>[</kbd> <kbd>]</kbd> level · arrows nudge · <kbd>E</kbd> erase · <kbd>Esc</kbd> select ·
-      <kbd>T</kbd> screenshot/art · <kbd>0</kbd> fit view · <kbd>B</kbd> building list · <kbd>D</kbd> this panel.
-      Traps take one tile and may touch buildings. Work is saved in this browser automatically.
+      <kbd>[</kbd> <kbd>]</kbd> level · arrows nudge · <kbd>R</kbd> turn an air sweeper · <kbd>E</kbd> erase ·
+      <kbd>Esc</kbd> select · <kbd>T</kbd> screenshot/art · <kbd>0</kbd> fit view · <kbd>B</kbd> building list ·
+      <kbd>D</kbd> this panel.
+      Traps may touch buildings but not share a tile with anything (a giant bomb takes 2×2 tiles, the others one).
+      Select an air sweeper to set where it points, a clan castle or hero hall to set who defends it.
+      Work is saved in this browser automatically.
     </p>
   </aside>
 </main>
@@ -235,6 +249,12 @@ for (const b of (DATA && DATA.catalog) || []) CATALOG[b.name] = b;
 const CAPS = (DATA && DATA.caps) || null;
 const LEVELS = (DATA && DATA.levels) || null;
 const REAL_SIZES = (DATA && DATA.real_sizes) || {};
+// What the optional placement keys need (see clashrl.web.placement_options):
+// which buildings have a facing or hold defending troops, and the troop table.
+const OPTIONS = (DATA && DATA.options) || {};
+const SWEEPERS = OPTIONS.sweepers || {}, HOLDERS = OPTIONS.holders || {};
+// Facing steps as they look on screen (0 = +x runs down-right on the map).
+const FACING_ARROWS = ["↘", "↓", "↙", "←", "↖", "↑", "↗", "→"];
 const TH_CHOICES = ((DATA && DATA.ths) || (CAPS ? Object.keys(CAPS).map(Number) : [])).filter((t) => !CAPS || CAPS[t]);
 const NARROW = window.matchMedia("(max-width: 1099px)");
 // Autosave slot. Pages opened from disk can share one storage area, so the key
@@ -243,7 +263,7 @@ const STORE_KEY = "clashrl.editor.v1:" + location.pathname;
 const CATEGORY_ORDER = ["town_hall", "defense", "trap", "wall", "resource", "other"];
 
 const ed = {
-  items: [],              // the layout: [{name, x, y, level}]
+  items: [],              // the layout: [{name, x, y, level}] (+ facing, troops when set)
   sel: -1,                // index of the selected item
   tool: { kind: "select" },  // select | erase | place (+ name)
   hover: null,            // float tile coords under the cursor
@@ -403,6 +423,57 @@ function nudge(dx, dy) {
   commit();
 }
 
+// ---- facing (air sweeper) and troops (clan castle, hero hall)
+// The step (0..7) item i points at: its own `facing`, or where the simulator
+// turns a sweeper that has none (away from the middle of the base).
+function facingOf(i, items = ed.items) {
+  const it = items[i];
+  return Number.isFinite(it.facing) ? ((it.facing % 8) + 8) % 8 : autoFacing(items, CATALOG, i);
+}
+function setFacing(i, facing) {
+  const it = ed.items[i]; if (!it || !SWEEPERS[it.name]) return;
+  if (facing === null) delete it.facing; else it.facing = ((facing % 8) + 8) % 8;
+  commit();
+}
+function turnSelected(steps) {
+  const it = ed.items[ed.sel]; if (!it || !SWEEPERS[it.name]) return;
+  setFacing(ed.sel, facingOf(ed.sel) + steps);
+}
+// The troops field edits the item it was focused on, even if the selection
+// has moved on by the time the field loses focus.
+let troopsTarget = null;
+function applyTroopsText() {
+  const it = troopsTarget, text = $("sel-troops").value;
+  if (!it || !ed.items.includes(it) || !HOLDERS[it.name]) return;
+  const got = parseTroops(text);
+  if (got.error) { toast(got.error, true); return; }
+  if (got.troops === null || (!got.troops.length && HOLDERS[it.name] !== "heroes")) delete it.troops;
+  else it.troops = got.troops;
+  commit();
+}
+// What the line under the troops field says for `text` on item `it`.
+function troopsNote(it, text) {
+  const got = parseTroops(text), heroes = HOLDERS[it.name] === "heroes";
+  if (got.error) return { bad: true, text: got.error };
+  const probe = Object.assign({}, it, { troops: got.troops === null ? undefined : got.troops });
+  const problem = optionIssues([probe], CATALOG, OPTIONS).find((q) => q.severity === "error");
+  if (problem) return { bad: true, text: problem.msg.replace(/^[^:]*: /, "") };
+  if (heroes) {
+    if (got.troops === null) {
+      const usual = check.th !== null && OPTIONS.guards ? OPTIONS.guards[check.th] || [] : null;
+      return { text: "empty = the usual heroes of the town hall" +
+        (usual ? ` (TH${check.th}: ${usual.length ? usual.map(NICE).join(", ") : "none"})` : "") + " · none = no heroes defend" };
+    }
+    return { text: got.troops.length ? "no level = his highest at the town hall · empty = the usual heroes" : "no heroes defend this base" };
+  }
+  const caps = (OPTIONS.capacity || {})[it.name], units = OPTIONS.units || {};
+  const cap = caps && caps.length ? caps[clamp(it.level, 1, caps.length) - 1] : null;
+  let used = 0;
+  for (const item of got.troops || []) { const t = readTroop(item); if (t && units[t[0]]) used += units[t[0]].housing; }
+  return { text: (cap !== null ? `${used} of ${cap} housing space` : `${used} housing space`) +
+    " · in the order they come out · e.g. 3x archer:5, wizard · no level = level 1" };
+}
+
 // ---- history: a snapshot per committed change
 function commit() {
   const snap = JSON.stringify(ed.items);
@@ -428,7 +499,8 @@ function setItems(items) { ed.items = items; ed.sel = -1; commit(); }
 // ---- town hall level: caps and maximum levels
 // ed.th is "auto" (follow the town hall on the map), "none" (no caps) or a level.
 const explicitTH = () => (ed.th === "auto" || ed.th === "none" ? null : +ed.th);
-const rules = () => ({ th: explicitTH(), caps: CAPS, levels: LEVELS, sizes: REAL_SIZES, noCaps: ed.th === "none" });
+const rules = () => ({ th: explicitTH(), caps: CAPS, levels: LEVELS, sizes: REAL_SIZES, noCaps: ed.th === "none",
+  options: OPTIONS });
 const validate = () => validateLayout(ed.items, CATALOG, N, rules());
 const activeCaps = () => (CAPS && check.th !== null ? CAPS[check.th] : null);
 // Choosing a level also sets the town hall building to it, so the two agree.
@@ -469,6 +541,56 @@ function gridLines(color, width) {
 }
 const SEVERITY_COLOR = { error: "#ff5a3d", warning: "#ffb52e" };
 
+// An air sweeper's facing on the map, in either view: an arrow from its
+// center, and with `cone` the whole area it can blow at (a set facing is
+// drawn solid, one the simulator picks itself dashed).
+function drawFacing(it, step, cone) {
+  const info = SWEEPERS[it.name]; if (!info) return;
+  const s = size(it), cx = it.x + s / 2, cy = it.y + s / 2, ang = (step * Math.PI) / 4;
+  const pt = (r, a) => tileToScreen(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+  if (!pt(0, 0)) return;
+  const auto = !Number.isFinite(it.facing);
+  c.save();
+  c.lineJoin = "round"; c.lineCap = "round";
+  if (cone && info.range > 0) {
+    const half = ((info.cone || 90) * Math.PI) / 360, n = 24, pts = [];
+    for (let k = 0; k <= n; k++) pts.push(pt(info.range, ang - half + (2 * half * k) / n));
+    for (let k = n; k >= 0; k--) pts.push(pt(info.min_range || 0, ang - half + (2 * half * k) / n));
+    pathPoly(pts);
+    c.fillStyle = "rgba(190, 235, 255, .28)"; c.fill();
+    if (auto) c.setLineDash([7 * DPR, 6 * DPR]);
+    c.strokeStyle = "rgba(0, 30, 50, .5)"; c.lineWidth = 3.5 * DPR; c.stroke();
+    c.strokeStyle = "rgba(205, 240, 255, .95)"; c.lineWidth = 1.5 * DPR; c.stroke();
+    c.setLineDash([]);
+  }
+  // The arrow: long enough to clear the building's art.
+  const len = cone ? 3.4 : 2.3, a = pt(s * 0.55, ang), b = pt(len, ang);
+  const l = pt(len - 0.55, ang - 0.2), r = pt(len - 0.55, ang + 0.2);
+  for (const [color, width] of [["rgba(0, 30, 50, .6)", 4.5], [auto ? "#bfe6ff" : "#ffffff", 2]]) {
+    c.strokeStyle = color; c.lineWidth = width * DPR;
+    c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]);
+    c.moveTo(l[0], l[1]); c.lineTo(b[0], b[1]); c.lineTo(r[0], r[1]); c.stroke();
+  }
+  c.restore();
+}
+// Every sweeper's arrow, the selected one's cone, and the cone of one being
+// placed or moved (shown where it would point from its new spot).
+function drawFacings(ghost) {
+  ed.items.forEach((it, i) => {
+    if (!SWEEPERS[it.name] || (ghost && ghost.moving === i)) return;
+    drawFacing(it, facingOf(i), i === ed.sel);
+  });
+  if (ghost && SWEEPERS[ghost.name]) {
+    const moving = ghost.moving !== undefined;
+    const items = moving ? ed.items.map((it, i) => (i === ghost.moving ? Object.assign({}, it, { x: ghost.x, y: ghost.y }) : it))
+      : [...ed.items, { name: ghost.name, x: ghost.x, y: ghost.y, level: 1 }];
+    const i = moving ? ghost.moving : items.length - 1;
+    drawFacing(items[i], facingOf(i, items), true);
+  }
+}
+// Extra drawing context for a building's art: where a sweeper points.
+const artContext = (b) => (SWEEPERS[b.name] && ed.items[b.id] ? { facing: (facingOf(b.id) * Math.PI) / 4 } : undefined);
+
 // The building being placed or moved, if any: {name, x, y, size, ok, moving}.
 function currentGhost() {
   if (ptr && ptr.kind === "move" && ptr.moved) {
@@ -501,7 +623,7 @@ function drawArt() {
   const ghost = currentGhost();
   const list = [];
   ed.items.forEach((it, i) => { if (!ghost || ghost.moving !== i) list.push(asBuilding(it, i)); });
-  drawBuildings(list);
+  drawBuildings(list, artContext);
 
   // Problems and the selection are outlined on top so tall art cannot hide them.
   c.lineJoin = "round";
@@ -525,12 +647,15 @@ function drawArt() {
     c.strokeStyle = "rgba(0,0,0,.55)"; c.lineWidth = 4.5 * DPR; c.stroke();
     c.strokeStyle = "#fff"; c.lineWidth = 2.5 * DPR; c.stroke();
   }
+  drawFacings(ghost);
   if (ghost) {
     pathPoly(footprint(ghost.x, ghost.y, ghost.size));
     c.fillStyle = ghost.ok ? "rgba(120, 255, 120, .35)" : "rgba(255, 70, 50, .45)"; c.fill();
     c.strokeStyle = ghost.ok ? "#d8ffd8" : "#ff5a3d"; c.lineWidth = 2 * DPR; c.stroke();
     c.globalAlpha = 0.7;
-    drawBuilding({ id: 0, name: ghost.name, category: categoryOf(ghost.name), x: ghost.x, y: ghost.y, size: ghost.size }, {});
+    const moved = ghost.moving !== undefined ? ed.items[ghost.moving] : null;
+    drawBuilding({ id: 0, name: ghost.name, category: categoryOf(ghost.name), x: ghost.x, y: ghost.y, size: ghost.size },
+      moved && SWEEPERS[ghost.name] && Number.isFinite(moved.facing) ? { facing: (facingOf(ghost.moving) * Math.PI) / 4 } : {});
     c.globalAlpha = 1;
   } else if (ed.tool.kind === "erase" && ed.hover) {
     const i = occupant(Math.floor(ed.hover[0]), Math.floor(ed.hover[1]));
@@ -586,6 +711,7 @@ function drawTrace() {
         c.fillStyle = "rgba(255, 70, 50, .55)"; c.fill();
       }
     }
+    drawFacings(ghost);
     c.globalAlpha = 1;
   }
 
@@ -707,6 +833,23 @@ function refreshPanels() {
     $("chip-down").disabled = it.level <= 1; $("chip-up").disabled = it.level >= max;
     $("sel-level-all").textContent = `Level → all ${counts[it.name] || 1} ${NICE(it.name)}${(counts[it.name] || 1) > 1 ? "s" : ""}`;
   }
+  // Facing (air sweeper) and troops (clan castle, hero hall) of the selection.
+  const sweeper = !!it && !!SWEEPERS[it.name], holds = it ? HOLDERS[it.name] : null;
+  $("sel-facing-label").hidden = $("sel-facing").hidden = !sweeper;
+  if (sweeper) {
+    const auto = autoFacing(ed.items, CATALOG, ed.sel);
+    $("sel-facing").innerHTML = `<option value="auto">auto ${FACING_ARROWS[auto]} (away from the base)</option>` +
+      FACING_ARROWS.map((a, k) => `<option value="${k}">${a} ${k}</option>`).join("");
+    $("sel-facing").value = Number.isFinite(it.facing) ? String(((it.facing % 8) + 8) % 8) : "auto";
+  }
+  $("sel-troops-box").hidden = !holds;
+  if (holds) {
+    const field = $("sel-troops");
+    $("sel-troops-label").textContent = holds === "heroes" ? "defending heroes" : "defending troops inside";
+    field.placeholder = holds === "heroes" ? "the usual heroes" : "none";
+    if (document.activeElement !== field) { field.value = formatTroops(it.troops); troopsTarget = it; }
+    if (troopsTarget === it) showTroopsNote(it);
+  }
 
   $("selchip").hidden = !it || !document.body.classList.contains("side-closed");
   const errors = check.issues.filter((q) => q.severity === "error").length;
@@ -750,6 +893,10 @@ function refreshPanels() {
   }
   board.className = spaceDown ? "pan" : calibrating() || ed.tool.kind !== "select" ? "cross" : "";
 }
+function showTroopsNote(it) {
+  const note = troopsNote(it, $("sel-troops").value), el = $("sel-troops-note");
+  el.textContent = note.text; el.classList.toggle("bad", !!note.bad);
+}
 function centerOn(tx, ty) {
   if (tracing() && !shot.H) return;
   if (!tracing()) autoFit = false;
@@ -780,7 +927,12 @@ function updateStatus() {
     if (x >= 0 && y >= 0 && x < N && y < N) {
       text += ` · tile (${x}, ${y})`;
       const i = occupant(x, y);
-      if (i >= 0) text += ` · ${NICE(ed.items[i].name)} lvl ${ed.items[i].level}`;
+      if (i >= 0) {
+        const it = ed.items[i];
+        text += ` · ${NICE(it.name)} lvl ${it.level}`;
+        if (SWEEPERS[it.name]) text += ` · facing ${FACING_ARROWS[facingOf(i)]}${Number.isFinite(it.facing) ? "" : " (auto)"}`;
+        if (HOLDERS[it.name] && troopsSet(it)) text += ` · ${HOLDERS[it.name] === "heroes" ? "defended by" : "holds"} ${formatTroops(it.troops)}`;
+      }
     }
   }
   if (ed.tool.kind === "place") text += ` · placing ${NICE(ed.tool.name)} (Esc to stop)`;
@@ -926,6 +1078,7 @@ document.addEventListener("keydown", (e) => {
   else if (k === "g" || k === "G") { ed.grid = !ed.grid; $("t-grid").checked = ed.grid; save(); requestDraw(); }
   else if (k === "]" || k === "+" || k === "=") { if (ed.sel >= 0) setLevel(ed.sel, ed.items[ed.sel].level + 1); }
   else if (k === "[" || k === "-") { if (ed.sel >= 0) setLevel(ed.sel, ed.items[ed.sel].level - 1); }
+  else if (k === "r" || k === "R") turnSelected(e.shiftKey ? -1 : 1);
   else if (k.startsWith("Arrow") && ed.sel >= 0) {
     e.preventDefault();
     const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[k];
@@ -947,7 +1100,7 @@ function download(name, data, type = "application/json") {
 }
 function okToExport() {
   const errors = check.issues.filter((q) => q.severity === "error").length;
-  return !errors || confirm(`This layout has ${errors} problem${errors === 1 ? "" : "s"} (see Issues); the layout validator will reject it. Export anyway?`);
+  return !errors || confirm(`This layout has ${errors} problem${errors === 1 ? "" : "s"} (see Issues); the layout validator or the simulator will reject it. Export anyway?`);
 }
 // One building per line, the way a hand-edited layout file reads best.
 function layoutText(items) {
@@ -1111,6 +1264,14 @@ $("newlevel").onchange = (e) => { ed.newLevel = e.target.value; save(); };
 $("t-grid").onchange = (e) => { ed.grid = e.target.checked; save(); requestDraw(); };
 $("t-levels").onchange = (e) => { ed.levels = e.target.checked; save(); requestDraw(); };
 $("sel-level").onchange = (e) => setLevel(ed.sel, +e.target.value);
+$("sel-facing").onchange = (e) => setFacing(ed.sel, e.target.value === "auto" ? null : +e.target.value);
+$("sel-troops").onfocus = () => { troopsTarget = ed.items[ed.sel] || null; };
+$("sel-troops").oninput = () => { if (troopsTarget) showTroopsNote(troopsTarget); };
+$("sel-troops").onchange = applyTroopsText;
+$("sel-troops").onkeydown = (e) => {
+  if (e.key === "Enter") e.target.blur();
+  else if (e.key === "Escape") { e.target.value = troopsTarget ? formatTroops(troopsTarget.troops) : ""; e.target.blur(); }
+};
 $("sel-delete").onclick = removeSelected;
 $("sel-level-all").onclick = () => {
   const it = ed.items[ed.sel]; if (!it) return;

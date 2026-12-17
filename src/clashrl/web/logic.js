@@ -3,7 +3,11 @@
 // runs under node (tests load it with `require`).
 //
 // A layout item is {name, x, y, level}; x, y is the footprint's top-left tile.
-// `catalog` maps a building name to {size, category, max_level}.
+// Two optional keys ride along when they are set: `facing` (air sweeper: 0..7
+// in steps of 45 degrees, 0 = +x, 2 = +y) and `troops` (clan castle: the
+// defending troops inside; hero hall: the heroes that defend it, where an
+// empty list means none). `catalog` maps a building name to
+// {size, category, max_level}.
 
 // ---------------------------------------------------------------- homography
 // Solve A x = b (n x n) by Gaussian elimination with partial pivoting.
@@ -79,14 +83,151 @@ function parseLayoutJSON(data) {
     if (!d || typeof d.name !== "string" || !Number.isFinite(d.x) || !Number.isFinite(d.y))
       throw new Error(`entry ${i} needs "name", "x" and "y"`);
     const level = Number.isFinite(d.level) ? Math.round(d.level) : 1;
-    return { name: d.name, x: Math.round(d.x), y: Math.round(d.y), level };
+    const item = { name: d.name, x: Math.round(d.x), y: Math.round(d.y), level };
+    if (d.facing != null) {
+      if (!Number.isFinite(d.facing)) throw new Error(`entry ${i} (${d.name}): "facing" must be a number 0..7`);
+      item.facing = Math.round(d.facing);
+    }
+    if (d.troops != null) {
+      if (!Array.isArray(d.troops)) throw new Error(`entry ${i} (${d.name}): "troops" must be a list`);
+      item.troops = JSON.parse(JSON.stringify(d.troops));   // kept as written; checked by optionIssues
+    }
+    return item;
   });
   return { layout, image, corners };
 }
 
-// Exactly the shared layout format: a list of {name, x, y, level}.
+// Does an item's `troops` say something? A non-empty list does; an empty one
+// only on a hero hall (no defending heroes, instead of the usual ones).
+const troopsSet = (it) => Array.isArray(it.troops) && (it.troops.length > 0 || it.name === "hero_hall");
+
+// Exactly the shared layout format: a list of {name, x, y, level}, plus
+// `facing` and `troops` on the entries that have them set (the same rule as
+// clashrl.layouts.to_json, except that a hero hall keeps an empty list).
 function serializeLayout(items) {
-  return items.map((it) => ({ name: it.name, x: it.x, y: it.y, level: it.level }));
+  return items.map((it) => {
+    const d = { name: it.name, x: it.x, y: it.y, level: it.level };
+    if (Number.isFinite(it.facing)) d.facing = it.facing;
+    if (troopsSet(it)) d.troops = JSON.parse(JSON.stringify(it.troops));
+    return d;
+  });
+}
+
+// ---------------------------------------------------------------- facing and troops
+// Radians of a facing step (0 = +x, 2 = +y), like the simulator reads it.
+const facingAngle = (facing) => ((((Math.round(facing) % 8) + 8) % 8) * Math.PI) / 4;
+
+// Where a sweeper without a `facing` points: away from the middle of the base
+// (the mean center of everything that is not a wall or a trap), to the nearest
+// of the eight directions. The same rule as clashrl.world.World.
+function autoFacing(items, catalog, index) {
+  let n = 0, mx = 0, my = 0;
+  for (const it of items) {
+    const info = catalog[it.name];
+    if (!info || info.category === "wall" || info.category === "trap") continue;
+    mx += it.x + info.size / 2; my += it.y + info.size / 2; n++;
+  }
+  const me = items[index], info = me && catalog[me.name];
+  if (!n || !info) return 0;
+  const step = Math.round(Math.atan2(me.y + info.size / 2 - my / n, me.x + info.size / 2 - mx / n) / (Math.PI / 4));
+  return ((step % 8) + 8) % 8;
+}
+
+// One entry of a `troops` list as [name, level or null]: a name, a
+// [name, level] pair or a {name, level} object. null if it is none of these.
+function readTroop(item) {
+  const lv = (v) => (v == null ? null : Number(v));
+  if (typeof item === "string") return [item, null];
+  if (Array.isArray(item)) return item.length === 2 && typeof item[0] === "string" ? [item[0], lv(item[1])] : null;
+  if (item && typeof item === "object" && typeof item.name === "string") return [item.name, lv(item.level)];
+  return null;
+}
+
+// A `troops` list as text: "3x archer:5, wizard" (the level after a colon;
+// a run of equal entries is written once with a count). `none` = an empty list.
+function formatTroops(troops) {
+  if (!Array.isArray(troops)) return "";
+  if (!troops.length) return "none";
+  const out = [];
+  for (const item of troops) {
+    const t = readTroop(item);
+    const text = t ? t[0] + (t[1] == null ? "" : `:${t[1]}`) : JSON.stringify(item);
+    const last = out[out.length - 1];
+    if (last && last.text === text) last.n++; else out.push({ text, n: 1 });
+  }
+  return out.map((g) => (g.n > 1 ? `${g.n}x ${g.text}` : g.text)).join(", ");
+}
+
+// The reverse: {troops} (null = nothing written, [] = "none") or {error}.
+// Entries are separated by commas; each is `name`, `name:level` or `3x name:level`.
+// Names may be written with spaces. An entry without a level is a plain name
+// in the list, one with a level a [name, level] pair.
+function parseTroops(text) {
+  const src = String(text).trim();
+  if (!src) return { troops: null };
+  if (/^(none|-|\[\s*\])$/i.test(src)) return { troops: [] };
+  const troops = [];
+  for (const part of src.split(/[,;\n]+/)) {
+    const token = part.trim();
+    if (!token) continue;
+    const m = /^(?:(\d+)\s*[x*×]\s*)?([A-Za-z][A-Za-z_ ]*?)\s*(?:[:@]\s*(\d+))?$/.exec(token);
+    if (!m) return { error: `cannot read "${token}": write a name, name:level or 3x name:level` };
+    const count = m[1] === undefined ? 1 : Number(m[1]);
+    if (count < 1 || count > 200) return { error: `"${token}": the count must be 1..200` };
+    const name = m[2].trim().toLowerCase().replace(/\s+/g, "_");
+    for (let k = 0; k < count; k++) troops.push(m[3] === undefined ? name : [name, Number(m[3])]);
+  }
+  return { troops };
+}
+
+// Problems with `facing` and `troops`. clashrl.layouts.validate_layout does
+// not look at these keys, so they are not part of validateLayout's mirror of
+// it; they come as issues of kind "option". An error is something the
+// simulator refuses to build a base with (World raises), a warning something
+// it ignores or quietly changes. `options` is the table the page was built
+// with (see clashrl.web.placement_options); without it nothing is checked.
+function optionIssues(items, catalog, options) {
+  const issues = [];
+  if (!options) return issues;
+  const add = (msg, i, severity = "error") => issues.push({ kind: "option", severity, msg, idx: [i] });
+  const nice = (s) => String(s).replace(/_/g, " ");
+  const sweepers = options.sweepers || {}, holders = options.holders || {}, units = options.units || {};
+  items.forEach((it, i) => {
+    const info = catalog[it.name], at = `${nice(it.name)} at (${it.x}, ${it.y})`;
+    if (Number.isFinite(it.facing)) {
+      if (!sweepers[it.name]) add(`${at} has a facing, which only an air sweeper uses (ignored)`, i, "warning");
+      else if (it.facing < 0 || it.facing > 7) add(`${at}: facing ${it.facing} is read as ${((it.facing % 8) + 8) % 8} (0..7)`, i, "warning");
+    }
+    if (!Array.isArray(it.troops)) return;
+    const holds = holders[it.name];
+    if (!holds) {
+      if (!it.troops.length) return;
+      if (info && info.category === "trap") add(`${at} lists troops, which a trap cannot hold (ignored)`, i, "warning");
+      else add(`${at}: a ${nice(it.name)} cannot hold defending troops`, i);
+      return;
+    }
+    let housing = 0;
+    for (const item of it.troops) {
+      const t = readTroop(item);
+      if (!t) { add(`${at}: cannot read the troop ${JSON.stringify(item)} (use a name or a [name, level] pair)`, i); continue; }
+      const [name, level] = t, unit = units[name];
+      if (holds === "heroes") {
+        if (!unit || !unit.hero) { add(`${at}: '${name}' is not a hero`, i); continue; }
+      } else {
+        if (!unit || unit.hero) { add(`${at}: '${name}' is not a troop a clan castle can hold`, i); continue; }
+        if (!unit.defends) { add(`${at}: ${nice(name)} is not modeled as a defending troop`, i); continue; }
+        housing += unit.housing;
+      }
+      if (level !== null && !(Number.isInteger(level) && level >= 1 && level <= unit.max_level))
+        add(`${at}: ${nice(name)} level ${level} is outside 1..${unit.max_level} (the simulator uses the nearest)`, i, "warning");
+    }
+    const caps = (options.capacity || {})[it.name];
+    if (holds === "troops" && caps && caps.length) {
+      const cap = caps[Math.max(1, Math.min(it.level, caps.length)) - 1];
+      if (housing > cap) add(`${at}: clan castle level ${it.level} holds ${cap} housing space, not ${housing}`, i);
+    }
+  });
+  return issues;
 }
 
 // The shared screenshot-label format. Corners are image pixels, rounded to 0.1.
@@ -121,7 +262,9 @@ function inferTownHall(items) {
 // [item indices]}, `bad` maps an item index to the worst severity touching it,
 // `th` is the level the counts were checked against (null = none).
 // Kinds: town_hall, th_range, th_mismatch, unknown, bounds, overlap, cap,
-// level_low, level_sim, level_th.
+// level_low, level_sim, level_th. With `rules.options` the issues of
+// optionIssues (kind "option": facing and troops, which validate_layout does
+// not check) are added after them.
 function validateLayout(items, catalog, n, rules = {}) {
   const issues = [], bad = new Map();
   const add = (kind, msg, idx, severity = "error") => {
@@ -162,8 +305,9 @@ function validateLayout(items, catalog, n, rules = {}) {
       where((it) => it.name === name));
   }
 
-  // Bounds and overlaps. Traps are 1x1 entries like any other: nothing may
-  // share a tile with them, but they may sit right next to a building.
+  // Bounds and overlaps. Traps are entries like any other (most take one
+  // tile, a giant bomb 2x2): nothing may share a tile with them, but they may
+  // sit right next to a building.
   const owner = new Int32Array(n * n).fill(-1);
   items.forEach((it, i) => {
     const s = catalog[it.name] ? catalog[it.name].size : sizes[it.name];
@@ -210,6 +354,7 @@ function validateLayout(items, catalog, n, rules = {}) {
       if (top && it.level > top) add("level_th", `${nice(it.name)} level ${it.level}: TH${th} allows at most level ${top}`, idx);
     }
   }
+  for (const q of optionIssues(items, catalog, rules.options)) add(q.kind, q.msg, q.idx, q.severity);
   return { issues, bad, counts, th };
 }
 
@@ -230,5 +375,6 @@ function lineTiles(x0, y0, x1, y1) {
 
 if (typeof module !== "undefined" && module.exports) {
   module.exports = { solveLinear, homography, applyH, invertH, mapHomography, cornerTiles, CORNER_NAMES,
-    sizeOf, parseLayoutJSON, serializeLayout, makeLabel, countByName, inferTownHall, validateLayout, lineTiles };
+    sizeOf, parseLayoutJSON, serializeLayout, makeLabel, countByName, inferTownHall, validateLayout, lineTiles,
+    troopsSet, facingAngle, autoFacing, readTroop, formatTroops, parseTroops, optionIssues };
 }
