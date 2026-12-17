@@ -2311,8 +2311,9 @@ def test_hidden_tesla_is_out_of_the_battle_until_someone_comes_near():
     tesla, hut = w.buildings[1], w.buildings[2]
     assert tesla.hidden and tesla.center == (21.0, 21.0) and tesla.stats.trigger_radius == 6.0
     assert w.total_scored == 3 and w.defenses_alive == 0            # it counts, but is not there yet
-    assert not w.can_deploy("barbarian", 20, 20) and not w.can_deploy("barbarian", 19, 19)   # it still takes room
-    assert w.can_deploy("barbarian", 18, 18)
+    # MAP-6: it makes no red zone, so a troop can be dropped right on top of it.
+    assert w.can_deploy("barbarian", 20, 20) and w.can_deploy("barbarian", 19, 19)
+    assert w.deploy_mask()[19:23, 19:23].all()
     # Nothing can go for it or hurt it: a barbarian right beside it walks to the
     # hut 9 tiles away, lightning and a wizard's splash do nothing to it.
     w.mechanics = replace(w.mechanics, reveal_interval=1e9)
@@ -2351,17 +2352,61 @@ def test_hidden_tesla_shows_itself_and_shoots():
     assert seen[4.2][1] == pytest.approx(150.0 - 4 * 20.4) and far.hp == 400.0
 
 
-def test_hidden_tesla_shows_itself_when_it_is_all_that_is_left():
-    layout = [TH7, Placement("hidden_tesla", 30, 30, 2), Placement("builder_hut", 10, 10)]
+def test_hidden_tesla_shows_itself_at_51_percent_destruction():
+    # DEF-13: 5 buildings. Two destroyed is 40 %, three is 60 %.
+    huts = [Placement("builder_hut", 10 + 4 * i, 10) for i in range(3)]
+    layout = [TH7, Placement("hidden_tesla", 30, 30, 2), *huts]
     w = World(layout, {"barbarian": 1})
     tesla = w.buildings[1]
+    assert w.mechanics.reveal_at_destruction == 51.0 and not w.mechanics.reveal_when_alone
     spawn(w, "barbarian", 10.5, 12.5)
     w._damage_building(w.buildings[0], 1e6)
-    assert tesla.hidden and w.stars == 1
     w._damage_building(w.buildings[2], 1e6)
-    assert not tesla.hidden and w.destruction_percent == 67 and not w.done     # it counts: no third star yet
+    assert tesla.hidden and w.destruction_percent == 40 and w.stars == 1
+    w._damage_building(w.buildings[3], 1e6)
+    assert not tesla.hidden and w.destruction_percent == 60 and w.reveals == 1 and not w.done
+    w._damage_building(w.buildings[4], 1e6)
+    assert w.stars == 2 and not w.done              # it counts: no third star yet
     w._damage_building(tesla, 1e6)
     assert w.stars == 3 and w.done
+
+
+def test_hidden_teslas_stay_hidden_when_everything_else_is_gone_before_51_percent():
+    # Exactly half destroyed is not enough, even with nothing else standing:
+    # the troops stand where they are and the attack runs out of time.
+    layout = [TH7, Placement("hidden_tesla", 30, 30, 1), Placement("hidden_tesla", 34, 30, 1),
+              Placement("builder_hut", 10, 10)]
+    w = World(layout, {"barbarian": 1})
+    barb = spawn(w, "barbarian", 10.5, 12.5)
+    w._damage_building(w.buildings[0], 1e6)
+    w._damage_building(w.buildings[3], 1e6)
+    assert w.destruction_percent == 50 and all(b.hidden for b in w.buildings[1:3])
+    w.run(5.0)
+    assert barb.target is None and (barb.x, barb.y) == (10.5, 12.5) and not w.done and w.stars == 2
+    # The old switch still works for a base like that.
+    w = World(layout, {"barbarian": 1}, mechanics=replace(stats.mechanics(), reveal_when_alone=True))
+    spawn(w, "barbarian", 10.5, 12.5)
+    w._damage_building(w.buildings[0], 1e6)
+    w._damage_building(w.buildings[3], 1e6)
+    assert not any(b.hidden for b in w.buildings[1:3])
+
+
+def test_a_tesla_that_shows_itself_makes_troops_look_again():
+    # The archer is shooting the hut when the tesla, which is nearer to her,
+    # pops up: she turns to it at once. With the rule off she carries on.
+    layout = [TH7, Placement("hidden_tesla", 20, 20, 1), Placement("builder_hut", 20, 27),
+              Placement("builder_hut", 36, 36)]
+    for retarget in (True, False):
+        w = World(layout, {"archer": 1}, mechanics=replace(stats.mechanics(), reveal_retargets=retarget))
+        tesla, hut = w.buildings[1], w.buildings[2]
+        w._reveal_ticks = 10 ** 9                           # it does not look by itself
+        w.step()
+        archer = spawn(w, "archer", 21.0, 24.0)             # 2.5 from the tesla's core, 3.5 from the hut's
+        w.run(1.5)
+        assert archer.target is hut and tesla.hidden
+        w._reveal(tesla)
+        w.run(0.6)
+        assert archer.target is (tesla if retarget else hut)
 
 
 def test_env_hides_a_tesla_until_it_shows_itself():
@@ -2372,7 +2417,7 @@ def test_env_hides_a_tesla_until_it_shows_itself():
     air = GRID_CHANNELS.index("threat_air")
     r = env.ring
     assert obs["grid"][ch].sum() == 0.0 and obs["grid"][air].sum() == 0.0
-    assert obs["grid"][GRID_CHANNELS.index("deployable"), 20 + r, 20 + r] == 0.0     # the gap in the red zone is there to see
+    assert obs["grid"][GRID_CHANNELS.index("deployable"), 20 + r, 20 + r] == 1.0     # MAP-6: no red zone gives it away
     w = env.world
     w.troops.append(spawn(w, "barbarian", 21.0, 24.0)) if False else spawn(w, "barbarian", 21.0, 24.0)
     obs, *_ = env.step(0)
@@ -2470,12 +2515,12 @@ def test_dragon_and_minion_fly_and_hit():
 
 def test_hog_rider_jumps_walls():
     ring = [Placement("wall", x, y, 7) for x in range(18, 25) for y in range(18, 25) if x in (18, 24) or y in (18, 24)]
-    layout = [TH7, Placement("cannon", 20, 20, 1), Placement("builder_hut", 21, 29), *ring]
+    layout = [TH7, Placement("cannon", 20, 20, 1), Placement("builder_hut", 24, 29), *ring]
     w = World(layout, {"hog_rider": 1, "giant": 1})
     cannon = w.buildings[1]
     hog = spawn(w, "hog_rider", 21.5, 32.5)
     w.run(1.0)
-    assert hog.target is cannon                      # defenses first, past the hut in front of it
+    assert hog.target is cannon                      # defenses first, past the hut beside its way
     assert (hog.x, hog.y) == (21.5, pytest.approx(29.5))      # 3 tiles per second, straight at it
     w.run(2.5)
     # Over the wall at y = 24 without stopping, to 0.6 tiles from the cannon's core.
@@ -2490,6 +2535,29 @@ def test_hog_rider_jumps_walls():
     assert giant.target is w.buildings[1] and giant.blocking_wall is not None
 
 
+def test_hog_rider_walks_round_buildings():
+    # PATH-10: he jumps walls, not buildings. A 4x4 storage (core 3x3) stands
+    # between him and the cannon: he goes round its core, over the wall behind.
+    wall = [Placement("wall", x, 24, 7) for x in range(14, 30)]
+    layout = [TH7, Placement("cannon", 20, 18, 1), Placement("gold_storage", 20, 26, 1), *wall]
+    w = World(layout, {"hog_rider": 1})
+    cannon, storage = w.buildings[1], w.buildings[2]
+    hog = spawn(w, "hog_rider", 22.0, 34.0)
+    crossed = False
+    for _ in range(80):
+        w.step()
+        assert not (storage.kx0 < hog.x < storage.kx1 and storage.ky0 < hog.y < storage.ky1)
+        crossed = crossed or 24.0 < hog.y < 25.0
+    assert hog.target is cannon and crossed and cannon.hp < 300.0
+    assert all(b.hp == b.stats.hp for b in w.buildings if b.is_wall)
+    # The straight way is 11.9 tiles (4.0 s); the way round costs him under a second more.
+    assert hog.engaged is cannon and 4.0 < _TIMES_ARRIVED(hog) < 5.0
+
+
+def _TIMES_ARRIVED(t):
+    return t.arrive_tick * 0.1
+
+
 def test_hog_rider_is_a_ground_troop_for_traps():
     w = World([TH7, Placement("cannon", 20, 20, 1), Placement("spring_trap", 21, 26, 1)], {"hog_rider": 1})
     hog = spawn(w, "hog_rider", 21.5, 30.5)
@@ -2502,8 +2570,8 @@ def test_hog_rider_is_a_ground_troop_for_traps():
 def test_rage_spell_boosts_damage_and_speed():
     sp = stats.spell("rage_spell", 1)
     assert (sp.housing, sp.radius, sp.pulses, sp.pulse_interval, sp.boost_time, sp.damage_mult, sp.speed_add) == \
-        (2, 5.0, 60, 0.3, 1.0, 1.3, 2.5)
-    assert [stats.spell("rage_spell", lv).damage_mult for lv in (2, 3, 4)] == [1.4, 1.5, 1.6]
+        (2, 5.0, 60, 0.3, 1.0, 2.3, 2.5)                     # "130 %" is an increase: 2.3 times the damage
+    assert [stats.spell("rage_spell", lv).damage_mult for lv in (2, 3, 4)] == [2.4, 2.5, 2.6]
     w = World([TH7, Placement("builder_hut", 40, 26)], {"barbarian": 3, "giant": 1, "rage_spell": 2}, {"rage_spell": 1})
     hall = w.buildings[0]
     hitter = pin(spawn(w, "barbarian", 4.0, 5.8))            # at the town hall
@@ -2511,14 +2579,14 @@ def test_rage_spell_boosts_damage_and_speed():
     walker = spawn(w, "barbarian", 24.0, 26.5)               # these two walk to the hut
     giant = spawn(w, "giant", 24.0, 27.0)
     assert w.deploy("rage_spell", 4.0, 7.0) and w.deploy("rage_spell", 26.0, 26.5)
-    assert hitter.damage_mult == 1.3 and outside.damage_mult == 1.0          # the first pulse at once
+    assert hitter.damage_mult == 2.3 and outside.damage_mult == 1.0          # the first pulse at once
     w.step()
     assert walker.speed == stats.troop("barbarian").speed + 2.5              # +20 on the speed shown in the game
     assert giant.speed == 1.5 + 1.25                         # a troop with a favorite target gets half
     w.run(1.0)
-    assert hall.hp == pytest.approx(hall.stats.hp - stats.troop("barbarian").damage_per_hit * 1.3)   # one hit, times 1.3
+    assert hall.hp == pytest.approx(hall.stats.hp - stats.troop("barbarian").damage_per_hit * 2.3)   # one hit, times 2.3
     w.run(17.5)                                              # 60 pulses: the last one at 17.7 s, good for 1 s more
-    assert hitter.damage_mult == 1.3 and not w._spells and outside.damage_mult == 1.0
+    assert hitter.damage_mult == 2.3 and not w._spells and outside.damage_mult == 1.0
     w.run(0.2)
     assert hitter.damage_mult == 1.0 and hitter.speed_add == 0.0
     assert [c.duration for c in w.spells_cast] == [pytest.approx(17.7)] * 2
@@ -2531,17 +2599,19 @@ def test_rage_lingers_a_second_and_the_stronger_boost_stays():
     assert w.use_ability("barbarian_king") and king.damage_mult == 2.2       # his own rage: +120 %
     w.deploy("rage_spell", 4.0, 7.0)
     w.run(0.5)
-    assert king.damage_mult == 2.2 and barb.damage_mult == 1.3               # SPELL-11: they do not add
+    assert king.damage_mult == 2.2 and barb.damage_mult == 2.3               # SPELL-11: they do not add
     barb.x = 40.0                                            # out of the circle after the pulse at 0.3 s
     w.run(0.7)
-    assert barb.damage_mult == 1.3                           # that pulse still holds at 1.2 s ...
+    assert barb.damage_mult == 2.3                           # that pulse still holds at 1.2 s ...
     w.run(0.2)
     assert barb.damage_mult == 1.0                           # ... and is over a second after it came
     w.run(8.5)
     assert king.damage_mult == 2.2                           # 9.9 s: still his own
     king.x, king.y = 4.0, 7.0
     w.run(0.4)
-    assert king.damage_mult == 1.3                           # the spell takes over when his own has run out
+    # The spell takes over when his own has run out. A hero gets half of both
+    # boosts: +65 % damage, +10 on the speed shown in the game.
+    assert king.damage_mult == 1.65 and king.speed_add == 1.25
 
 
 def test_funnel_agent_uses_every_spell():
@@ -2708,6 +2778,8 @@ def test_blueprints_follow_the_layout_not_the_list():
 #
 # Recorded again since: the six full-army attacks at town halls 4 and 5 when the
 # Barbarian King joined those armies (the other six did not change).
+# th3_compartment/line/0 when a destroyed wall piece stopped costing wall breakers
+# anything to walk through (the other eleven did not change).
 
 BASES = Path(__file__).resolve().parent.parent / "bases"
 
@@ -2715,7 +2787,7 @@ RECORDED_ATTACKS = {
     # base / drop pattern / seed (even seed: full army, odd seed: challenge army)
     "th1_spread/line/0": (10, 3, 47.2, 5, 20, 0.0, 675.0, 1008.5543583285998),
     "th2_funnel/point/1": (11, 2, 102.6, 13, 13, 5796.0, 0.0, 763.3432388139432),
-    "th3_compartment/line/0": (23, 3, 69.1, 22, 49, 16848.0, 1384.1999999999996, 3305.0061923101416),
+    "th3_compartment/line/0": (23, 3, 69.0, 23, 49, 17136.0, 1399.1, 3306.274110552027),
     "th3_turtle/random/3": (7, 0, 71.2, 19, 19, 26928.0, 0.0, 1271.7844187615428),
     "th4_corner/point/2": (29, 3, 116.9, 20, 45, 50968.0, 3030.2000000000003, 4232.836488882494),
     "th4_funnel/line/2": (29, 3, 82.5, 16, 45, 56288.0, 2522.0, 2919.86738884492),

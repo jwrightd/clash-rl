@@ -389,16 +389,18 @@ levels = [
 # Ejects ONE troop: the one with the most housing space inside the trigger radius,
 # if it fits the capacity (October 6, 2025 rework). A troop too big for the
 # capacity takes `damage` instead.
-# delay: the two sources disagree. The reference stat table (wiki) says only "a short
-# activation delay, so very fast units (speed 32+) can run across it"; 0.6 s with the
-# 1-tile radius reproduces that (and lets speed-24 troops through sometimes, as the
-# wiki also says). The game data fuse of TRAP-3 is 0.21 s, with which a speed-32 troop
-# is caught on a trap this wide. The observed behavior is kept.
+# delay: bounded by what the wiki documents (Spring_Trap/Home_Village, revision
+# 626914): "Units with a movement speed of 32 or above, such as the Goblin, can
+# move across it unaffected unless they stop on top of the trap", and slightly
+# slower units such as an archer escape only "by simply passing over a corner".
+# Through the center of the 1-tile circle a speed-32 troop is inside for 0.5 s and
+# a speed-24 troop for 0.67 s, so the delay is between the two. The 0.21 s of
+# TRAP-3 is the trap's animation frame, with which nothing could cross.
 [spring_trap]
 category = "trap"
 size = 1
 trigger_radius = 1.0
-delay = 0.6  # UNVERIFIED (derived from the description; TRAP-3 says 0.21, see above)
+delay = 0.6
 splash_radius = 0.0
 hits_ground = true
 hits_air = false

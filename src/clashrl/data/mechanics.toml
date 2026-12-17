@@ -208,13 +208,26 @@ push_time = 0.0
 # DEF-12 [likely]: a hidden building looks for attackers in its trigger radius
 # "about twice a second".
 reveal_interval = 0.5
-# [sim] Not in the reference: when a hidden building is all that is left standing
-# it shows itself, so an attack is not stuck with troops that have nothing to
-# aim at. A switch.
-reveal_when_alone = true
-# DEF-13 [unsure]: every hidden building shows itself once this share of the base
-# is destroyed (game data still has 50; believed removed around 2016). 0 = off.
-reveal_at_destruction = 0
+# DEF-13 [likely]: every hidden building shows itself once this percentage of
+# the base is destroyed (the whole percent the game shows). The wiki page of the
+# Hidden Tesla says "51%" in four places and the game data constant
+# HIDDEN_BUILDING_APPEAR_DESTRUCTION_PERCENTAGE is 50, which agree if the rule is
+# "more than 50". 0 = off.
+reveal_at_destruction = 51
+# Not a game rule, off: a hidden building that is all that is left standing
+# shows itself. The same wiki page says the opposite ("if all revealed buildings
+# are destroyed before reaching 51% ... any unrevealed Hidden Teslas will not
+# reveal themselves, and all attacking units will remain in place"). Kept as a
+# switch for bases made of nothing but teslas.
+reveal_when_alone = false
+# TGT-7 [likely]: a hidden building that shows itself makes every troop look for
+# a target again (the wiki: "forces to retarget all units if revealed").
+reveal_retargets = true
+# MAP-6 [likely]: a hidden tesla makes no red zone, hidden or not (the wiki:
+# "Hidden Teslas do not expand your no-spawn zone", and one being upgraded,
+# which is visible, "still ... [is] unable to cause a no-spawn zone"). Troops
+# can be dropped on top of one when the buildings around leave the tiles open.
+red_zone = false
 
 [rage]
 # SPELL-11 [likely]: troops with a favorite target get this share of the speed boost.

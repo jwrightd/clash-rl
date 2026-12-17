@@ -543,15 +543,22 @@ class World:
 
         # Wall costs, one list per multiplier in use (PATH-2: wall breakers pay
         # half). `_cost_class` maps a troop name to the index of its list.
-        mults = [1.0]
+        # A unit that jumps walls (PATH-10) pays nothing for them and has a
+        # class of its own, because its plans never stop at a wall.
+        classes = [(1.0, False)]
         self._cost_class: dict[str, int] = {}
         for name in army:
             if not stats.is_spell(name):
-                mult = stats.troop(name, self.troop_levels.get(name, 1)).wall_cost_mult
-                if mult not in mults:
-                    mults.append(mult)
-                self._cost_class[name] = mults.index(mult)
-        self._wall_mults = mults
+                unit = stats.troop(name, self.troop_levels.get(name, 1))
+                cls = (0.0, True) if unit.jumps else (unit.wall_cost_mult, False)
+                if cls not in classes:
+                    classes.append(cls)
+                self._cost_class[name] = classes.index(cls)
+        self._wall_mults = mults = [mult for mult, _ in classes]
+        # The path grid as a jumper sees it: walls are open ground.
+        self._jterr: list[int] | None = None
+        if any(jumps for _, jumps in classes):
+            self._jterr = [pathing.FREE if v == pathing.WALL else v for v in self._terr]
         self._extras: list[list[float]] = [[0.0] * n for _ in mults]
         self._extra = self._extras[0]
         self._selected: list[Building] = []   # wall pieces with a running selection
@@ -684,7 +691,8 @@ class World:
         self.buildings.append(b)
         self.occupant[p.x:p.x + s, p.y:p.y + s] = b.id
         self.terrain[p.x:p.x + s, p.y:p.y + s] = pathing.WALL if st.is_wall else pathing.BLOCKED
-        self._red_zone(b, +1)
+        if not st.hidden or self.mechanics.hidden_red_zone:
+            self._red_zone(b, +1)       # MAP-6: a hidden tesla makes no zone
         troops = getattr(p, "troops", None)
         if st.name == "hero_hall":
             if troops is not None:
@@ -1156,11 +1164,6 @@ class World:
             t.target = None
             return
         ranked.sort()
-        if st.jumps:
-            # PATH-10: walls are not in a hog rider's way, so the nearest is
-            # also the cheapest walk.
-            t.target = ranked[0][2]
-            return
         del ranked[self._list_size:]
         # One that is already in range wins, without moving.
         r2 = st.range * st.range
@@ -1225,7 +1228,10 @@ class World:
         lo, hi = b.ky0, b.ky1
         gy = lo if py < lo else hi if py > hi else py
         d = math.sqrt((gx - px) ** 2 + (gy - py) ** 2)
-        if self._line_clear(px, py, gx, gy, d, t.stats.range):
+        # PATH-10: to a unit that jumps walls they are open ground; it walks
+        # round buildings like everyone else.
+        terr = self._jterr if t.stats.jumps else self._terr
+        if self._line_clear(px, py, gx, gy, d, t.stats.range, terr):
             return (d, None, None)
         cls = self._cost_class.get(t.stats.name, 0)
         fkey = b.id * 8 + cls
@@ -1248,7 +1254,7 @@ class World:
             plan = (_INF, None, None)
         else:
             dist, parent = field.dist, field.parent
-            terr, occ = self._terr, self._cell_occ
+            occ = self._cell_occ
             length = 0.0
             walls = 0
             last_wall = -1
@@ -1296,15 +1302,17 @@ class World:
         field.plans[key] = plan
         return plan
 
-    def _line_clear(self, px: float, py: float, gx: float, gy: float, d: float, r: float) -> bool:
+    def _line_clear(self, px: float, py: float, gx: float, gy: float, d: float, r: float,
+                    terr: list[int] | None = None) -> bool:
         """Can a troop at (px, py) walk straight toward the point (gx, gy) on
-        the edge of a core, `d` away, until it is within range `r` of it?"""
+        the edge of a core, `d` away, until it is within range `r` of it?
+        `terr` is the path grid to look at (a jumper's has no walls)."""
         back = r - 0.1 if r > 0.1 else 1e-6     # where the walk ends, short of the core
         if d <= back:
             return True
         f = (1.0 - back / d) * _SUB
         x0, y0 = (px + RING) * _SUB, (py + RING) * _SUB
-        return pathing.line_clear(self._terr, _CS, x0, y0, x0 + (gx - px) * f, y0 + (gy - py) * f)
+        return pathing.line_clear(terr or self._terr, _CS, x0, y0, x0 + (gx - px) * f, y0 + (gy - py) * f)
 
     def _sees(self, t: Troop, b: Building) -> bool:
         """Is the straight walk from a troop to a building (or wall) clear?"""
@@ -1312,7 +1320,7 @@ class World:
         gx = min(max(px, b.kx0), b.kx1)
         gy = min(max(py, b.ky0), b.ky1)
         d = math.sqrt((gx - px) ** 2 + (gy - py) ** 2)
-        return self._line_clear(px, py, gx, gy, d, t.stats.range)
+        return self._line_clear(px, py, gx, gy, d, t.stats.range, self._jterr if t.stats.jumps else None)
 
     def _search_wall_breaker(self, t: Troop) -> bool:
         """PATH-7: a wall breaker goes for the wall on the way to the nearest
@@ -1495,12 +1503,6 @@ class World:
         if st.flying:
             self._step_toward(t, target.cx, target.cy, (st.speed + t.speed_add) * TICK)
             grid = self._air_trap_grid
-        elif st.jumps:
-            # Straight at the nearest point of the target's core, over walls.
-            px, py = t.x, t.y
-            self._step_toward(t, min(max(px, target.kx0), target.kx1), min(max(py, target.ky0), target.ky1),
-                              (st.speed + t.speed_add) * TICK)
-            grid = self._ground_trap_grid
         else:
             self._walk(t, victim)
             grid = self._ground_trap_grid
@@ -1561,12 +1563,14 @@ class World:
             # PATH-1: from here the rest of the way may be a straight line.
             # The answer is the same for every troop that comes through this
             # cell after the same victim, until something is destroyed.
-            key = (c, victim.id, r)
+            jumps = t.stats.jumps
+            key = (c, victim.id, r, True) if jumps else (c, victim.id, r)
             clear = self._clear_cache.get(key)
             if clear is None:
                 gx = min(max(wx, victim.kx0), victim.kx1)
                 gy = min(max(wy, victim.ky0), victim.ky1)
-                clear = self._clear_cache[key] = self._line_clear(wx, wy, gx, gy, math.sqrt(d2), r)
+                clear = self._clear_cache[key] = self._line_clear(
+                    wx, wy, gx, gy, math.sqrt(d2), r, self._jterr if jumps else None)
             if clear:
                 t.path = path = None
         t.waypoint = None
@@ -1671,14 +1675,21 @@ class World:
         b.watchers = []
         self._clear_cache.clear()
         self.terrain[b.x:b.x1, b.y:b.y1] = pathing.FREE
-        terr, blank, extra = self._terr, self._blank, self._extra
+        terr, blank = self._terr, self._blank
         for i in b.cells:
             terr[i] = pathing.FREE
             blank[i] = _INF
-            extra[i] = 0.0
+        for extra in self._extras:      # every cost class: rubble costs nothing
+            for i in b.cells:
+                extra[i] = 0.0
+        jterr = self._jterr
+        if jterr is not None:
+            for i in b.cells:
+                jterr[i] = pathing.FREE
         # Rubble is walkable at once (PATH-6), so paths may change.
         self._path_log.append((pathing.CHEAPER if b.is_wall else pathing.OPENED, b.cells))
-        self._red_zone(b, -1)
+        if not b.stats.hidden or self.mechanics.hidden_red_zone:
+            self._red_zone(b, -1)
         if b.is_wall:
             self._terrain_version += 1
             self._walls.remove(b)
@@ -1730,6 +1741,13 @@ class World:
         b.search_at = self.time
         if self.damaged is not None:
             self.damaged.append(b)      # the environment draws it now
+        if self.mechanics.reveal_retargets:
+            # A building that pops up makes every troop look for a target
+            # again (wall breakers keep their wall, PATH-7).
+            for t in self._live:
+                if t.hp > 0 and t.foe is None and not t.stats.heal and t.stats.targets != "walls" \
+                        and t.search_at is None:
+                    self._search_after(t, 0.0)
 
     def _damage_troop(self, t: Troop, dmg: float) -> None:
         if t.hp <= 0:
@@ -2221,7 +2239,9 @@ class World:
                 share = stack[rank] if rank < len(stack) else stack[-1]
                 full = u.stats.hp
                 if u.hp < full and share > 0.0:
-                    u.hp = min(u.hp + (st.heal_hero if u.stats.hero else st.heal) * share, full)
+                    # An enraged healer heals that much more (SPELL-3).
+                    gain = (st.heal_hero if u.stats.hero else st.heal) * share * healer.damage_mult
+                    u.hp = min(u.hp + gain, full)
 
     def _fire(self, b: Building, tgt: Troop) -> None:
         """Launch a defense's shot at a troop (DEF-4)."""
@@ -2400,11 +2420,18 @@ class World:
             # and a troop with a favorite target gets half the speed.
             r2 = sp.radius * sp.radius
             half = sp.speed_add * self.mechanics.rage_favorite_speed
+            share = sp.hero_factor
             for pool in (self._ground, self._air):
                 for u in pool:
                     if u.hp > 0 and (u.x - px) ** 2 + (u.y - py) ** 2 <= r2:
-                        self._boost(u, sp.damage_mult, sp.speed_add if u.stats.targets == "any" else half,
-                                    sp.boost_time)
+                        st = u.stats
+                        if st.hero:
+                            # A hero gets a share of both boosts.
+                            self._boost(u, 1.0 + (sp.damage_mult - 1.0) * share, sp.speed_add * share,
+                                        sp.boost_time)
+                        else:
+                            self._boost(u, sp.damage_mult, sp.speed_add if st.targets == "any" else half,
+                                        sp.boost_time)
 
     def _cast(self, sp: SpellStats, px: float, py: float) -> None:
         self.spells_cast.append(SpellCast(sp.name, sp.level, px, py, self.time, sp.radius, sp.duration))

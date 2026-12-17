@@ -8,11 +8,12 @@
 #
 # effect         lightning | heal | rage
 # boost_time     rage: seconds a pulse's boost lasts (so it lingers after leaving)
-# levels[].damage_percent / speed_increase   rage: damage of a boosted troop in
-#                percent of normal, and what is added to its speed number
+# levels[].damage_percent / speed_increase   rage: how much more damage a boosted
+#                troop does, in percent of its normal damage (130 = 2.3 times the
+#                damage), and what is added to its speed number
 # pulses, pulse_interval   a lasting spell acts `pulses` times, the first at once,
 #                then every `pulse_interval` seconds
-# hero_percent   share of a healing a hero gets
+# hero_percent   share of a healing, or of both boosts of a rage, a hero gets
 # levels[].heal  hit points per pulse to every troop of the attacker in the radius
 #
 # Lightning (since the June 2020 rework): one bolt, full damage at once to every
@@ -56,6 +57,7 @@ radius = 5.0
 pulses = 60
 pulse_interval = 0.3
 boost_time = 1.0
+hero_percent = 50
 levels = [
   { damage_percent = 130, speed_increase = 20, lab = 0 },
   { damage_percent = 140, speed_increase = 22, lab = 3 },

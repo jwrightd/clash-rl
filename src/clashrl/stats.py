@@ -87,8 +87,8 @@ class SpellStats:
     heal: float = 0.0            # hit points per pulse to every troop of the attacker inside
     pulses: int = 1              # a lasting spell acts this many times, the first at once
     pulse_interval: float = 0.0  # seconds between pulses
-    hero_factor: float = 1.0     # share of a healing a hero gets
-    damage_mult: float = 1.0     # rage: damage of a boosted troop, times normal
+    hero_factor: float = 1.0     # share of a healing (or of a rage's boosts) a hero gets
+    damage_mult: float = 1.0     # rage: damage of a boosted troop, times normal (1 + increase)
     speed_add: float = 0.0       # rage: tiles per second a boosted troop is faster
     boost_time: float = 0.0      # rage: seconds one pulse's boost lasts
 
@@ -204,8 +204,10 @@ class Mechanics:
     healer_area: float = 3.0
     # [hidden], [rage]
     reveal_interval: float = 0.5
-    reveal_when_alone: bool = True
-    reveal_at_destruction: float = 0.0
+    reveal_when_alone: bool = False
+    reveal_at_destruction: float = 51.0
+    reveal_retargets: bool = True
+    hidden_red_zone: bool = False
     rage_favorite_speed: float = 0.5
     # [first_attack_delay]: unit name -> seconds
     first_attack_delay: tuple[tuple[str, float], ...] = ()
@@ -283,8 +285,10 @@ def mechanics() -> Mechanics:
         healer_switch_factor=float(healer.get("switch_factor", 1.5)),
         healer_area=float(healer.get("area", 3.0)),
         reveal_interval=float(raw.get("hidden", {}).get("reveal_interval", 0.5)),
-        reveal_when_alone=bool(raw.get("hidden", {}).get("reveal_when_alone", True)),
-        reveal_at_destruction=float(raw.get("hidden", {}).get("reveal_at_destruction", 0)),
+        reveal_when_alone=bool(raw.get("hidden", {}).get("reveal_when_alone", False)),
+        reveal_at_destruction=float(raw.get("hidden", {}).get("reveal_at_destruction", 51)),
+        reveal_retargets=bool(raw.get("hidden", {}).get("reveal_retargets", True)),
+        hidden_red_zone=bool(raw.get("hidden", {}).get("red_zone", False)),
         rage_favorite_speed=float(raw.get("rage", {}).get("favorite_speed_factor", 0.5)),
         first_attack_delay=tuple((n, float(v)) for n, v in raw.get("first_attack_delay", {}).items()),
         projectiles=tuple((n, float(v["speed"]), bool(v["homing"]))
@@ -474,7 +478,8 @@ def spell(name: str, level: int = 1) -> SpellStats:
         pulses=int(raw.get("pulses", 1)),
         pulse_interval=float(raw.get("pulse_interval", 0.0)),
         hero_factor=float(raw.get("hero_percent", 100.0)) / 100.0,
-        damage_mult=float(lv.get("damage_percent", 100.0)) / 100.0,
+        # The listed percentage is an increase: 130 means 2.3 times the damage.
+        damage_mult=1.0 + float(lv.get("damage_percent", 0.0)) / 100.0,
         speed_add=float(lv.get("speed_increase", 0.0)) * SHOWN_SPEED_TO_TILES,
         boost_time=float(raw.get("boost_time", 0.0)),
     )
