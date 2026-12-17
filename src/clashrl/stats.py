@@ -337,6 +337,11 @@ def summoned_names() -> list[str]:
     return [n for n, raw in _load("troops.toml").items() if raw.get("summoned_only")]
 
 
+def summoner(name: str) -> str:
+    """What a summoned-only unit comes out of ("" for any other unit)."""
+    return str(_load("troops.toml").get(name, {}).get("summoned_by", ""))
+
+
 def hero_names() -> list[str]:
     return [n for n, raw in _load("troops.toml").items() if raw.get("hero")]
 

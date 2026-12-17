@@ -371,7 +371,7 @@ class ClashAttackEnv(gym.Env):
             for t in w.live_troops():
                 x = min(max(int(t.x + r), 0), last)
                 y = min(max(int(t.y + r), 0), last)
-                k = (ch[t.stats.name], x, y)
+                k = (_UNIT_CHANNEL[t.stats.name], x, y)
                 count[k] = count.get(k, 0) + 1
             shade = _TROOP_SHADE
             for k, n in count.items():
@@ -405,6 +405,11 @@ class ClashAttackEnv(gym.Env):
 
 
 _CHANNEL_INDEX = {name: i for i, name in enumerate(GRID_CHANNELS)}
+# The layer a unit is drawn on: its own; a summoned unit (a golem's
+# golemites) shares the layer of what it came out of.
+_UNIT_CHANNEL = {**{n: _CHANNEL_INDEX[s] for n in stats.summoned_names()
+                    if (s := stats.summoner(n)) in _CHANNEL_INDEX},
+                 **{n: _CHANNEL_INDEX[n] for n in TROOP_TYPES}}
 
 
 def _troop_shade() -> list[float]:

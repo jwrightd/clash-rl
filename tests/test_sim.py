@@ -3112,6 +3112,14 @@ def test_env_and_generator_at_town_hall_8():
     for agent in (RandomAgent(seed=0), FunnelAgent()):
         run_episode(env, agent, seed=0)
         assert env.world.destroyed_scored > 0
+    # Golemites are drawn on the golem's layer (they used to have none).
+    env.reset(seed=0)
+    golem = spawn(env.world, "golem", 0.5, 0.5)
+    env.world._damage_troop(golem, golem.hp)
+    env.world.step()
+    grid = env._obs()["grid"]
+    layer = grid[GRID_CHANNELS.index("golem")]
+    assert (layer[0, 0], layer[1, 0], layer.sum()) == pytest.approx((0.2, 0.2, 0.4))   # one golemite on each
     bases = sorted(Path(__file__).resolve().parents[1].glob("bases/th8_*.json"))
     assert len(bases) == 6
     w1 = scripted_attack(load_layout(bases[0]), FULL_ARMIES[8], 8, "line", 0)
