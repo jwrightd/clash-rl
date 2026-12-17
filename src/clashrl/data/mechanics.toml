@@ -153,6 +153,8 @@ archer_tower = { speed = 18.0, homing = true }
 air_defense = { speed = 8.0, homing = true }
 mortar = { speed = 5.0, homing = false }
 wizard_tower = { speed = 5.0, homing = false }
+bomb_tower = { speed = 8.0, homing = false }
+x_bow = { speed = 24.0, homing = true }   # DEF-4: 23 to 25
 
 [clan_castle]
 # CC-1 [unsure]: the troops inside come out when an attacking unit is within the
@@ -182,6 +184,11 @@ auto_ability = true
 # tiles around him, evenly spaced (on him, where the circle is blocked). The
 # reference does not say where they appear.
 summon_radius = 1.0
+# [sim] UNVERIFIED: the minion prince's dark orb flies straight ahead of him
+# this far, at this speed (tiles, tiles per second). The wiki (Dark_Orb,
+# revision 622302) only says it "travels forward for a short while".
+orb_range = 10.0
+orb_speed = 5.0
 
 [healer]
 # AIR-6 [likely]: several healers on one troop give less each. In the order they
@@ -208,13 +215,26 @@ push_time = 0.0
 # DEF-12 [likely]: a hidden building looks for attackers in its trigger radius
 # "about twice a second".
 reveal_interval = 0.5
-# [sim] Not in the reference: when a hidden building is all that is left standing
-# it shows itself, so an attack is not stuck with troops that have nothing to
-# aim at. A switch.
-reveal_when_alone = true
-# DEF-13 [unsure]: every hidden building shows itself once this share of the base
-# is destroyed (game data still has 50; believed removed around 2016). 0 = off.
-reveal_at_destruction = 0
+# DEF-13 [likely]: every hidden building shows itself once this percentage of
+# the base is destroyed (the whole percent the game shows). The wiki page of the
+# Hidden Tesla says "51%" in four places and the game data constant
+# HIDDEN_BUILDING_APPEAR_DESTRUCTION_PERCENTAGE is 50, which agree if the rule is
+# "more than 50". 0 = off.
+reveal_at_destruction = 51
+# Not a game rule, off: a hidden building that is all that is left standing
+# shows itself. The same wiki page says the opposite ("if all revealed buildings
+# are destroyed before reaching 51% ... any unrevealed Hidden Teslas will not
+# reveal themselves, and all attacking units will remain in place"). Kept as a
+# switch for bases made of nothing but teslas.
+reveal_when_alone = false
+# TGT-7 [likely]: a hidden building that shows itself makes every troop look for
+# a target again (the wiki: "forces to retarget all units if revealed").
+reveal_retargets = true
+# MAP-6 [likely]: a hidden tesla makes no red zone, hidden or not (the wiki:
+# "Hidden Teslas do not expand your no-spawn zone", and one being upgraded,
+# which is visible, "still ... [is] unable to cause a no-spawn zone"). Troops
+# can be dropped on top of one when the buildings around leave the tiles open.
+red_zone = false
 
 [rage]
 # SPELL-11 [likely]: troops with a favorite target get this share of the speed boost.

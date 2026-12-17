@@ -1,0 +1,1398 @@
+# Checkable facts about real attacks, each with its source.
+#
+# tests/test_behavior.py plays every fact through the simulator. A fact is:
+#
+#   id         short name
+#   th         town hall level the mechanic belongs to
+#   claim      what the real game does, in words
+#   source     where that comes from: a wiki page (with its revision where it was
+#              recorded) and/or a file and field of reference/
+#   scenario   the function in tests/test_behavior.py that sets it up
+#   args       its arguments
+#   expect     the number the scenario must return
+#   tolerance  allowed difference
+#   status     "check": the simulator must agree, the test fails otherwise.
+#              "info": the source is weak, disputed or needs interpreting; the
+#              result is reported (xfail / xpass) and never fails. `note` says why.
+#
+# Expected numbers are worked out from the sources (stat tables and rules), not
+# read off the simulator. Wiki pages: https://clashofclans.fandom.com/wiki/<page>.
+
+[[fact]]
+id = "barbarian_kills_builder_hut"
+th = 1
+claim = "A level 1 barbarian (9 damage a hit, one hit a second, the first a second after he arrives) needs 28 hits for a 250 hit point builder's hut: 28 s."
+source = "reference/stats/troops.json barbarian.levels[0].dps and attack_speed; buildings.json builder_hut.levels[0].hp; reference/mechanics.md U-8"
+scenario = "kill_time"
+args = { troop = "barbarian", building = "builder_hut" }
+expect = 28.0
+tolerance = 0.2
+status = "check"
+
+[[fact]]
+id = "five_barbarians_kill_builder_hut"
+th = 1
+claim = "Five level 1 barbarians do 45 a second together: a builder's hut falls to their 6th volley, 6 s."
+source = "reference/stats/troops.json barbarian; buildings.json builder_hut; reference/mechanics.md U-8"
+scenario = "kill_time"
+args = { troop = "barbarian", building = "builder_hut", count = 5 }
+expect = 6.0
+tolerance = 0.2
+status = "check"
+
+[[fact]]
+id = "archer_kills_builder_hut"
+th = 1
+claim = "A level 1 archer (8 a hit, one a second) needs 32 hits for a builder's hut: 32 s."
+source = "reference/stats/troops.json archer.levels[0].dps; buildings.json builder_hut; reference/mechanics.md U-8"
+scenario = "kill_time"
+args = { troop = "archer", building = "builder_hut" }
+expect = 32.0
+tolerance = 0.2
+status = "check"
+
+[[fact]]
+id = "giant_kills_cannon"
+th = 1
+claim = "A level 1 giant hits for 24 every 2 s, the first hit 1.5 s after arriving: a 300 hit point level 1 cannon takes 13 hits, 25.5 s."
+source = "reference/stats/troops.json giant (dps 12, attack_speed 2); defenses.json cannon.levels[0].hp; reference/mechanics.md U-8 (giant: 1.5 s, then every 2.0 s)"
+scenario = "kill_time"
+args = { troop = "giant", building = "cannon" }
+expect = 25.5
+tolerance = 0.2
+status = "check"
+
+[[fact]]
+id = "goblin_kills_gold_mine"
+th = 2
+claim = "A level 1 goblin does double damage to resource buildings (22 a hit): a 75 hit point level 1 gold mine takes 4 hits, 4 s."
+source = "reference/stats/troops.json goblin.levels[0].dps_vs_resources; buildings.json gold_mine.levels[0].hp; reference/mechanics.md U-8"
+scenario = "kill_time"
+args = { troop = "goblin", building = "gold_mine" }
+expect = 4.0
+tolerance = 0.2
+status = "check"
+
+[[fact]]
+id = "goblin_double_damage_on_resources"
+th = 2
+claim = "Goblins do twice their damage to resource buildings."
+source = "reference/stats/troops.json goblin.favorite_target_damage_mult = 2; wiki Goblin (text read 2026-12-15)"
+scenario = "goblin_resource_factor"
+args = {}
+expect = 2.0
+tolerance = 0.001
+status = "check"
+
+[[fact]]
+id = "balloon_kills_cannon"
+th = 4
+claim = "A level 1 balloon drops 75 every 3 s, the first bomb 0.75 s after it arrives: a level 1 cannon takes 4 bombs, 9.75 s."
+source = "reference/stats/troops.json balloon (dps 25, attack_speed 3); reference/mechanics.md AIR-2 (first hit after 0.75 s)"
+scenario = "kill_time"
+args = { troop = "balloon", building = "cannon" }
+expect = 9.75
+tolerance = 0.2
+status = "check"
+
+[[fact]]
+id = "wizard_kills_builder_hut"
+th = 5
+claim = "A level 1 wizard hits for 75 every 1.5 s: a builder's hut takes 4 hits, 6 s."
+source = "reference/stats/troops.json wizard (dps 50, attack_speed 1.5); buildings.json builder_hut; reference/mechanics.md U-8"
+scenario = "kill_time"
+args = { troop = "wizard", building = "builder_hut" }
+expect = 6.0
+tolerance = 0.2
+status = "check"
+
+[[fact]]
+id = "cannon_needs_five_hits_on_goblin"
+th = 2
+claim = "A level 1 goblin survives at least three hits of a level 1 cannon; by the tables (5.6 a hit against 25 hit points) the fifth kills."
+source = "wiki Goblin (text read 2026-12-15): level 1 Goblins survive at least three hits by a level 1 Cannon; reference/stats/defenses.json cannon, troops.json goblin"
+scenario = "hits_to_kill"
+args = { defense = "cannon", troop = "goblin" }
+expect = 5
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "archer_tower_hits_on_barbarian"
+th = 2
+claim = "A level 1 archer tower does 5.5 a hit: a 45 hit point barbarian dies to the 9th."
+source = "reference/stats/defenses.json archer_tower (dps 11, attack_speed 0.5); troops.json barbarian.levels[0].hp"
+scenario = "hits_to_kill"
+args = { defense = "archer_tower", troop = "barbarian" }
+expect = 9
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "mortar_3_one_shots_archer_3"
+th = 3
+claim = "A mortar kills a same-level archer with one shell (level 3: 30 damage against 29 hit points)."
+source = "wiki Mortar (text read 2026-12-15): at each level the Mortar kills a same-level Archer in a single shot; reference/stats/defenses.json mortar.levels[2], troops.json archer.levels[2]"
+scenario = "hits_to_kill"
+args = { defense = "mortar", troop = "archer", defense_level = 3, troop_level = 3 }
+expect = 1
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "mortar_4_one_shots_archer_4"
+th = 6
+claim = "The same at level 4: 35 damage against 33 hit points."
+source = "wiki Mortar (text read 2026-12-15); reference/stats/defenses.json mortar.levels[3], troops.json archer.levels[3]"
+scenario = "hits_to_kill"
+args = { defense = "mortar", troop = "archer", defense_level = 4, troop_level = 4 }
+expect = 1
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "mortar_1_one_shots_archer_1"
+th = 3
+claim = "The wiki says a mortar one-shots a same-level archer at every level."
+source = "wiki Mortar (text read 2026-12-15)"
+scenario = "hits_to_kill"
+args = { defense = "mortar", troop = "archer" }
+expect = 1
+tolerance = 0
+status = "info"
+note = "The wiki's own tables contradict its sentence at levels 1 and 2 (a level 1 shell does 20, a level 1 archer has 22 hit points; 25 against 26 at level 2), so the simulator's 2 hits follow the tables."
+
+[[fact]]
+id = "air_defense_two_hits_on_balloon"
+th = 4
+claim = "An air defense of the same level takes out a balloon in two hits (level 1: 80 a hit against 150 hit points)."
+source = "wiki Balloon (text read 2026-12-15): an Air Defense at equivalent level wipes out a single Balloon in two hits; reference/stats/defenses.json air_defense, troops.json balloon"
+scenario = "hits_to_kill"
+args = { defense = "air_defense", troop = "balloon" }
+expect = 2
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "air_defense_4_two_hits_on_balloon_4"
+th = 6
+claim = "The same at level 4: 160 a hit against 280 hit points."
+source = "wiki Balloon (text read 2026-12-15); reference/stats/defenses.json air_defense.levels[3], troops.json balloon.levels[3]"
+scenario = "hits_to_kill"
+args = { defense = "air_defense", troop = "balloon", defense_level = 4, troop_level = 4 }
+expect = 2
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "wizard_tower_two_hits_on_archer"
+th = 5
+claim = "A level 1 wizard tower does 14.3 a hit: a 22 hit point archer dies to the second."
+source = "reference/stats/defenses.json wizard_tower (dps 11, attack_speed 1.3); troops.json archer.levels[0].hp"
+scenario = "hits_to_kill"
+args = { defense = "wizard_tower", troop = "archer", distance = 5.0 }
+expect = 2
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "bomb_kills_same_level_wall_breaker"
+th = 3
+claim = "A bomb destroys a wall breaker of its level in one hit (level 1: 20 damage, 20 hit points)."
+source = "wiki Bomb (text read 2026-12-15): a Bomb destroys an equivalent-level Wall Breaker in one hit; reference/stats/traps.json bomb.levels[0], troops.json wall_breaker.levels[0]"
+scenario = "trap_hp_left"
+args = { trap = "bomb", troop = "wall_breaker" }
+expect = 0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "bomb_4_kills_wall_breaker_4"
+th = 7
+claim = "The same at level 4: 35 damage, 35 hit points."
+source = "wiki Bomb (text read 2026-12-15); reference/stats/traps.json bomb.levels[3], troops.json wall_breaker.levels[3]"
+scenario = "trap_hp_left"
+args = { trap = "bomb", troop = "wall_breaker", trap_level = 4, troop_level = 4 }
+expect = 0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "bomb_1_leaves_wall_breaker_2"
+th = 4
+claim = "A level 1 bomb (20) leaves a level 2 wall breaker (24 hit points) with 4."
+source = "reference/stats/traps.json bomb.levels[0].damage; troops.json wall_breaker.levels[1].hp"
+scenario = "trap_hp_left"
+args = { trap = "bomb", troop = "wall_breaker", troop_level = 2 }
+expect = 4
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "hog_survives_one_giant_bomb"
+th = 7
+claim = "A hog rider survives one giant bomb of his level: 270 hit points less 175 leaves 95. (The 1.5x bonus against hog riders was removed on October 12, 2016.)"
+source = "wiki Hog_Rider (revision 627011, read 2026-12-17): Hogs of the same level as the Giant Bomb survive a single one; wiki Giant_Bomb (revision 626616) history; reference/stats/traps.json giant_bomb, troops.json hog_rider"
+scenario = "trap_hp_left"
+args = { trap = "giant_bomb", troop = "hog_rider" }
+expect = 95
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "two_giant_bombs_kill_hog"
+th = 7
+claim = "A pair of giant bombs kills hog riders of the same level (2 x 175 against 270)."
+source = "wiki Hog_Rider (revision 627011, read 2026-12-17): helpless against a pair of Giant Bombs"
+scenario = "trap_hp_left"
+args = { trap = "giant_bomb", troop = "hog_rider", count = 2 }
+expect = 0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "hog_2_survives_giant_bomb_2"
+th = 7
+claim = "The same at level 2: 312 hit points less 200 leaves 112."
+source = "wiki Hog_Rider (revision 627011); reference/stats/traps.json giant_bomb.levels[1], troops.json hog_rider.levels[1]"
+scenario = "trap_hp_left"
+args = { trap = "giant_bomb", troop = "hog_rider", trap_level = 2, troop_level = 2 }
+expect = 112
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "giant_bomb_kills_wizard"
+th = 6
+claim = "A giant bomb one-shots wizards of the levels a town hall 6 or 7 attacker has (level 1 bomb 175, level 4 wizard 135 hit points)."
+source = "wiki Wizard (text read 2026-12-15): Giant Bombs can one-shot relatively leveled Wizards; reference/stats/traps.json giant_bomb, troops.json wizard.levels[3]"
+scenario = "trap_hp_left"
+args = { trap = "giant_bomb", troop = "wizard", troop_level = 4 }
+expect = 0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "giant_survives_giant_bomb"
+th = 6
+claim = "A level 1 giant (400) is left with 225 after a level 1 giant bomb."
+source = "reference/stats/traps.json giant_bomb.levels[0].damage; troops.json giant.levels[0].hp"
+scenario = "trap_hp_left"
+args = { trap = "giant_bomb", troop = "giant" }
+expect = 225
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "air_bomb_kills_minion"
+th = 7
+claim = "An air bomb kills minions of any level a town hall 7 attacker has (100 damage, 58 hit points)."
+source = "wiki Air_Bomb (text read 2026-12-15): only level 9+ Minions survive a level 1 Air Bomb; reference/stats/traps.json air_bomb, troops.json minion"
+scenario = "trap_hp_left"
+args = { trap = "air_bomb", troop = "minion" }
+expect = 0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "balloon_survives_air_bomb"
+th = 5
+claim = "A level 1 balloon (150) is left with 50 after a level 1 air bomb (100)."
+source = "reference/stats/traps.json air_bomb.levels[0].damage; troops.json balloon.levels[0].hp"
+scenario = "trap_hp_left"
+args = { trap = "air_bomb", troop = "balloon" }
+expect = 50
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "seeking_air_mine_kills_healer"
+th = 7
+claim = "A seeking air mine (1500) one-shots a healer."
+source = "wiki Healer (revision 627133, read 2026-12-17): Seeking Air Mines can one shot a relatively leveled Healer; reference/stats/traps.json seeking_air_mine, troops.json healer"
+scenario = "trap_hp_left"
+args = { trap = "seeking_air_mine", troop = "healer", troop_level = 2 }
+expect = 0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "dragon_survives_seeking_air_mine"
+th = 7
+claim = "A level 2 dragon (2100) is left with 600."
+source = "reference/stats/traps.json seeking_air_mine.levels[0].damage; troops.json dragon.levels[1].hp"
+scenario = "trap_hp_left"
+args = { trap = "seeking_air_mine", troop = "dragon", troop_level = 2 }
+expect = 600
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "bomb_set_off_inside_1.5"
+th = 3
+claim = "A barbarian 1.4 tiles from the center of a bomb sets it off (trigger radius 1.5)."
+source = "reference/stats/traps.json bomb.trigger_radius = 1.5; reference/mechanics.md TRAP-3"
+scenario = "trap_triggers"
+args = { trap = "bomb", troop = "barbarian", distance = 1.4 }
+expect = 1
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "bomb_not_set_off_outside_1.5"
+th = 3
+claim = "A barbarian 1.6 tiles away does not."
+source = "reference/stats/traps.json bomb.trigger_radius = 1.5; reference/mechanics.md TRAP-3"
+scenario = "trap_triggers"
+args = { trap = "bomb", troop = "barbarian", distance = 1.6 }
+expect = 0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "spring_trap_set_off_inside_1"
+th = 4
+claim = "A barbarian 0.9 tiles from the center of a spring trap sets it off (trigger radius 1)."
+source = "reference/stats/traps.json spring_trap.trigger_radius = 1; reference/mechanics.md TRAP-3"
+scenario = "trap_triggers"
+args = { trap = "spring_trap", troop = "barbarian", distance = 0.9 }
+expect = 1
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "spring_trap_not_set_off_outside_1"
+th = 4
+claim = "A barbarian 1.1 tiles away does not."
+source = "reference/stats/traps.json spring_trap.trigger_radius = 1; reference/mechanics.md TRAP-3"
+scenario = "trap_triggers"
+args = { trap = "spring_trap", troop = "barbarian", distance = 1.1 }
+expect = 0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "air_bomb_set_off_inside_4"
+th = 5
+claim = "A balloon 3.9 tiles from the center of a air bomb sets it off (trigger radius 4)."
+source = "reference/stats/traps.json air_bomb.trigger_radius = 4; reference/mechanics.md TRAP-3"
+scenario = "trap_triggers"
+args = { trap = "air_bomb", troop = "balloon", distance = 3.9 }
+expect = 1
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "air_bomb_not_set_off_outside_4"
+th = 5
+claim = "A balloon 4.1 tiles away does not."
+source = "reference/stats/traps.json air_bomb.trigger_radius = 4; reference/mechanics.md TRAP-3"
+scenario = "trap_triggers"
+args = { trap = "air_bomb", troop = "balloon", distance = 4.1 }
+expect = 0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "giant_bomb_set_off_inside_2"
+th = 6
+claim = "A barbarian 1.9 tiles from the center of a giant bomb sets it off (trigger radius 2)."
+source = "reference/stats/traps.json giant_bomb.trigger_radius = 2; reference/mechanics.md TRAP-3"
+scenario = "trap_triggers"
+args = { trap = "giant_bomb", troop = "barbarian", distance = 1.9 }
+expect = 1
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "giant_bomb_not_set_off_outside_2"
+th = 6
+claim = "A barbarian 2.1 tiles away does not."
+source = "reference/stats/traps.json giant_bomb.trigger_radius = 2; reference/mechanics.md TRAP-3"
+scenario = "trap_triggers"
+args = { trap = "giant_bomb", troop = "barbarian", distance = 2.1 }
+expect = 0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "seeking_air_mine_set_off_inside_4"
+th = 7
+claim = "A balloon 3.9 tiles from the center of a seeking air mine sets it off (trigger radius 4)."
+source = "reference/stats/traps.json seeking_air_mine.trigger_radius = 4; reference/mechanics.md TRAP-3"
+scenario = "trap_triggers"
+args = { trap = "seeking_air_mine", troop = "balloon", distance = 3.9 }
+expect = 1
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "seeking_air_mine_not_set_off_outside_4"
+th = 7
+claim = "A balloon 4.1 tiles away does not."
+source = "reference/stats/traps.json seeking_air_mine.trigger_radius = 4; reference/mechanics.md TRAP-3"
+scenario = "trap_triggers"
+args = { trap = "seeking_air_mine", troop = "balloon", distance = 4.1 }
+expect = 0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "air_troop_does_not_set_off_bomb"
+th = 4
+claim = "Ground traps are not set off by air troops."
+source = "reference/mechanics.md TRAP-2, TRAP-7; reference/stats/traps.json bomb.hits_air = false"
+scenario = "trap_triggers"
+args = { trap = "bomb", troop = "balloon", distance = 0.3 }
+expect = 0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "ground_troop_does_not_set_off_air_bomb"
+th = 5
+claim = "Air traps are not set off by ground troops."
+source = "reference/mechanics.md TRAP-2, TRAP-7; reference/stats/traps.json air_bomb.hits_ground = false"
+scenario = "trap_triggers"
+args = { trap = "air_bomb", troop = "barbarian", distance = 0.3 }
+expect = 0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "minion_does_not_set_off_seeking_air_mine"
+th = 7
+claim = "A seeking air mine ignores units under 5 housing space: a minion flies over it."
+source = "reference/stats/traps.json seeking_air_mine.min_target_housing = 5; reference/mechanics.md TRAP-5"
+scenario = "trap_triggers"
+args = { trap = "seeking_air_mine", troop = "minion", distance = 1.0 }
+expect = 0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "healer_sets_off_seeking_air_mine"
+th = 7
+claim = "A healer sets off air traps, the seeking air mine included."
+source = "wiki Healer (revision 627133, read 2026-12-17): a Healer can trigger air traps, including the Seeking Air Mine; reference/mechanics.md TRAP-6"
+scenario = "trap_triggers"
+args = { trap = "seeking_air_mine", troop = "healer", distance = 1.0 }
+expect = 1
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "goblin_runs_across_spring_trap"
+th = 4
+claim = "A goblin (speed 32) runs across the middle of a spring trap unharmed."
+source = "wiki Spring_Trap/Home_Village (revision 626914, read 2026-12-17): units with a movement speed of 32 or above move across it unaffected"
+scenario = "spring_crossing"
+args = { troop = "goblin" }
+expect = 0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "barbarian_is_sprung"
+th = 4
+claim = "A barbarian (speed 18) walking across a spring trap is thrown out."
+source = "wiki Spring_Trap/Home_Village (revision 626914, read 2026-12-17): only units of speed 32 or above cross unaffected"
+scenario = "spring_crossing"
+args = { troop = "barbarian" }
+expect = 1
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "archer_is_sprung_through_the_middle"
+th = 4
+claim = "An archer (speed 24) walking across the middle of a spring trap is thrown out."
+source = "wiki Spring_Trap/Home_Village (revision 626914, read 2026-12-17): slightly slower units such as an Archer escape only by passing over a corner"
+scenario = "spring_crossing"
+args = { troop = "archer" }
+expect = 1
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "archer_escapes_over_a_corner"
+th = 4
+claim = "An archer whose way only clips a corner of the trap's tile gets across."
+source = "wiki Spring_Trap/Home_Village (revision 626914, read 2026-12-17)"
+scenario = "spring_crossing"
+args = { troop = "archer", offset = 0.7 }
+expect = 0
+tolerance = 0
+status = "info"
+note = "The wiki does not say how far from the center 'a corner' is; 0.7 tiles (the corner point of the tile) is this file's reading."
+
+[[fact]]
+id = "spring_trap_takes_one_goblin_of_a_file"
+th = 4
+claim = "Goblins in a file: the first sets the trap off and runs clear, one behind him is thrown out. One troop only since the October 2025 rework."
+source = "wiki Goblin (text read 2026-12-15): the front Goblins release the trap and the Goblins in the back are sprung; reference/mechanics.md TRAP-4 (one troop)"
+scenario = "spring_crossing"
+args = { troop = "goblin", count = 4, spacing = 1.0 }
+expect = 1
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "spring_trap_throws_one_of_two_giants"
+th = 4
+claim = "Two giants on a spring trap: exactly one is thrown out (it hits one troop, the one with the most housing space)."
+source = "reference/mechanics.md TRAP-4 [confirmed] (official announcement of 22 August 2025); wiki Spring_Trap/Home_Village (revision 626914, read 2026-12-17) history, October 6, 2025"
+scenario = "spring_ejects"
+args = { troop = "giant", count = 2 }
+expect = 1
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "spring_trap_cannot_throw_the_king"
+th = 4
+claim = "A hero counts as 25 housing space: a level 1 spring trap (capacity 10) does not throw the Barbarian King, and does him no damage."
+source = "reference/mechanics.md TRAP-4, HERO-1; reference/stats/traps.json spring_trap.levels[0]"
+scenario = "spring_ejects"
+args = { troop = "barbarian_king" }
+expect = 0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "spring_trap_2_hurts_the_king_half"
+th = 7
+claim = "A level 2 spring trap does its 250 damage to a troop too big to throw; a hero takes half, 125."
+source = "reference/mechanics.md TRAP-4 (heroes take half); reference/stats/traps.json spring_trap.levels[1].damage"
+scenario = "spring_damage"
+args = { troop = "barbarian_king", level = 2 }
+expect = 125
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "spring_trap_throws_hog_rider"
+th = 7
+claim = "A hog rider (5 housing space) is a ground troop for traps: a spring trap throws him out."
+source = "reference/stats/troops.json hog_rider.housing; reference/mechanics.md TRAP-4, PATH-10"
+scenario = "spring_ejects"
+args = { troop = "hog_rider" }
+expect = 1
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "minion_outruns_air_bomb"
+th = 7
+claim = "A minion that keeps flying outruns an air bomb (4 tiles a second against 2.5)."
+source = "wiki Minion (revision 627117, read 2026-12-17): a moving Minion can outrun an Air Bomb; reference/mechanics.md TRAP-3 (2.5 tiles/s)"
+scenario = "flies_past_air_bomb"
+args = { troop = "minion" }
+expect = 0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "balloon_cannot_outrun_air_bomb"
+th = 5
+claim = "A balloon (1.3 tiles a second) is caught: 100 damage from a level 1 air bomb."
+source = "reference/stats/troops.json balloon.speed_tiles_per_second; reference/mechanics.md TRAP-3; traps.json air_bomb.levels[0].damage"
+scenario = "flies_past_air_bomb"
+args = { troop = "balloon" }
+expect = 100
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "mortar_blind_spot"
+th = 3
+claim = "A mortar cannot shoot a troop within 4 tiles of it."
+source = "wiki Barbarian/Home_Village (text read 2026-12-15): Mortars cannot target troops 4 tiles or closer; reference/stats/defenses.json mortar.min_range = 4"
+scenario = "defense_hits"
+args = { defense = "mortar", troop = "barbarian", distance = 3.8, seconds = 20.0 }
+expect = 0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "mortar_shoots_beyond_blind_spot"
+th = 3
+claim = "At 4.2 tiles it does."
+source = "reference/stats/defenses.json mortar.min_range = 4"
+scenario = "defense_hits"
+args = { defense = "mortar", troop = "barbarian", distance = 4.2, seconds = 20.0 }
+expect = 1
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "mortar_reaches_11"
+th = 3
+claim = "A mortar reaches 11 tiles."
+source = "reference/stats/defenses.json mortar.range = 11"
+scenario = "defense_hits"
+args = { defense = "mortar", troop = "barbarian", distance = 10.8, seconds = 20.0 }
+expect = 1
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "archer_at_mortar_is_shot"
+th = 3
+claim = "An archer shooting at a mortar stands outside its blind spot (her range 3.5 from its core) and is shot."
+source = "wiki Archer (text read 2026-12-15): the Mortar's blind spot is smaller than the Archer's range"
+scenario = "attacker_gets_shot"
+args = { troop = "archer", defense = "mortar" }
+expect = 1
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "mortar_cannot_hit_air"
+th = 7
+claim = "A mortar cannot shoot air troops: a minion in its range is safe."
+source = "wiki Mortar (text read 2026-12-15): it cannot attack air troops; reference/stats/defenses.json mortar.hits_air = false"
+scenario = "defense_hits"
+args = { defense = "mortar", troop = "minion", distance = 6.0, seconds = 20.0 }
+expect = 0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "cannon_reaches_9"
+th = 1
+claim = "A cannon reaches 9 tiles."
+source = "reference/stats/defenses.json cannon.range = 9"
+scenario = "defense_hits"
+args = { defense = "cannon", troop = "barbarian", distance = 8.8 }
+expect = 1
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "cannon_stops_at_9"
+th = 1
+claim = "A troop 9.2 tiles from a cannon's center is out of its range."
+source = "reference/stats/defenses.json cannon.range = 9"
+scenario = "defense_hits"
+args = { defense = "cannon", troop = "barbarian", distance = 9.2 }
+expect = 0
+tolerance = 0
+status = "info"
+note = "reference/mechanics.md DEF-1 / open question 8: the 2017 logic adds half a tile to a defense's reach, which would make this a hit; not settled."
+
+[[fact]]
+id = "cannon_cannot_hit_air"
+th = 4
+claim = "A cannon cannot shoot air troops."
+source = "wiki Cannon/Home_Village (text read 2026-12-15): Cannons cannot attack air units; reference/stats/defenses.json cannon.hits_air = false"
+scenario = "defense_hits"
+args = { defense = "cannon", troop = "balloon", distance = 5.0 }
+expect = 0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "air_defense_cannot_hit_ground"
+th = 4
+claim = "An air defense cannot shoot ground troops."
+source = "wiki Air_Defense/Home_Village (text read 2026-12-15); reference/stats/defenses.json air_defense.hits_ground = false"
+scenario = "defense_hits"
+args = { defense = "air_defense", troop = "barbarian", distance = 5.0 }
+expect = 0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "air_defense_reaches_10"
+th = 4
+claim = "An air defense reaches 10 tiles."
+source = "reference/stats/defenses.json air_defense.range = 10"
+scenario = "defense_hits"
+args = { defense = "air_defense", troop = "balloon", distance = 9.8 }
+expect = 1
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "archer_tower_reaches_10"
+th = 2
+claim = "An archer tower reaches 10 tiles."
+source = "reference/stats/defenses.json archer_tower.range = 10"
+scenario = "defense_hits"
+args = { defense = "archer_tower", troop = "barbarian", distance = 9.8 }
+expect = 1
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "wizard_tower_has_no_blind_spot"
+th = 5
+claim = "A wizard tower has no blind spot: a troop right at it is hit."
+source = "wiki Wizard_Tower (text read 2026-12-15): unlike the Mortar, the Wizard Tower has no blind spot; reference/stats/defenses.json wizard_tower.min_range = 0"
+scenario = "defense_hits"
+args = { defense = "wizard_tower", troop = "barbarian", distance = 1.6 }
+expect = 1
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "wizard_tower_reaches_7"
+th = 5
+claim = "A wizard tower reaches 7 tiles."
+source = "reference/stats/defenses.json wizard_tower.range = 7"
+scenario = "defense_hits"
+args = { defense = "wizard_tower", troop = "barbarian", distance = 6.8 }
+expect = 1
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "three_lightnings_for_mortar_1"
+th = 5
+claim = "Three lightning spells of a fitting level take out a mortar (level 1 spell 150, level 1 mortar 400)."
+source = "wiki Mortar (text read 2026-12-15): it takes only three appropriately-leveled Lightning Spells to take out any Mortar; reference/stats/spells.json lightning_spell.levels[0].damage; defenses.json mortar.levels[0].hp"
+scenario = "spells_to_destroy"
+args = { building = "mortar" }
+expect = 3
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "three_lightnings_for_mortar_5"
+th = 7
+claim = "The same at town hall 7: level 4 spells (240) against a level 5 mortar (600)."
+source = "wiki Mortar (text read 2026-12-15); reference/stats/spells.json lightning_spell.levels[3].damage; defenses.json mortar.levels[4].hp"
+scenario = "spells_to_destroy"
+args = { building = "mortar", spell_level = 4, building_level = 5 }
+expect = 3
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "four_lightnings_for_air_defense_4"
+th = 6
+claim = "Four level 4 lightning spells (960) destroy a level 4 air defense (950)."
+source = "wiki Lightning_Spell/Home_Village (text read 2026-12-15): three or four Lightning Spells usually suffice against Air Defenses; reference/stats/spells.json lightning_spell; defenses.json air_defense.levels[3].hp"
+scenario = "spells_to_destroy"
+args = { building = "air_defense", spell_level = 4, building_level = 4 }
+expect = 4
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "lightning_spares_storages"
+th = 5
+claim = "Lightning does no damage to resource storages."
+source = "reference/stats/spells.json lightning_spell.no_damage_to; wiki Lightning_Spell/Home_Village (text read 2026-12-15)"
+scenario = "spell_damage"
+args = { building = "gold_storage" }
+expect = 0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "lightning_spares_clan_castle"
+th = 5
+claim = "Lightning does no damage to the clan castle."
+source = "reference/stats/spells.json lightning_spell.no_damage_to"
+scenario = "spell_damage"
+args = { building = "clan_castle" }
+expect = 0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "lightning_reaches_2_tiles"
+th = 5
+claim = "A building whose edge is 1.9 tiles from the bolt takes the full 150."
+source = "reference/stats/spells.json lightning_spell.radius = 2"
+scenario = "spell_damage"
+args = { building = "cannon", distance = 1.9 }
+expect = 150
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "lightning_stops_at_2_tiles"
+th = 5
+claim = "One whose edge is 2.1 tiles away takes nothing."
+source = "reference/stats/spells.json lightning_spell.radius = 2"
+scenario = "spell_damage"
+args = { building = "cannon", distance = 2.1 }
+expect = 0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "one_breaker_1_opens_wall_3"
+th = 3
+claim = "A level 1 wall breaker does 400 to walls (40 times his 10): one opens a level 3 wall (400)."
+source = "reference/stats/troops.json wall_breaker.levels[].damage_vs_walls; buildings.json wall.levels[].hp; wiki Wall_Breaker (text read 2026-12-15): 40 times the damage against Walls"
+scenario = "breakers_needed"
+args = { level = 1, wall_level = 3 }
+expect = 1
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "two_breakers_1_open_wall_4"
+th = 4
+claim = "A level 4 wall (800) needs two level 1 wall breakers."
+source = "reference/stats/troops.json wall_breaker.levels[].damage_vs_walls; buildings.json wall.levels[].hp"
+scenario = "breakers_needed"
+args = { level = 1, wall_level = 4 }
+expect = 2
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "one_breaker_2_opens_wall_4"
+th = 4
+claim = "One level 2 wall breaker (800) opens a level 4 wall (800)."
+source = "reference/stats/troops.json wall_breaker.levels[].damage_vs_walls; buildings.json wall.levels[].hp"
+scenario = "breakers_needed"
+args = { level = 2, wall_level = 4 }
+expect = 1
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "two_breakers_4_open_wall_7"
+th = 7
+claim = "A level 7 wall (2400) needs two level 4 wall breakers (1200 each)."
+source = "reference/stats/troops.json wall_breaker.levels[].damage_vs_walls; buildings.json wall.levels[].hp"
+scenario = "breakers_needed"
+args = { level = 4, wall_level = 7 }
+expect = 2
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "breaker_on_a_building"
+th = 3
+claim = "With no walls a wall breaker blows himself up on the nearest building for his plain damage, 10 at level 1."
+source = "wiki Wall_Breaker (text read 2026-12-15): with no Walls he runs to the nearest building and does much less damage; reference/stats/troops.json wall_breaker.levels[0].damage"
+scenario = "breaker_on_building"
+args = {}
+expect = 10
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "breaker_ignores_a_lone_wall_piece"
+th = 3
+claim = "A wall breaker does not go for a single wall piece."
+source = "wiki Wall_Breaker (text read 2026-12-15): Wall Breakers will not target single Walls, at least 3 connected are needed; reference/mechanics.md PATH-7"
+scenario = "breaker_ignores_lone_wall"
+args = {}
+expect = 1
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "healing_spell_total"
+th = 6
+claim = "A level 1 healing spell gives 615 hit points in all (41 pulses of 15)."
+source = "wiki Healing_Spell/Home_Village (revision 626762, read 2026-12-17) table Total Healing; reference/stats/spells.json healing_spell.levels[0].total_heal"
+scenario = "healing_total"
+args = { troop = "giant" }
+expect = 615
+tolerance = 0.01
+status = "check"
+
+[[fact]]
+id = "healing_spell_2_total"
+th = 6
+claim = "Level 2: 820."
+source = "wiki Healing_Spell/Home_Village (revision 626762, read 2026-12-17); reference/stats/spells.json healing_spell.levels[1].total_heal"
+scenario = "healing_total"
+args = { troop = "giant", level = 2 }
+expect = 820
+tolerance = 0.01
+status = "check"
+
+[[fact]]
+id = "healing_spell_on_hero"
+th = 6
+claim = "A hero gets 55 percent: 338.25 from a level 1 spell."
+source = "wiki Healing_Spell/Home_Village (revision 626762, read 2026-12-17): Heroes are healed at 55% the rate; table Total Healing on Heroes"
+scenario = "healing_total"
+args = { troop = "barbarian_king" }
+expect = 338.25
+tolerance = 0.01
+status = "check"
+
+[[fact]]
+id = "healing_spell_heals_air"
+th = 6
+claim = "It heals air troops too."
+source = "wiki Healing_Spell/Home_Village (revision 626762, read 2026-12-17): all friendly Troops and Heroes within the ring, ground or air"
+scenario = "healing_total"
+args = { troop = "balloon" }
+expect = 615
+tolerance = 0.01
+status = "check"
+
+[[fact]]
+id = "healing_spell_radius_inside"
+th = 6
+claim = "A troop 4.9 tiles from the middle is healed (radius 5)."
+source = "wiki Healing_Spell/Home_Village (revision 626762, read 2026-12-17) table Radius 5 tiles"
+scenario = "healing_total"
+args = { troop = "giant", distance = 4.9 }
+expect = 615
+tolerance = 0.01
+status = "check"
+
+[[fact]]
+id = "healing_spell_radius_outside"
+th = 6
+claim = "A troop 5.1 tiles away is not."
+source = "wiki Healing_Spell/Home_Village (revision 626762, read 2026-12-17) table Radius 5 tiles"
+scenario = "healing_total"
+args = { troop = "giant", distance = 5.1 }
+expect = 0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "healing_spell_lasts_12_s"
+th = 6
+claim = "It lasts 12 seconds, the last pulse at the very end."
+source = "wiki Healing_Spell/Home_Village (revision 626762, read 2026-12-17): lasts for a total of 12 seconds"
+scenario = "healing_seconds"
+args = {}
+expect = 12.0
+tolerance = 0.11
+status = "check"
+
+[[fact]]
+id = "rage_damage_is_an_increase"
+th = 7
+claim = "A level 1 rage spell makes troops do 130 percent more damage: 2.3 times."
+source = "wiki Rage_Spell/Home_Village (revision 626432, read 2026-12-17): the increase is additive, D x (100% + 130%)"
+scenario = "rage_damage_factor"
+args = { troop = "barbarian" }
+expect = 2.3
+tolerance = 0.001
+status = "check"
+
+[[fact]]
+id = "rage_4_damage"
+th = 7
+claim = "Level 4 (the town hall 7 cap): +160 percent, 2.6 times."
+source = "wiki Rage_Spell/Home_Village (revision 626432, read 2026-12-17) table Damage Increase"
+scenario = "rage_damage_factor"
+args = { troop = "barbarian", level = 4 }
+expect = 2.6
+tolerance = 0.001
+status = "check"
+
+[[fact]]
+id = "rage_on_hero_is_half"
+th = 7
+claim = "A hero gets half of the boost: 1.65 times."
+source = "wiki Rage_Spell/Home_Village (revision 626432, read 2026-12-17): only 50% of its damage and speed boosts to Heroes"
+scenario = "rage_damage_factor"
+args = { troop = "barbarian_king" }
+expect = 1.65
+tolerance = 0.001
+status = "check"
+
+[[fact]]
+id = "two_rages_do_not_stack"
+th = 7
+claim = "Two rage spells on one spot boost no more than one."
+source = "wiki Rage_Spell/Home_Village (revision 626432, read 2026-12-17): the effects do not stack; reference/mechanics.md SPELL-11"
+scenario = "rage_damage_factor"
+args = { troop = "barbarian", spells = 2 }
+expect = 2.3
+tolerance = 0.001
+status = "check"
+
+[[fact]]
+id = "rage_speed"
+th = 7
+claim = "It adds 20 to the speed the game shows."
+source = "wiki Rage_Spell/Home_Village (revision 626432, read 2026-12-17) table Speed Increase"
+scenario = "rage_speed_added"
+args = { troop = "barbarian" }
+expect = 20
+tolerance = 0.001
+status = "check"
+
+[[fact]]
+id = "rage_speed_favorite_target_troops"
+th = 7
+claim = "Troops with a favorite target (giants, goblins) get half the speed boost."
+source = "wiki Rage_Spell/Home_Village (revision 626432, read 2026-12-17): units that preferentially target buildings gain only half of the speed boost; reference/mechanics.md SPELL-11"
+scenario = "rage_speed_added"
+args = { troop = "giant" }
+expect = 10
+tolerance = 0.001
+status = "check"
+
+[[fact]]
+id = "rage_speed_on_hero"
+th = 7
+claim = "A hero gets half the speed boost."
+source = "wiki Rage_Spell/Home_Village (revision 626432, read 2026-12-17)"
+scenario = "rage_speed_added"
+args = { troop = "barbarian_king" }
+expect = 10
+tolerance = 0.001
+status = "check"
+
+[[fact]]
+id = "rage_lasts_18_s"
+th = 7
+claim = "The effect lasts 18 seconds."
+source = "wiki Rage_Spell/Home_Village (revision 626432, read 2026-12-17): the Rage Spell's effect lasts for 18 seconds"
+scenario = "rage_seconds"
+args = {}
+expect = 18.0
+tolerance = 1.0
+status = "check"
+
+[[fact]]
+id = "healer_rate"
+th = 6
+claim = "A level 1 healer heals 36 hit points a second."
+source = "reference/stats/troops.json healer.levels[0].heal_per_second; wiki Healer (revision 627133, read 2026-12-17)"
+scenario = "healer_rate"
+args = {}
+expect = 36.0
+tolerance = 0.01
+status = "check"
+
+[[fact]]
+id = "healer_rate_on_hero"
+th = 6
+claim = "On a hero: 19 a second."
+source = "reference/stats/troops.json healer.levels[0].heal_per_second_heroes; wiki Healer (revision 627133, read 2026-12-17)"
+scenario = "healer_rate"
+args = { patient = "barbarian_king" }
+expect = 19.0
+tolerance = 0.01
+status = "check"
+
+[[fact]]
+id = "eight_healers_heal_five_times_one"
+th = 6
+claim = "However many healers are on one troop, it gets at most exactly 5 times one healer's healing."
+source = "wiki Healer (revision 627133, read 2026-12-17): the maximum possible healing per second on any troop is exactly 5 times a single Healer's; reference/mechanics.md AIR-6"
+scenario = "healer_rate"
+args = { healers = 8 }
+expect = 180.0
+tolerance = 0.01
+status = "check"
+
+[[fact]]
+id = "three_healers"
+th = 6
+claim = "Three healers: 100 + 100 + 90 percent, 104.4 a second."
+source = "reference/mechanics.md AIR-6 (HEAL_STACK_PERCENT)"
+scenario = "healer_rate"
+args = { healers = 3 }
+expect = 104.4
+tolerance = 0.01
+status = "check"
+
+[[fact]]
+id = "healer_does_not_heal_air"
+th = 6
+claim = "A healer does not heal air troops."
+source = "wiki Healer (revision 627133, read 2026-12-17): Healers do not heal air units; reference/mechanics.md AIR-4"
+scenario = "healer_heals"
+args = { patient = "balloon" }
+expect = 0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "raged_healer"
+th = 7
+claim = "A rage spell increases a healer's healing like damage: 2.3 x 36 = 82.8 a second."
+source = "wiki Healer (revision 627133, read 2026-12-17): Rage Spells increase the Healer's healing, just like any other troop's damage; wiki Rage_Spell/Home_Village (revision 626432, read 2026-12-17)"
+scenario = "healer_rate"
+args = { rage = true }
+expect = 82.8
+tolerance = 0.01
+status = "check"
+
+[[fact]]
+id = "giants_ignore_defending_troops"
+th = 3
+claim = "Giants ignore clan castle troops while a defense still stands."
+source = "wiki Giant (text read 2026-12-15): Giants ignore defensive troops and heroes as long as there is a visible defensive building; reference/mechanics.md TGT-5"
+scenario = "giant_ignores_defenders"
+args = {}
+expect = 1
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "clan_castle_radius_inside"
+th = 3
+claim = "Clan castle troops come out when an enemy is within 12 tiles."
+source = "wiki Clan_Castle (text read 2026-12-15): enemy troops within a 12-tile radius; reference/stats/buildings.json clan_castle.trigger_radius"
+scenario = "castle_releases"
+args = { distance = 11.8 }
+expect = 1
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "clan_castle_radius_outside"
+th = 3
+claim = "At 12.2 tiles they stay in."
+source = "reference/stats/buildings.json clan_castle.trigger_radius = 12"
+scenario = "castle_releases"
+args = { distance = 12.2 }
+expect = 0
+tolerance = 0
+status = "info"
+note = "reference/mechanics.md CC-1 is marked unsure: the game data says 13 and the 2017 logic measured from a corner of the castle."
+
+[[fact]]
+id = "castle_troops_that_cannot_hit_stay_in"
+th = 7
+claim = "With a balloon and a minion in the castle and a dragon attacking, only the minion comes out."
+source = "wiki Clan_Castle (text read 2026-12-15): if there is a Balloon and a Minion in the castle while a Dragon is deployed, only the Minion appears"
+scenario = "castle_keeps_ground_only_troops_in"
+args = {}
+expect = 1
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "goblin_goes_for_resources_first"
+th = 2
+claim = "A goblin passes a nearer builder's hut for a gold mine: builder's huts are not resource buildings to him."
+source = "wiki Goblin (text read 2026-12-15): Goblins do not consider Builder's Huts a resource building"
+scenario = "goblin_first_target"
+args = {}
+expect = 1
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "defense_seekers_ignore_hidden_tesla"
+th = 7
+claim = "Troops that go for defenses do not go for a hidden tesla, even with every other defense destroyed."
+source = "wiki Hidden_Tesla/Home_Village (revision 626599, read 2026-12-17): defense-targeting troops will not target a Tesla until it is revealed"
+scenario = "giant_ignores_hidden_tesla"
+args = {}
+expect = 1
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "tesla_hidden_at_50_percent"
+th = 7
+claim = "With exactly half of the base destroyed a tesla nobody came near is still hidden."
+source = "wiki Hidden_Tesla/Home_Village (revision 626599, read 2026-12-17): appears when 51% of the base is destroyed"
+scenario = "tesla_shows_at"
+args = { destroyed = 10, total = 20 }
+expect = 0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "tesla_shows_at_51_percent"
+th = 7
+claim = "At 55 percent (the next step for 20 buildings) it has shown itself."
+source = "wiki Hidden_Tesla/Home_Village (revision 626599, read 2026-12-17); reference/mechanics.md DEF-13"
+scenario = "tesla_shows_at"
+args = { destroyed = 11, total = 20 }
+expect = 1
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "tesla_wakes_inside_6"
+th = 7
+claim = "A troop 5.9 tiles from a hidden tesla wakes it (trigger radius 6)."
+source = "wiki Hidden_Tesla/Home_Village (revision 626599, read 2026-12-17): a six tile trigger radius; reference/stats/defenses.json hidden_tesla.trigger_range"
+scenario = "tesla_wakes"
+args = { distance = 5.9 }
+expect = 1
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "tesla_sleeps_outside_6"
+th = 7
+claim = "A troop 6.1 tiles away does not."
+source = "wiki Hidden_Tesla/Home_Village (revision 626599, read 2026-12-17)"
+scenario = "tesla_wakes"
+args = { distance = 6.1 }
+expect = 0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "air_troop_wakes_tesla"
+th = 7
+claim = "An air unit wakes it too."
+source = "wiki Hidden_Tesla/Home_Village (revision 626599, read 2026-12-17): when a ground or air unit gets close"
+scenario = "tesla_wakes"
+args = { distance = 5.9, troop = "balloon" }
+expect = 1
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "tesla_makes_no_red_zone"
+th = 7
+claim = "A troop can be dropped right on a hidden tesla that stands in the open."
+source = "wiki Hidden_Tesla/Home_Village (revision 626599, read 2026-12-17): Hidden Teslas do not expand the no-spawn zone; reference/mechanics.md MAP-6"
+scenario = "tesla_red_zone"
+args = {}
+expect = 1
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "red_zone_one_tile"
+th = 1
+claim = "Troops cannot be dropped on the tile next to a building."
+source = "wiki Walls/Home_Village (text read 2026-12-15); reference/mechanics.md MAP-3"
+scenario = "red_zone"
+args = { gap = 1 }
+expect = 0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "red_zone_two_tiles"
+th = 1
+claim = "Two tiles away they can."
+source = "reference/mechanics.md MAP-3"
+scenario = "red_zone"
+args = { gap = 2 }
+expect = 1
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "hog_rider_breaks_no_walls"
+th = 7
+claim = "A hog rider jumps walls: he destroys a walled-in cannon without touching the wall."
+source = "wiki Hog_Rider (revision 627011, read 2026-12-17): the ability to jump over enemy Walls; reference/mechanics.md PATH-10"
+scenario = "hog_walls_destroyed"
+args = {}
+expect = 0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "dragon_takes_nearer_defender"
+th = 7
+claim = "A dragon attacks a defending ground troop that is its closest target, although that troop cannot hit back."
+source = "wiki Dragon (revision 626977, read 2026-12-17): Dragons attack Clan Castle troops that cannot target air if these are the closest target; reference/mechanics.md TGT-5"
+scenario = "dragon_takes_defender"
+args = {}
+expect = 1
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "air_sweeper_push"
+th = 6
+claim = "A level 1 air sweeper pushes air troops back 1.6 tiles."
+source = "wiki Air_Sweeper (revision 626043, read 2026-12-17) table Push Strength; reference/stats/defenses.json air_sweeper.levels[0]"
+scenario = "sweeper_push"
+args = { distance = 5.0 }
+expect = 1.6
+tolerance = 0.001
+status = "check"
+
+[[fact]]
+id = "air_sweeper_3_push"
+th = 7
+claim = "Level 3: 2.4 tiles."
+source = "wiki Air_Sweeper (revision 626043, read 2026-12-17) table Push Strength"
+scenario = "sweeper_push"
+args = { distance = 5.0, level = 3 }
+expect = 2.4
+tolerance = 0.001
+status = "check"
+
+[[fact]]
+id = "air_sweeper_blind_spot"
+th = 6
+claim = "A balloon right above the sweeper (inside its 1 tile blind spot) is not pushed when it is alone."
+source = "wiki Air_Sweeper (revision 626043, read 2026-12-17): a Balloon attacking directly above the Air Sweeper won't be pushed back"
+scenario = "sweeper_push"
+args = { distance = 0.5 }
+expect = 0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "air_sweeper_blind_spot_with_another_target"
+th = 6
+claim = "With another air troop in range the blast also hits one in the blind spot."
+source = "wiki Air_Sweeper (revision 626043, read 2026-12-17): if another air troop is in range, the air burst can still hit troops in the blind spot"
+scenario = "sweeper_push"
+args = { distance = 0.5, other = 5.0 }
+expect = 1.6
+tolerance = 0.001
+status = "check"
+
+[[fact]]
+id = "one_star_at_50_percent"
+th = 1
+claim = "Half of the buildings destroyed is one star."
+source = "wiki Multiplayer_Battles (text read 2026-12-15); reference/mechanics.md SCORE-1 to SCORE-3"
+scenario = "stars_for"
+args = { destroyed = 10, total = 20 }
+expect = 1
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "no_star_below_50_percent"
+th = 1
+claim = "45 percent is none."
+source = "wiki Multiplayer_Battles (text read 2026-12-15); reference/mechanics.md SCORE-1 to SCORE-3"
+scenario = "stars_for"
+args = { destroyed = 9, total = 20 }
+expect = 0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "town_hall_star"
+th = 1
+claim = "The town hall alone is one star."
+source = "wiki Multiplayer_Battles (text read 2026-12-15); reference/mechanics.md SCORE-1 to SCORE-3"
+scenario = "stars_for"
+args = { destroyed = 1, total = 20, town_hall = true }
+expect = 1
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "three_stars"
+th = 1
+claim = "Everything destroyed is three stars."
+source = "wiki Multiplayer_Battles (text read 2026-12-15); reference/mechanics.md SCORE-1 to SCORE-3"
+scenario = "stars_for"
+args = { destroyed = 20, total = 20, town_hall = true }
+expect = 3
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "battle_lasts_3_minutes"
+th = 1
+claim = "A battle lasts 3 minutes."
+source = "wiki Multiplayer_Battles (text read 2026-12-15); reference/stats/constants.json"
+scenario = "battle_seconds"
+args = {}
+expect = 180.0
+tolerance = 0.01
+status = "check"

@@ -6,13 +6,17 @@
 # stun           seconds a struck defense stops and drops its target
 # levels[].lab   laboratory level needed for that spell level
 #
-# effect         lightning | heal | rage
+# effect         lightning | heal | rage | poison | quake
+# dark_spell_factory   dark spell factory level that unlocks a dark spell
+#                (instead of spell_factory)
+# levels[].radius      a radius that grows with the level (instead of radius)
 # boost_time     rage: seconds a pulse's boost lasts (so it lingers after leaving)
-# levels[].damage_percent / speed_increase   rage: damage of a boosted troop in
-#                percent of normal, and what is added to its speed number
+# levels[].damage_percent / speed_increase   rage: how much more damage a boosted
+#                troop does, in percent of its normal damage (130 = 2.3 times the
+#                damage), and what is added to its speed number
 # pulses, pulse_interval   a lasting spell acts `pulses` times, the first at once,
 #                then every `pulse_interval` seconds
-# hero_percent   share of a healing a hero gets
+# hero_percent   share of a healing, or of both boosts of a rage, a hero gets
 # levels[].heal  hit points per pulse to every troop of the attacker in the radius
 #
 # Lightning (since the June 2020 rework): one bolt, full damage at once to every
@@ -30,6 +34,8 @@ levels = [
   { damage = 180, lab = 1 },
   { damage = 210, lab = 2 },
   { damage = 240, lab = 3 },
+  { damage = 270, lab = 6 },
+  { damage = 320, lab = 7 },
 ]
 
 
@@ -46,6 +52,8 @@ levels = [
   { heal = 20, lab = 2 },
   { heal = 25, lab = 4 },
   { heal = 30, lab = 5 },
+  { heal = 35, lab = 6 },
+  { heal = 40, lab = 7 },
 ]
 
 [rage_spell]
@@ -56,9 +64,113 @@ radius = 5.0
 pulses = 60
 pulse_interval = 0.3
 boost_time = 1.0
+hero_percent = 50
 levels = [
   { damage_percent = 130, speed_increase = 20, lab = 0 },
   { damage_percent = 140, speed_increase = 22, lab = 3 },
   { damage_percent = 150, speed_increase = 24, lab = 4 },
   { damage_percent = 160, speed_increase = 26, lab = 5 },
+  { damage_percent = 170, speed_increase = 28, lab = 6 },
+]
+
+# SPELL-7 [likely]. Town hall 8, dark spell. Only defending units (clan castle
+# troops, heroes, skeletons) are touched, never buildings. Each pulse adds
+# pulse_interval to how long a unit has been in poison (several poisons add up
+# faster) and sets its damage per second to max_dps x that time / ramp_seconds,
+# capped at max_dps (heroes take hero_percent of it). It keeps hurting for
+# linger seconds after the unit was last in a cloud. While it does, the unit
+# moves speed_decrease percent slower and waits attack_rate_decrease percent
+# longer between hits. ramp_seconds and hero_percent are UNVERIFIED knobs: the
+# wiki (Poison_Spell, revision 626766) says only that the damage "slowly ramps
+# up" and that heroes take "much less damage".
+[poison_spell]
+housing = 1
+dark_spell_factory = 1
+effect = "poison"
+radius = 4.0
+pulses = 41
+pulse_interval = 0.4
+linger = 6.0
+ramp_seconds = 4.0
+hero_percent = 50
+levels = [
+  { max_dps = 90, speed_decrease = 26, attack_rate_decrease = 35, lab = 0 },
+  { max_dps = 115, speed_decrease = 30, attack_rate_decrease = 40, lab = 6 },
+  { max_dps = 145, speed_decrease = 34, attack_rate_decrease = 45, lab = 7 },
+]
+
+# SPELL-8 [likely]. Town hall 8, dark spell. Five pulses 0.4 s apart; together
+# they take damage_percent of the MAXIMUM hit points of every building and wall
+# piece in the radius (not storages: quake_immune in buildings.toml; not a
+# hidden tesla that is still underground). The n-th earthquake to reach a
+# building does 1 / (2n - 1) of that; on a wall piece it does 1 / n of it plus
+# 5 (n - 1)^2 percent of the piece's hit points, so four always break a wall
+# (wiki Earthquake_Spell, revision 626760). No damage to units below level 6.
+[earthquake_spell]
+housing = 1
+dark_spell_factory = 2
+effect = "quake"
+pulses = 5
+pulse_interval = 0.4
+radius = 3.5
+levels = [
+  { damage_percent = 14.5, radius = 3.5, lab = 0 },
+  { damage_percent = 17, radius = 3.8, lab = 6 },
+  { damage_percent = 21, radius = 4.1, lab = 7 },
+]
+
+# Town hall 9 (SPELL-4, PATH-9). While it lasts, ground troops cross the wall
+# pieces inside it as if they were open ground (no wall cost, nothing to break).
+[jump_spell]
+housing = 2
+spell_factory = 4
+effect = "jump"
+radius = 3.5
+levels = [
+  { duration = 20, lab = 0 },
+  { duration = 40, lab = 5 },
+]
+
+# Town hall 9 (SPELL-5). Defenses and the base's units inside it when it is
+# cast stop for `freeze` seconds. A hidden tesla that has not shown itself is
+# not frozen.
+[freeze_spell]
+housing = 1
+spell_factory = 4
+effect = "freeze"
+radius = 3.5
+levels = [
+  { freeze = 2.5, lab = 0 },
+  { freeze = 3.0, lab = 7 },
+]
+
+# Town hall 9 (SPELL-9). Like rage without the damage: pulses refresh a speed
+# boost of `speed_increase` (shown-speed scale) for `boost_time`; heroes and
+# troops with a favorite target get half (wiki Haste_Spell, revision 626761).
+# The pulse interval and boost time are rage's (assumed); `duration` per level.
+[haste_spell]
+housing = 1
+dark_spell_factory = 3
+effect = "haste"
+radius = 4.0
+pulse_interval = 0.3
+boost_time = 1.0
+hero_percent = 50
+levels = [
+  { speed_increase = 28, duration = 10, lab = 0 },
+  { speed_increase = 34, duration = 15, lab = 7 },
+]
+
+# Town hall 9 (SPELL-10). `count` skeletons (spell_skeleton in troops.toml) come
+# out one after another over `spawn_time` seconds, on open tiles inside the
+# radius; on walls and buildings none can.
+[skeleton_spell]
+housing = 1
+dark_spell_factory = 4
+effect = "skeletons"
+radius = 3.5
+summons = "spell_skeleton"
+spawn_time = 12.0
+levels = [
+  { count = 12, lab = 0 },
 ]

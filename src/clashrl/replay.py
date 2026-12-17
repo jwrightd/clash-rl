@@ -9,23 +9,45 @@ replays of a sim without that feature, still load):
 
     {"label", "seed", "result": {"destruction", "stars", "th_destroyed", "time"},
      "static": {"map_size", "tick", "troop_types": [name], "army": {name: n},
+                "ring": tiles of deploy ring around the map,                     optional
                 "troop_info": {name: {"flying", "range", "housing", "splash",
-                                      "death_radius", "suicide"}},
-                "spell_info": {name: {"radius", "housing", "stun", "damage"}},   optional
+                                      "death_radius", "suicide",
+                                      "hero", "heal", "heal_radius", "jumps"}},  the last four optional
+                "spell_info": {name: {"radius", "housing", "stun", "damage",     optional
+                                      "effect", "duration", "interval"}},
                 "buildings": [{"id", "name", "category", "x", "y", "size",
                                "level", "range", "min_range", "splash",
-                               "air", "ground"}],
+                               "air", "ground",
+                               # optional, only on the buildings they apply to:
+                               "hidden": true           not visible until it reveals itself
+                               "trigger_radius"         what makes it reveal / send troops out
+                               "facing", "cone", "gust_arc", "push"   an air sweeper: where it
+                                                        points (radians, 0 = +x, pi/2 = +y), how
+                                                        far it can turn in all and how wide one
+                                                        gust is (degrees), how far it pushes
+                               "garrison": [[troop, level]]   defending troops inside at the start
+                               }],
                 "traps": [{"id", "name", "x", "y", "level", "trigger_radius",   optional
-                           "splash", "delay", "speed", "air", "ground"}],
+                           "splash", "delay", "speed", "air", "ground",
+                           "size", "min_housing"}],                              the last two optional
                 "projectiles": bool},      optional: the sim reported shots in flight
-     "deploys": [{"frame", "t", "troop", "x", "y", "id"}          a troop, or
+     "deploys": [{"frame", "t", "troop", "x", "y", "id"}          a troop (or hero), or
                  {"frame", "t", "troop", "x", "y", "spell": true, "level", "radius"}],
      "spells": [{"frame", "t", "name", "level", "x", "y", "radius",             optional
-                 "stun", "stunned": [building id]}],
+                 "stun", "stunned": [building id],
+                 "effect", "duration"}],             a lasting spell: seconds it keeps acting
+     "abilities": [{"frame", "t", "hero", "id", "x", "y", "auto"}],             optional: a hero's
+                                                     ability went off (auto: as he fell)
+     "summons": [{"frame", "t", "troop", "x", "y", "id", "n"}],                 optional: troops an
+                                                     ability brought in (ids id .. id + n - 1)
+     "defenders": [{"frame", "t", "troop", "level", "id", "x", "y", "home",     optional: the base's
+                    "hero"}],                        own units, when each came out (home =
+                                                     building id of its castle or hero hall)
      "frames": [{"t", "d": destruction, "s": stars,
                  "b":  [[building id, hp fraction]]      only the ones that changed
                  "tr": [[id, type index, x, y, hp fraction, target id, wall id, flags]]
-                                                         flags: 1 = flying
+                                                         flags: 1 = flying, 2 = boosted (rage),
+                                                         4 = summoned by a hero
                  "sh": [[defense id, troop id]]          who each defense aims at
                  "fd": [[defense id, troop id, x, y]]    defense shots this tick
                  "ft": [[troop id, building id, x, y, exploded]]  troop hits this tick
@@ -43,17 +65,34 @@ replays of a sim without that feature, still load):
                                                          shots in flight (kind = name of
                                                          what fired it; the start is
                                                          there only when the sim says)
+                 "df": [[id, type index, x, y, hp fraction, troop id, flags]]
+                                                         the base's units on the field and
+                                                         the troop each is after (-1 = none);
+                                                         flags as in "tr"
+                 "dk": [[defender id, x, y]]             defending units that died this tick
+                 "tf": [[troop id, defender id]]         troops that are after a defending unit
+                 "uh": [[side, from id, to id, x, y, to x, to y]]
+                                                         unit hits unit this tick: side 0 =
+                                                         a troop hits a defender, 1 = the
+                                                         other way round
+                 "hl": [[healer id, patient id, state]]  0 = on her way, 1 = healing,
+                                                         2 = a pulse landed this tick
+                 "gu": [[air sweeper id, direction]]     gusts blown this tick (radians)
+                 "rv": [building id]                     hidden buildings that showed themselves
                 }]}
 
 A trap is hidden until something sets it off, so the viewer only shows the
-ones a frame has revealed unless asked to show all of them. Spells never
-become troops: they are listed in "spells" and also in "deploys" (marked
-"spell"), in the order things were dropped.
+ones a frame has revealed unless asked to show all of them; a hidden building
+(the hidden tesla) is treated the same way. Spells never become troops: they
+are listed in "spells" and also in "deploys" (marked "spell"), in the order
+things were dropped. Troops a hero's ability summons are in "summons", not in
+"deploys".
 
 The recorder only relies on the long-standing parts of the sim (World.buildings /
 troops / time / destruction / stars and the basic Building and Troop fields);
-everything else (traps, spells, flying, stun, projectiles) is read with a
-default, so a sim with or without those features can be recorded.
+everything else (traps, spells, flying, stun, projectiles, heroes, defenders,
+healing, gusts, hidden buildings) is read with a default, so a sim with or
+without those features can be recorded.
 
 Two ways to record:
 
@@ -64,6 +103,11 @@ Two ways to record:
     replay = rec.replay(label)
 
     write_viewer([replay, ...], "renders/replay.html")
+
+On disk the viewer page carries each replay packed (`pack_replay`): the same
+data with every frame written as its difference from the frame before, which
+is two to four times smaller. `unpack_replay` gives the replay back exactly;
+the page unpacks when it loads. A replay that is not packed is read as it is.
 """
 
 from __future__ import annotations
@@ -77,12 +121,15 @@ DATA_PLACEHOLDER = "/*__REPLAY_DATA__*/null"
 
 _FLYING_FLAGS = ("flying", "is_flying", "is_air", "air", "flies")
 
-# Troop row flags ("tr") and death flags ("dd").
-FLAG_FLYING = 1
+# Unit row flags ("tr", "df") and death flags ("dd").
+FLAG_FLYING, FLAG_BOOSTED, FLAG_SUMMONED = 1, 2, 4
 DEATH_EJECTED, DEATH_EXPLODED = 1, 2
 # Trap states as stored in "tp".
 TRAP_ARMED, TRAP_TRIGGERED, TRAP_SPENT = 0, 1, 2
 _TRAP_STATES = {"armed": TRAP_ARMED, "triggered": TRAP_TRIGGERED, "spent": TRAP_SPENT}
+# What a healer is doing ("hl"), and who hit whom ("uh").
+HEAL_MOVING, HEAL_ON, HEAL_PULSE = 0, 1, 2
+HIT_DEFENDER, HIT_TROOP = 0, 1
 
 
 def _is_building(obj) -> bool:
@@ -92,6 +139,11 @@ def _is_building(obj) -> bool:
 
 def _building_id(obj) -> int:
     return int(obj.id) if _is_building(obj) else -1
+
+
+def _unit_id(obj) -> int:
+    """Id of a unit (a troop or a defender), -1 for anything else."""
+    return int(obj.id) if obj is not None and hasattr(obj, "id") and not _is_building(obj) else -1
 
 
 def _alive(obj) -> bool:
@@ -125,6 +177,22 @@ def _troop_flies(t) -> bool:
     return bool(own) if own is not None else _flying(t.stats)
 
 
+def _unit_flags(t) -> int:
+    flags = FLAG_FLYING if _troop_flies(t) else 0
+    if _num(t, "damage_mult", 1.0) > 1.0 or _num(t, "speed_add") > 0.0:
+        flags |= FLAG_BOOSTED
+    if getattr(t, "summoned", False):
+        flags |= FLAG_SUMMONED
+    return flags
+
+
+def _hit_now(unit, w) -> bool:
+    """Did this unit land a hit (or a healing pulse) on this tick? The sim puts
+    the cooldown back to exactly attack_speed on the tick something attacks."""
+    speed = _num(unit.stats, "attack_speed")
+    return speed > 0 and getattr(unit, "cooldown", None) == speed and w.time > 0
+
+
 def _trap_state(trap) -> int:
     state = getattr(trap, "state", None)
     if state in _TRAP_STATES:
@@ -132,6 +200,13 @@ def _trap_state(trap) -> int:
     if isinstance(state, int) and not isinstance(state, bool) and 0 <= state <= 2:
         return state
     return TRAP_ARMED if getattr(trap, "armed", True) else TRAP_SPENT
+
+
+def _trap_rest(trap) -> tuple[float, float]:
+    """Where a trap sits until it is set off: the middle of its footprint
+    (a giant bomb covers 2x2 tiles, so that is not always x + 0.5)."""
+    half = (_num(getattr(trap, "stats", None), "size", 1.0) or 1.0) / 2
+    return _r2(_num(trap, "cx", _num(trap, "x") + half)), _r2(_num(trap, "cy", _num(trap, "y") + half))
 
 
 def _traps(w) -> list:
@@ -149,37 +224,86 @@ def _spell_info(name: str, level: int = 1) -> dict | None:
         sp = stats.spell(name, level)
     except Exception:
         return None
-    return {"radius": _num(sp, "radius"), "housing": _num(sp, "housing", 1.0),
+    info = {"radius": _num(sp, "radius"), "housing": _num(sp, "housing", 1.0),
             "stun": _num(sp, "stun"), "damage": _num(sp, "damage"), "level": int(_num(sp, "level", level))}
+    effect = getattr(sp, "effect", None)
+    if isinstance(effect, str) and effect:
+        info["effect"] = effect
+    if _num(sp, "duration") > 0:
+        info["duration"] = round(_num(sp, "duration"), 2)
+        info["interval"] = round(_num(sp, "pulse_interval"), 3)
+    return info
 
 
-def _static(w, troop_types: list[str] | None = None, troop_info: dict | None = None) -> dict:
-    from .world import MAP_SIZE, TICK
+def _garrison(b) -> list:
+    """[[troop, level]] of the defending troops still inside a building."""
+    out = []
+    for st in getattr(b, "garrison", None) or ():
+        name = getattr(st, "name", None)
+        if name:
+            out.append([str(name), int(_num(st, "level", 1))])
+    return out
+
+
+def _initial(w) -> dict:
+    """What a replay has to remember from before the attack, because the
+    attack changes it: which buildings are hidden and who waits in the castles."""
+    hidden, garrison = set(), {}
+    for b in w.buildings:
+        if getattr(b, "hidden", False):
+            hidden.add(b.id)
+        inside = _garrison(b)
+        if inside:
+            garrison[b.id] = inside
+    return {"hidden": hidden, "garrison": garrison}
+
+
+def _static(w, troop_types: list[str] | None = None, troop_info: dict | None = None,
+            initial: dict | None = None) -> dict:
+    from . import world as world_module
 
     if troop_types is None:
         troop_types = _env_troop_types()
+    if initial is None:
+        initial = _initial(w)
 
     buildings = []
     for b in w.buildings:
         st = b.stats
-        buildings.append({
+        row = {
             "id": b.id, "name": st.name, "category": getattr(st, "category", "other"),
             "x": b.x, "y": b.y, "size": int(getattr(st, "size", 1)),
             "level": int(getattr(st, "level", 1)),
             "range": _num(st, "range"), "min_range": _num(st, "min_range"),
             "splash": _num(st, "splash_radius"),
             "air": bool(getattr(st, "hits_air", False)), "ground": bool(getattr(st, "hits_ground", True)),
-        })
+        }
+        # Only on the buildings they mean something for.
+        if b.id in initial["hidden"]:
+            row["hidden"] = True
+        if _num(st, "trigger_radius") > 0:
+            row["trigger_radius"] = _num(st, "trigger_radius")
+        if _num(st, "push") > 0:
+            row.update(facing=round(_num(b, "facing"), 4), cone=_num(st, "cone"),
+                       gust_arc=_num(st, "gust_arc"), push=_num(st, "push"))
+        if b.id in initial["garrison"]:
+            row["garrison"] = initial["garrison"][b.id]
+        buildings.append(row)
     traps = []
     for i, trap in enumerate(_traps(w)):
         st = trap.stats
-        traps.append({
+        row = {
             "id": i, "name": st.name, "x": int(trap.x), "y": int(trap.y),
             "level": int(getattr(st, "level", 1)),
             "trigger_radius": _num(st, "trigger_radius"), "splash": _num(st, "splash_radius"),
             "delay": _num(st, "delay"), "speed": _num(st, "speed"),
             "air": bool(getattr(st, "hits_air", False)), "ground": bool(getattr(st, "hits_ground", True)),
-        })
+        }
+        if int(_num(st, "size", 1)) != 1:
+            row["size"] = int(_num(st, "size", 1))
+        if _num(st, "min_housing") > 0:
+            row["min_housing"] = int(_num(st, "min_housing"))
+        traps.append(row)
     army = getattr(w, "army_total", None)
     if not isinstance(army, dict):
         # Fall back to what was actually deployed.
@@ -193,9 +317,9 @@ def _static(w, troop_types: list[str] | None = None, troop_info: dict | None = N
         info = _spell_info(str(name), levels.get(name, 1))
         if info is not None:
             spell_info[str(name)] = info
-    return {
-        "map_size": MAP_SIZE,
-        "tick": TICK,
+    out = {
+        "map_size": world_module.MAP_SIZE,
+        "tick": world_module.TICK,
         "troop_types": list(troop_types),
         "troop_info": troop_info or {},
         "spell_info": spell_info,
@@ -203,6 +327,10 @@ def _static(w, troop_types: list[str] | None = None, troop_info: dict | None = N
         "traps": traps,
         "army": {str(k): int(v) for k, v in army.items()},
     }
+    ring = getattr(world_module, "RING", 0)
+    if isinstance(ring, int) and ring > 0:
+        out["ring"] = ring
+    return out
 
 
 def _projectile_start(p) -> list[float]:
@@ -224,6 +352,9 @@ class Recorder:
         self.frames: list[dict] = []
         self.deploys: list[dict] = []
         self.spells: list[dict] = []
+        self.abilities: list[dict] = []     # hero abilities going off
+        self.summons: list[dict] = []       # troops those abilities brought in
+        self.defenders: list[dict] = []     # the base's own units, as they come out
         # Type names by index. Starts from the env's list (so indices match
         # older replays) and grows when the sim fields a troop it did not list.
         self.troop_types: list[str] = list(_env_troop_types() if troop_types is None else troop_types)
@@ -231,9 +362,17 @@ class Recorder:
         self._hp: dict[int, float] = {}
         self._n_troops = 0
         self._n_spells = 0
+        self._n_abilities = 0
+        self._n_defenders = 0
+        self._n_gusts = 0
         self._exploded: set[int] = set()
         self._dead: set[int] = set()
+        self._dead_defenders: set[int] = set()
         self._trap: dict[int, tuple] = {}
+        # Taken now: by the end of the attack the castles are empty and the
+        # hidden buildings have shown themselves.
+        self._initial = _initial(w)
+        self._still_hidden = {b.id: b for b in w.buildings if b.id in self._initial["hidden"]}
         # Shots in flight: id(sim object) -> (our id, the object). Holding the
         # object keeps its id() from being reused while it is listed.
         self._shots: dict[int, tuple[int, object]] = {}
@@ -247,13 +386,54 @@ class Recorder:
         if name not in self.troop_info:
             st = t.stats
             dies_with_a_bang = _num(st, "death_damage") > 0
-            self.troop_info[name] = {
+            info = {
                 "flying": _flying(st), "range": _num(st, "range"), "housing": _num(st, "housing", 1.0),
                 "splash": _num(st, "splash_radius"),
                 "death_radius": _num(st, "death_radius") if dies_with_a_bang else 0.0,
                 "suicide": bool(getattr(st, "suicide", False)),
             }
+            if getattr(st, "hero", False):
+                info["hero"] = True
+            if _num(st, "heal") > 0:
+                info["heal"] = round(_num(st, "heal"), 1)
+                info["heal_radius"] = _num(st, "splash_radius")
+            if getattr(st, "jumps", False):
+                info["jumps"] = True
+            self.troop_info[name] = info
         return self.troop_types.index(name)
+
+    def _new_troops(self, w) -> None:
+        """Troops that appeared since the last frame: dropped by the attacker
+        (deploy events) or brought in by a hero's ability (summons)."""
+        frame = len(self.frames)
+        for t in w.troops[self._n_troops:]:
+            self._type_index(t)
+            when = round(_num(t, "deployed_at", w.time), 1)
+            if getattr(t, "summoned", False):
+                last = self.summons[-1] if self.summons else None
+                if last and last["frame"] == frame and last["troop"] == t.stats.name and last["id"] + last["n"] == t.id:
+                    last["n"] += 1
+                else:
+                    self.summons.append({"frame": frame, "t": when, "troop": t.stats.name,
+                                         "x": _r2(t.x), "y": _r2(t.y), "id": int(t.id), "n": 1})
+                continue
+            self.deploys.append({
+                "frame": frame, "t": when, "troop": t.stats.name, "x": _r2(t.x), "y": _r2(t.y), "id": int(t.id),
+            })
+        self._n_troops = len(w.troops)
+
+    def _new_abilities(self, w) -> None:
+        used = getattr(w, "abilities_used", None) or ()
+        for item in used[self._n_abilities:]:
+            name, when = str(item[0]), float(item[1]) if len(item) > 1 else float(w.time)
+            hero = next((t for t in reversed(w.troops)
+                         if t.stats.name == name and not getattr(t, "summoned", False)), None)
+            entry = {"frame": len(self.frames), "t": round(when, 1), "hero": name,
+                     "id": int(hero.id) if hero is not None else -1,
+                     "x": _r2(hero.x) if hero is not None else 0.0, "y": _r2(hero.y) if hero is not None else 0.0,
+                     "auto": hero is not None and not _alive(hero)}
+            self.abilities.append(entry)
+        self._n_abilities = len(used)
 
     def _new_spells(self, w) -> None:
         """Spells cast since the last frame. They never show up in w.troops."""
@@ -273,16 +453,24 @@ class Recorder:
                     st = b.stats
                     if not (getattr(st, "is_defense", False) and _alive(b)) or getattr(st, "lightning_immune", False):
                         continue
+                    if getattr(b, "hidden", False):
+                        continue
                     size = int(getattr(st, "size", 1))
                     dx = max(b.x - x, 0.0, x - (b.x + size))
                     dy = max(b.y - y, 0.0, y - (b.y + size))
                     if dx * dx + dy * dy <= radius * radius:
                         stunned.append(int(b.id))
             frame = len(self.frames)
-            self.spells.append({
+            entry = {
                 "frame": frame, "t": when, "name": name, "level": level,
                 "x": _r2(x), "y": _r2(y), "radius": radius, "stun": stun, "stunned": stunned,
-            })
+            }
+            if info.get("effect"):
+                entry["effect"] = info["effect"]
+            duration = _num(sp, "duration", info.get("duration", 0.0))
+            if duration > 0:
+                entry["duration"] = round(duration, 2)
+            self.spells.append(entry)
             self.deploys.append({
                 "frame": frame, "t": when, "troop": name, "x": _r2(x), "y": _r2(y),
                 "spell": True, "level": level, "radius": radius,
@@ -293,11 +481,12 @@ class Recorder:
         changed = []
         for i, trap in enumerate(_traps(w)):
             state = _trap_state(trap)
-            px = _r2(_num(trap, "px", _num(trap, "x") + 0.5))
-            py = _r2(_num(trap, "py", _num(trap, "y") + 0.5))
-            # A trap nothing has been recorded for yet is armed, on its own tile.
+            rest = _trap_rest(trap)
+            px = _r2(_num(trap, "px", rest[0]))
+            py = _r2(_num(trap, "py", rest[1]))
+            # A trap nothing has been recorded for yet is armed, where it rests.
             key = (state, px, py)
-            if key == self._trap.get(i, (TRAP_ARMED, _num(trap, "x") + 0.5, _num(trap, "y") + 0.5)):
+            if key == self._trap.get(i, (TRAP_ARMED, *rest)):
                 continue
             self._trap[i] = key
             at = getattr(trap, "triggered_at", None)
@@ -324,16 +513,37 @@ class Recorder:
         self._shots = seen
         return rows
 
+    def _defenders(self, w) -> tuple[list, list, list]:
+        """(rows of the base's units on the field, the ones that died this
+        tick, their hits on troops this tick)."""
+        units = getattr(w, "defenders", None) or ()
+        frame = len(self.frames)
+        for d in units[self._n_defenders:]:
+            self._type_index(d)
+            entry = {"frame": frame, "t": round(_num(d, "deployed_at", w.time), 1), "troop": d.stats.name,
+                     "level": int(_num(d.stats, "level", 1)), "id": int(d.id), "x": _r2(d.x), "y": _r2(d.y),
+                     "home": _building_id(getattr(d, "home", None))}
+            if getattr(d.stats, "hero", False):
+                entry["hero"] = True
+            self.defenders.append(entry)
+        self._n_defenders = len(units)
+        rows, died, hits = [], [], []
+        for d in units:
+            if _alive(d):
+                foe = getattr(d, "foe", None)
+                rows.append([int(d.id), self._type_index(d), _r2(d.x), _r2(d.y), _hp_fraction(d),
+                             _unit_id(foe), _unit_flags(d)])
+                if foe is not None and getattr(d, "foe_close", True) and _hit_now(d, w):
+                    hits.append([HIT_TROOP, int(d.id), _unit_id(foe), _r2(d.x), _r2(d.y), _r2(foe.x), _r2(foe.y)])
+            elif d.id not in self._dead_defenders:
+                self._dead_defenders.add(d.id)
+                died.append([int(d.id), _r2(d.x), _r2(d.y)])
+        return rows, died, hits
+
     def __call__(self, w) -> None:
-        # New troops since the last frame are deploy events.
-        for t in w.troops[self._n_troops:]:
-            self._type_index(t)
-            self.deploys.append({
-                "frame": len(self.frames), "t": round(_num(t, "deployed_at", w.time), 1),
-                "troop": t.stats.name, "x": _r2(t.x), "y": _r2(t.y), "id": int(t.id),
-            })
-        self._n_troops = len(w.troops)
+        self._new_troops(w)
         self._new_spells(w)
+        self._new_abilities(w)
 
         # Buildings: only record HP that changed (the viewer accumulates).
         changed = []
@@ -346,9 +556,14 @@ class Recorder:
             stun = _num(b, "stun")
             if stun > 0 and hp > 0:
                 stunned.append([b.id, round(stun, 2)])
+        revealed = [i for i, b in self._still_hidden.items() if not getattr(b, "hidden", False)]
+        for i in revealed:
+            del self._still_hidden[i]
 
         troops = []
         deaths = []
+        foes = []
+        healing = []
         for t in w.troops:
             if _alive(t):
                 troops.append([
@@ -356,8 +571,18 @@ class Recorder:
                     _r2(t.x), _r2(t.y), _hp_fraction(t),
                     _building_id(getattr(t, "target", None)),
                     _building_id(getattr(t, "blocking_wall", None)),
-                    FLAG_FLYING if _troop_flies(t) else 0,
+                    _unit_flags(t),
                 ])
+                foe = getattr(t, "foe", None)
+                if foe is not None and _alive(foe):
+                    foes.append([t.id, _unit_id(foe)])
+                if _num(t.stats, "heal") > 0:
+                    patient = getattr(t, "patient", None)
+                    if patient is not None and _alive(patient):
+                        state = HEAL_MOVING
+                        if getattr(t, "foe_close", False):
+                            state = HEAL_PULSE if _hit_now(t, w) else HEAL_ON
+                        healing.append([t.id, _unit_id(patient), state])
             elif t.id not in self._dead:
                 self._dead.add(t.id)
                 self._type_index(t)
@@ -380,14 +605,16 @@ class Recorder:
                 continue
             if _alive(tgt):
                 shots.append([b.id, tgt.id])
+            if _num(st, "push") > 0:
+                continue          # an air sweeper blows: its gusts are in "gu"
             speed = _num(st, "attack_speed")
             # The shot that kills its target still counts as fired.
             if speed > 0 and getattr(b, "cooldown", None) == speed and w.time > 0:
                 fired.append([b.id, tgt.id, _r2(tgt.x), _r2(tgt.y)])
         hits = []
+        unit_hits = []
         for t in w.troops:
-            speed = _num(t.stats, "attack_speed")
-            if speed <= 0 or getattr(t, "cooldown", None) != speed or w.time == 0:
+            if not _hit_now(t, w):
                 continue
             boom = bool(getattr(t.stats, "suicide", False)) and not _alive(t)
             if boom:
@@ -399,9 +626,20 @@ class Recorder:
                         d[3] |= DEATH_EXPLODED
             elif not _alive(t):
                 continue
+            foe = getattr(t, "foe", None)
+            if foe is not None and hasattr(foe, "x"):
+                # It is fighting a defending unit, not a building.
+                if getattr(t, "foe_close", True):
+                    unit_hits.append([HIT_DEFENDER, t.id, _unit_id(foe), _r2(t.x), _r2(t.y), _r2(foe.x), _r2(foe.y)])
+                continue
             victim = getattr(t, "blocking_wall", None) or getattr(t, "target", None)
             if _is_building(victim):
                 hits.append([t.id, victim.id, _r2(t.x), _r2(t.y), int(boom)])
+
+        defenders, defenders_died, defender_hits = self._defenders(w)
+        gusts = getattr(w, "gusts", None) or ()
+        blown = [[int(g[1]), round(float(g[2]), 3)] for g in gusts[self._n_gusts:]]
+        self._n_gusts = len(gusts)
 
         frame = {
             "t": round(w.time, 1), "b": changed, "tr": troops, "sh": shots,
@@ -409,7 +647,9 @@ class Recorder:
         }
         # Optional records: only present in the frames that have any.
         for key, rows in (("tp", self._trap_changes(w)), ("dd", deaths), ("bs", stunned),
-                          ("pj", self._projectiles(w))):
+                          ("pj", self._projectiles(w)), ("df", defenders), ("dk", defenders_died),
+                          ("tf", foes), ("uh", unit_hits + defender_hits), ("hl", healing),
+                          ("gu", blown), ("rv", revealed)):
             if rows:
                 frame[key] = rows
         self.frames.append(frame)
@@ -422,10 +662,10 @@ class Recorder:
             "th_destroyed": bool(getattr(w, "town_hall_destroyed", False)), "time": float(w.time),
         }
         res.update(result or {})
-        static = _static(w, self.troop_types, self.troop_info)
+        static = _static(w, self.troop_types, self.troop_info, self._initial)
         if self.has_projectiles:
             static["projectiles"] = True
-        return {
+        out = {
             "label": label,
             "seed": seed,
             "static": static,
@@ -434,6 +674,11 @@ class Recorder:
             "spells": self.spells,
             "result": res,
         }
+        # Optional lists: only there when the attack had any.
+        for key, items in (("abilities", self.abilities), ("summons", self.summons), ("defenders", self.defenders)):
+            if items:
+                out[key] = items
+        return out
 
 
 _Recorder = Recorder  # the name it had before it was public
@@ -470,15 +715,180 @@ def record_episode(env, agent, seed: int, label: str) -> dict:
     return rec.replay(label, seed, result)
 
 
-def render_viewer(replays: list[dict]) -> str:
+# ---------------------------------------------------------------- packing
+# A replay written into a page is packed: every frame holds only what differs
+# from the frame before. Nothing is rounded or dropped, so unpacking gives the
+# same replay back. In a packed frame:
+#
+#   "t", "d", "s"       left out when "t" is a tenth of a second after the
+#                       frame before and "d", "s" are unchanged
+#   "b", "fd", "ft"     left out when empty
+#   "sh"                left out when the same as in the frame before
+#   "tr", "df"          only the rows that are new or changed, without the
+#                       trailing values that are -1, -1, 0 ("tr") or -1, 0 ("df")
+#   "tx", "dx"          ids of the "tr" / "df" rows that are gone
+#   "pj"                a shot's kind, splash and start only in its first row
+#
+# The JavaScript half is unpackReplay in web/replay_logic.js.
+
+_ROWS = {"tr": ("tx", 8, (-1, -1, 0)), "df": ("dx", 7, (-1, 0))}
+_ALWAYS = ("t", "d", "s", "b", "tr", "sh", "fd", "ft")
+_PACK_KEYS = {"tx", "dx"}
+
+
+def _next_tenth(t: float) -> float:
+    return (round(t * 10) + 1) / 10
+
+
+def _packable(replay) -> bool:
+    """Can this replay be packed and unpacked without changing it?"""
+    if not isinstance(replay, dict) or replay.get("packed"):
+        return False
+    frames = replay.get("frames")
+    if not isinstance(frames, list):
+        return False
+    for f in frames:
+        if not isinstance(f, dict) or any(k not in f for k in _ALWAYS) or _PACK_KEYS & f.keys():
+            return False
+        for key, (_, width, _) in _ROWS.items():
+            rows = f.get(key)
+            if rows is None:
+                continue
+            if not rows and key not in _ALWAYS:
+                return False              # an empty optional record could not be told from a missing one
+            last = None
+            for row in rows:
+                # Rows of the expected width, in ascending order of id.
+                if len(row) != width or isinstance(row[0], bool) or not isinstance(row[0], int):
+                    return False
+                if last is not None and row[0] <= last:
+                    return False
+                last = row[0]
+        shots = f.get("pj")
+        if shots is not None and (not shots or any(len(row) < 6 for row in shots)):
+            return False
+    return True
+
+
+def _short(v):
+    """A whole number written as an int (1.0 and 1 are the same value in JSON terms)."""
+    return int(v) if isinstance(v, float) and v.is_integer() else v
+
+
+def pack_replay(replay: dict) -> dict:
+    """The replay with its frames packed (see above), marked "packed": 1. A
+    replay that is already packed, or that does not have the usual shape (one
+    written by an older recorder), is returned as it is."""
+    if not _packable(replay):
+        return replay
+    frames = []
+    prev_rows: dict[str, dict] = {key: {} for key in _ROWS}
+    prev_t = prev_d = prev_s = None
+    prev_sh: list = []
+    shots: dict = {}
+    for f in replay["frames"]:
+        g = {}
+        if prev_t is None or _next_tenth(prev_t) != f["t"]:
+            g["t"] = f["t"]
+        if f["d"] != prev_d:
+            g["d"] = f["d"]
+        if f["s"] != prev_s:
+            g["s"] = f["s"]
+        prev_t, prev_d, prev_s = f["t"], f["d"], f["s"]
+        for key in ("b", "fd", "ft"):
+            if f[key]:
+                g[key] = f[key]
+        if f["sh"] != prev_sh:
+            g["sh"] = f["sh"]
+        prev_sh = f["sh"]
+        for key, (gone_key, _, defaults) in _ROWS.items():
+            before, now, changed = prev_rows[key], {}, []
+            for row in f.get(key, ()):
+                now[row[0]] = row
+                if before.get(row[0]) != row:
+                    short = [_short(v) for v in row]
+                    for default in reversed(defaults):
+                        if short[-1] != default:
+                            break
+                        short.pop()
+                    changed.append(short)
+            gone = [i for i in before if i not in now]
+            if changed:
+                g[key] = changed
+            if gone:
+                g[gone_key] = gone
+            prev_rows[key] = now
+        if "pj" in f:
+            rows = []
+            for row in f["pj"]:
+                if shots.get(row[0]) == row[5:]:
+                    rows.append([_short(v) for v in row[:5]])
+                else:
+                    shots[row[0]] = row[5:]
+                    rows.append([_short(v) for v in row])
+            g["pj"] = rows
+        for key, value in f.items():
+            if key not in _ALWAYS and key not in _ROWS and key != "pj":
+                g[key] = value
+        frames.append(g)
+    out = dict(replay)
+    out["frames"] = frames
+    out["packed"] = 1
+    return out
+
+
+def unpack_replay(replay: dict) -> dict:
+    """The inverse of pack_replay. A replay that is not packed is returned as it is.
+    (Rows that did not change are the same list in consecutive frames.)"""
+    if not isinstance(replay, dict) or not replay.get("packed"):
+        return replay
+    frames = []
+    rows_now: dict[str, dict] = {key: {} for key in _ROWS}
+    t = d = s = None
+    sh: list = []
+    shots: dict = {}
+    for g in replay["frames"]:
+        t = g["t"] if "t" in g else _next_tenth(t)
+        d = g.get("d", d)
+        s = g.get("s", s)
+        sh = g.get("sh", sh)
+        f = {"t": t, "d": d, "s": s, "sh": sh, "b": g.get("b", []), "fd": g.get("fd", []), "ft": g.get("ft", [])}
+        for key, (gone_key, width, defaults) in _ROWS.items():
+            cur = rows_now[key]
+            for i in g.get(gone_key, ()):
+                cur.pop(i, None)
+            for row in g.get(key, ()):
+                cur[row[0]] = list(row) + list(defaults[len(row) - width:] if len(row) < width else ())
+            if cur or key in _ALWAYS:
+                f[key] = [cur[i] for i in sorted(cur)]
+        if "pj" in g:
+            rows = []
+            for row in g["pj"]:
+                if len(row) > 5:
+                    shots[row[0]] = row[5:]
+                    rows.append(row)
+                else:
+                    rows.append(list(row) + list(shots.get(row[0], ())))
+            f["pj"] = rows
+        for key, value in g.items():
+            if key not in f and key not in _PACK_KEYS and key not in _ROWS and key != "pj":
+                f[key] = value
+        frames.append(f)
+    out = {k: v for k, v in replay.items() if k != "packed"}
+    out["frames"] = frames
+    return out
+
+
+def render_viewer(replays: list[dict], pack: bool = True) -> str:
     """The viewer page as a string, with the shared drawing code and data inlined."""
     html = VIEWER_TEMPLATE.read_text()
     assert DATA_PLACEHOLDER in html
-    return inline_shared(html).replace(DATA_PLACEHOLDER, embed_json(replays))
+    data = [pack_replay(r) for r in replays] if pack else replays
+    return inline_shared(html).replace(DATA_PLACEHOLDER, embed_json(data))
 
 
-def write_viewer(replays: list[dict], out: str | Path) -> Path:
+def write_viewer(replays: list[dict], out: str | Path, pack: bool = True) -> Path:
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(render_viewer(replays))
+    out.write_text(render_viewer(replays, pack))
     return out

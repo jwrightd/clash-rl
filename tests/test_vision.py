@@ -11,7 +11,7 @@ from clashrl.vision import synth
 from clashrl.vision.catalog import building_catalog
 from clashrl.vision.dataset import (Augment, InputSpec, collate, decode_targets, encode_targets, make_example,
                                     make_input)
-from clashrl.vision.exemplar import Candidate, ExemplarLibrary, decode_candidates
+from clashrl.vision.exemplar import Candidate, ExemplarLibrary, MatchMaps, decode_candidates
 from clashrl.vision.geometry import (IsoFrame, MapGeometry, corners_to_dict, fit_homography, apply_homography,
                                      parse_corners, to_iso_frame)
 from clashrl.vision.grid import detect_grid
@@ -19,7 +19,8 @@ from clashrl.vision.labels import Label, load_label, load_labels
 from clashrl.vision.metrics import score_layout, score_layouts
 from clashrl.vision.model import Detector, DetectorConfig, decode_grid, train
 from clashrl.vision.overlay import draw_overlay
-from clashrl.vision.pipeline import corner_error_tiles, parse_image
+from clashrl.vision.pipeline import ParseResult, corner_error_tiles, parse_image, refine_corners
+from clashrl.vision.rules import (TownHallRules, check_layout, choose_town_hall, decode_with_rules, judge_levels)
 from clashrl.world import MAP_SIZE, Placement
 
 N = MAP_SIZE
@@ -122,11 +123,9 @@ def test_catalog_comes_from_stats_and_knows_real_extras():
 
 # ----------------------------------------------------------- grid detection
 
-# Known weakness: on this synthetic view the detector misreads the tile size for
-# some seeds (26 of seeds 1-32 pass). The seed picks the base, and so changes
-# whenever a town hall is added. Seeds 2 and 6 are tracked by the xfail below.
-@pytest.mark.parametrize("seed", [1, 8, pytest.param(2, marks=pytest.mark.xfail(strict=False)),
-                                  pytest.param(6, marks=pytest.mark.xfail(strict=False))])
+# These seeds include small-tile views, where the comb used to
+# be read at the end of its range instead of at a peak.
+@pytest.mark.parametrize("seed", [1, 2, 4, 5])
 def test_grid_detection_on_game_like_view(seed):
     ex = synth.make_example([5, seed], size=(1600, 900), game_view=True)
     assert min(ex.corners[0, 1], ex.corners[3, 0]) < 0          # corners really are off screen
@@ -161,7 +160,7 @@ def test_exemplar_matcher_recovers_a_layout_it_has_exemplars_for(tmp_path):
         pictures.append((synth.render(layout, corners, size, rng, catalog, game_ground=True), corners))
     lib = ExemplarLibrary(frame=IsoFrame(tile_w=16, tile_h=12))          # small and fast
     lib.add(pictures[0][0], pictures[0][1], layout, catalog, source="seen.png")
-    assert len(lib) > len(layout)                            # exemplars plus counter-examples
+    assert 0 < len(lib) <= len(layout)                       # sightings, a few per type and picture
     lib.save(tmp_path / "lib.pt")
     lib = ExemplarLibrary.load(tmp_path / "lib.pt")
     result = parse_image(pictures[1][0], lib, pictures[1][1])
@@ -169,6 +168,154 @@ def test_exemplar_matcher_recovers_a_layout_it_has_exemplars_for(tmp_path):
     assert not footprints_overlap(result.layout, catalog)
     assert score.building.recall > 0.85 and score.building.precision > 0.85
     assert len(lib.without("seen.png")) == 0
+
+
+def test_matcher_finds_the_offset_of_a_picture_whose_grid_is_slightly_off():
+    from clashrl.basegen import generate_base
+    catalog = building_catalog()
+    layout = generate_base(3, np.random.default_rng(4))
+    rng = np.random.default_rng(1)
+    size, corners = synth.random_camera(rng, (1280, 720))
+    picture = synth.render(layout, corners, size, rng, catalog, game_ground=True)
+    lib = ExemplarLibrary(frame=IsoFrame(tile_w=16, tile_h=12))
+    lib.add(picture, corners, layout, catalog, source="seen.png")
+    assert lib.match_groups(picture, corners).shift == (0, 0)
+    geometry = MapGeometry(corners)
+    delta = np.array([0.25, 0.25])                            # a grid a quarter of a tile off in x and in y
+    moved = geometry.tile_to_pixel(np.array([[0, 0], [N, 0], [N, N], [0, N]], dtype=float) - delta)
+    maps = lib.match_groups(picture, moved)
+    assert maps.shift == (0, 3)                               # straight down by a quarter of the 12 px tile height
+    back = refine_corners(moved, maps.shift, lib.frame)
+    assert corner_error_tiles(back, corners) < 0.02
+    assert lib.match_groups(picture, moved, align=False).shift == (0, 0)
+
+
+# ------------------------------------------------------- the game's rules
+
+def _maps(walls=(), others=(), halls=()):
+    """Match maps built by hand: (x, y, level, score) per wall piece and town
+    hall, (name, size, x, y, level, score) for anything else."""
+    maps = MatchMaps()
+    entries = [("wall", 1, *w) for w in walls] + [("town_hall", 4, *h) for h in halls] + list(others)
+    for size in sorted({e[1] for e in entries}):
+        groups = sorted({(e[0], e[4]) for e in entries if e[1] == size})
+        score = np.full((N, N, len(groups)), -1.0, dtype=np.float32)
+        for name, sz, x, y, level, value in entries:
+            if sz == size:
+                score[x, y, groups.index((name, level))] = value
+        maps.groups[size], maps.scores[size] = groups, score
+    return maps
+
+
+THR = {1: 0.5, 2: 0.5, 3: 0.45, 4: 0.45}
+
+
+def test_decode_keeps_counts_and_levels_within_the_town_hall_limits():
+    rules = TownHallRules.for_level(4)
+    assert (rules.cap("mortar"), rules.cap("wall"), rules.max_level("wall"), rules.cap("wizard_tower")) == (1, 75, 4, 0)
+    cands = [Candidate(0.9, "town_hall", 4, 20, 20, 4),
+             Candidate(0.8, "mortar", 2, 10, 10, 3), Candidate(0.7, "mortar", 2, 14, 10, 3),   # one mortar at TH4
+             Candidate(0.9, "wizard_tower", 2, 30, 30, 3),                                      # not before TH5
+             Candidate(0.9, "cannon", 6, 30, 10, 3),                                            # level 6 is TH5
+             Candidate(0.6, "cannon", 5, 30, 10, 3)]
+    cands += [Candidate(0.8 - 0.001 * i, "wall", 4, 8 + i % 26, 14 + i // 26, 1) for i in range(90)]
+    cands += [Candidate(0.95, "wall", 4, x, 42, 1) for x in range(10, 20)]          # far from every building: scenery
+    dec = decode_with_rules(cands, rules, THR)
+    count = lambda name: sum(p.name == name for p in dec.layout)
+    assert (count("mortar"), count("wizard_tower"), count("wall"), count("town_hall")) == (1, 0, 75, 1)
+    assert not any(p.name == "wall" and p.y == 42 for p in dec.layout)
+    assert Placement("mortar", 10, 10, 2) in dec.layout and Placement("cannon", 30, 10, 5) in dec.layout
+    assert dec.shortfalls["cannon"] == (1, 2) and "wall" not in dec.shortfalls
+    assert check_layout(dec.layout) == []
+
+
+def test_a_weak_match_is_accepted_only_for_a_type_that_is_short_and_only_near_the_village():
+    rules = TownHallRules.for_level(3)
+    base = [Candidate(0.9, "town_hall", 3, 20, 20, 4), Candidate(0.8, "cannon", 4, 15, 20, 3)]
+    weak_near, weak_far = Candidate(0.36, "cannon", 4, 16, 23, 3), Candidate(0.40, "cannon", 4, 2, 40, 3)
+    dec = decode_with_rules(base + [weak_near, weak_far], rules, THR)
+    cannons = sorted((p.x, p.y) for p in dec.layout if p.name == "cannon")
+    assert cannons == [(15, 20), (16, 23)]                    # the far one scores higher but is on its own
+    assert any("weak match" in note for note in dec.notes)
+    full = decode_with_rules(base + [Candidate(0.8, "cannon", 4, 15, 26, 3), weak_near], rules, THR)
+    assert sum(p.name == "cannon" for p in full.layout) == 2 and (16, 23) not in {(p.x, p.y) for p in full.layout}
+
+
+def test_a_gap_in_a_wall_run_is_closed_only_behind_a_taller_sprite():
+    rules = TownHallRules.for_level(4)
+    row = [Candidate(0.8, "wall", 4, x, 10, 1) for x in range(13, 25) if x not in (15, 19)]
+    cands = [Candidate(0.9, "town_hall", 4, 30, 30, 4),
+             Candidate(0.8, "archer_tower", 4, 16, 11, 3)] + row       # the tower stands in front of (15, 10)
+    dec = decode_with_rules(cands, rules, THR)
+    assert [(p.x, p.y) for p in dec.assumed] == [(15, 10)]              # (19, 10) is in plain view: a real gap
+    assert Placement("wall", 15, 10, 4) in dec.layout
+    assert any("wall at (15, 10)" in note for note in dec.notes)
+    # never beyond the cap
+    more = [Candidate(0.8, "wall", 4, x, y, 1) for y in (20, 22, 24) for x in range(14, 36) if not (y == 24 and x > 34)]
+    capped = decode_with_rules(cands + more, rules, THR)
+    assert len(row) + len(more) == 75 and sum(p.name == "wall" for p in capped.layout) == 75 and not capped.assumed
+
+
+def test_the_wall_threshold_follows_the_pictures_own_walls():
+    rules = TownHallRules.for_level(4)
+    cands = [Candidate(0.9, "town_hall", 4, 10, 12, 4), Candidate(0.8, "cannon", 5, 22, 12, 3)]
+    cands += [Candidate(0.92, "wall", 4, x, 10, 1) for x in range(8, 28)]
+    cands += [Candidate(0.60, "wall", 4, x, 11, 1) for x in range(8, 14)]   # a faint copy of a stretch, one tile over
+    dec = decode_with_rules(cands, rules, THR)
+    assert {p.y for p in dec.layout if p.name == "wall"} == {10}
+    faint = decode_with_rules([c for c in cands if c.score != 0.92], rules, THR)
+    assert sum(p.name == "wall" for p in faint.layout) == 6               # all there is: 0.60 is above the threshold
+
+
+def test_town_hall_level_is_decided_together_with_everything_else():
+    walls4 = [(x, y, 4, 0.9) for x in range(8, 33) for y in (10, 17, 30)]           # 75 level-4 walls
+    # the level-5 sprite matches a little better, but nothing else says town hall 5
+    maps = _maps(walls4, halls=[(20, 24, 4, 0.80), (20, 24, 5, 0.86)],
+                 others=[("cannon", 3, 10, 12, 5, 0.8), ("cannon", 3, 28, 12, 5, 0.8)])
+    th, report = choose_town_hall(maps, THR)
+    assert th == 4 and report[5]["missing"] > report[4]["missing"]
+    # gold (level 5) walls and a third cannon cannot stand in a town hall 4 village
+    walls5 = [(x, y, 5, 0.9) for x in range(8, 33) for y in (10, 17, 30, 21)]
+    maps = _maps(walls5, halls=[(20, 24, 4, 0.86), (20, 24, 5, 0.80)],
+                 others=[("cannon", 3, 10, 12, 6, 0.8), ("cannon", 3, 28, 12, 6, 0.8), ("cannon", 3, 19, 12, 6, 0.8)])
+    th, report = choose_town_hall(maps, THR)
+    assert th == 5 and report[4]["lost"] > 40
+    # more level-4 walls than town hall 4 owns is only weak evidence against a clear town hall 4 sprite
+    extra = walls4 + [(x, 21, 4, 0.9) for x in range(8, 12)]
+    maps = _maps(extra, halls=[(20, 24, 4, 0.9), (20, 24, 5, 0.6)],
+                 others=[("cannon", 3, 10, 12, 5, 0.8), ("cannon", 3, 28, 12, 5, 0.8)])
+    assert choose_town_hall(maps, THR)[0] == 4
+
+
+def test_levels_that_cannot_be_read_fall_back_to_the_town_hall_maximum_with_a_flag():
+    maps = _maps([(8, 10, 4, 0.9), (9, 10, 4, 0.9), (10, 10, 4, 0.70), (10, 10, 3, 0.68)],
+                 halls=[(20, 20, 4, 0.9)],
+                 others=[("cannon", 3, 10, 12, 5, 0.80), ("cannon", 3, 10, 12, 4, 0.50),     # clearly level 5
+                         ("mortar", 3, 28, 12, 1, 0.71), ("mortar", 3, 28, 12, 2, 0.70),     # levels look alike
+                         ("laboratory", 4, 30, 30, 1, 0.8)])                                 # one level known
+    rules = TownHallRules.for_level(4)
+    dec = decode_with_rules(maps.candidates(0.3, rules.allows), rules, THR)
+    judge_levels(dec, maps, {"wall": 1, "cannon": 3, "mortar": 3, "laboratory": 4, "town_hall": 4})
+    by = {(p.name, p.x, p.y): p.level for p in dec.layout}
+    assert by[("cannon", 10, 12)] == 5 and ("cannon", 10, 12) not in dec.level_flags
+    assert by[("mortar", 28, 12)] == 2 and "look alike" in dec.level_flags[("mortar", 28, 12)]
+    assert by[("laboratory", 30, 30)] == 2 and "single level" in dec.level_flags[("laboratory", 30, 30)]
+    assert by[("wall", 10, 10)] == 4 and ("wall", 10, 10) in dec.level_flags    # the village's usual wall level
+    assert ("wall", 8, 10) not in dec.level_flags
+    assert check_layout(dec.layout) == []
+
+
+def test_parse_result_reports_town_hall_validity_and_doubts():
+    result = ParseResult([Placement("town_hall", 20, 20, 4), Placement("mortar", 10, 10, 2),
+                          Placement("mortar", 14, 10, 2)], [0.9, 0.8, 0.7], CORNERS, None, th=4,
+                         shortfalls={"cannon": (0, 2)}, level_flags={("mortar", 10, 10): "levels look alike"})
+    result.problems = check_layout(result.layout)
+    assert not result.valid and any("mortar" in p for p in result.problems)
+    assert any("cannon: 0 found" in w for w in result.warnings())
+    report = json.loads(json.dumps(result.report()))
+    assert report["town_hall"] == 4 and report["valid"] is False
+    assert report["levels_assumed"] == [{"name": "mortar", "x": 10, "y": 10, "why": "levels look alike"}]
+    assert report["shortfalls"] == {"cannon": {"found": 0, "expected": 2}}
 
 
 # ------------------------------------------------------------------ detector

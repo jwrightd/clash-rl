@@ -19,11 +19,20 @@ Options:
     --use-label-corners           take the corners from --label instead
     --save-label FILE             write the parse as a label file (image,
                      corners, layout) ready to be corrected and used as a seed
+    --th N           town hall level, instead of reading it from the picture
+    --report FILE    write what the parser was unsure about as JSON: town hall
+                     level, validation problems, missing buildings, walls
+                     assumed behind taller sprites, levels that were assumed
+
+The layout respects the game's limits for its town hall level (counts and
+levels), and the script says whether `clashrl.layouts.validate_layout`
+accepts it; the exit code is 0 either way.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -50,6 +59,9 @@ def main(argv=None) -> int:
     ap.add_argument("--out", help="write the layout JSON here")
     ap.add_argument("--overlay", help="write the review picture here")
     ap.add_argument("--save-label", help="write image + corners + layout as a label file")
+    ap.add_argument("--th", type=int, help="town hall level (default: read from the picture)")
+    ap.add_argument("--report", help="write the parser's doubts (JSON) here")
+    ap.add_argument("--notes", action="store_true", help="print how every unusual placement was decided")
     args = ap.parse_args(argv)
 
     label = load_label(args.label, [args.images]) if args.label else None
@@ -78,15 +90,27 @@ def main(argv=None) -> int:
         if label is None:
             ap.error("--use-label-corners needs --label")
         corners = label.corners
-    result = parse_image(image, parser, corners)
+    result = parse_image(image, parser, corners, th=args.th)
 
     if result.grid is not None:
         g = result.grid
         print(f"grid: tile {g.tile_w:.1f} x {g.tile_h:.1f} px, field edges seen {g.info.get('edges_seen')}, "
               f"{'confident' if g.confident else 'NOT confident'}")
     print(summarize(result.layout))
+    if result.th is not None:
+        print(f"town hall level: {result.th}" + (" (given)" if args.th else " (read from the picture)"))
+    if result.assumed:
+        print(f"{len(result.assumed)} wall pieces assumed behind taller sprites: "
+              + " ".join(f"{p.x},{p.y}" for p in result.assumed))
+    if result.level_flags:
+        names = sorted({n for n, _, _ in result.level_flags})
+        print(f"levels assumed, not read, for {len(result.level_flags)} pieces ({', '.join(names)}); see --report")
     for w in result.warnings():
         print("warning:", w)
+    print("validate_layout: " + ("ok" if result.valid else f"{len(result.problems)} problems"))
+    if args.notes:
+        for note in result.notes:
+            print("note:", note)
 
     if label is not None:
         print()
@@ -103,6 +127,10 @@ def main(argv=None) -> int:
     if args.out:
         save_layout(result.layout, args.out)
         print(f"layout written to {args.out}")
+    if args.report:
+        Path(args.report).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.report).write_text(json.dumps(result.report(), indent=1) + "\n")
+        print(f"report written to {args.report}")
     if args.save_label:
         Label(name, result.corners, result.layout).save(args.save_label)
         print(f"label written to {args.save_label}")

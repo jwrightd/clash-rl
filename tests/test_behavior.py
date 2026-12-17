@@ -1,0 +1,580 @@
+"""Runs the facts of reference/behavior_facts.toml through the simulator.
+
+Each fact names a scenario below and its arguments, the number the real game
+is documented to give, and a tolerance. A fact with status "check" fails the
+test when the simulator is outside the tolerance; one with status "info" has a
+weak or disputed source and is only reported (xfail / xpass in the pytest
+summary). To see every fact with the simulator's number:
+
+    uv run python tests/test_behavior.py
+"""
+
+from __future__ import annotations
+
+import tomllib
+from dataclasses import replace
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from clashrl import stats
+from clashrl.world import ARMED, Placement, World
+
+FACTS_FILE = Path(__file__).resolve().parent.parent / "reference" / "behavior_facts.toml"
+FACTS = tomllib.loads(FACTS_FILE.read_text())["fact"]
+
+SCENARIOS = {}
+
+
+def scenario(f):
+    SCENARIOS[f.__name__] = f
+    return f
+
+
+# ------------------------------------------------------------------ helpers
+
+def make(buildings, army, levels=None, th=7, seed=0, hall=True, mechanics=None):
+    """A world with a town hall in the far corner (so there is always
+    something left standing) and the given buildings. One goblin more than
+    asked for stays in the attacker's hand, so the battle does not end early
+    when the troops on the map do no damage (a healer alone, MAP-13)."""
+    layout = ([Placement("town_hall", 1, 1, th)] if hall else []) + list(buildings)
+    army = dict(army)
+    army["goblin"] = army.get("goblin", 0) + 1
+    return World(layout, army, levels or {}, seed=seed, mechanics=mechanics)
+
+
+def put(w, name, x, y, frozen=True):
+    """One troop of the army at an exact point. `frozen`: it cannot walk
+    (unless a rage spell gives it speed)."""
+    free = np.argwhere(w.deploy_mask())[0]
+    assert w.deploy(name, int(free[0]), int(free[1])), name
+    t = w.troops[-1]
+    t.x, t.y = float(x), float(y)
+    if frozen:
+        t.stats = replace(t.stats, speed=0.0)
+        w._trip_traps(t)            # a troop that never moves still stands on things
+    return t
+
+
+def first(w, name):
+    return next(b for b in w.buildings if b.stats.name == name)
+
+
+# ---------------------------------------------------- defenses against troops
+
+@scenario
+def hits_to_kill(defense, troop, defense_level=1, troop_level=1, distance=6.0):
+    """How many hits of one defense a troop takes before it dies."""
+    w = make([Placement(defense, 20, 20, defense_level)], {troop: 1}, {troop: troop_level})
+    b = first(w, defense)
+    t = put(w, troop, b.cx, b.cy + distance)
+    hits, last = 0, t.hp
+    for _ in range(1200):
+        w.step()
+        if t.hp < last:
+            hits, last = hits + 1, t.hp
+        if t.hp <= 0:
+            return hits
+    return 0
+
+
+@scenario
+def defense_hits(defense, troop, distance, defense_level=1, seconds=14.0):
+    """1 if a troop standing `distance` tiles from the defense's center is hit."""
+    w = make([Placement(defense, 20, 20, defense_level)], {troop: 1})
+    b = first(w, defense)
+    t = put(w, troop, b.cx, b.cy + distance)
+    full = t.hp
+    w.run(seconds)
+    return float(t.hp < full)
+
+
+@scenario
+def attacker_gets_shot(troop, defense, defense_level=1):
+    """1 if a troop that walks up to a lone defense and attacks it is shot by it."""
+    w = make([Placement(defense, 20, 20, defense_level)], {troop: 1}, hall=False)
+    b = first(w, defense)
+    t = put(w, troop, b.cx, b.cy + 14.0, frozen=False)
+    full = t.hp
+    for _ in range(400):
+        w.step()
+        if t.hp < full:
+            return 1.0
+    return 0.0
+
+
+# -------------------------------------------------------------------- traps
+
+def _trap_tiles(trap, count):
+    size = stats.building(trap).size
+    return [(20 + i * size, 20) for i in range(count)], size
+
+
+@scenario
+def trap_hp_left(trap, troop, trap_level=1, troop_level=1, count=1):
+    """Hit points a troop has left after `count` traps side by side went off under it."""
+    tiles, size = _trap_tiles(trap, count)
+    w = make([Placement(trap, x, y, trap_level) for x, y in tiles], {troop: 1}, {troop: troop_level})
+    put(w, troop, 20 + count * size / 2, 20 + size / 2)
+    w.run(8.0)
+    return w.troops[0].hp
+
+
+@scenario
+def trap_triggers(trap, troop, distance, trap_level=1):
+    """1 if a troop `distance` tiles from the trap's center sets it off."""
+    w = make([Placement(trap, 20, 20, trap_level)], {troop: 1})
+    trap_ = w.traps[0]
+    put(w, troop, trap_.cx + distance, trap_.cy)
+    w.run(3.0)
+    return float(trap_.state != ARMED)
+
+
+@scenario
+def spring_crossing(troop, offset=0.0, count=1, spacing=1.0, level=1):
+    """Troops run in a file across a spring trap, `offset` tiles to the side
+    of its center. Returns how many are thrown out."""
+    w = make([Placement("town_hall", 18, 36, 4), Placement("spring_trap", 20, 20, level)], {troop: count},
+             hall=False)
+    for i in range(count):
+        put(w, troop, 20.5 + offset, 10.4 - i * spacing, frozen=False)
+    w.run(8.0)
+    return float(sum(t.ejected for t in w.troops))
+
+
+@scenario
+def spring_ejects(troop, count=1, level=1):
+    """`count` troops stand on one spring trap. Returns how many are thrown out."""
+    w = make([Placement("spring_trap", 20, 20, level)], {troop: count})
+    for _ in range(count):
+        put(w, troop, 20.5, 20.5)
+    w.run(2.0)
+    return float(sum(t.ejected for t in w.troops))
+
+
+@scenario
+def spring_damage(troop, level=1):
+    """Hit points a troop standing on a spring trap loses."""
+    w = make([Placement("spring_trap", 20, 20, level)], {troop: 1})
+    t = put(w, troop, 20.5, 20.5)
+    full = t.hp
+    w.run(2.0)
+    return full - t.hp
+
+
+@scenario
+def flies_past_air_bomb(troop, seconds=5.0):
+    """Damage an air troop takes while it flies on over an air bomb for `seconds`."""
+    w = make([Placement("town_hall", 20, 40, 5), Placement("air_bomb", 20, 20, 1)], {troop: 1}, hall=False)
+    t = put(w, troop, 20.5, 14.0, frozen=False)
+    full = t.hp
+    w.run(seconds)
+    assert w.traps[0].state != ARMED
+    return full - t.hp
+
+
+# ------------------------------------------------------------------- spells
+
+@scenario
+def spells_to_destroy(building, spell="lightning_spell", spell_level=1, building_level=1):
+    """How many spells dropped on a building destroy it (99: twelve did not)."""
+    w = make([Placement(building, 20, 20, building_level)], {spell: 12, "barbarian": 1}, {spell: spell_level})
+    b = first(w, building)
+    for n in range(1, 13):
+        w.deploy(spell, b.cx, b.cy)
+        w.step()
+        if b.hp <= 0:
+            return n
+    return 99
+
+
+@scenario
+def spell_damage(building, distance=0.0, spell="lightning_spell", spell_level=1, building_level=1):
+    """Damage one spell does to a building whose edge is `distance` tiles from where it lands."""
+    w = make([Placement(building, 20, 20, building_level)], {spell: 1, "barbarian": 1}, {spell: spell_level})
+    b = first(w, building)
+    w.deploy(spell, b.x1 + distance, b.cy)
+    w.step()
+    return b.stats.hp - b.hp
+
+
+@scenario
+def healing_total(troop, level=1, distance=0.0):
+    """Hit points a healing spell gives a badly hurt troop over its whole life."""
+    w = make([], {troop: 1, "healing_spell": 1}, {"healing_spell": level})
+    t = put(w, troop, 30.0, 30.0)
+    t.stats = replace(t.stats, hp=1e6)
+    t.hp = 1.0
+    w.deploy("healing_spell", 30.0 + distance, 30.0)
+    w.run(15.0)
+    return t.hp - 1.0
+
+
+@scenario
+def healing_seconds():
+    """Seconds from the cast to the last hit points a healing spell gives."""
+    w = make([], {"giant": 1, "healing_spell": 1})
+    t = put(w, "giant", 30.0, 30.0)
+    t.stats = replace(t.stats, hp=1e6)
+    t.hp = 1.0
+    w.deploy("healing_spell", 30.0, 30.0)
+    start, last, hp = w.time, w.time, t.hp
+    for _ in range(200):
+        w.step()
+        if t.hp > hp:
+            hp, last = t.hp, w.time
+    return last - 0.1 - start       # the pulse came in the tick that ended at `last`
+
+
+@scenario
+def rage_damage_factor(troop, level=1, spells=1):
+    """Damage of one hit under a rage spell, as a multiple of the normal hit."""
+    w = make([Placement("gold_storage", 20, 20, 11)], {troop: 1, "rage_spell": spells}, {"rage_spell": level})
+    b = first(w, "gold_storage")
+    t = put(w, troop, b.cx, b.y1 + 0.2)
+    normal = t.stats.damage_per_hit * (t.stats.favorite_damage_mult if t.stats.targets == "resources" else 1.0)
+    for _ in range(spells):
+        w.deploy("rage_spell", t.x, t.y)
+    for _ in range(60):
+        hp = b.hp
+        w.step()
+        if b.hp < hp:
+            return (hp - b.hp) / normal
+    return 0.0
+
+
+@scenario
+def rage_speed_added(troop, level=1):
+    """What a rage spell adds to a troop's speed, on the scale the game shows."""
+    w = make([], {troop: 1, "rage_spell": 1}, {"rage_spell": level})
+    t = put(w, troop, 30.0, 30.0)
+    w.deploy("rage_spell", 30.0, 30.0)
+    w.step()
+    return t.speed_add / stats.SHOWN_SPEED_TO_TILES
+
+
+@scenario
+def rage_seconds(level=1):
+    """Seconds a troop that stays in a rage spell (it is busy on a storage) is enraged."""
+    w = make([Placement("gold_storage", 20, 20, 11)], {"barbarian": 1, "rage_spell": 1}, {"rage_spell": level})
+    b = first(w, "gold_storage")
+    t = put(w, "barbarian", b.cx, b.y1 + 0.2)
+    w.deploy("rage_spell", t.x, t.y)
+    start = w.time
+    for _ in range(400):
+        w.step()
+        if t.damage_mult == 1.0:
+            return w.time - 0.1 - start
+    return 99.0
+
+
+# ------------------------------------------------------------------ healers
+
+@scenario
+def healer_rate(patient="giant", healers=1, level=1, rage=False):
+    """Hit points per second `healers` healers give one hurt troop."""
+    army = {patient: 1, "healer": healers, "rage_spell": 1}
+    w = make([], army, {"healer": level})
+    t = put(w, patient, 30.0, 30.0)
+    t.stats = replace(t.stats, hp=1e7)
+    t.hp = 1.0
+    for _ in range(healers):
+        put(w, "healer", 30.0, 32.0)
+    w.run(4.0)                      # all of them are pulsing by now
+    if rage:
+        w.deploy("rage_spell", 30.0, 36.5)      # the healers are inside, their patient is not
+    hp = t.hp
+    w.run(7.0)                      # 10 pulses each
+    return (t.hp - hp) / 7.0
+
+
+@scenario
+def healer_heals(patient):
+    """Hit points a healer gives a hurt unit in 10 seconds."""
+    w = make([], {patient: 1, "healer": 1})
+    t = put(w, patient, 30.0, 30.0)
+    t.hp = 1.0
+    put(w, "healer", 30.0, 32.0)
+    w.run(10.0)
+    return t.hp - 1.0
+
+
+# ---------------------------------------------------------------- wall breakers
+
+def _ring(a, b, level):
+    return [Placement("wall", x, y, level) for x in range(a, b + 1) for y in range(a, b + 1)
+            if x in (a, b) or y in (a, b)]
+
+
+@scenario
+def breakers_needed(level, wall_level):
+    """How many wall breakers, one after another, it takes to open a wall."""
+    w = make([Placement("cannon", 20, 20, 1), *_ring(17, 25, wall_level)], {"wall_breaker": 8},
+             {"wall_breaker": level})
+    first(w, "cannon").reach2 = -1.0            # the cannon does not interfere
+    for n in range(1, 9):
+        assert w.deploy("wall_breaker", 21.5, 30.5)
+        w.run(4.0)
+        if w.walls_destroyed:
+            return n
+    return 99
+
+
+@scenario
+def breaker_on_building(level=1):
+    """Damage a wall breaker does to a building when there are no walls."""
+    w = make([Placement("gold_storage", 20, 20, 11)], {"wall_breaker": 1}, {"wall_breaker": level})
+    b = first(w, "gold_storage")
+    w.deploy("wall_breaker", 21.5, 28.5)
+    w.run(6.0)
+    return b.stats.hp - b.hp
+
+
+@scenario
+def breaker_ignores_lone_wall():
+    """1 if a wall breaker leaves a single wall piece alone and goes for the building."""
+    w = make([Placement("gold_storage", 20, 20, 11), Placement("wall", 21, 26, 1)], {"wall_breaker": 1})
+    b = first(w, "gold_storage")
+    w.deploy("wall_breaker", 21.5, 30.5)
+    w.run(6.0)
+    return float(w.walls_destroyed == 0 and b.hp < b.stats.hp)
+
+
+# --------------------------------------------------------------- kill times
+
+@scenario
+def kill_time(troop, building, count=1, level=1, building_level=1):
+    """Seconds `count` troops standing at a building need to destroy it."""
+    w = make([Placement(building, 20, 20, building_level)], {troop: count}, {troop: level})
+    b = first(w, building)
+    for _ in range(count):
+        t = put(w, troop, b.cx, b.ky1 + min(0.3, stats.troop(troop).range / 2), frozen=False)
+        if t.stats.flying:
+            t.x, t.y = b.cx, b.cy
+    start = w.time
+    for _ in range(1800):
+        w.step()
+        if b.hp <= 0:
+            return w.time - start
+    return 999.0
+
+
+# --------------------------------------------------------------- behaviors
+
+@scenario
+def giant_ignores_defenders():
+    """1 if a giant keeps going for a defense while clan castle troops hit him."""
+    castle = Placement("clan_castle", 20, 20, 1, troops=["barbarian", "barbarian"])
+    w = make([castle, Placement("cannon", 20, 34, 1)], {"giant": 1})
+    cannon = first(w, "cannon")
+    g = put(w, "giant", 21.5, 26.0, frozen=False)
+    ok = True
+    for _ in range(100):
+        w.step()
+        ok = ok and g.foe is None and (g.target is None or g.target is cannon)
+    return float(ok and len(w.defenders) == 2 and g.hp < g.stats.hp)
+
+
+@scenario
+def castle_releases(distance, attacker="barbarian", inside=("barbarian",)):
+    """How many troops come out of a clan castle when an attacker stands
+    `distance` tiles from its center."""
+    w = make([Placement("clan_castle", 20, 20, 3, troops=list(inside))], {attacker: 1})
+    put(w, attacker, 21.5, 21.5 + distance)
+    w.run(4.0)
+    return float(len(w.defenders))
+
+
+@scenario
+def castle_keeps_ground_only_troops_in():
+    """A balloon and a minion wait in the castle and a dragon comes: 1 if only
+    the minion comes out."""
+    w = make([Placement("clan_castle", 20, 20, 3, troops=["balloon", "minion"])], {"dragon": 1})
+    put(w, "dragon", 21.5, 27.0)
+    w.run(5.0)
+    return float([d.stats.name for d in w.defenders] == ["minion"])
+
+
+@scenario
+def goblin_first_target():
+    """1 if a goblin runs past a nearer builder's hut to a gold mine."""
+    w = make([Placement("builder_hut", 20, 20, 1), Placement("gold_mine", 20, 10, 1)], {"goblin": 1}, hall=False)
+    g = put(w, "goblin", 21.0, 25.0, frozen=False)
+    w.run(1.0)
+    return float(g.target is first(w, "gold_mine"))
+
+
+@scenario
+def goblin_resource_factor():
+    """Goblin damage per hit on a gold storage, as a multiple of its hit on a builder's hut."""
+    out = []
+    for name in ("gold_storage", "builder_hut"):
+        w = make([Placement(name, 20, 20, 7)], {"goblin": 1}, hall=False)
+        b = first(w, name)
+        put(w, "goblin", b.cx, b.ky1 + 0.2, frozen=False)
+        w.run(1.5)
+        out.append(b.stats.hp - b.hp)
+    return out[0] / out[1]
+
+
+@scenario
+def giant_ignores_hidden_tesla():
+    """1 if a giant, with every other defense gone, goes for an ordinary
+    building and not for a tesla that is still hidden."""
+    w = make([Placement("hidden_tesla", 36, 36, 1), Placement("builder_hut", 20, 20, 1),
+              Placement("cannon", 10, 30, 1)], {"giant": 1})
+    w._damage_building(first(w, "cannon"), 1e6)
+    g = put(w, "giant", 21.0, 25.0, frozen=False)
+    w.run(1.0)
+    return float(g.target is first(w, "builder_hut") and first(w, "hidden_tesla").hidden)
+
+
+@scenario
+def tesla_shows_at(destroyed, total):
+    """1 if a hidden tesla has shown itself when `destroyed` of the base's
+    `total` buildings are gone and nobody has come near it."""
+    huts = [Placement("builder_hut", 6 + 3 * (i % 12), 8 + 3 * (i // 12), 1) for i in range(total - 2)]
+    w = make([Placement("hidden_tesla", 40, 40, 1), *huts], {"barbarian": 1})
+    put(w, "barbarian", 2.0, 20.0)
+    for b in [b for b in w.buildings if b.stats.name == "builder_hut"][:destroyed]:
+        w._damage_building(b, 1e6)
+    return float(not first(w, "hidden_tesla").hidden)
+
+
+@scenario
+def tesla_wakes(distance, troop="barbarian"):
+    """1 if a troop `distance` tiles from a hidden tesla's center wakes it."""
+    w = make([Placement("hidden_tesla", 20, 20, 1)], {troop: 1})
+    put(w, troop, 21.0, 21.0 + distance)
+    w.run(1.5)
+    return float(not first(w, "hidden_tesla").hidden)
+
+
+@scenario
+def tesla_red_zone():
+    """1 if a troop can be dropped on the tile of a hidden tesla."""
+    w = make([Placement("hidden_tesla", 20, 20, 1)], {"barbarian": 1})
+    return float(w.can_deploy("barbarian", 20, 20))
+
+
+@scenario
+def red_zone(gap):
+    """1 if a troop can be dropped `gap` tiles from the edge of a cannon."""
+    w = make([Placement("cannon", 20, 20, 1)], {"barbarian": 1})
+    return float(w.can_deploy("barbarian", 23 + gap - 1, 21))
+
+
+@scenario
+def hog_walls_destroyed():
+    """Wall pieces destroyed by the time a hog rider has taken down a walled-in cannon."""
+    w = make([Placement("cannon", 20, 20, 1), *_ring(17, 25, 3)], {"hog_rider": 1})
+    w.deploy("hog_rider", 21.5, 30.5)
+    cannon = first(w, "cannon")
+    for _ in range(300):
+        w.step()
+        if cannon.hp <= 0:
+            return float(w.walls_destroyed)
+    return 99.0
+
+
+@scenario
+def dragon_takes_defender():
+    """1 if a dragon goes for a defending ground troop that is nearer than any building."""
+    w = make([Placement("clan_castle", 20, 20, 1, troops=["giant"])], {"barbarian": 1, "dragon": 1})
+    put(w, "barbarian", 21.5, 29.5)
+    w.run(3.0)                       # the giant is out and on his way to the barbarian
+    giant = w.defenders[0]
+    d = put(w, "dragon", giant.x + 2.0, giant.y + 1.0, frozen=False)
+    w.run(1.0)
+    return float(d.foe is giant)
+
+
+@scenario
+def sweeper_push(distance, level=1, other=0.0):
+    """Tiles a balloon `distance` tiles in front of an air sweeper is pushed
+    by its first gust. `other`: a second balloon this far in front."""
+    w = make([Placement("air_sweeper", 20, 20, level, facing=2)], {"balloon": 2})
+    s = first(w, "air_sweeper")
+    t = put(w, "balloon", s.cx, s.cy + distance)
+    if other:
+        put(w, "balloon", s.cx, s.cy + other)
+    start = t.y
+    for _ in range(80):
+        w.step()
+        if w.gusts:
+            break
+    return t.y - start
+
+
+@scenario
+def stars_for(destroyed, total, town_hall=False):
+    """Stars for destroying `destroyed` of `total` buildings (the town hall among them or not)."""
+    huts = [Placement("builder_hut", 6 + 3 * (i % 12), 8 + 3 * (i // 12), 1) for i in range(total - 1)]
+    w = make(huts, {"barbarian": 1})
+    put(w, "barbarian", 2.0, 20.0)
+    victims = [b for b in w.buildings if b.stats.name == "builder_hut"][:destroyed - int(town_hall)]
+    if town_hall:
+        victims.append(w.buildings[0])
+    for b in victims:
+        w._damage_building(b, 1e6)
+    return float(w.stars)
+
+
+@scenario
+def battle_seconds():
+    """Seconds a battle lasts when the attacker's troop survives and the base is not destroyed."""
+    w = make([], {"barbarian": 1})
+    put(w, "barbarian", 30.0, 30.0)
+    w.run(400.0)
+    return w.time if w.done else 999.0
+
+
+# ------------------------------------------------------------------- runner
+
+def measure(fact) -> float:
+    return float(SCENARIOS[fact["scenario"]](**fact.get("args", {})))
+
+
+def within(fact, value) -> bool:
+    return abs(value - fact["expect"]) <= fact.get("tolerance", 0.0) + 1e-9
+
+
+def _params():
+    out = []
+    for fact in FACTS:
+        marks = [pytest.mark.xfail(strict=False, reason="informational: " + fact.get("note", "weak source"))] \
+            if fact.get("status", "check") == "info" else []
+        out.append(pytest.param(fact, id=fact["id"], marks=marks))
+    return out
+
+
+@pytest.mark.parametrize("fact", _params())
+def test_fact(fact):
+    value = measure(fact)
+    assert within(fact, value), f'{fact["id"]}: simulator {value:g}, documented {fact["expect"]:g} ' \
+                                f'(+- {fact.get("tolerance", 0.0):g}). {fact["claim"]} [{fact["source"]}]'
+
+
+def test_the_facts_file_is_well_formed():
+    ids = [f["id"] for f in FACTS]
+    assert len(ids) == len(set(ids)) and len(ids) >= 40
+    for f in FACTS:
+        assert set(f) <= {"id", "th", "claim", "source", "scenario", "args", "expect", "tolerance", "status", "note"}
+        assert f["scenario"] in SCENARIOS and f["claim"] and f["source"] and 1 <= f["th"] <= 10
+        assert f.get("status", "check") in ("check", "info")
+        assert f.get("status", "check") == "check" or f.get("note"), "an informational fact says why"
+    assert {f["th"] for f in FACTS} >= set(range(1, 8))
+
+
+if __name__ == "__main__":
+    passed = 0
+    for fact in FACTS:
+        value = measure(fact)
+        ok = within(fact, value)
+        passed += ok
+        status = fact.get("status", "check")
+        print(f'{"ok  " if ok else "DIFF"} {status:5s} TH{fact["th"]} {fact["id"]:44s} sim {value:9.3f}  '
+              f'documented {fact["expect"]:9.3f} +- {fact.get("tolerance", 0.0):g}')
+    print(f"{passed} of {len(FACTS)} facts agree")

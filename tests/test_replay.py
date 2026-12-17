@@ -2,6 +2,7 @@
 
 import importlib.util
 import json
+import math
 import re
 import shutil
 import subprocess
@@ -16,7 +17,7 @@ from clashrl import layouts, stats, web
 from clashrl.baselines import RandomAgent
 from clashrl.env import CHALLENGE_ARMIES, ClashAttackEnv
 from clashrl.replay import (DATA_PLACEHOLDER, DEATH_EJECTED, FLAG_FLYING, TRAP_ARMED, TRAP_SPENT, TRAP_TRIGGERED,
-                            Recorder, _static, record_episode, write_viewer)
+                            Recorder, _static, pack_replay, record_episode, unpack_replay, write_viewer)
 from clashrl.world import Placement, World
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -303,7 +304,9 @@ def test_write_viewer_embeds_the_data_and_the_shared_code(replay, tmp_path):
     html = out.read_text()
     assert DATA_PLACEHOLDER not in html
     assert "__INLINE" not in html and "__REPLAY_DATA__" not in html
-    assert _embedded(html, "REPLAYS") == [json.loads(json.dumps(replay))]
+    # The page carries the replay packed; unpacked it is the replay, to the last number.
+    (embedded,) = _embedded(html, "REPLAYS")
+    assert embedded["packed"] == 1 and unpack_replay(embedded) == json.loads(json.dumps(replay))
     # The drawing code is inlined, not referenced: one file, no network.
     assert "function drawBuilding(" in html and "function genericBuilding(" in html
     assert not re.search(r"<script[^>]*\bsrc=", html)
@@ -360,6 +363,51 @@ def test_editor_embeds_the_layout_passed_on_the_command_line(tmp_path):
     assert _embedded(out.read_text(), "DATA")["layout"] == layout[:1]
 
 
+# A layout that uses the two optional keys every way the simulator reads them.
+OPTIONS_LAYOUT = [
+    {"name": "town_hall", "x": 20, "y": 20, "level": 7},
+    {"name": "air_sweeper", "x": 26, "y": 20, "level": 2, "facing": 6},
+    {"name": "clan_castle", "x": 14, "y": 20, "level": 3,
+     "troops": ["archer", ["wizard", 3], {"name": "giant", "level": 2}]},
+    {"name": "hero_hall", "x": 20, "y": 26, "level": 1, "troops": []},     # no defending heroes
+    {"name": "giant_bomb", "x": 30, "y": 30, "level": 2},
+]
+
+
+def test_editor_keeps_facing_and_troops_of_an_embedded_layout(tmp_path):
+    editor = _script_module("editor")
+    src = tmp_path / "options.json"
+    src.write_text(json.dumps(OPTIONS_LAYOUT))
+    out = editor.main(["--layout", str(src), "--out", str(tmp_path / "e.html"), "--no-open"])
+    assert _embedded(out.read_text(), "DATA")["layout"] == OPTIONS_LAYOUT
+    # Placements go through the same way; unset options leave no key behind,
+    # an empty hero hall list (no heroes) is not the same as an unset one.
+    placements = [Placement("air_sweeper", 1, 2, 2, facing=3), Placement("air_sweeper", 5, 2, 2),
+                  Placement("clan_castle", 9, 2, 3, troops=[("archer", 4)]), Placement("hero_hall", 14, 2, 1, troops=[])]
+    assert web.editor_data(placements)["layout"] == [
+        {"name": "air_sweeper", "x": 1, "y": 2, "level": 2, "facing": 3},
+        {"name": "air_sweeper", "x": 5, "y": 2, "level": 2},
+        {"name": "clan_castle", "x": 9, "y": 2, "level": 3, "troops": [["archer", 4]]},
+        {"name": "hero_hall", "x": 14, "y": 2, "level": 1, "troops": []}]
+    # The simulator reads the embedded layout the way it reads the file.
+    World([Placement(**d) for d in web.editor_data(OPTIONS_LAYOUT)["layout"]], {})
+
+    for bad, message in (({"facing": "east"}, "facing"), ({"facing": 1.5}, "facing"), ({"troops": "archer"}, "troops")):
+        src.write_text(json.dumps([dict(OPTIONS_LAYOUT[1], **bad)]))
+        with pytest.raises(SystemExit, match=message):
+            editor.main(["--layout", str(src), "--out", str(tmp_path / "bad.html"), "--no-open"])
+
+
+@pytest.mark.parametrize("base", ["th6_spread", "th7_compartment", "th7_funnel"])
+def test_editor_script_embeds_the_town_hall_6_and_7_bases(base, tmp_path):
+    path = ROOT / "bases" / f"{base}.json"
+    out = _script_module("editor").main(["--layout", str(path), "--out", str(tmp_path / "e.html"), "--no-open"])
+    data = _embedded(out.read_text(), "DATA")
+    assert data["layout"] == json.loads(path.read_text()) and data["layout_name"] == f"{base}.json"
+    sizes = {b["name"]: b["size"] for b in data["catalog"]}
+    assert {d["name"] for d in data["layout"]} <= set(sizes) and sizes["giant_bomb"] == 2
+
+
 def test_editor_uses_building_caps_when_the_layouts_module_has_them(monkeypatch):
     fake = types.ModuleType("clashrl.layouts")
     fake.building_caps = lambda th: {"town_hall": 1, "cannon": th + 1}
@@ -390,6 +438,49 @@ def test_editor_data_comes_from_the_real_layouts_module():
     json.dumps(data)
 
 
+def test_editor_offers_what_town_hall_6_and_7_add():
+    data = web.editor_data()
+    # Every level bases can be built for, read from the layouts module (nothing is listed in the page).
+    assert data["ths"] == layouts.supported_ths() and {6, 7} <= set(data["ths"])
+    assert "range(1, 6)" not in Path(web.__file__).read_text()
+    template = web.EDITOR_TEMPLATE.read_text()
+    assert not re.search(r"TH[1-9]\b|\[1, 2, 3", template)
+    sizes = {b["name"]: b["size"] for b in data["catalog"]}
+    for name in ("air_sweeper", "hidden_tesla", "dark_elixir_drill", "dark_elixir_storage", "dark_barracks",
+                 "giant_bomb", "seeking_air_mine"):
+        assert sizes[name] == stats.building(name).size
+        first = next(th for th in data["ths"] if data["caps"][str(th)].get(name, 0) > 0)
+        assert first >= 6 and data["levels"][str(first)][name] >= 1 and data["caps"][str(first - 1)].get(name, 0) == 0
+    assert sizes["giant_bomb"] == 2
+
+    # What the facing and troops controls need, all from the stats tables.
+    opts = data["options"]
+    sweeper = stats.building("air_sweeper")
+    assert opts["sweepers"] == {"air_sweeper": {"range": sweeper.range, "min_range": sweeper.min_range, "cone": sweeper.cone}}
+    assert opts["holders"] == {"clan_castle": "troops", "hero_hall": "heroes"}
+    assert opts["capacity"]["clan_castle"] == [stats.building("clan_castle", lv).capacity
+                                               for lv in range(1, stats.max_level("building", "clan_castle") + 1)]
+    assert list(opts["units"]) == stats.troop_names()
+    for name, unit in opts["units"].items():
+        st = stats.troop(name)
+        assert unit == {"housing": st.housing, "max_level": stats.max_level("troop", name), "hero": st.hero,
+                        "defends": not st.suicide and st.dps > 0}
+    assert opts["units"]["barbarian_king"]["hero"] and not opts["units"]["wall_breaker"]["defends"]
+    for th in data["caps"]:
+        assert opts["guards"][th] == [n for n in stats.hero_names() if stats.hero_defends(n, int(th))]
+    assert opts["guards"]["7"] == ["barbarian_king"] and opts["guards"]["5"] == []
+
+
+def test_editor_options_survive_a_simulator_without_them(monkeypatch):
+    """The option tables are read defensively: a stats module that lacks a
+    feature leaves that table empty instead of breaking the build."""
+    monkeypatch.delattr(stats, "hero_defends")
+    monkeypatch.delattr(stats, "troop_names")
+    opts = web.placement_options()
+    assert opts["guards"] == {} and opts["units"] == {}
+    assert opts["sweepers"] and opts["holders"]
+
+
 # ---------------------------------------------------------------- the pages' JavaScript
 
 LOGIC_CHECK = r"""
@@ -409,8 +500,11 @@ const q = L.applyH(L.invertH(H2), ...L.applyH(H2, 7.5, 31.25)); close(q[0], 7.5)
 assert.strictEqual(L.mapHomography({ top: [0, 0], right: [1, 1], bottom: [2, 2], left: [3, 3] }, 44), null);
 
 const cat = { town_hall: { size: 4, category: "town_hall", max_level: 5 }, cannon: { size: 3, category: "defense", max_level: 5 },
-  bomb: { size: 1, category: "trap", max_level: 3 } };
-const rules = { caps: { 3: { town_hall: 1, cannon: 2, bomb: 2, x_bow: 0 } }, levels: { 3: { cannon: 4, bomb: 2 } }, sizes: { x_bow: 3 } };
+  bomb: { size: 1, category: "trap", max_level: 3 }, giant_bomb: { size: 2, category: "trap", max_level: 2 },
+  air_sweeper: { size: 2, category: "defense", max_level: 3 }, clan_castle: { size: 3, category: "other", max_level: 3 },
+  hero_hall: { size: 4, category: "other", max_level: 1 }, wall: { size: 1, category: "wall", max_level: 7 } };
+const rules = { caps: { 3: { town_hall: 1, cannon: 2, bomb: 2, x_bow: 0, giant_bomb: 2, air_sweeper: 2, clan_castle: 2, hero_hall: 1, wall: 50 } },
+  levels: { 3: { cannon: 4, bomb: 2 } }, sizes: { x_bow: 3 } };
 const kinds = (items, extra) => L.validateLayout(items, cat, 44, Object.assign({}, rules, extra)).issues.map((i) => i.kind).sort().join(",");
 const th = { name: "town_hall", x: 20, y: 20, level: 3 };
 const cannon = (x, y, level = 1) => ({ name: "cannon", x, y, level });
@@ -439,6 +533,95 @@ const flagged = L.validateLayout([th, cannon(10, 10), bomb(12, 12)], cat, 44, ru
 assert.deepStrictEqual([...flagged.bad.keys()].sort(), [1, 2]);
 assert.strictEqual(flagged.th, 3);
 assert.strictEqual(L.inferTownHall([cannon(0, 0)]), null);
+
+// A giant bomb takes 2x2 tiles: its whole footprint counts for bounds and overlaps.
+const giant = (x, y) => ({ name: "giant_bomb", x, y, level: 1 });
+assert.strictEqual(kinds([th, cannon(10, 10), giant(13, 10), giant(8, 11)]), "");          // touching the cannon on two sides
+assert.strictEqual(kinds([th, cannon(10, 10), giant(12, 12)]), "overlap");                // one of its four tiles on the cannon
+assert.strictEqual(kinds([th, giant(5, 5), bomb(6, 6)]), "overlap");                      // a trap on its far corner
+assert.strictEqual(kinds([th, giant(5, 5), bomb(7, 5), bomb(5, 7), giant(7, 6)]), "");
+assert.strictEqual(kinds([th, giant(5, 5), giant(6, 6)]), "overlap");
+assert.strictEqual(kinds([th, giant(43, 5)]), "bounds");                                  // half off the map
+assert.strictEqual(kinds([th, giant(42, 42)]), "");
+assert.strictEqual(kinds([th, giant(0, 0), giant(3, 0), giant(6, 0)]), "cap");
+assert.strictEqual(L.sizeOf(giant(0, 0), cat), 2);
+
+// facing and troops: kept exactly as written, and written out only when set.
+const fancy = [th, { name: "air_sweeper", x: 0, y: 0, level: 1, facing: 6 }, { name: "air_sweeper", x: 4, y: 0, level: 1 },
+  { name: "clan_castle", x: 8, y: 0, level: 3, troops: ["archer", ["wizard", 3], { name: "giant", level: 2 }] },
+  { name: "hero_hall", x: 12, y: 0, level: 1, troops: [] },                               // no heroes: not the same as unset
+  { name: "clan_castle", x: 30, y: 0, level: 1, troops: [] }];                            // an empty castle: the same as unset
+const copy = (v) => JSON.parse(JSON.stringify(v));
+const parsed = L.parseLayoutJSON(copy(fancy)).layout;
+assert.deepStrictEqual(parsed, fancy);
+const written = L.serializeLayout(parsed);
+assert.deepStrictEqual(written, [...fancy.slice(0, 5), { name: "clan_castle", x: 30, y: 0, level: 1 }]);
+assert.deepStrictEqual(Object.keys(written[0]), ["name", "x", "y", "level"]);              // nothing added where nothing is set
+assert.deepStrictEqual(Object.keys(written[2]), ["name", "x", "y", "level"]);
+written[3].troops[1][1] = 99; assert.strictEqual(parsed[3].troops[1][1], 3);               // a copy, not the item's own list
+const fancyLabel = L.makeLabel("th7.png", corners, parsed);
+assert.deepStrictEqual(fancyLabel.layout, L.serializeLayout(parsed));
+assert.deepStrictEqual(L.parseLayoutJSON(copy(fancyLabel)).layout, L.serializeLayout(parsed));
+assert.deepStrictEqual(L.serializeLayout(L.parseLayoutJSON(copy(L.serializeLayout(parsed))).layout), L.serializeLayout(parsed));
+assert.deepStrictEqual(L.parseLayoutJSON([{ name: "air_sweeper", x: 0, y: 0, level: 1, facing: null, troops: null }]).layout,
+  [{ name: "air_sweeper", x: 0, y: 0, level: 1 }]);
+assert.throws(() => L.parseLayoutJSON([{ name: "air_sweeper", x: 0, y: 0, facing: "east" }]), /facing/);
+assert.throws(() => L.parseLayoutJSON([{ name: "clan_castle", x: 0, y: 0, troops: "archer" }]), /troops/);
+// They change nothing validate_layout checks.
+assert.strictEqual(kinds(parsed.slice(0, 5)), "");
+
+// The troops field: text <-> list.
+assert.deepStrictEqual(L.parseTroops("3x archer:5, wizard, Hog Rider:2"),
+  { troops: [["archer", 5], ["archer", 5], ["archer", 5], "wizard", ["hog_rider", 2]] });
+assert.strictEqual(L.formatTroops(L.parseTroops("3x archer:5, wizard, Hog Rider:2").troops), "3x archer:5, wizard, hog_rider:2");
+assert.strictEqual(L.formatTroops(fancy[3].troops), "archer, wizard:3, giant:2");
+assert.deepStrictEqual(L.parseTroops(L.formatTroops(fancy[3].troops)).troops, ["archer", ["wizard", 3], ["giant", 2]]);
+assert.deepStrictEqual(L.parseTroops("  "), { troops: null });                            // nothing written: the key is left out
+assert.deepStrictEqual(L.parseTroops("none"), { troops: [] }); assert.strictEqual(L.formatTroops([]), "none");
+assert.strictEqual(L.formatTroops(undefined), "");
+assert.ok(L.parseTroops("archer:five").error && L.parseTroops("0x archer").error && L.parseTroops("12").error);
+assert.deepStrictEqual([L.readTroop("archer"), L.readTroop(["archer", 2]), L.readTroop({ name: "archer" }), L.readTroop(7), L.readTroop(["archer"])],
+  [["archer", null], ["archer", 2], ["archer", null], null, null]);
+
+// Checks on the two keys (kind "option"): only with the option tables, and apart from the rest.
+const options = { sweepers: { air_sweeper: { range: 15, min_range: 1, cone: 90 } }, holders: { clan_castle: "troops", hero_hall: "heroes" },
+  capacity: { clan_castle: [10, 15, 20] },
+  units: { archer: { housing: 1, max_level: 4, hero: false, defends: true }, giant: { housing: 5, max_level: 4, hero: false, defends: true },
+    wizard: { housing: 4, max_level: 4, hero: false, defends: true }, wall_breaker: { housing: 2, max_level: 4, hero: false, defends: false },
+    barbarian_king: { housing: 0, max_level: 10, hero: true, defends: true } } };
+const opt = (item) => L.optionIssues([item], cat, options).map((q) => q.severity).join(",");
+const castle = (troops, level = 1) => ({ name: "clan_castle", x: 0, y: 0, level, troops });
+assert.strictEqual(L.optionIssues(fancy, cat, options).length, 0);
+assert.strictEqual(L.optionIssues(fancy, cat, undefined).length, 0);
+assert.strictEqual(opt(castle(["giant", "giant"])), "");                                  // 10 of 10
+assert.strictEqual(opt(castle(["giant", "giant", "archer"])), "error");                   // 11 of 10
+assert.strictEqual(opt(castle(["giant", "giant", "archer"], 2)), "");                     // a level 2 castle holds 15
+assert.strictEqual(opt(castle(["barbarian_king"])), "error");                             // a hero is not a castle troop
+assert.strictEqual(opt(castle(["wall_breaker"])), "error");                               // not modeled as a defender
+assert.strictEqual(opt(castle(["dragon_rider"])), "error");
+assert.strictEqual(opt(castle([42])), "error");
+assert.strictEqual(opt(castle([["archer", 9]])), "warning");                              // the simulator clamps the level
+assert.strictEqual(opt({ name: "hero_hall", x: 0, y: 0, level: 1, troops: ["barbarian_king", ["barbarian_king", 5]] }), "");
+assert.strictEqual(opt({ name: "hero_hall", x: 0, y: 0, level: 1, troops: ["archer"] }), "error");
+assert.strictEqual(opt(Object.assign(cannon(0, 0), { troops: ["archer"] })), "error");    // only a castle holds troops
+assert.strictEqual(opt(Object.assign(cannon(0, 0), { troops: [] })), "");
+assert.strictEqual(opt(Object.assign(bomb(0, 0), { troops: ["archer"] })), "warning");    // ignored on a trap
+assert.strictEqual(opt(Object.assign(cannon(0, 0), { facing: 2 })), "warning");           // ignored on anything but a sweeper
+assert.strictEqual(opt({ name: "air_sweeper", x: 0, y: 0, level: 1, facing: 7 }), "");
+assert.strictEqual(opt({ name: "air_sweeper", x: 0, y: 0, level: 1, facing: 9 }), "warning");
+const withOptions = L.validateLayout([th, castle(["giant", "giant", "archer"]), Object.assign(cannon(30, 30), { facing: 1 })], cat, 44,
+  Object.assign({ options }, rules));
+assert.deepStrictEqual(withOptions.issues.map((q) => [q.kind, q.severity, q.idx]), [["option", "error", [1]], ["option", "warning", [2]]]);
+assert.deepStrictEqual([...withOptions.bad], [[1, "error"], [2, "warning"]]);
+assert.strictEqual(kinds([th, castle(["giant", "giant", "archer"])]), "");                // without the tables: not checked
+
+// Where a sweeper points: its own facing, or away from the middle of the base (walls and traps do not count).
+assert.strictEqual(L.facingAngle(2), Math.PI / 2); assert.strictEqual(L.facingAngle(-1), (7 * Math.PI) / 4); assert.strictEqual(L.facingAngle(8), 0);
+const sweep = (x, y) => ({ name: "air_sweeper", x, y, level: 1 });
+const around = (x, y) => L.autoFacing([th, sweep(x, y), { name: "wall", x: 0, y: 0, level: 1 }, bomb(43, 0)], cat, 1);
+assert.deepStrictEqual([around(40, 21), around(40, 40), around(21, 40), around(2, 40), around(2, 21), around(2, 2), around(21, 2), around(40, 2)],
+  [0, 1, 2, 3, 4, 5, 6, 7]);
+assert.strictEqual(L.autoFacing([sweep(5, 5)], cat, 0), 0);                               // alone: straight along +x, like atan2(0, 0)
 
 const label = L.makeLabel("th3_001.png", corners, [th]);
 assert.deepStrictEqual(JSON.parse(JSON.stringify(label)),
@@ -655,8 +838,83 @@ def _agreement_cases() -> list[tuple[str, list[dict], int | None]]:
     variant("checked as town hall 4", lambda L: None, th=4)
     variant("checked as its own level", lambda L: None, th=5)
     variant("town hall 3 building, checked as 5", lambda L: L[L.index(hall)].update(level=3), th=5)
+    cases += _town_hall_7_cases()
     cases.append(("empty", [], None))
     cases.append(("only traps", [{"name": "bomb", "x": 3, "y": 3, "level": 1}, {"name": "air_bomb", "x": 4, "y": 3, "level": 1}], None))
+    return cases
+
+
+def _free_patch(taken: set, size: int, lo: int = 0, hi: int = 44) -> tuple[int, int]:
+    """Top-left tile of a free size x size patch of the map."""
+    return next((x, y) for x in range(lo, hi - size + 1) for y in range(lo, hi - size + 1)
+                if all((x + i, y + j) not in taken for i in range(size) for j in range(size)))
+
+
+def _town_hall_7_cases() -> list[tuple[str, list[dict], int | None]]:
+    """What town halls 6 and 7 add: a 2x2 trap, new buildings and their caps,
+    and layouts that carry the optional keys (facing, troops)."""
+    cases = []
+    base = json.loads((ROOT / "bases" / "th7_compartment.json").read_text())
+    size = {d["name"]: stats.building(d["name"]).size for d in base}
+    taken = {(d["x"] + i, d["y"] + j) for d in base for i in range(size[d["name"]]) for j in range(size[d["name"]])}
+    at = {name: next(i for i, d in enumerate(base) if d["name"] == name) for name in size}
+    assert size["giant_bomb"] == 2 and {"hidden_tesla", "air_sweeper", "seeking_air_mine", "dark_barracks", "hero_hall",
+                                        "clan_castle"} <= set(at)
+    cannon, wall, bomb = base[at["cannon"]], base[at["wall"]], base[at["bomb"]]
+    patch = _free_patch(taken, 4)                       # room for anything up to 4x4, away from the rest
+    # A free 2x2 whose right-hand side touches a building: where a giant bomb may sit.
+    beside = next((d["x"] - 2, d["y"]) for d in base if size[d["name"]] >= 3
+                  and all((d["x"] - 2 + i, d["y"] + j) not in taken for i in range(2) for j in range(2)) and d["x"] >= 2)
+
+    def variant(name, change, th=None, source=base):
+        layout = [dict(d) for d in source]
+        change(layout)
+        cases.append((f"th7: {name}", layout, th))
+
+    def move(layout, i, x, y):
+        layout[i]["x"], layout[i]["y"] = x, y
+
+    def add(name, level=1, **extra):
+        return lambda L: L.append({"name": name, "x": patch[0], "y": patch[1], "level": level, **extra})
+
+    giant = at["giant_bomb"]
+    variant("giant bomb beside a building", lambda L: move(L, giant, *beside))
+    variant("giant bomb with one tile on a building", lambda L: move(L, giant, cannon["x"] - 1, cannon["y"] - 1))
+    variant("giant bomb with one tile on a trap", lambda L: move(L, giant, bomb["x"] - 1, bomb["y"] - 1))
+    variant("giant bomb on a wall", lambda L: move(L, giant, wall["x"], wall["y"]))
+    variant("giant bomb half off the map", lambda L: move(L, giant, 43, patch[1]))
+    variant("giant bomb in the last corner", lambda L: move(L, giant, 42, 42))
+    variant("two giant bombs sharing a tile", lambda L: [move(L, i, patch[0] + k, patch[1] + k) for k, i in
+                                                         enumerate(i for i, d in enumerate(L) if d["name"] == "giant_bomb")])
+    for name in ("giant_bomb", "hidden_tesla", "air_sweeper", "seeking_air_mine", "dark_barracks"):
+        variant(f"one {name} too many", add(name))
+    variant("hidden tesla above the town hall's level", lambda L: L[at["hidden_tesla"]].update(level=stats.max_level("building", "hidden_tesla")))
+    variant("checked as town hall 5", lambda L: None, th=5)
+    variant("checked as town hall 6", lambda L: None, th=6)
+    variant("its town hall lowered to 6", lambda L: L[at["town_hall"]].update(level=6))
+    sixth = json.loads((ROOT / "bases" / "th6_turtle.json").read_text())
+    variant("a town hall 6 base with a hidden tesla", add("hidden_tesla"), source=sixth)
+    variant("a town hall 6 base with a giant bomb more", add("giant_bomb"), source=sixth)
+
+    # The optional keys. validate_layout does not look at them; the simulator does.
+    sweeper, castle, hall = at["air_sweeper"], at["clan_castle"], at["hero_hall"]
+    top = stats.building("clan_castle", base[castle]["level"]).capacity
+    variant("sweeper with a facing", lambda L: L[sweeper].update(facing=3))
+    variant("sweeper moved, no facing", lambda L: move(L, sweeper, patch[0], patch[1]))
+    variant("facing on a cannon", lambda L: L[at["cannon"]].update(facing=2))
+    variant("castle with troops", lambda L: L[castle].update(troops=["archer", ["wizard", 3], {"name": "giant", "level": 2}]))
+    variant("castle full to the brim", lambda L: L[castle].update(troops=["archer"] * top))
+    variant("castle over its capacity", lambda L: L[castle].update(troops=["archer"] * (top + 1)))
+    variant("castle with a hero", lambda L: L[castle].update(troops=["barbarian_king"]))
+    variant("castle with a wall breaker", lambda L: L[castle].update(troops=["wall_breaker"]))
+    variant("castle with a troop nobody knows", lambda L: L[castle].update(troops=["moon_knight"]))
+    variant("castle with an empty list", lambda L: L[castle].update(troops=[]))
+    variant("troops in a cannon", lambda L: L[at["cannon"]].update(troops=["archer"]))
+    variant("troops on a trap", lambda L: L[at["bomb"]].update(troops=["archer"]))
+    variant("hero hall without heroes", lambda L: L[hall].update(troops=[]))
+    variant("hero hall with its king named", lambda L: L[hall].update(troops=[["barbarian_king", 3]]))
+    variant("hero hall with an archer", lambda L: L[hall].update(troops=["archer"]))
+    variant("options and an overlap", lambda L: (L[sweeper].update(facing=1), move(L, giant, cannon["x"], cannon["y"])))
     return cases
 
 
@@ -669,8 +927,18 @@ const catalog = {};
 for (const b of data.catalog) catalog[b.name] = b;
 const out = cases.map(([name, layout, th]) => {
   const items = L.parseLayoutJSON(layout).layout;
-  const check = L.validateLayout(items, catalog, data.map_size, { th, caps: data.caps, levels: data.levels, sizes: data.real_sizes });
-  return { name, kinds: check.issues.map((i) => i.kind).sort(), th: check.th, errors: check.issues.filter((i) => i.severity === "error").length };
+  const rules = { th, caps: data.caps, levels: data.levels, sizes: data.real_sizes };
+  const all = L.validateLayout(items, catalog, data.map_size, Object.assign({ options: data.options }, rules)).issues;
+  // Kind "option" is the editor's own check of facing and troops, which validate_layout does not make:
+  // it is set apart here, and leaving the option tables out must give exactly the rest.
+  const mirror = all.filter((i) => i.kind !== "option"), option = all.filter((i) => i.kind === "option");
+  const plain = L.validateLayout(items, catalog, data.map_size, rules);
+  if (JSON.stringify(plain.issues) !== JSON.stringify(mirror)) throw new Error(name + ": option checks changed the other issues");
+  const facings = [];
+  items.forEach((it, i) => { if (data.options.sweepers[it.name]) facings.push([it.x, it.y, Number.isFinite(it.facing) ? ((it.facing % 8) + 8) % 8 : L.autoFacing(items, catalog, i)]); });
+  return { name, kinds: mirror.map((i) => i.kind).sort(), th: plain.th, errors: mirror.filter((i) => i.severity === "error").length,
+    optionErrors: option.filter((i) => i.severity === "error").length, optionWarnings: option.filter((i) => i.severity === "warning").length,
+    facings, written: L.serializeLayout(items) };
 });
 process.stdout.write(JSON.stringify(out));
 """
@@ -694,19 +962,53 @@ def test_editor_validation_agrees_with_validate_layout(tmp_path):
         assert editor[name]["kinds"] == expected, f"{name}: editor {editor[name]['kinds']}, validate_layout {problems}"
         assert editor[name]["errors"] == len(problems)   # every one of them counts as an error in the editor
         seen |= set(expected)
-        # What the simulator itself accepts: a World can be built exactly when nothing overlaps or leaves the map.
+        # The page writes a layout back out as it came in, optional keys included (an empty troops list
+        # only says something on a hero hall).
+        assert editor[name]["written"] == [
+            {k: v for k, v in d.items() if k != "troops" or v or d["name"] == "hero_hall"} for d in layout]
+        # What the simulator itself accepts: a World can be built exactly when nothing overlaps or leaves
+        # the map and the editor has no error about a facing or troops.
         if not {"unknown"} & set(expected) and layout:
-            placements = [Placement(d["name"], d["x"], d["y"], max(1, d["level"])) for d in layout]
-            if {"overlap", "bounds"} & set(expected):
+            placements = [Placement(d["name"], d["x"], d["y"], max(1, d["level"]), d.get("facing"), d.get("troops"))
+                          for d in layout]
+            if {"overlap", "bounds"} & set(expected) or editor[name]["optionErrors"]:
                 with pytest.raises(ValueError):
                     World(placements, {})
             else:
-                World(placements, {})
-    # The shipped bases are valid in both, and the cases reach every kind of problem.
-    assert all(editor[p.name]["kinds"] == [] for p in (ROOT / "bases").glob("*.json"))
+                world = World(placements, {})
+                # A sweeper points where the page draws it: its facing, or away from the middle of the base.
+                sweepers = [(b.x, b.y, round(b.facing / (math.pi / 4)) % 8) for b in world.buildings if b.stats.push > 0]
+                assert sorted(map(tuple, editor[name]["facings"])) == sorted(sweepers), name
+    # The shipped bases are valid in both (with nothing to say about options), and the cases reach every kind of problem.
+    shipped = [p.name for p in (ROOT / "bases").glob("*.json")]
+    assert all(editor[n]["kinds"] == [] and editor[n]["optionErrors"] == editor[n]["optionWarnings"] == 0 for n in shipped)
+    assert sum(len(editor[n]["facings"]) for n in shipped) >= 6          # the town hall 6 and 7 bases have sweepers
     assert editor["trap beside a building"]["kinds"] == [] and editor["trap on a building"]["kinds"] == ["overlap"]
     assert editor["trap on a trap"]["kinds"] == ["overlap"]
     assert seen == {kind for kind, _ in PROBLEM_KINDS}
+
+    # Town hall 7: the 2x2 trap, the new caps, and the optional keys.
+    def th7(name):
+        row = editor[f"th7: {name}"]
+        return row["kinds"], row["optionErrors"], row["optionWarnings"]
+    assert th7("giant bomb beside a building") == ([], 0, 0) and th7("giant bomb in the last corner") == ([], 0, 0)
+    for name in ("giant bomb with one tile on a building", "giant bomb with one tile on a trap", "giant bomb on a wall",
+                 "two giant bombs sharing a tile"):
+        kinds, *rest = th7(name)
+        assert set(kinds) == {"overlap"} and rest == [0, 0], name     # it may lie on more than one thing
+    assert th7("giant bomb half off the map") == (["bounds"], 0, 0)
+    for name in ("giant_bomb", "hidden_tesla", "air_sweeper", "seeking_air_mine", "dark_barracks"):
+        assert th7(f"one {name} too many") == (["cap"], 0, 0), name
+    assert th7("a town hall 6 base with a hidden tesla") == (["cap"], 0, 0)
+    assert {"cap", "level_th", "th_mismatch"} <= set(th7("checked as town hall 5")[0])
+    for name in ("sweeper with a facing", "sweeper moved, no facing", "castle with troops", "castle full to the brim",
+                 "castle with an empty list", "hero hall without heroes", "hero hall with its king named"):
+        assert th7(name) == ([], 0, 0), name
+    for name in ("castle over its capacity", "castle with a hero", "castle with a wall breaker",
+                 "castle with a troop nobody knows", "troops in a cannon", "hero hall with an archer"):
+        assert th7(name) == ([], 1, 0), name
+    assert th7("facing on a cannon") == ([], 0, 1) and th7("troops on a trap") == ([], 0, 1)
+    assert set(th7("options and an overlap")[0]) == {"overlap"} and th7("options and an overlap")[1:] == (0, 0)
 
 
 # ---------------------------------------------------------------- scripts/replay.py
@@ -768,7 +1070,7 @@ def test_replay_script_explains_what_is_wrong_instead_of_crashing(tmp_path, monk
 def test_built_pages_are_valid_javascript(replay, th5_replay, tmp_path):
     pages = {
         "viewer": write_viewer([replay, th5_replay, OLD_FORMAT_REPLAY], tmp_path / "v.html"),
-        "editor": web.build_editor(tmp_path / "e.html", [{"name": "town_hall", "x": 20, "y": 20, "level": 1}], "x.json"),
+        "editor": web.build_editor(tmp_path / "e.html", OPTIONS_LAYOUT, "x.json"),
     }
     for name, page in pages.items():
         js = tmp_path / f"{name}.js"

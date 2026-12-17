@@ -55,12 +55,14 @@ def _font(size: int):
 def draw_overlay(image: Image.Image, corners, layout: list[Placement] | None = None,
                  catalog: Catalog | None = None, title: str | None = None,
                  grid: bool = True, coords: bool = True, legend: bool = True,
-                 scores: list[float] | None = None) -> Image.Image:
+                 scores: list[float] | None = None, light: bool = False) -> Image.Image:
     """Return a copy of `image` with the map grid and `layout` drawn on it.
 
     `coords` writes the tile coordinates "x,y" at every fourth grid crossing,
     which is what makes it possible to read positions off the picture.
     `scores` (one per placement) are appended to the tags when given.
+    `light` draws outlines only (no fill; walls as a bare dot), so the sprites
+    stay visible: the style for checking a label against the picture.
     """
     catalog = catalog or building_catalog()
     geom = MapGeometry(corners)
@@ -76,9 +78,9 @@ def draw_overlay(image: Image.Image, corners, layout: list[Placement] | None = N
     if grid:
         for i in range(N + 1):
             strong = i % 4 == 0
-            col = (255, 255, 255, 150 if strong else 70)
-            d.line(px([(i, 0), (i, N)]), fill=col, width=2 if strong else 1)
-            d.line(px([(0, i), (N, i)]), fill=col, width=2 if strong else 1)
+            col = (255, 255, 255, (110 if strong else 45) if light else (150 if strong else 70))
+            d.line(px([(i, 0), (i, N)]), fill=col, width=2 if strong and not light else 1)
+            d.line(px([(0, i), (N, i)]), fill=col, width=2 if strong and not light else 1)
         d.line(px([(0, 0), (N, 0), (N, N), (0, N), (0, 0)]), fill=(255, 40, 40, 230), width=4)
 
     names = list(catalog.names)
@@ -93,9 +95,22 @@ def draw_overlay(image: Image.Image, corners, layout: list[Placement] | None = N
         s = catalog.size(p.name) if p.name in catalog else 1
         col = _color(order[p.name])
         poly = px([(p.x, p.y), (p.x + s, p.y), (p.x + s, p.y + s), (p.x, p.y + s)])
+        (c,) = px([(p.x + s / 2, p.y + s / 2)])
+        is_wall = p.name in catalog and catalog.categories[catalog.index(p.name)] == "wall"
+        if light:
+            if is_wall:
+                r = max(th * 0.11, 2)
+                d.ellipse([c[0] - r, c[1] - r, c[0] + r, c[1] + r], fill=col + (255,), outline=(0, 0, 0, 255))
+                continue
+            d.line(poly + [poly[0]], fill=(0, 0, 0, 255), width=4)
+            d.line(poly + [poly[0]], fill=col + (255,), width=2)
+            text = f"{codes[p.name]}{p.level}"
+            if scores is not None:
+                text += f" {scores[k]:.2f}"
+            tags.append(((c[0], c[1] + (s - 1) * th * 0.3), text, f_small if s == 1 else f_tag))
+            continue
         d.polygon(poly, fill=col + (60,))
         d.line(poly + [poly[0]], fill=col + (255,), width=3 if s > 1 else 2)
-        (c,) = px([(p.x + s / 2, p.y + s / 2)])
         if s == 1:
             r = max(th * 0.13, 2)
             d.ellipse([c[0] - r, c[1] - r, c[0] + r, c[1] + r], fill=col + (255,), outline=(0, 0, 0, 255))

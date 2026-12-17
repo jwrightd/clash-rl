@@ -48,7 +48,7 @@ from .geometry import TILE_CORNERS
 N = MAP_SIZE
 WORK_WIDTH = 1280
 MIN_EDGE_STEP = 12.0     # colour step (0..255 units) that counts as a field edge
-SCALE_FACTORS = (1.0, 3 / 4, 4 / 3, 2 / 3, 3 / 2)
+SCALE_FACTORS = (1.0, 3 / 4, 4 / 3, 2 / 3, 3 / 2, 1 / 2, 2.0, 3 / 5, 5 / 3)
 
 
 @dataclass
@@ -106,7 +106,13 @@ def _tile_edge_length(gray: Image.Image, aspect: float) -> tuple[float, float, d
     lo, hi = w / 90 * norm / 2, w / 12 * norm / 2        # tile widths from w/90 to w/12
     lengths = np.arange(lo, hi, 0.1)
     c = comb(lengths)
-    length = float(lengths[int(np.argmax(c))])
+    # A tooth of the comb is a peak. At the ends of the range the score can
+    # also be largest without one (a slow trend when the tile is small and
+    # the picture holds little that repeats): those are not candidates.
+    peak = np.zeros(len(c), dtype=bool)
+    peak[1:-1] = (c[1:-1] > c[:-2]) & (c[1:-1] >= c[2:])
+    length = float(lengths[int(np.argmax(np.where(peak, c, -np.inf)))]) if peak.any() \
+        else float(lengths[int(np.argmax(c))])
     fine_l = np.arange(length - 0.3, length + 0.3, 0.01)
     cf = comb(fine_l)
     return float(fine_l[int(np.argmax(cf))]), float(cf.max()), {}
@@ -294,7 +300,7 @@ def detect_grid(image: Image.Image, aspect: float = 0.75) -> GridEstimate:
 
     # If both ends of the field are in view they are 44 tiles apart, which
     # checks the tile size. The autocorrelation occasionally locks on to a
-    # simple fraction of the tile (4/3 has been seen); try those too and keep
+    # simple fraction of the tile (2/3 is common, 4/3, 3/5 and 2 occur); try those too and keep
     # the scale whose field edges fit best, preferring the first estimate.
     best = None
     for factor in SCALE_FACTORS:
