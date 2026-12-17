@@ -593,6 +593,22 @@ levels = [
   { hp = 3600, slots = 3, th = 11 },
 ]
 
+# The Hero Banner (wiki Hero_Banner, revision 626643): the post a defending hero
+# stands at and goes back to. 2x2; it cannot be targeted or destroyed, has no hit
+# points and does not count toward destruction, but troops cannot be deployed on
+# it or next to it (a red zone like a building's). Whether troops walk through
+# it is not stated: here they do (UNVERIFIED). The wiki's NumberAvailable: one
+# from town hall 7, two from 9, three from 11 (layouts.py has the caps; it is
+# not in town_halls.toml, so the random bases of basegen.py have none). The
+# hero hall's defenders take the banners in layout order; without a banner a
+# hero stands at the hero hall.
+[hero_banner]
+category = "banner"
+size = 2
+levels = [
+  { th = 7 },
+]
+
 [builder_hut]
 category = "other"
 size = 2

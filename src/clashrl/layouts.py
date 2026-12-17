@@ -109,6 +109,9 @@ _CAPS: dict[str, tuple[int, ...]] = {
     "helper_hut":          (0, 0, 0, 0, 0, 0, 0, 0, 1, 1),
     "builder_hut":         (5, 5, 5, 5, 5, 5, 5, 5, 5, 5),
     "bob_hut":             (0, 0, 0, 0, 0, 0, 0, 0, 0, 1),
+    # Not in the reference table (not a building there): wiki Hero_Banner,
+    # revision 626643, NumberAvailable TH7=1, TH9=2, TH11=3. See _BANNERS.
+    "hero_banner":         (0, 0, 0, 0, 0, 0, 1, 1, 2, 2),
 }
 
 # name -> highest level the building can have at TH1..TH10 (0 = not available).
@@ -150,6 +153,7 @@ _MAX_LEVELS: dict[str, tuple[int, ...]] = {
     "helper_hut":          (0, 0, 0, 0, 0, 0, 0, 0, 1, 1),   # has no levels
     "builder_hut":         (1, 1, 1, 1, 1, 1, 1, 1, 1, 1),   # unarmed below TH14
     "bob_hut":             (0, 0, 0, 0, 0, 0, 0, 0, 0, 1),
+    "hero_banner":         (0, 0, 0, 0, 0, 0, 1, 1, 1, 1),   # has no levels
 }
 
 # Footprint (tiles per side) of every building above. Used to check bounds
@@ -164,7 +168,7 @@ _REAL_SIZES: dict[str, int] = {
     "clan_castle": 3, "army_camp": 4, "barracks": 3, "laboratory": 3,
     "spell_factory": 3, "hero_hall": 4, "dark_barracks": 3,
     "dark_spell_factory": 3, "squad_barracks": 3, "blacksmith": 3,
-    "helper_hut": 3, "builder_hut": 2, "bob_hut": 2,
+    "helper_hut": 3, "builder_hut": 2, "bob_hut": 2, "hero_banner": 2,
 }
 
 _TRAPS = frozenset({"bomb", "spring_trap", "air_bomb", "giant_bomb",
@@ -176,6 +180,12 @@ _TYPICAL: dict[str, tuple[int, ...]] = {
     "bob_hut":     (0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
 }
 _HUTS = frozenset(_TYPICAL)
+
+# Hero banners (the posts of the defending heroes) are allowed in a layout but
+# the generators leave them out: without one a defending hero stands at the
+# hero hall, as he did before banners were modeled. They block nothing, so
+# lint_layout does not count them as solid.
+_BANNERS = frozenset({"hero_banner"})
 
 # The clan castle stands on the map as a ruin before it can be rebuilt (TH3):
 # name -> (count, level) used wherever the tables say 0.
@@ -475,7 +485,7 @@ def lint_layout(layout: Iterable) -> list[str]:
         if _is_trap(name):
             continue
         taken[x:x + size, y:y + size] = True
-        if name != "wall":
+        if name != "wall" and name not in _BANNERS:
             solid[x:x + size, y:y + size] = True
             placed.append((name, x, y, size))
 
@@ -603,6 +613,8 @@ class _Canvas:
                 n = min(n, _TYPICAL[name][th - 1])
             if name in _RUIN and th < _REBUILT_AT:
                 n = 0   # still a ruin
+            if name in _BANNERS:
+                n = 0   # see _BANNERS
             if n <= 0:
                 continue
             st = _sim_stats(name)

@@ -3366,6 +3366,27 @@ def test_town_hall_9_has_two_hero_slots():
                Placement("hero_hall", 20, 20, 3, troops=["minion_prince", "archer_queen", "barbarian_king"])], {})
 
 
+def test_hero_banners_post_the_defending_heroes():
+    # Wiki Hero_Banner (626643): 2x2, one from TH7, two from TH9, three from
+    # TH11; not targetable, no hit points, not counted; no deploying on it.
+    from clashrl import layouts as L
+    assert [L.building_caps(th)["hero_banner"] for th in (6, 7, 8, 9, 10)] == [0, 1, 1, 2, 2]
+    base = [Placement("town_hall", 2, 2, 9), Placement("hero_hall", 20, 20, 3), Placement("builder_hut", 40, 40)]
+    w = World(base + [Placement("hero_banner", 10, 30)], {})
+    # The first guard stands at the banner, the second (no banner left) at the hall.
+    assert [(d.stats.name, d.x, d.y) for d in w.defenders] == \
+        [("barbarian_king", 11.0, 31.0), ("archer_queen", 22.0, 22.0)]
+    assert all(b.stats.name != "hero_banner" for b in w.buildings)
+    assert w.total_scored == World(base, {}).total_scored
+    assert w.no_deploy[9:13, 29:33].all() and not w.no_deploy[8, 29] and not w.no_deploy[13, 29]
+    with pytest.raises(ValueError):
+        World(base + [Placement("hero_banner", 21, 21)], {})   # on the hero hall
+    assert L.validate_layout(base + [Placement("hero_banner", 10, 30)]) == []
+    assert any("hero_banner: TH8 allows 1" in p for p in
+               L.validate_layout([Placement("town_hall", 2, 2, 8), Placement("hero_banner", 10, 30),
+                                  Placement("hero_banner", 14, 30)]))
+
+
 def test_env_and_generator_at_town_hall_9():
     layout = generate_base(9, np.random.default_rng(1))
     names = Counter(p.name for p in layout)

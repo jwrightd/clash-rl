@@ -461,9 +461,9 @@ Rules followed:
   not both (until 2026-12-17 both defended and `FULL_ARMIES[8]` had both; it
   now has the queen only). A layout's hero hall `troops` names the defenders
   and may not name more than the slots; left out, the first heroes in the
-  order king, queen, prince defend (an assumption: the player chooses). The
-  defenders stand at the hero hall: the Hero Banner, which the player can put
-  anywhere, is not modeled.
+  order king, queen, prince defend (an assumption: the player chooses). Each
+  defender stands at a Hero Banner (below) in layout order; one without a
+  banner stands at the hero hall.
 - **Spell space**: the dark spell factory adds its capacity to the spell
   factory's (6 + 1 = 7 at town hall 8). Poison and earthquake are unlocked by
   the dark spell factory (levels 1 and 2).
@@ -575,8 +575,21 @@ Simplified or assumed:
   only (UNVERIFIED: the reference tables do not have them).
 - Lava hound death damage: buildings only, radius 3.5 (from the page's
   history section; UNVERIFIED).
-- The Hero Banner (where defending heroes stand) is not modeled: they stand at
-  the hero hall.
+- **Hero Banner** (`hero_banner`; wiki `Hero_Banner`, revision 626643, read
+  2026-12-17): the post a defending hero stands at and returns to. 2x2, one
+  from town hall 7, two from 9, three from 11 (the page's NumberAvailable;
+  four from 13). It cannot be targeted, has no hit points and does not count
+  toward destruction, but no troop can be deployed on it or within a tile of
+  it (the page: the only untargetable building that blocks deploying). Whether
+  troops walk through it is not stated: here they do (UNVERIFIED). It is not in
+  `reference/stats` (not a building there) and not in `town_halls.toml`: the
+  caps are in `layouts.py`, and generated bases have none, so their heroes
+  stand at the hero hall as before. Added 2026-12-17 because real TH7+
+  screenshots show it.
+- **Hero Hall size** stays 4x4: wiki `Hero_Hall` (revision 626892) says
+  BuildingSize 4x4, `reference/stats/buildings.json` says size 4, and the
+  game-file extract (coc.py static data) gives width 4. A 3x3 read from a
+  screenshot is a measuring error, not a different building.
 - Baby dragon tantrum: other attacking flyers only count, the defender's do not.
 
 ## The air attack, checked (2026-12-17)

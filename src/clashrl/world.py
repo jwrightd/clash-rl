@@ -476,6 +476,7 @@ class _Blueprint:
             model = object.__new__(Trap)
             model.__dict__.update(t.__dict__)
             self.traps.append(model)
+        self.banners = list(w.banners)      # never written to after the setup
         self.occ = w._occ
         self.cell_occ = w._cell_occ
         self.terr = w._terr[:]
@@ -525,6 +526,7 @@ class World:
         self.damaged: list[Building] | None = None
         self._box_cache: dict = {}     # core boxes of the target pools, until one shrinks
         self.buildings: list[Building] = []
+        self.banners: list[Building] = []   # hero banners: posts of the defending heroes, never hit
         self.traps: list[Trap] = []
         self.troops: list[Troop] = []
         self.spells_cast: list[SpellCast] = []
@@ -711,14 +713,18 @@ class World:
             # One hero per slot of the hero hall (wiki Hero_Hall: one Hero
             # Banner per slot).
             guards = tuple((name, None) for name in stats.default_guards(th))
-        for name, level in guards:
+        # Each defending hero stands at a hero banner of his own, in layout
+        # order; one without a banner stands at the hero hall.
+        posts = self.banners
+        for k, (name, level) in enumerate(guards):
+            post = posts[k] if k < len(posts) else hall
             if level is None:
                 level = max(1, stats.troop_level_at_th(name, th))
             # A defending hero carries no equipment (wiki Archer_Queen,
             # revision 626966).
             st = stats.troop(name, int(level))
-            d = Troop(id=len(self.defenders), stats=st, x=hall.cx, y=hall.cy, hp=st.hp,
-                      deployed_at=0.0, search_at=0.0, clock=self._clock, defender=True, home=hall,
+            d = Troop(id=len(self.defenders), stats=st, x=post.cx, y=post.cy, hp=st.hp,
+                      deployed_at=0.0, search_at=0.0, clock=self._clock, defender=True, home=post,
                       leash2=st.search_radius ** 2, sight2=_INF)
             d.cooldowns, d.windups = self._countdowns(st)
             self.defenders.append(d)
@@ -743,6 +749,7 @@ class World:
             t = make(Trap)
             t.__dict__.update(model.__dict__)
             traps.append(t)
+        self.banners = list(bp.banners)
         self._occ = bp.occ              # never written after the setup: shared
         self._cell_occ = bp.cell_occ    # the same
         self._terr = bp.terr[:]
@@ -769,8 +776,23 @@ class World:
         sp = stats.spell(name)
         return sp.damage > 0 or sp.effect in ("poison", "quake", "skeletons")
 
+    def _add_banner(self, p: Placement, st: BuildingStats) -> None:
+        """A hero banner: a post for a defending hero and a red zone; nothing
+        targets it, it blocks nothing and does not count."""
+        s = st.size
+        if p.x < 0 or p.y < 0 or p.x + s > MAP_SIZE or p.y + s > MAP_SIZE:
+            raise ValueError(f"{p.name} at ({p.x}, {p.y}) is off the map")
+        if (self.occupant[p.x:p.x + s, p.y:p.y + s] != -1).any():
+            raise ValueError(f"{p.name} at ({p.x}, {p.y}) overlaps a building")
+        b = Building(id=-1 - len(self.banners), stats=st, x=p.x, y=p.y, hp=1.0)
+        self.banners.append(b)
+        self._red_zone(b, +1)
+
     def _add_building(self, p: Placement) -> None:
         st = stats.building(p.name, p.level)
+        if st.category == "banner":
+            self._add_banner(p, st)
+            return
         mode = getattr(p, "mode", None)
         if st.modes or mode is not None:
             st = stats.building(p.name, p.level, mode)   # DEF-15: an X-Bow's mode
