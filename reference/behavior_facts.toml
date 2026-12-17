@@ -1659,3 +1659,197 @@ expect = 1
 tolerance = 0.0
 status = "info"
 note = "The wiki describes walls hit when a dragon attacks a ground unit near them; for a building the simulator centers the 0.3 tile splash on the point of the footprint nearest the dragon (an assumption in data/SOURCES.md), which reaches a wall piece touching that side."
+
+# ---------------------------------------------------------------------------
+# Town Hall 10. Pages read through the wiki's API on 2026-12-17:
+# Inferno_Tower/Home_Village (revision 626612), Miner (627132), Bowler
+# (627015), Clone_Spell (626423), Bat_Spell (626888), plus the air pages above.
+# Expected values are the stat tables' numbers; where the simulator measures
+# them over a window of 0.1 s ticks the tolerance covers one 0.128 s beam hit.
+
+[[fact]]
+id = "air_defense_8_kills_dragon_5"
+th = 10
+claim = "A level 8 air defense (320 a shot) needs 10 shots for a level 5 dragon (3100)."
+source = "reference/stats/defenses.json air_defense.levels[7]; troops.json dragon.levels[4].hp"
+scenario = "hits_to_kill"
+args = { defense = "air_defense", troop = "dragon", defense_level = 8, troop_level = 5 }
+expect = 10
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "dragon_5_kills_air_defense_8"
+th = 10
+claim = "A level 5 dragon (300 a breath) needs 5 breaths for a level 8 air defense (1210): 6.25 s."
+source = "reference/stats/troops.json dragon.levels[4]; defenses.json air_defense.levels[7].hp; reference/mechanics.md U-8"
+scenario = "kill_time"
+args = { troop = "dragon", building = "air_defense", level = 5, building_level = 8 }
+expect = 6.25
+tolerance = 0.2
+status = "check"
+
+[[fact]]
+id = "three_lightnings_7_for_air_defense_7"
+th = 10
+claim = "Three level 7 lightning spells (400 each) destroy a level 7 air defense (1100)."
+source = "reference/stats/spells.json lightning_spell.levels[6]; defenses.json air_defense.levels[6].hp; wiki Lightning_Spell/Home_Village (revision 626764)"
+scenario = "spells_to_destroy"
+args = { building = "air_defense", spell_level = 7, building_level = 7 }
+expect = 3
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "four_lightnings_7_for_air_defense_8"
+th = 10
+claim = "A level 8 air defense (1210) needs four level 7 lightning spells: three do 1200."
+source = "reference/stats/spells.json lightning_spell.levels[6]; defenses.json air_defense.levels[7].hp"
+scenario = "spells_to_destroy"
+args = { building = "air_defense", spell_level = 7, building_level = 8 }
+expect = 4
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "inferno_3_single_starts_at_40"
+th = 10
+claim = "A level 3 inferno tower in single mode does 40 damage a second for the first 1.5 s on a target."
+source = "wiki Inferno_Tower/Home_Village (revision 626612) statistics table; reference/stats/defenses.json inferno_tower.modes.single.levels[2]"
+scenario = "beam_dps"
+args = { level = 3, start = 0.0, end = 1.4 }
+expect = 40
+tolerance = 5.2
+status = "check"
+
+[[fact]]
+id = "inferno_3_single_120_after_1_5_s"
+th = 10
+claim = "After 1.5 s on the same target a level 3 single inferno does 120 a second."
+source = "wiki Inferno_Tower/Home_Village (revision 626612); reference/stats/defenses.json inferno_tower.modes.single (ramp_times 0, 1.5, 5.25)"
+scenario = "beam_dps"
+args = { level = 3, start = 2.0, end = 5.0 }
+expect = 120
+tolerance = 6
+status = "check"
+
+[[fact]]
+id = "inferno_3_single_1200_after_5_25_s"
+th = 10
+claim = "After 5.25 s on the same target a level 3 single inferno does 1200 a second."
+source = "wiki Inferno_Tower/Home_Village (revision 626612); reference/stats/defenses.json inferno_tower.modes.single.levels[2].dps_after_5_25s"
+scenario = "beam_dps"
+args = { level = 3, start = 6.0, end = 9.0 }
+expect = 1200
+tolerance = 60
+status = "check"
+
+[[fact]]
+id = "inferno_3_multi_stays_at_40"
+th = 10
+claim = "In multi mode a level 3 inferno tower does a steady 40 a second to each target; it does not heat up."
+source = "wiki Inferno_Tower/Home_Village (revision 626612); reference/stats/defenses.json inferno_tower.modes.multi.levels[2]"
+scenario = "beam_dps"
+args = { level = 3, start = 0.0, end = 9.0, mode = "multi" }
+expect = 40
+tolerance = 2
+status = "check"
+
+[[fact]]
+id = "inferno_multi_takes_five_targets"
+th = 10
+claim = "A multi-mode inferno tower (levels 1-7) hits up to 5 targets at once: of 7 giants in range, 5 are hurt."
+source = "wiki Inferno_Tower/Home_Village (revision 626612); reference/stats/defenses.json inferno_tower.modes.multi.levels[0].max_targets; reference/mechanics.md DEF-16"
+scenario = "beam_targets"
+args = { count = 7, level = 3 }
+expect = 5
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "lightning_resets_the_inferno"
+th = 10
+claim = "A lightning spell stops an inferno for a moment, which resets it: right after, it is back to 40 a second."
+source = "reference/mechanics.md SPELL-1 ('Stops defenses for 0.1 s, which resets an Inferno'); wiki Inferno_Tower/Home_Village (revision 626612)"
+scenario = "beam_dps"
+args = { level = 3, start = 6.6, end = 7.6, spell = "lightning_spell", spell_level = 7, spell_at = 6.0 }
+expect = 40
+tolerance = 5.2
+status = "check"
+
+[[fact]]
+id = "freeze_resets_the_inferno"
+th = 10
+claim = "A freeze spell resets an inferno: once the freeze (4.5 s at level 5) ends it starts at 40 a second again."
+source = "wiki Inferno_Tower/Home_Village (revision 626612): freeze and lightning reset its damage; reference/stats/spells.json freeze_spell.levels[4].freeze_time"
+scenario = "beam_dps"
+args = { level = 3, start = 10.8, end = 11.8, spell = "freeze_spell", spell_level = 5, spell_at = 6.0 }
+expect = 40
+tolerance = 5.2
+status = "check"
+
+[[fact]]
+id = "miner_goes_under_walls"
+th = 10
+claim = "A miner passes beneath walls: he takes down a walled-in cannon without breaking a wall piece."
+source = "wiki Miner (revision 627132); game-file text of the reference's second source ('burrow underground, pass beneath Walls'); reference/mechanics.md PATH-10"
+scenario = "hog_walls_destroyed"
+args = { troop = "miner", level = 3 }
+expect = 0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "clone_3_copies_five_balloons"
+th = 10
+claim = "A level 3 clone spell (26 housing) copies one balloon (5 housing) five times: a single troop is enough to fill it."
+source = "wiki Clone_Spell (revision 626423): 'A single troop is sufficient to generate copies of itself for the housing space of the spell level'; reference/stats/spells.json clone_spell.levels[2].clone_capacity"
+scenario = "clone_copies"
+args = { troop = "balloon", count = 1, spell_level = 3, troop_level = 6 }
+expect = 5
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "clone_3_copies_one_of_two_dragons"
+th = 10
+claim = "A level 3 clone spell (26 housing) copies only one of two dragons (20 housing each)."
+source = "wiki Clone_Spell (revision 626423): copies up to the housing space of the spell level, the troop that came first first; reference/stats/spells.json clone_spell.levels[2]"
+scenario = "clone_copies"
+args = { troop = "dragon", count = 2, spell_level = 3, troop_level = 5 }
+expect = 1
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "clone_does_not_copy_heroes"
+th = 10
+claim = "Heroes cannot be cloned."
+source = "wiki Clone_Spell (revision 626423): 'Heroes, Pets and Siege Machines cannot be cloned'"
+scenario = "clone_copies"
+args = { troop = "barbarian_king", count = 1, spell_level = 3, troop_level = 40 }
+expect = 0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "bat_spell_3_brings_11_bats"
+th = 10
+claim = "A level 3 bat spell brings 11 bats (7 at level 1)."
+source = "reference/stats/spells.json bat_spell.levels[2].bats; wiki Bat_Spell (revision 626888)"
+scenario = "spell_summons"
+args = { spell = "bat_spell", spell_level = 3, seconds = 5.0 }
+expect = 11
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "bats_do_40_percent_to_resources"
+th = 10
+claim = "Bats do 40% of their damage to resource buildings (level 1: 24 instead of 60 a hit)."
+source = "reference/stats/troops.json bat.resource_damage_mult and levels[0].damage_per_hit_vs_resources; wiki Bat_Spell (revision 626888)"
+scenario = "bat_resource_factor"
+args = { spell_level = 1 }
+expect = 0.4
+tolerance = 0.0
+status = "check"

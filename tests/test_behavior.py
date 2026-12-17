@@ -19,7 +19,7 @@ import numpy as np
 import pytest
 
 from clashrl import stats
-from clashrl.world import ARMED, Placement, World
+from clashrl.world import ARMED, TICK, Placement, World
 
 FACTS_FILE = Path(__file__).resolve().parent.parent / "reference" / "behavior_facts.toml"
 FACTS = tomllib.loads(FACTS_FILE.read_text())["fact"]
@@ -467,10 +467,10 @@ def red_zone(gap):
 
 
 @scenario
-def hog_walls_destroyed():
-    """Wall pieces destroyed by the time a hog rider has taken down a walled-in cannon."""
-    w = make([Placement("cannon", 20, 20, 1), *_ring(17, 25, 3)], {"hog_rider": 1})
-    w.deploy("hog_rider", 21.5, 30.5)
+def hog_walls_destroyed(troop="hog_rider", level=1):
+    """Wall pieces destroyed by the time a hog rider (or `troop`) has taken down a walled-in cannon."""
+    w = make([Placement("cannon", 20, 20, 1), *_ring(17, 25, 3)], {troop: 1}, {troop: level})
+    w.deploy(troop, 21.5, 30.5)
     cannon = first(w, "cannon")
     for _ in range(300):
         w.step()
@@ -649,6 +649,77 @@ def battle_seconds():
     put(w, "barbarian", 30.0, 30.0)
     w.run(400.0)
     return w.time if w.done else 999.0
+
+
+# ----------------------------------------------------------- town hall 10
+
+@scenario
+def beam_dps(level, start, end, mode="single", spell=None, spell_level=1, spell_at=0.0):
+    """Damage per second an inferno tower does to a golem it is on, between
+    `start` and `end` seconds after its first hit. `spell` (freeze or
+    lightning) is dropped on the tower `spell_at` seconds after that hit."""
+    army, levels = {"golem": 1}, {"golem": 5}
+    if spell:
+        army[spell], levels[spell] = 1, spell_level
+    w = make([Placement("inferno_tower", 20, 20, level, mode=mode)], army, levels)
+    b = first(w, "inferno_tower")
+    g = put(w, "golem", b.cx, b.cy + 6.0)
+    while g.hp == g.stats.hp:
+        w.step()
+    t0, cast = w.time, spell is None
+    lost = {}
+    for _ in range(int(round((end + 0.5) / TICK))):
+        if not cast and w.time - t0 + 1e-9 >= spell_at:
+            w.deploy(spell, b.cx, b.cy)
+            cast = True
+        h = g.hp
+        w.step()
+        lost[round(w.time - t0, 1)] = h - g.hp
+    return sum(v for k, v in lost.items() if start < k <= end) / (end - start)
+
+
+@scenario
+def beam_targets(count, level=1):
+    """How many of `count` giants standing in range a multi-mode inferno tower hurts in 3 s."""
+    w = make([Placement("inferno_tower", 20, 20, level, mode="multi")], {"giant": count})
+    b = first(w, "inferno_tower")
+    giants = [put(w, "giant", b.cx - 2.0 + 0.5 * k, b.cy + 7.0) for k in range(count)]
+    w.run(3.0)
+    return sum(1 for g in giants if g.hp < g.stats.hp)
+
+
+@scenario
+def clone_copies(troop, count=1, spell_level=1, troop_level=1):
+    """Copies a clone spell makes of `count` troops standing in it."""
+    w = make([], {troop: count, "clone_spell": 1}, {troop: troop_level, "clone_spell": spell_level})
+    for k in range(count):
+        put(w, troop, 20.0 + 0.3 * k, 20.0)
+    w.deploy("clone_spell", 20.0, 20.0)
+    w.run(19.0)
+    return len(w.troops) - count
+
+
+@scenario
+def spell_summons(spell, spell_level=1, seconds=13.0):
+    """Units a summoning spell (skeleton, bat) has brought `seconds` after the cast."""
+    w = make([Placement("builder_hut", 40, 40, 1)], {spell: 1}, {spell: spell_level})
+    w.deploy(spell, 10.0, 30.0)
+    w.run(seconds)
+    return len(w.troops)
+
+
+@scenario
+def bat_resource_factor(spell_level=1):
+    """Damage a bat spell's bats do in 3 s to a gold storage, as a multiple of
+    what they do to a builder's hut."""
+    out = []
+    for name in ("gold_storage", "builder_hut"):
+        w = make([Placement(name, 20, 20, 7)], {"bat_spell": 1}, {"bat_spell": spell_level}, hall=False)
+        b = first(w, name)
+        w.deploy("bat_spell", b.cx, b.cy + 3.0)
+        w.run(3.0)
+        out.append(b.stats.hp - b.hp)
+    return out[0] / out[1]
 
 
 # ------------------------------------------------------------------- runner

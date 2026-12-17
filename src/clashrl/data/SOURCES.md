@@ -620,3 +620,84 @@ Left as it was, flagged:
   centered on the footprint point nearest to it, so it reaches a wall piece
   touching that side (the wiki says splash hits walls; the fact is
   informational).
+
+## Town hall 10
+
+Pages read (Fandom API, wikitext, one request a second, 2026-12-17):
+`Inferno_Tower/Home_Village` 626612, `Miner` 627132, `Bowler` 627015,
+`Clone_Spell` 626423, `Bat_Spell` 626888, `Henchmen_Puppet/Henchmen` 625871.
+Every level row added for town hall 10 (buildings and traps up to `th = 10`,
+troops and spells up to laboratory 8, heroes to 40 / 40 / 20, equipment to
+blacksmith 3) was generated from `reference/stats/*.json` and is checked by
+`scripts/check_reference.py` (0 mismatches; the inferno's per-mode damage,
+its ramp times and target count, the miner's burrow, the bat's resource
+damage and the clone and bat spells' level values are compared too).
+`reference/behavior_facts.toml` has 17 town hall 10 facts.
+
+Rules followed:
+
+- **Inferno tower** (DEF-16): two modes, set like the X-Bow's
+  (`Placement.mode`, `"mode"` in a layout file). `single` (the default):
+  range 9, one target, a hit every 0.128 s with nothing in flight; the damage
+  per second is `dps` (40 at level 3), then `dps2` (120) from 1.5 s after the
+  first hit on that target and `dps3` (1200) from 5.25 s. A new target starts
+  it over, and so does anything that stops it (SPELL-1: a lightning bolt's
+  0.1 s stun; SPELL-5: a freeze). `multi`: range 10, up to 5 targets (6 from
+  level 8, not reached at town hall 10), each at a steady `dps`. Ground and air.
+  The 0.128 s period carries its fraction of a tick like the X-Bow's.
+- **Miner** (PATH-10): between targets he is underground: walls are not in his
+  way (`jumps_walls`), no defense or defending unit can pick him, nothing hurts
+  him (shots and blasts that reach him do nothing) and he sets off no trap.
+  He comes up when he is in range of his target (or of the defending unit he is
+  after); traps around him can go off then, and defenses can pick him. Spells
+  (healing, rage, haste) still act on him underground (wiki: "still gain
+  bonuses from Spells").
+- **Bowler**: his boulder hits its target with a splash, rolls on `bounce`
+  tiles the way it was thrown and hits again there with a splash, sparing the
+  target it already hit ("hit again behind it"; "will only roll far enough to
+  hit two targets").
+- **Clone spell** (SPELL-6): for 18 s every troop of the attacker whose center
+  is inside (3.5 tiles) is copied, the first deployed first, while the copy
+  fits in the housing space the spell has left (22 / 24 / 26 by level). A
+  single troop is copied again and again until the space is used up (wiki:
+  "A single troop is sufficient"); copies can be copied; heroes are not. A
+  copy has full health and vanishes 30 s later without its death effect (no
+  balloon crash, no golemites) and without counting as lost.
+- **Bat spell** (SPELL-10): 7 / 9 / 11 level 1 bats one after another over 4 s
+  on open tiles inside the radius (as the skeleton spell). Bats fly, go for
+  defenses, do 40 % of their damage to resource buildings (`resource_target`:
+  mines, collectors, storages, the town hall, the clan castle), set off no
+  trap and do not bring clan castle troops out. In the environment they are
+  drawn on the minion layer.
+- **Town hall 10 counts and capacities**: from the reference (240 army camp
+  space, 11 spell space, clan castle 35 troops, 2 hero slots); B.O.B's hut is
+  a plain building (the generators do not place it, like a village that has
+  not unlocked it in the builder base).
+
+Simplified or assumed:
+
+- Inferno: the heat is timed from the first hit on the target (the wiki says
+  "after 1.5 s" without saying from what); a multi-mode tower adds targets
+  nearest first, at most once per search interval (0.5 s). The healing block on
+  its targets is not modeled: the wiki's history says it was removed in
+  December 2017.
+- Miner: he walks round buildings like other ground troops (only walls are no
+  obstacle); a defending (clan castle) miner walks above ground at his normal
+  speed (the wiki says "a reduced pace" without a number).
+- Bowler: splash radius 1 tile and bounce 3 tiles are UNVERIFIED (neither the
+  wiki nor the game-file extract gives them); the bounce is not modeled
+  against units (a boulder at a defending unit hits it once). His shorter first
+  wind-up (U-8 names him, no value) is not modeled: 1.5 s like other slow
+  hitters.
+- Clone: it looks for troops every 0.3 s (UNVERIFIED: rage's pulse); a copy
+  appears where its original stands (the wiki: "randomly within its radius");
+  housing as in the data, so a lava pup counts 1 (the wiki: 2 for cloning).
+- Bat spell: radius 3.5 from the reference stats (the rule table says 2.25,
+  the game-file extract 2.2); bat speed 7 tiles a second (game files 700; the
+  wiki's two pages say 56 and 57 on the shown scale).
+- The clan castle's siege machine slot (one at town hall 10) is not modeled:
+  there are no siege machines.
+- Henchmen level 5 (1950 hit points, 134 damage a second; the henchmen puppet
+  reaches level 12 at town hall 10) from `Henchmen_Puppet/Henchmen` 625871
+  only (UNVERIFIED like the other henchmen levels).
+- Golemites stop at level 5 (one per golem level).
