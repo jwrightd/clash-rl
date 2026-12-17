@@ -43,11 +43,17 @@ TROOP_COLORS = {
     "dragon": (200, 40, 160),
     "minion": (110, 110, 230),
     "hog_rider": (170, 110, 60),
+    "pekka": (60, 70, 120),
+    "valkyrie": (230, 120, 40),
+    "golem": (150, 150, 140),
+    "golemite": (120, 120, 110),
+    "archer_queen": (180, 60, 160),
 }
 DEFENDER_COLOR = (150, 60, 200)      # clan castle troops
-TROOP_RADIUS = {"giant": 5, "balloon": 6, "healer": 5, "barbarian_king": 6, "dragon": 7, "hog_rider": 4}
+TROOP_RADIUS = {"giant": 5, "balloon": 6, "healer": 5, "barbarian_king": 6, "dragon": 7, "hog_rider": 4,
+                "pekka": 6, "valkyrie": 4, "golem": 8, "golemite": 5, "archer_queen": 6}
 DEFENSE_LABEL = {"cannon": "C", "archer_tower": "A", "mortar": "M", "air_defense": "AD",
-                 "wizard_tower": "W", "air_sweeper": "AS", "hidden_tesla": "T"}
+                 "wizard_tower": "W", "air_sweeper": "AS", "hidden_tesla": "T", "bomb_tower": "BT"}
 HIDDEN_COLOR = (95, 115, 80)         # a hidden tesla that has not shown itself yet
 TRAP_COLORS = {"armed": (70, 70, 70), "triggered": (255, 200, 0), "spent": (60, 100, 50)}
 SPELL_FLASH = 0.6  # seconds a spell stays drawn
