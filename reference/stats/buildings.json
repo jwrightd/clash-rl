@@ -30,7 +30,9 @@
     {"id": "wiki:Spell_Factory", "url": "https://clashofclans.fandom.com/wiki/Spell_Factory", "revision_id": 626592, "revision_timestamp": "2026-11-19T15:04:50Z"},
     {"id": "wiki:Squad_Barracks", "url": "https://clashofclans.fandom.com/wiki/Squad_Barracks", "revision_id": 626880, "revision_timestamp": "2026-11-27T22:22:56Z"},
     {"id": "wiki:Town_Hall", "url": "https://clashofclans.fandom.com/wiki/Town_Hall", "revision_id": 626898, "revision_timestamp": "2026-11-28T00:16:52Z"},
-    {"id": "wiki:Wall/Home_Village", "url": "https://clashofclans.fandom.com/wiki/Wall/Home_Village", "revision_id": 626630, "revision_timestamp": "2026-11-19T15:53:28Z"}
+    {"id": "wiki:Wall/Home_Village", "url": "https://clashofclans.fandom.com/wiki/Wall/Home_Village", "revision_id": 626630, "revision_timestamp": "2026-11-19T15:53:28Z"},
+    {"id": "wiki:Town_Hall/Giga_Tesla", "url": "https://clashofclans.fandom.com/wiki/Town_Hall/Giga_Tesla", "revision_id": 626909, "revision_timestamp": "2026-11-28T00:22:25Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Workshop", "url": "https://clashofclans.fandom.com/wiki/Workshop", "revision_id": 626632, "revision_timestamp": "2026-11-19T15:55:20Z", "retrieved": "2026-12-17"}
   ],
   "cross_check": {
     "second_source": {"id": "coc.py:static_data", "url": "https://github.com/mathsman5133/coc.py/blob/master/coc/static/static_data.json", "commit_date": "2025-12-01", "note": "Game-file extract shipped with the coc.py library; about one year older than the wiki data."},
@@ -42,7 +44,7 @@
       "display_name": "Town Hall",
       "category": "town_hall",
       "verified": true,
-      "sources": ["wiki:Town_Hall"],
+      "sources": ["wiki:Town_Hall", "wiki:Town_Hall/Giga_Tesla"],
       "size": 4,
       "counts_toward_destruction": true,
       "levels": [
@@ -66,9 +68,37 @@
         {"level": 18, "hp": 10800, "town_hall_required": 17},
         {"level": 19, "hp": 11200, "town_hall_required": 18}
       ],
-      "weapon": {"min_level": 12, "max_level": 17},
+      "weapon": {
+        "min_level": 12,
+        "max_level": 17,
+        "giga_tesla": {
+          "display_name": "Giga Tesla",
+          "town_hall_level": 12,
+          "source": "wiki:Town_Hall/Giga_Tesla",
+          "range": 10,
+          "min_range": 0,
+          "attack_speed": 0.5,
+          "damage_type": "multi_target",
+          "splash_radius": 0,
+          "hits_ground": true,
+          "hits_air": true,
+          "max_targets": 4,
+          "dps": 140,
+          "damage_per_hit": 70,
+          "death_damage": 500,
+          "death_damage_radius": 4,
+          "hp": 7500,
+          "activates_when": {"town_hall_damaged": true, "destruction_percent": 51},
+          "notes": [
+            "Hidden until the Town Hall takes damage or 51% of the base is destroyed; until then the Town Hall is not a defense for defense-targeting troops.",
+            "dps is per target, up to max_targets at once. When the Town Hall is destroyed it explodes for death_damage within death_damage_radius.",
+            "Single stat line: its own levels were removed on 2025-10-06. hp is the Town Hall's (level 12)."
+          ]
+        }
+      },
       "notes": [
         "No weapon below level 12: it is a plain building with hitpoints only (weaponized at levels 12 to 17).",
+        "weapon.giga_tesla is the level 12 weapon; the weapons of levels 13-17 are not recorded (above Town Hall 12).",
         "Also acts as a resource storage; like other storages it takes no damage from Lightning Spells.",
         "town_hall_required for level N is N-1 (you upgrade the Town Hall itself)."
       ],
@@ -782,14 +812,14 @@
           "hero_slots": 3,
           "hp": 3600,
           "town_hall_required": 11,
-          "hero_level_caps": {"barbarian_king": 50, "archer_queen": 50, "minion_prince": 30}
+          "hero_level_caps": {"barbarian_king": 50, "archer_queen": 50, "minion_prince": 30, "grand_warden": 20}
         },
         {
           "level": 6,
           "hero_slots": 3,
           "hp": 3800,
           "town_hall_required": 12,
-          "hero_level_caps": {"barbarian_king": 65, "archer_queen": 65, "minion_prince": 40}
+          "hero_level_caps": {"barbarian_king": 65, "archer_queen": 65, "minion_prince": 40, "grand_warden": 40}
         },
         {
           "level": 7,
@@ -797,14 +827,14 @@
           "hero_slots": 4,
           "hp": 4200,
           "town_hall_required": 13,
-          "hero_level_caps": {"barbarian_king": 75, "archer_queen": 75, "minion_prince": 50}
+          "hero_level_caps": {"barbarian_king": 75, "archer_queen": 75, "minion_prince": 50, "grand_warden": 50}
         },
         {
           "level": 8,
           "hero_slots": 4,
           "hp": 4600,
           "town_hall_required": 14,
-          "hero_level_caps": {"barbarian_king": 85, "archer_queen": 85, "minion_prince": 60}
+          "hero_level_caps": {"barbarian_king": 85, "archer_queen": 85, "minion_prince": 60, "grand_warden": 60}
         },
         {
           "level": 9,
@@ -812,39 +842,39 @@
           "hero_slots": 4,
           "hp": 5000,
           "town_hall_required": 15,
-          "hero_level_caps": {"barbarian_king": 90, "archer_queen": 90, "minion_prince": 70}
+          "hero_level_caps": {"barbarian_king": 90, "archer_queen": 90, "minion_prince": 70, "grand_warden": 65}
         },
         {
           "level": 10,
           "hero_slots": 4,
           "hp": 5400,
           "town_hall_required": 16,
-          "hero_level_caps": {"barbarian_king": 95, "archer_queen": 95, "minion_prince": 80}
+          "hero_level_caps": {"barbarian_king": 95, "archer_queen": 95, "minion_prince": 80, "grand_warden": 70}
         },
         {
           "level": 11,
           "hero_slots": 4,
           "hp": 5800,
           "town_hall_required": 17,
-          "hero_level_caps": {"barbarian_king": 100, "archer_queen": 100, "minion_prince": 90}
+          "hero_level_caps": {"barbarian_king": 100, "archer_queen": 100, "minion_prince": 90, "grand_warden": 75}
         },
         {
           "level": 12,
           "hero_slots": 4,
           "hp": 6000,
           "town_hall_required": 18,
-          "hero_level_caps": {"barbarian_king": 110, "archer_queen": 110, "minion_prince": 95}
+          "hero_level_caps": {"barbarian_king": 110, "archer_queen": 110, "minion_prince": 95, "grand_warden": 85}
         },
         {
           "level": 13,
           "hero_slots": 4,
           "hp": 6200,
           "town_hall_required": 19,
-          "hero_level_caps": {"barbarian_king": 115, "archer_queen": 115, "minion_prince": 100}
+          "hero_level_caps": {"barbarian_king": 115, "archer_queen": 115, "minion_prince": 100, "grand_warden": 90}
         }
       ],
       "unlock_town_hall": 4,
-      "notes": ["Replaces the old hero altars: heroes are unlocked and upgraded here.", "hero_level_caps is the highest hero level each Hero Hall level allows."],
+      "notes": ["Replaces the old hero altars: heroes are unlocked and upgraded here.", "hero_level_caps is the highest hero level each Hero Hall level allows (heroes first available above Town Hall 12 are not listed)."],
       "recent_changes": [
         {"date": "2026-05-26", "summary": "Unlock moved from Town Hall 7 to Town Hall 4; hp lowered at levels 1-3 (2000 -> 800, 2400 -> 1600, 2800 -> 2400)."}
       ],
@@ -1042,6 +1072,83 @@
       "recent_changes": [
         {"date": "2026-11-16", "summary": "No longer treated as a storage: spells can damage it now."}
       ]
+    },
+    "workshop": {
+      "name": "workshop",
+      "display_name": "Workshop",
+      "category": "other",
+      "verified": true,
+      "sources": ["wiki:Workshop"],
+      "size": 4,
+      "role": "army",
+      "counts_toward_destruction": true,
+      "levels": [
+        {
+          "level": 1,
+          "unlocks": ["wall_wrecker"],
+          "siege_machine_storage": 1,
+          "hp": 1000,
+          "town_hall_required": 12
+        },
+        {
+          "level": 2,
+          "unlocks": ["battle_blimp"],
+          "siege_machine_storage": 2,
+          "hp": 1100,
+          "town_hall_required": 12
+        },
+        {
+          "level": 3,
+          "unlocks": ["stone_slammer"],
+          "siege_machine_storage": 3,
+          "hp": 1200,
+          "town_hall_required": 12
+        },
+        {
+          "level": 4,
+          "unlocks": ["siege_barracks"],
+          "siege_machine_storage": 3,
+          "hp": 1300,
+          "town_hall_required": 13
+        },
+        {
+          "level": 5,
+          "unlocks": ["log_launcher"],
+          "siege_machine_storage": 3,
+          "hp": 1400,
+          "town_hall_required": 13
+        },
+        {
+          "level": 6,
+          "unlocks": ["flame_flinger"],
+          "siege_machine_storage": 3,
+          "hp": 1500,
+          "town_hall_required": 14
+        },
+        {
+          "level": 7,
+          "unlocks": ["battle_drill"],
+          "siege_machine_storage": 3,
+          "hp": 1600,
+          "town_hall_required": 15
+        },
+        {
+          "level": 8,
+          "unlocks": ["troop_launcher"],
+          "siege_machine_storage": 3,
+          "hp": 1700,
+          "town_hall_required": 16
+        },
+        {
+          "level": 9,
+          "unlocks": ["sky_wagon"],
+          "siege_machine_storage": 3,
+          "hp": 1800,
+          "town_hall_required": 17
+        }
+      ],
+      "unlock_town_hall": 12,
+      "notes": ["Builds siege machines (instantly, for free) and stores up to siege_machine_storage of them. One siege machine per battle.", "Siege machines carry the attacker's Clan Castle troops; their stats are in siege_machines.json."]
     },
     "clan_castle": {
       "name": "clan_castle",

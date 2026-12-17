@@ -1,9 +1,10 @@
 # Sources for `reference/stats/`
 
-Retrieved: 2026-12-15.
+Retrieved: 2026-12-15 (Town Hall 1-10); 2026-12-17 (extension to Town Hall
+11-12, see "Town Hall 11-12 extension" below).
 
-Game update at retrieval: the newest entry of the wiki's Version History page
-was "Version 19", the Town Hall 19 update of 2026-11-16. Stat pages do not
+Game update at retrieval: on both dates the newest entry of the wiki's Version
+History page was "Version 19", the Town Hall 19 update of 2026-11-16. Stat pages do not
 state a game version themselves; each file records the revision id and
 timestamp of every page it was built from.
 
@@ -15,7 +16,8 @@ this project and are not source text.
 Base URL: `https://clashofclans.fandom.com/wiki/<page>`
 
 Read as page source through the wiki's API (`api.php?action=query&prop=revisions`),
-then parsed table by table. 88 pages:
+then parsed table by table. 88 pages on 2026-12-15 (the pages read on
+2026-12-17 for Town Hall 11-12 are listed in their own section below):
 
 | Page | Revision | Last edited | Used in |
 | --- | --- | --- | --- |
@@ -117,7 +119,9 @@ update at retrieval) and each page's history section (for `recent_changes`).
 ## Second source: game-file extract in coc.py
 
 `https://raw.githubusercontent.com/mathsman5133/coc.py/master/coc/static/static_data.json`
-(repository `mathsman5133/coc.py`, file last committed 2025-12-01).
+(repository `mathsman5133/coc.py`, file last committed 2025-12-01, commit
+`12e8230dbdc93afcf65dde937cdf75dcbe11e506`, 2025-12-01T03:49:47Z; downloaded
+again on 2026-12-17, byte-identical).
 
 This is a dump of the game's own data tables, independent of the wiki, but about
 one year older than the wiki pages. It is used in two ways:
@@ -128,6 +132,11 @@ one year older than the wiki pages. It is used in two ways:
    - `x_bow.size` (the wiki page has no footprint)
    - `miner.hits_ground` / `hits_air`, `bowler.hits_ground` / `hits_air`
    - `barbarian_king.flying`, `archer_queen.flying`
+
+   The Town Hall 11-12 extension adds twelve more (see that section):
+   `headhunter.hits_ground` / `hits_air`; `wall_wrecker.flying`, `range`,
+   `hits_ground`, `hits_air`; `battle_blimp.housing`, `range`, `hits_ground`,
+   `hits_air`; `stone_slammer.housing`, `range`.
 
 Its units differ from the wiki's (speed as the internal number, attack speed in
 milliseconds, range in hundredths of a tile); values were converted before
@@ -275,14 +284,178 @@ Stated only by the second source (recorded, marked with `field_sources`):
 Left out on purpose:
 
 - Costs, build and research times, experience.
-- Anything first available above Town Hall 10 (Eagle Artillery, Scattershot,
-  later troops, spells, heroes, pets, siege machines), and super troops.
+- Anything first available above Town Hall 12 (Scattershot, Pet House and
+  pets, Royal Champion, Siege Barracks and later siege machines, later troops,
+  spells and Town Hall weapons). Town Hall 11-12 entities are now included.
 - Squads (the Squad Barracks itself is recorded as a building).
 - Epic (event) hero equipment; only the common pieces obtainable by Town Hall
-  10 are recorded.
+  12 are recorded.
 - Defending Clan Castle troops and loot amounts.
-- Per-Town-Hall tables above Town Hall 10. (Per-level stats of in-scope
+- Per-Town-Hall tables above Town Hall 12. (Per-level stats of in-scope
   entities do run to their top level.)
+- Stats of the crafted defenses the Crafting Station hosts (they change with
+  every crafting phase; phase 4 ends 2026-12-31).
+
+## Town Hall 11-12 extension, 2026-12-17
+
+Same method as above: page source through `api.php?action=query&prop=revisions`
+(one request at a time, at least 1.5 s apart), tables converted by script.
+Game update at retrieval: Version 19 (2026-11-16); `Version_History` revision
+622035 and `Version_History/2026` revision 626855 (2026-11-27) were read for
+this.
+
+Pages read (revision, last edit). Pages marked "re-read" were fetched again and
+had the same revision as on 2026-12-15:
+
+| Page | Revision | Last edited | Used in |
+| --- | --- | --- | --- |
+| `Town_Hall` | 626898 | 2026-11-28 | town_halls (re-read: Town Hall 11-12 tables) |
+| `Hero_Hall` | 626892 | 2026-11-27 | buildings (Grand Warden caps), town_halls (re-read) |
+| `Laboratory` | 626315 | 2026-11-16 | troops, spells, siege_machines (re-read) |
+| `Blacksmith` | 627095 | 2026-12-10 | town_halls (re-read) |
+| `Barracks` | 626620 | 2026-11-19 | troops, town_halls (re-read) |
+| `Dark_Barracks` | 626754 | 2026-11-25 | troops, town_halls (re-read) |
+| `Spell_Factory` | 626592 | 2026-11-19 | spells, town_halls (re-read) |
+| `Dark_Spell_Factory` | 626593 | 2026-11-19 | spells, town_halls (re-read) |
+| `Clan_Castle` | 626623 | 2026-11-19 | town_halls (re-read) |
+| `Army_Camp/Home_Village` | 626619 | 2026-11-19 | town_halls (re-read) |
+| `Troop_Movement_Speed` | 625858 | 2026-11-07 | troops, heroes, siege_machines (re-read) |
+| `Eagle_Artillery` | 626348 | 2026-11-16 | defenses |
+| `Crafting_Station` | 627173 | 2026-12-16 | defenses, town_halls |
+| `Tornado_Trap` | 619079 | 2025-11-23 | traps |
+| `Town_Hall/Giga_Tesla` (asked for as `Giga_Tesla`, a redirect) | 626909 | 2026-11-28 | buildings (`town_hall.weapon.giga_tesla`) |
+| `Workshop` | 626632 | 2026-11-19 | buildings, siege_machines, town_halls |
+| `Electro_Dragon` | 627079 | 2026-12-10 | troops |
+| `Ice_Golem` | 626687 | 2026-11-21 | troops |
+| `Yeti` | 627046 | 2026-12-08 | troops |
+| `Yeti/Yetimite` | 627030 | 2026-12-07 | troops |
+| `Headhunter` | 627146 | 2026-12-15 | troops |
+| `Invisibility_Spell` | 626507 | 2026-11-18 | spells |
+| `Overgrowth_Spell` | 626765 | 2026-11-25 | spells |
+| `Grand_Warden` | 626948 | 2026-12-01 | heroes |
+| `Eternal_Tome` | 621300 | 2026-02-13 | heroes |
+| `Life_Gem` | 626775 | 2026-11-25 | heroes |
+| `Rage_Gem` | 626774 | 2026-11-25 | heroes |
+| `Healer_Puppet` | 621291 | 2026-02-13 | heroes |
+| `Noble_Iron` | 621029 | 2026-02-07 | heroes |
+| `Wall_Wrecker` | 626732 | 2026-11-21 | siege_machines |
+| `Battle_Blimp` | 626725 | 2026-11-21 | siege_machines |
+| `Stone_Slammer` | 626731 | 2026-11-21 | siege_machines |
+| `Super_Troops` | 613574 | 2025-03-31 | troops (`super_troop_rules`), town_halls |
+| `Super_Barbarian/Home_Village` | 626661 | 2026-11-21 | troops (`super_troops`) |
+| `Super_Archer` | 626658 | 2026-11-21 | troops (`super_troops`) |
+| `Super_Giant/Home_Village` | 626273 | 2026-11-16 | troops (`super_troops`) |
+| `Sneaky_Goblin` | 626274 | 2026-11-16 | troops (`super_troops`) |
+| `Super_Wall_Breaker` | 626715 | 2026-11-21 | troops (`super_troops`) |
+| `Rocket_Balloon/Home_Village` | 626660 | 2026-11-21 | troops (`super_troops`) |
+| `Super_Wizard/Home_Village` | 626718 | 2026-11-21 | troops (`super_troops`) |
+| `Super_Dragon/Home_Village` | 626665 | 2026-11-21 | troops (`super_troops`) |
+| `Inferno_Dragon/Home_Village` | 626659 | 2026-11-21 | troops (`super_troops`) |
+| `Super_Miner/Home_Village` | 626706 | 2026-11-21 | troops (`super_troops`) |
+| `Super_Yeti` | 626724 | 2026-11-21 | troops (`super_troops`) |
+| `Super_Minion` | 626709 | 2026-11-21 | troops (`super_troops`) |
+| `Super_Hog_Rider` | 626682 | 2026-11-21 | troops (`super_troops`) |
+| `Super_Valkyrie` | 626713 | 2026-11-21 | troops (`super_troops`) |
+| `Super_Witch` | 626717 | 2026-11-21 | troops (`super_troops`) |
+| `Ice_Hound` | 626689 | 2026-11-21 | troops (`super_troops`) |
+| `Super_Bowler` | 626663 | 2026-11-21 | troops (`super_troops`) |
+| `Hero_Equipment` | 627124 | 2026-12-13 | read only (which equipment exists, by hero) |
+| `Siege_Machines` | 623486 | 2026-06-04 | read only (which siege machines exist) |
+| `Super_Miner` | 620353 | 2026-01-17 | read only (a disambiguation page) |
+| `Category:Air_Troops`, `Category:Ground_Troops` | - | - | `flying` of the new units (member lists) |
+
+Unlock levels were read from the building pages, not assumed: Electro Dragon
+Barracks 13 (Town Hall 11), Yeti Barracks 14 (12), Ice Golem Dark Barracks 8
+(11), Headhunter Dark Barracks 9 (12), Invisibility Spell Factory 6 (11),
+Overgrowth Dark Spell Factory 6 (12), Grand Warden Hero Hall 5 (11), Workshop
+Town Hall 12 with Wall Wrecker / Battle Blimp / Stone Slammer at Workshop 1 / 2
+/ 3 (Siege Barracks needs Workshop 4, Town Hall 13), Rage Gem Blacksmith 4 (11),
+Healer Puppet and Noble Iron Blacksmith 5 (12), Eagle Artillery and Tornado
+Trap Town Hall 11, Giga Tesla Town Hall 12, Crafting Station Town Hall 11 (since
+2026-08-01). Super troops: Town Hall 11 and the base troop's level (each super
+troop's page). No pets: the Pet House needs Town Hall 14.
+
+Town Hall 1-10 entries of `town_halls.json` were rebuilt by the same script and
+came out identical.
+
+### Cross-check against the extract (Town Hall 11-12 additions)
+
+Compared as above, for the new entities, the new Town Hall 11-12 counts, the
+Giga Tesla and the super troops: 855 values agree, 99 raw differences (listed on
+the entries' `cross_check` blocks), 49 values not compared (levels added after
+the extract, the Yetimite and the Crafting Station's levels, which the extract
+lacks). The extract has no Town Hall 11-12 count that disagrees.
+
+Explained (dated change in the wiki's history, after the extract):
+
+| Entity | Change | Date |
+| --- | --- | --- |
+| `electro_dragon` | hp and dps raised at levels 1-9 (level 1: 3200 -> 3400, 240 -> 260); levels 8-9 again | 2026-01-12, 2026-07-14 |
+| `wall_wrecker` | levels 5-6 hp and dps raised (the wiki marks the date "January 12?, 2026") | 2026-01-12 |
+| `life_gem` | hero dps bonus +1/+2 at levels 4-18 | 2026-01-12 |
+| `super_archer` | hp raised at levels 10-13 | 2026-01-28 |
+| `super_giant` | level 14 hp and dps raised | 2026-01-12 |
+| `super_wizard` | hp raised at all levels | 2026-01-28 |
+| `super_miner` | hp raised at levels 11-12 | 2026-10-20 |
+| `super_hog_rider` | hp raised at all levels | 2026-10-20 |
+| `super_witch` | level 7 hp and dps raised | 2026-01-12 |
+| `super_bowler` | level 10 hp and dps raised | 2026-04-27 |
+
+Unresolved (the reference keeps the wiki value):
+
+| Entity | Field | Wiki | Extract |
+| --- | --- | --- | --- |
+| `eagle_artillery` | dps | 67.5 ... 157.5 | 20 ... 50 (equals the wiki's shockwave damage at every level; the field means something else there) |
+| `electro_dragon` | range | 3 | 2.5 |
+| `headhunter` | speed | 32 | 24 (internal 300) |
+| `super_dragon` | dps | 401 ... 516 | 80 ... 103 (about a fifth at every level; probably counts one fire pulse) |
+| `super_hog_rider` | dps levels 10-11 | 180, 200 | 190, 210 |
+| `rocket_balloon`, `super_wizard`, `inferno_dragon`, `super_valkyrie`, `ice_hound` | range | 0.5, 3, 4, 0.6, 0.75 | 0, 3.5, 3.5, 0.5, 0.25 |
+| every super troop | base-troop level needed to boost | e.g. Barbarian 8 | one lower for all 17 (`original_min_level`; probably a different convention) |
+
+### Conflicts inside the wiki (Town Hall 11-12)
+
+- **Building totals at Town Hall 11-12**: the Town Hall page states 90 / 93;
+  its per-building table sums to 91 / 94. The stated totals' hidden breakdown
+  (what each level adds) does not list the Crafting Station, which moved to
+  Town Hall 11 on 2026-08-01. Both numbers are in `totals`. Trap totals (31 /
+  36) match.
+- **Electro Dragon speed**: own page 13 (its history: raised from 12 to 13 on
+  2022-02-16), Troop Movement Speed page 12 (internal 150). The extract has 160,
+  i.e. 13. The reference uses 13 and leaves out the converted speed.
+- **Headhunter speed**: own page 32 (it also says she moves as fast as
+  Goblins, Minions and Miners), Troop Movement Speed page 24 (internal 300),
+  extract 300. The
+  reference keeps 32 and leaves out the converted speed; treat as uncertain.
+- **Inferno Dragon speed**: own page 18, Troop Movement Speed page 20. **Super
+  Valkyrie speed**: own page 24 (its history: lowered from 28 to 24 on
+  2022-06-27), Troop Movement Speed page 20. The extract agrees with the own
+  pages in both cases; own page values kept, converted speed left out.
+- **Wall Wrecker / Battle Blimp target**: the stat tables say "Walls (Damage
+  x10)" / "None"; the summaries say both head for the Town Hall. Recorded as
+  `town_hall` (Wall Wrecker also `walls_damage_mult` 10).
+
+### Missing (Town Hall 11-12)
+
+Not found in any fetched source, left out:
+
+- **Crafting Station**: the crafted defenses' stats (phase 4: Hot Candle, Hero
+  Hunter, Cake-A-Pult; they change every phase). Only the empty station's hp,
+  the module/level limits and the per-Town-Hall level cap are recorded.
+- **Wall Wrecker** splash radius; **Battle Blimp** bomb radius. Their range
+  comes from the extract only.
+- **Stone Slammer** level 6 second-hit damage (the wiki shows "350?-700?").
+- **Grand Warden** aura radius (Life Gem, Rage Gem, Eternal Tome): the wiki
+  describes it in prose only.
+- **Super troops**: one range for Super Archer (wiki: 6 to target, 12 for the
+  projectile), Super Minion (4 normal, 10.25 Long Shot) and Super Bowler ("3
+  tiles from first target"); attack speed of Super Wall Breaker (explodes once)
+  and Super Dragon (not given); ability numbers given only in prose; stats of
+  units they spawn (Super Yeti's electromites, Ice Hound's pups, the Super Hog
+  Rider's split); damage type and ground/air targeting, which are kept only as
+  the wiki's text (`attack_type_text`). Event-only levels (marked * on the
+  wiki) are left out.
+- **Town Hall weapons above Town Hall 12** (Giga Inferno and later).
 
 ## Wiki text read for behavior, 2026-12-17
 

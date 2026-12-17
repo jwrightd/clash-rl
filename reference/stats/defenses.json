@@ -20,6 +20,8 @@
     {"id": "wiki:Mortar", "url": "https://clashofclans.fandom.com/wiki/Mortar", "revision_id": 626607, "revision_timestamp": "2026-11-19T15:29:59Z"},
     {"id": "wiki:Wizard_Tower", "url": "https://clashofclans.fandom.com/wiki/Wizard_Tower", "revision_id": 626701, "revision_timestamp": "2026-11-21T12:01:49Z"},
     {"id": "wiki:X-Bow/Home_Village", "url": "https://clashofclans.fandom.com/wiki/X-Bow/Home_Village", "revision_id": 626604, "revision_timestamp": "2026-11-19T15:25:21Z"},
+    {"id": "wiki:Crafting_Station", "url": "https://clashofclans.fandom.com/wiki/Crafting_Station", "revision_id": 627173, "revision_timestamp": "2026-12-16T15:33:46Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Eagle_Artillery", "url": "https://clashofclans.fandom.com/wiki/Eagle_Artillery", "revision_id": 626348, "revision_timestamp": "2026-11-16T16:33:25Z", "retrieved": "2026-12-17"},
     {"id": "coc.py:static_data", "url": "https://raw.githubusercontent.com/mathsman5133/coc.py/master/coc/static/static_data.json", "commit_date": "2025-12-01", "note": "Game-file extract; used only for the fields named in field_sources."}
   ],
   "cross_check": {
@@ -549,6 +551,137 @@
       },
       "notes": ["single mode: damage ramps up in three steps the longer the beam stays on one target (ramp_times in seconds).", "multi mode: constant damage to up to max_targets targets at once.", "The defender picks the mode before the battle."],
       "unlock_town_hall": 10
+    },
+    "eagle_artillery": {
+      "name": "eagle_artillery",
+      "display_name": "Eagle Artillery",
+      "category": "defense",
+      "verified": true,
+      "sources": ["wiki:Eagle_Artillery"],
+      "size": 4,
+      "min_range": 7,
+      "range": 50,
+      "attack_speed": 0.75,
+      "time_between_bursts": 10,
+      "shots_per_burst": 3,
+      "damage_type": "splash",
+      "splash_radius": 0.75,
+      "shockwave_radius": 3,
+      "hits_ground": true,
+      "hits_air": true,
+      "favorite_target": "none",
+      "rounds": 90,
+      "activation_housing_space": 200,
+      "activation_weights": {"hero": 25, "spell_per_housing_space": 5, "siege_machine": 1, "clan_castle_troops": 0, "pets": 0},
+      "levels": [
+        {"level": 1, "damage_per_hit": 225, "dps": 67.5, "shockwave_damage": 20, "hp": 4000, "town_hall_required": 11},
+        {"level": 2, "damage_per_hit": 250, "dps": 75, "shockwave_damage": 25, "hp": 4400, "town_hall_required": 11},
+        {"level": 3, "damage_per_hit": 275, "dps": 82.5, "shockwave_damage": 30, "hp": 4800, "town_hall_required": 12},
+        {"level": 4, "damage_per_hit": 350, "dps": 105, "shockwave_damage": 35, "hp": 5200, "town_hall_required": 13},
+        {"level": 5, "damage_per_hit": 425, "dps": 127.5, "shockwave_damage": 40, "hp": 5600, "town_hall_required": 14},
+        {"level": 6, "damage_per_hit": 475, "dps": 142.5, "shockwave_damage": 45, "hp": 5900, "town_hall_required": 15},
+        {"level": 7, "damage_per_hit": 525, "dps": 157.5, "shockwave_damage": 50, "hp": 6200, "town_hall_required": 16}
+      ],
+      "unlock_town_hall": 11,
+      "notes": [
+        "Dormant until the attacker has deployed activation_housing_space worth of units (heroes count 25 each, one spell housing space 5, a siege machine 1; Clan Castle troops, pets and units spawned by other units count nothing).",
+        "Fires bursts of shots_per_burst shells attack_speed seconds apart, then waits time_between_bursts seconds. The wiki's dps is the burst damage averaged over the cooldown (shots_per_burst x damage_per_hit / time_between_bursts).",
+        "Each shell deals damage_per_hit within splash_radius and shockwave_damage (with knockback of small troops) out to shockwave_radius.",
+        "Aims at the area with the most troop hitpoints and picks a new aim point for every burst. Cannot hit units within min_range.",
+        "rounds: number of single shells before it must be reloaded between battles."
+      ],
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {
+            "field": "dps",
+            "level": 1,
+            "reference": 67.5,
+            "second_source": 20,
+            "status": "unresolved",
+            "note": "Not a balance change: the snapshot's dps equals the wiki's shockwave_damage at every level, so the field means something else there. The wiki's dps is the burst damage averaged over the 10 s cooldown."
+          },
+          {
+            "field": "dps",
+            "level": 2,
+            "reference": 75,
+            "second_source": 25,
+            "status": "unresolved",
+            "note": "Not a balance change: the snapshot's dps equals the wiki's shockwave_damage at every level, so the field means something else there. The wiki's dps is the burst damage averaged over the 10 s cooldown."
+          },
+          {
+            "field": "dps",
+            "level": 3,
+            "reference": 82.5,
+            "second_source": 30,
+            "status": "unresolved",
+            "note": "Not a balance change: the snapshot's dps equals the wiki's shockwave_damage at every level, so the field means something else there. The wiki's dps is the burst damage averaged over the 10 s cooldown."
+          },
+          {
+            "field": "dps",
+            "level": 4,
+            "reference": 105,
+            "second_source": 35,
+            "status": "unresolved",
+            "note": "Not a balance change: the snapshot's dps equals the wiki's shockwave_damage at every level, so the field means something else there. The wiki's dps is the burst damage averaged over the 10 s cooldown."
+          },
+          {
+            "field": "dps",
+            "level": 5,
+            "reference": 127.5,
+            "second_source": 40,
+            "status": "unresolved",
+            "note": "Not a balance change: the snapshot's dps equals the wiki's shockwave_damage at every level, so the field means something else there. The wiki's dps is the burst damage averaged over the 10 s cooldown."
+          },
+          {
+            "field": "dps",
+            "level": 6,
+            "reference": 142.5,
+            "second_source": 45,
+            "status": "unresolved",
+            "note": "Not a balance change: the snapshot's dps equals the wiki's shockwave_damage at every level, so the field means something else there. The wiki's dps is the burst damage averaged over the 10 s cooldown."
+          },
+          {
+            "field": "dps",
+            "level": 7,
+            "reference": 157.5,
+            "second_source": 50,
+            "status": "unresolved",
+            "note": "Not a balance change: the snapshot's dps equals the wiki's shockwave_damage at every level, so the field means something else there. The wiki's dps is the burst damage averaged over the 10 s cooldown."
+          }
+        ]
+      }
+    },
+    "crafting_station": {
+      "name": "crafting_station",
+      "display_name": "Crafting Station",
+      "category": "defense",
+      "verified": true,
+      "sources": ["wiki:Crafting_Station"],
+      "size": 3,
+      "favorite_target": "none",
+      "crafted_defense_host": true,
+      "levels": [
+        {"level": 1, "hp": 1000, "town_hall_required": 11}
+      ],
+      "unlock_town_hall": 11,
+      "crafted_defense": {"modules": 3, "module_max_level": 10, "min_level": 3, "max_level": 30},
+      "crafting_phase_at_retrieval": {
+        "phase": 4,
+        "start": "2026-08-01",
+        "end": "2026-12-31",
+        "defenses": ["hot_candle", "hero_hunter", "cake_a_pult"],
+        "next_phase_start": "2027-01-01"
+      },
+      "notes": [
+        "Treated as a defensive building even before a crafted defense is chosen (defense-targeting troops go for it). hp here is the empty station's; once a crafted defense is chosen its own stats apply.",
+        "The owner picks one of the crafted defenses of the current crafting phase (each phase lasts four months; the set changes every phase). A crafted defense has 3 modules (hitpoints, damage, attack rate or a special effect), level = sum of module levels.",
+        "The per-Town-Hall cap of the crafted defense's level is in town_halls.json (crafted_defense_max_level). Stats of the crafted defenses themselves are not recorded (they change every phase; see SOURCES.md, Missing).",
+        "Available from Town Hall 11 since 2026-08-01 (before that only at Town Hall 18)."
+      ],
+      "recent_changes": [
+        {"date": "2026-08-01", "summary": "Made available from Town Hall 11 (crafting phase 4)."}
+      ]
     }
   }
 }
