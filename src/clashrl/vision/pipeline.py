@@ -28,7 +28,7 @@ from .exemplar import ExemplarLibrary
 from .geometry import MapGeometry
 from .grid import GridEstimate, detect_grid
 from .labels import load_labels
-from .rules import check_layout, parse_with_rules
+from .rules import check_layout, parse_with_rules, simulated
 
 DEFAULT_LABELS = "data/labels"
 DEFAULT_EXEMPLARS = "models/exemplars.pt"
@@ -51,6 +51,16 @@ class ParseResult:
     def valid(self) -> bool:
         return not self.problems
 
+    @property
+    def simulated_layout(self) -> list[Placement]:
+        """The layout without the types the simulator does not model yet."""
+        return simulated(self.layout)
+
+    @property
+    def unsimulated(self) -> list[Placement]:
+        keep = set(map(id, self.simulated_layout))
+        return [p for p in self.layout if id(p) not in keep]
+
     def warnings(self) -> list[str]:
         out = []
         if self.grid is not None and not self.grid.confident:
@@ -70,6 +80,7 @@ class ParseResult:
             "town_hall": self.th,
             "valid": self.valid,
             "problems": list(self.problems),
+            "not_simulated": layout_to_json(self.unsimulated),
             "shortfalls": {name: {"found": f, "expected": w} for name, (f, w) in sorted(self.shortfalls.items())},
             "assumed_unseen": layout_to_json(self.assumed),
             "levels_assumed": [{"name": n, "x": x, "y": y, "why": why}

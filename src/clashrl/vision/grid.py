@@ -30,6 +30,14 @@ four field edges at once). When that fit is clean and disagrees with steps
 1-2 on the tile size, its size and phase are used, with the whole-tile
 offset still read by step 3 nearby.
 
+In some Town Hall 7 pictures the bright ground runs a few tiles beyond the
+44x44 field on some sides, so the diamond fit comes out about 11% too big.
+The whole-field size is therefore checked against the picture's own lattice
+(`_lattice_fold`): the strongest 5% of edge pixels, folded by one tile along
+both tile directions, pile up sharpest at the true tile size. When that size
+differs from the diamond's by more than 3% and folds clearly sharper, it wins,
+and the field is centred on the diamond at that size with the fold's phase.
+
 What this assumes about a screenshot (all true for the game's village and
 war-base views, and for the synthetic renderer):
 

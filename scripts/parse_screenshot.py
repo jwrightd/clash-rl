@@ -125,7 +125,10 @@ def main(argv=None) -> int:
                       + (" ..." if len(items) > 40 else ""))
 
     if args.out:
-        save_layout(result.layout, args.out)
+        save_layout(result.simulated_layout, args.out)
+        if result.unsimulated:
+            print("left out of --out (the simulator has no such building yet): "
+                  + ", ".join(sorted({p.name for p in result.unsimulated})))
         print(f"layout written to {args.out}")
     if args.report:
         Path(args.report).parent.mkdir(parents=True, exist_ok=True)

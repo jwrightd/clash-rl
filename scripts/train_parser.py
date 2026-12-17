@@ -19,6 +19,7 @@ game's art.
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 import time
 from pathlib import Path
@@ -34,6 +35,7 @@ from clashrl.vision.labels import load_labels
 from clashrl.vision.metrics import LayoutScore, score_layout
 from clashrl.vision.model import Detector, DetectorConfig, train
 from clashrl.vision.pipeline import corner_error_tiles, grid_checkpoint_errors
+from clashrl.world import Placement
 from clashrl.vision.rules import LEVEL_MARGIN, check_layout, level_scores, parse_with_rules
 
 
@@ -50,6 +52,7 @@ def _loo_one(name: str) -> dict:
     """Parse one labelled screenshot without its own exemplars (grid found
     automatically, town hall level read from the picture) and score it."""
     label, library = _LOO["labels"][name], _LOO["library"].without(name)
+    start = time.time()
     image = label.load_image()
     grid = detect_grid(image)
     dec = parse_with_rules(library, image, grid.corners)
@@ -69,13 +72,61 @@ def _loo_one(name: str) -> dict:
         "problems": check_layout(dec.layout), "shortfalls": dec.shortfalls,
         "assumed": len(dec.assumed), "assumed_right": sum(("wall", p.x, p.y) in truth for p in dec.assumed),
         "levels": levels, "flagged": len(flagged), "flagged_right": sum(placed[k] == truth[k] for k in flagged),
-        "notes": dec.notes,
+        "notes": dec.notes, "seconds": time.time() - start,
     }
 
 
+def _by_town_hall(results: list[dict]) -> None:
+    """The totals again, split by the labelled town hall level."""
+    groups: dict = {}
+    for r in results:
+        groups.setdefault(r["th_true"], []).append(r)
+    print("by town hall (labelled level):")
+    print(f"  {'TH':>3s} {'pics':>4s} | tile+type P / R  | walls P / R    | others P / R   | +level P / R   "
+          f"| perfect | TH read | valid")
+    for th in sorted(groups, key=lambda t: (t is None, t)):
+        rows = groups[th]
+        s = LayoutScore()
+        for r in rows:
+            s = s + r["score"]
+        print(f"  {str(th):>3s} {len(rows):4d} | {s.building.precision:6.1%} {s.building.recall:6.1%}  | "
+              f"{s.walls.precision:6.1%} {s.walls.recall:6.1%} | {s.others.precision:6.1%} {s.others.recall:6.1%} | "
+              f"{s.exact.precision:6.1%} {s.exact.recall:6.1%} | {s.perfect:3d}/{len(rows):<3d} | "
+              f"{sum(r['th'] == r['th_true'] for r in rows):3d}/{len(rows):<3d} | "
+              f"{sum(not r['problems'] for r in rows):3d}/{len(rows):<3d}")
+
+
+def _pr_json(pr) -> list[int]:
+    return [pr.hits, pr.predicted, pr.actual]
+
+
+def _result_json(r: dict) -> dict:
+    s = r["score"]
+    out = {k: v for k, v in r.items() if k not in ("score", "shortfalls")}
+    out["shortfalls"] = {k: list(v) for k, v in r["shortfalls"].items()}
+    out["score"] = {k: _pr_json(getattr(s, k)) for k in ("tile", "building", "exact", "walls", "others")}
+    out["score"]["perfect"], out["score"]["perfect_exact"] = s.perfect, s.perfect_exact
+    out["score"]["missed"] = [[p.name, p.x, p.y, p.level] for p in s.missed]
+    out["score"]["extra"] = [[p.name, p.x, p.y, p.level] for p in s.extra]
+    return out
+
+
+def _result_from_json(d: dict) -> dict:
+    from clashrl.vision.metrics import PR
+    sc = d["score"]
+    score = LayoutScore(*(PR(*sc[k]) for k in ("tile", "building", "exact", "walls", "others")),
+                        layouts=1, perfect=sc["perfect"], perfect_exact=sc["perfect_exact"],
+                        missed=[Placement(n, x, y, lv) for n, x, y, lv in sc["missed"]],
+                        extra=[Placement(n, x, y, lv) for n, x, y, lv in sc["extra"]])
+    return {**d, "score": score, "shortfalls": {k: tuple(v) for k, v in d["shortfalls"].items()},
+            "levels": [tuple(x) for x in d["levels"]]}
+
+
 def leave_one_out(labels, library: ExemplarLibrary, labels_dir: str, images: str, jobs: int = 3,
-                  verbose: bool = False) -> LayoutScore:
-    """Leave-one-out over the labelled screenshots: per picture and overall."""
+                  verbose: bool = False, json_out: str | None = None, merge: list[str] = ()) -> LayoutScore:
+    """Leave-one-out over the labelled screenshots: per picture, overall and
+    by town hall. `json_out` keeps the per-picture results; `merge` adds
+    results kept by earlier runs (so a long evaluation can run in chunks)."""
     import concurrent.futures
     import tempfile
 
@@ -85,7 +136,9 @@ def leave_one_out(labels, library: ExemplarLibrary, labels_dir: str, images: str
     try:
         library.save(path)
         names = [label.image_name for label in labels]
-        if jobs > 1:
+        if not names:
+            results = []
+        elif jobs > 1:
             with concurrent.futures.ProcessPoolExecutor(min(jobs, 5), initializer=_loo_init,
                                                         initargs=(path, labels_dir, images)) as pool:
                 results = list(pool.map(_loo_one, names))
@@ -94,6 +147,11 @@ def leave_one_out(labels, library: ExemplarLibrary, labels_dir: str, images: str
             results = [_loo_one(name) for name in names]
     finally:
         Path(path).unlink(missing_ok=True)
+    if json_out:
+        Path(json_out).write_text(json.dumps([_result_json(r) for r in results]) + "\n")
+    for kept in merge:
+        results += [_result_from_json(d) for d in json.loads(Path(kept).read_text())]
+    results.sort(key=lambda r: r["name"])
 
     total = LayoutScore()
     print(f"  {'picture':22s} TH   grid  | tile+type P / R  | walls P / R    | others P / R   | +level P / R   | valid | perfect")
@@ -104,7 +162,7 @@ def leave_one_out(labels, library: ExemplarLibrary, labels_dir: str, images: str
         print(f"  {r['name']:22s} {th:3s}  {r['grid_error']:.2f}  | {s.building.precision:6.1%} {s.building.recall:6.1%}  | "
               f"{s.walls.precision:6.1%} {s.walls.recall:6.1%} | {s.others.precision:6.1%} {s.others.recall:6.1%} | "
               f"{s.exact.precision:6.1%} {s.exact.recall:6.1%} | {'yes' if not r['problems'] else 'NO ':5s} | "
-              f"{'yes' if s.perfect else 'no'}")
+              f"{'yes' if s.perfect else 'no'}" + (f"  ({r['seconds']:.1f} s)" if "seconds" in r else ""))
         if verbose:
             for note in r["notes"]:
                 print("       note:", note)
@@ -115,6 +173,7 @@ def leave_one_out(labels, library: ExemplarLibrary, labels_dir: str, images: str
                     print(f"       {kind}: " + " ".join(f"{p.name}{p.level}@{p.x},{p.y}" for p in items if p.name != "wall")
                           + " | walls " + " ".join(f"{p.x},{p.y}" for p in items if p.name == "wall"))
     n = len(results)
+    _by_town_hall(results)
     print(f"town hall level read right: {sum(r['th'] == r['th_true'] for r in results)}/{n}")
     print(f"parsed layouts that pass validate_layout: {sum(not r['problems'] for r in results)}/{n}")
     assumed, right = sum(r["assumed"] for r in results), sum(r["assumed_right"] for r in results)
@@ -166,6 +225,11 @@ def main(argv=None) -> int:
     ap.add_argument("--leave-one-out", action="store_true", help="score the exemplar matcher on the labels")
     ap.add_argument("--jobs", type=int, default=3, help="processes for --leave-one-out (at most 5)")
     ap.add_argument("--verbose", action="store_true", help="--leave-one-out: list notes, misses and extras per picture")
+    ap.add_argument("--only", help="--leave-one-out: parse only the labelled pictures whose name contains one of "
+                    "these comma-separated strings (the library still holds every label)")
+    ap.add_argument("--library", help="use this exemplar library (built from the same labels) instead of building one")
+    ap.add_argument("--json", help="--leave-one-out: keep the per-picture results in this file")
+    ap.add_argument("--merge", nargs="*", default=[], help="--leave-one-out: add results kept by earlier --json runs")
     ap.add_argument("--synthetic", type=int, default=0, help="number of synthetic training pictures")
     ap.add_argument("--out", help="write the trained detector here")
     ap.add_argument("--holdout", type=int, default=200, help="synthetic pictures held out for the final score")
@@ -190,12 +254,18 @@ def main(argv=None) -> int:
     if args.exemplars or args.leave_one_out:
         if not labels:
             ap.error("--exemplars / --leave-one-out need --labels with screenshots on disk")
-        library = ExemplarLibrary.from_labels(labels)
-        print(f"exemplar library: {len(library)} crops: {library.describe()}")
+        t = time.time()
+        library = ExemplarLibrary.load(args.library) if args.library else ExemplarLibrary.from_labels(labels)
+        print(f"exemplar library: {len(library)} crops ({time.time() - t:.0f} s): {library.describe()}")
         if args.leave_one_out:
             print("leave-one-out (each picture parsed without its own exemplars; grid found automatically, "
                   "town hall level read from the picture; '!' = level read wrong):")
-            print(leave_one_out(labels, library, args.labels, args.images, args.jobs, args.verbose).summary())
+            chosen = labels
+            if args.only is not None:
+                keys = [k for k in args.only.split(",") if k]
+                chosen = [lb for lb in labels if any(k in lb.image_name for k in keys)]
+            print(leave_one_out(chosen, library, args.labels, args.images, args.jobs, args.verbose,
+                                args.json, args.merge).summary())
         checkpoints = Path(args.labels) / "grid_checkpoints.json"
         if args.leave_one_out and checkpoints.is_file():
             rows = grid_checkpoint_errors(checkpoints, [args.images])

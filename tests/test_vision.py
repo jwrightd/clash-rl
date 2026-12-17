@@ -14,13 +14,14 @@ from clashrl.vision.dataset import (Augment, InputSpec, collate, decode_targets,
 from clashrl.vision.exemplar import Candidate, ExemplarLibrary, MatchMaps, decode_candidates
 from clashrl.vision.geometry import (IsoFrame, MapGeometry, corners_to_dict, fit_homography, apply_homography,
                                      parse_corners, to_iso_frame)
-from clashrl.vision.grid import detect_grid
+from clashrl.vision.grid import _lattice_fold, detect_grid
 from clashrl.vision.labels import Label, load_label, load_labels
 from clashrl.vision.metrics import score_layout, score_layouts
 from clashrl.vision.model import Detector, DetectorConfig, decode_grid, train
 from clashrl.vision.overlay import draw_overlay
 from clashrl.vision.pipeline import ParseResult, corner_error_tiles, parse_image, refine_corners
-from clashrl.vision.rules import (TownHallRules, check_layout, choose_town_hall, decode_with_rules, judge_levels)
+from clashrl.vision.rules import (TownHallRules, check_layout, choose_town_hall, decode_with_rules, judge_levels,
+                                  simulated)
 from clashrl.world import MAP_SIZE, Placement
 
 N = MAP_SIZE
@@ -316,6 +317,36 @@ def test_parse_result_reports_town_hall_validity_and_doubts():
     assert report["town_hall"] == 4 and report["valid"] is False
     assert report["levels_assumed"] == [{"name": "mortar", "x": 10, "y": 10, "why": "levels look alike"}]
     assert report["shortfalls"] == {"cannon": {"found": 0, "expected": 2}}
+
+
+def test_buildings_the_simulator_lacks_are_parsed_but_kept_out_of_its_layout():
+    catalog = building_catalog()
+    assert catalog.size("hero_banner") == 2 and catalog.size("hero_hall") == 3
+    rules = TownHallRules.for_level(7)
+    assert rules.cap("hero_banner") == 1 and rules.max_level("hero_banner") == 1
+    assert rules.expected("hero_banner") == 0 and TownHallRules.for_level(6).cap("hero_banner") == 0
+    layout = [Placement("town_hall", 20, 20, 7), Placement("hero_banner", 10, 10, 1)]
+    assert [p.name for p in simulated(layout)] == ["town_hall"]
+    assert not any("hero_banner" in p for p in check_layout(layout))
+    result = ParseResult(layout, [0.9, 0.8], CORNERS, None, th=7)
+    assert [p.name for p in result.unsimulated] == ["hero_banner"]
+    assert result.report()["not_simulated"] == [{"name": "hero_banner", "x": 10, "y": 10, "level": 1}]
+
+
+def test_tile_size_comes_from_the_edge_lattice_when_the_outline_misleads():
+    # edges on an iso lattice 10% finer than the size the outline suggests
+    a, aspect, k_true = 20.0, 0.75, 0.9
+    h, w = 400, 600
+    centre = np.array([w / 2, h / 2])
+    ys, xs = np.mgrid[0:h, 0:w].astype(float)
+    px, py = xs - centre[0], ys - centre[1]
+    aa, bb = a * k_true, a * k_true * aspect
+    u, v = (px / aa + py / bb) / 2, (-px / aa + py / bb) / 2
+    lines = (np.abs(u - np.round(u)) < 0.04) | (np.abs(v - np.round(v)) < 0.04)
+    gray = np.where(lines, 1.0, 0.0) + 0.02 * np.random.default_rng(0).standard_normal((h, w))
+    k, sharp_k, sharp_1, phase = _lattice_fold(gray, centre, a, aspect)
+    assert k == pytest.approx(k_true, abs=0.006)
+    assert sharp_k > 2.5 * sharp_1 and all(abs(p) < 0.15 for p in phase)
 
 
 # ------------------------------------------------------------------ detector
