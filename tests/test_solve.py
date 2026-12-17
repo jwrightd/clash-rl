@@ -7,9 +7,12 @@ import pytest
 
 from clashrl import env as env_mod
 from clashrl import solve as S
+from clashrl import stats
 from clashrl.basegen import generate_base
 from clashrl.baselines import RandomAgent
-from clashrl.world import TICK
+from clashrl.world import MAP_SIZE, TICK, World
+
+SCRIPTS = Path(__file__).parent.parent / "scripts"
 
 
 def base(th: int, seed: int = 7):
@@ -26,6 +29,13 @@ def defaults(layout) -> tuple[dict, dict]:
     th = S.th_level_of(layout)
     army = S.default_army(th)
     return army, S.default_levels(th, army)
+
+
+def load_script(name: str):
+    spec = importlib.util.spec_from_file_location(f"{name}_cli", SCRIPTS / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def spells_in(army: dict) -> list[str]:
@@ -127,7 +137,8 @@ def test_plan_agent_reproduces_the_plan_in_the_env(th):
     assert len(shown_troops) == len(troops)
     for shown, d in zip(shown_troops, troops):
         assert shown["troop"] == d["troop"]
-        assert (int(shown["x"]), int(shown["y"])) == (d["x"], d["y"])
+        # The plan names the exact point; the recorder sees the troop one tick later.
+        assert abs(shown["x"] - d["x"]) < 0.5 and abs(shown["y"] - d["y"]) < 0.5
         assert shown["t"] == pytest.approx(d["t"])
 
 
@@ -237,15 +248,23 @@ def test_refine_keeps_three_stars_on_the_plan_seed():
     plan = S.solve(layout, strong_army(), method="search", budget_s=15, workers=1,
                    refine_s=1.0, refine_seeds=2, check_seeds=0)
     assert plan["result"]["stars"] == 3
-    assert plan["solver"]["refine"]["sim_seeds"] == [0, 1]
+    # Tuned on 2 sim seeds, then on twice as many each time it held up in all.
+    seeds = plan["solver"]["refine"]["sim_seeds"]
+    assert seeds == list(range(len(seeds))) and len(seeds) in (2, 4, 8)
 
 
-def test_solve_uses_the_env_default_army():
-    layout = base(1, seed=1)
-    plan = S.solve(layout, method="search", budget_s=1.0, workers=1, refine_s=0, check_seeds=0)
-    assert plan["army"] == S.default_army(1)
-    assert plan["troop_level"] == S.default_levels(1, plan["army"])
+def test_solve_defaults_to_the_full_army():
+    layout = base(2, seed=1)
+    plan = S.solve(layout, method="search", max_evals=3, workers=1, refine_s=0, check_seeds=0)
+    assert plan["army"] == env_mod.FULL_ARMIES[2] == S.full_army(2)
+    assert plan["army"] != S.default_army(2)   # the env's own default is the small army
+    assert stats.army_problems(plan["army"], 2) == []
+    assert plan["troop_level"] == S.default_levels(2, plan["army"])
     assert S.result_dict(S.replay_plan(layout, plan)) == plan["result"]
+    # An explicit army is still taken as given.
+    small = S.solve(layout, S.default_army(2), method="search", max_evals=3, workers=1,
+                    refine_s=0, check_seeds=0)
+    assert small["army"] == S.default_army(2)
 
 
 def test_solve_rejects_bad_input():
@@ -269,10 +288,7 @@ def test_ppo_episodes_become_plans():
 
 
 def test_cli_writes_plan_layout_and_replay(tmp_path, capsys):
-    script = Path(__file__).parent.parent / "scripts" / "solve.py"
-    spec = importlib.util.spec_from_file_location("solve_cli", script)
-    cli = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(cli)
+    cli = load_script("solve")
     army = ",".join(f"{name}={n}" for name, n in strong_army().items())
     out = tmp_path / "out"
     cli.main(["--base-seed", "1", "--th", "1", "--army", army, "--method", "search",
@@ -285,3 +301,219 @@ def test_cli_writes_plan_layout_and_replay(tmp_path, capsys):
     layout = load_layout(out / "layout.json")
     assert S.result_dict(S.replay_plan(layout, plan)) == plan["result"]
     assert (out / "replay.html").stat().st_size > 1000
+
+
+def test_cli_army_names():
+    cli = load_script("solve")
+    assert cli.parse_army(None, 3) == cli.parse_army("full", 3) == env_mod.FULL_ARMIES[3]
+    assert cli.parse_army("challenge", 3) == S.default_army(3)
+    first = env_mod.TROOP_TYPES[0]
+    assert cli.parse_army(f"{first}=4", 3) == {first: 4}
+
+
+# ------------------------------------------------------------ hidden traps
+
+
+@pytest.mark.parametrize("th", [3, 4, 5])
+def test_sampled_traps_are_legal_and_within_the_caps(th):
+    layout = base(th)
+    buildings = S.strip_traps(layout)
+    caps = S.trap_caps(th)
+    assert caps, "these town halls own traps"
+    for seed in range(4):
+        sampled = S.sample_traps(layout, seed)
+        traps = sampled[len(buildings):]
+        # The buildings are untouched and the layout's own traps are gone.
+        assert sampled[:len(buildings)] == buildings
+        assert all(stats.building(p.name, p.level).is_trap for p in traps)
+        counts = {}
+        for p in traps:
+            counts[p.name] = counts.get(p.name, 0) + 1
+            assert p.level == caps[p.name][1]
+        assert counts == {name: n for name, (n, _) in caps.items()}
+        assert len({(p.x, p.y) for p in traps}) == len(traps)
+        World(sampled, {})   # raises if a trap is off the map or on a building
+        # Every trap is within two tiles of a building.
+        near = np.zeros((MAP_SIZE, MAP_SIZE), dtype=bool)
+        for p in buildings:
+            size = stats.building(p.name, p.level).size
+            near[max(p.x - 2, 0):p.x + size + 2, max(p.y - 2, 0):p.y + size + 2] = True
+        assert all(near[p.x, p.y] for p in traps)
+    assert S.sample_traps(layout, 1) == S.sample_traps(layout, 1)
+    assert S.sample_traps(layout, 1) != S.sample_traps(layout, 2)
+
+
+def test_a_town_hall_without_traps_gets_none():
+    layout = base(1)
+    assert S.trap_caps(1) == {}
+    assert S.sample_traps(layout, 0) == S.strip_traps(layout)
+
+
+def test_robustness_with_random_traps():
+    layout = base(4)
+    plan = random_plan(layout, seed=5)
+    fixed = S.robustness(layout, plan, 3, workers=1)
+    hidden = S.robustness(layout, plan, 3, workers=1, random_traps=True)
+    assert (fixed["traps"], hidden["traps"]) == ("layout", "random")
+    assert hidden == S.robustness(layout, plan, 3, workers=2, random_traps=True)
+    # The same thing by hand: seed s runs on the trap placement s.
+    stars = [S.replay_plan(S.sample_traps(layout, s), plan, sim_seed=s).stars
+             for s in range(1000, 1003)]
+    assert hidden["mean_stars"] == pytest.approx(sum(stars) / 3)
+
+
+def test_solve_with_hidden_traps_never_looks_at_the_layouts_traps():
+    layout = base(3)
+    assert len(S.strip_traps(layout)) < len(layout), "the base has traps of its own"
+    kwargs = dict(method="search", max_evals=12, workers=1, refine_s=20, refine_seeds=2,
+                  check_seeds=2, hidden_traps=True)
+    plan = S.solve(layout, **kwargs)
+    info = plan["solver"]
+    assert info["hidden_traps"]
+    assert S.result_dict(S.replay_plan(layout, plan)) == plan["result"]   # on the real layout
+    assert info["robustness"]["traps"] == "layout"
+    assert info["robustness_random_traps"]["traps"] == "random"
+    if info["refine"]:
+        assert info["refine"]["trap_seeds"] == [1, 2]
+        assert info["refine"]["sim_seeds"] == [0, 1]
+    # Moving the layout's own traps changes nothing about the plan.
+    moved = S.strip_traps(layout) + S.sample_traps(layout, 99)[len(S.strip_traps(layout)):]
+    assert S.solve(moved, **kwargs)["deploys"] == plan["deploys"]
+
+
+# ------------------------------------------------------- the search's parts
+
+
+def test_openers_use_the_whole_army_on_allowed_points():
+    for th in (1, 3, 5):
+        layout = base(th)
+        army = S.full_army(th)
+        levels = S.default_levels(th, army)
+        w = S.new_world(layout, army, levels, 0)
+        tiles = S._Tiles(w, army)
+        plans = S._openers(army, levels, tiles, w, np.random.default_rng(0))
+        assert len(plans) >= 8
+        for groups in plans:
+            events = S._decode(groups, tiles)
+            used = {}
+            for _, name, x, y in events:
+                used[name] = used.get(name, 0) + 1
+                assert w.can_deploy(name, x, y)
+            assert used == army
+    roles = S._roles(S.full_army(5), S.default_levels(5, S.full_army(5)))
+    assert set(roles.values()) >= {"tank", "breaker", "air", "ranged", "melee", "spell"}
+
+
+def test_drops_are_moved_to_the_edge_of_the_base():
+    layout = base(3)
+    army, levels = defaults(layout)
+    w = S.new_world(layout, army, levels, 0)
+    tiles = S._Tiles(w, army)
+    troop = next(name for name in army if name not in spells_in(army))
+    blocked = ~w.deploy_mask(troop)
+    rng = np.random.default_rng(0)
+    for _ in range(200):
+        x, y = tiles.place(troop, *rng.uniform(-10, MAP_SIZE + 10, 2))
+        assert w.can_deploy(troop, x, y)
+        assert tiles.place(troop, x, y) == (x, y)
+        # Within two tiles of the red zone (or of the map edge it would lie beyond).
+        i, j = int(np.floor(x)), int(np.floor(y))
+        assert blocked[max(i - 2, 0):i + 3, max(j - 2, 0):j + 3].any()
+
+
+def test_giving_up_early_never_drops_a_three_star():
+    layout = base(3)
+    army, levels = defaults(layout)
+    sim = S._Sim(layout, army, levels)
+    tiles = S._Tiles(sim.world((None, 0)), army)
+    rng = np.random.default_rng(1)
+    cut = 0
+    for _ in range(12):
+        events = S._decode(S._random_groups(army, tiles, rng), tiles)
+        quick, = sim.run((events, ((None, 0),), True))
+        full, = sim.run((events, ((None, 0),), False))
+        assert not full.cut
+        plan = S.make_plan(army, levels, 0, S._events_to_deploys(events))
+        r = S.replay_plan(layout, plan)
+        assert (full.stars, full.destruction, full.time_used) == (r.stars, r.destruction, r.time_used)
+        if quick.cut:
+            cut += 1
+            assert full.stars < 3 and quick.time_used < full.time_used
+        else:
+            assert quick == full
+    assert cut, "a small army's random attacks are mostly hopeless long before the end"
+
+
+def test_search_with_several_scenarios_reports_every_one():
+    layout = base(3)
+    army = S.full_army(3)
+    levels = S.default_levels(3, army)
+    scenarios = [(None, 0), (1, 1), (2, 2)]
+    r = S.search(layout, army, levels, max_evals=30, workers=1, seed=0, scenarios=scenarios,
+                 stop_when_solved=False)
+    assert len(r.outcomes) == 3 and not any(o.cut for o in r.outcomes)
+    plan = S.make_plan(army, levels, 0, S._events_to_deploys(r.events))
+    for (traps, sim_seed), o in zip(scenarios, r.outcomes):
+        world = layout if traps is None else S.sample_traps(layout, traps)
+        res = S.replay_plan(world, plan, sim_seed=sim_seed)
+        assert (res.stars, res.destruction, res.time_used) == (o.stars, o.destruction, o.time_used)
+    assert r.solved == all(o.stars == 3 for o in r.outcomes)
+
+
+# ------------------------------------------------------- scripts/attack.py
+
+
+def test_attack_script_on_a_layout_file(tmp_path, capsys):
+    attack = load_script("attack")
+    out = tmp_path / "out"
+    source = SCRIPTS.parent / "bases" / "th3_turtle.json"
+    code = attack.main(["--layout", str(source), "--budget-minutes", "0.2",
+                        "--refine-seconds", "1", "--check-seeds", "2", "--workers", "1",
+                        "--out", str(out)])
+    printed = capsys.readouterr().out
+    assert code == 0
+    assert "town hall 3" in printed and "traps are hidden" in printed
+    assert "deploys:" in printed and "3 stars" in printed
+    assert "traps as in the layout" in printed and "traps placed at random" in printed
+    from clashrl.basegen import load_layout
+    layout = load_layout(out / "layout.json")
+    assert layout == load_layout(source)
+    plan = S.load_plan(out / "plan.json")
+    assert plan["army"] == env_mod.FULL_ARMIES[3]
+    assert plan["solver"]["hidden_traps"]
+    assert S.result_dict(S.replay_plan(layout, plan)) == plan["result"]
+    assert (out / "replay.html").stat().st_size > 1000
+
+
+def test_attack_script_drops_what_the_sim_cannot_load(tmp_path, capsys):
+    attack = load_script("attack")
+    P = S.Placement
+    cannon = stats.building("cannon").size
+    found = [P("town_hall", 10, 10, 3), P("cannon", 20, 20, 2), P("cannon", 21, 21, 1),
+             P("no_such_building", 30, 30, 1), P("cannon", MAP_SIZE - 1, 5, 1),
+             P("town_hall", 30, 10, 2), P("cannon", 5, 30, 99)]
+    scores = [0.9, 0.5, 0.8, 0.9, 0.9, 0.4, 0.9]
+    layout, messages = attack.sanitize(found, scores)
+    top = stats.max_level("building", "cannon")
+    # The surer of the two overlapping cannons stays; the order is kept.
+    assert layout == [P("town_hall", 10, 10, 3), P("cannon", 21, 21, 1), P("cannon", 5, 30, top)]
+    assert cannon > 1 and len(messages) == 5
+    World(layout, {})
+    # Without a town hall there is nothing to 3-star: the script says so and stops.
+    path = tmp_path / "no_th.json"
+    path.write_text(json.dumps([{"name": "cannon", "x": 20, "y": 20, "level": 1}]))
+    assert attack.main(["--layout", str(path), "--out", str(tmp_path / "o")]) == 2
+    assert "no town hall" in capsys.readouterr().out
+
+
+def test_attack_script_notices_a_town_hall_read_too_high():
+    attack = load_script("attack")
+    P = S.Placement
+    # Everything but the town hall is what a town hall 3 can have.
+    th3 = [p for p in base(3) if p.name != "town_hall"]
+    assert attack.lowest_th(th3 + [P("town_hall", 0, 0, 5)]) == 3
+    # One stray level does not hide it; a base of higher levels is not flagged.
+    stray = th3 + [P("cannon", 0, 0, stats.max_level("building", "cannon"))]
+    assert attack.lowest_th(stray) == 3
+    assert attack.lowest_th([p for p in base(5) if p.name != "town_hall"]) == 5
+    assert attack.lowest_th([]) is None
