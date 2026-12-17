@@ -16,9 +16,10 @@ import pytest
 from clashrl import layouts, stats, web
 from clashrl.baselines import RandomAgent
 from clashrl.env import CHALLENGE_ARMIES, ClashAttackEnv
-from clashrl.replay import (DATA_PLACEHOLDER, DEATH_EJECTED, FLAG_FLYING, FLAG_FROZEN, FLAG_HASTED, FLAG_HIDDEN,
-                            FLAG_POISONED, FLAG_SUMMONED, FLAG_TANTRUM, TRAP_ARMED, TRAP_SPENT, TRAP_TRIGGERED,
-                            Recorder, _static, pack_replay, record_episode, unpack_replay, write_viewer)
+from clashrl.replay import (DATA_PLACEHOLDER, DEATH_EJECTED, DEATH_VANISHED, FLAG_CLONE, FLAG_FLYING, FLAG_FROZEN,
+                            FLAG_HASTED, FLAG_HIDDEN, FLAG_POISONED, FLAG_SUMMONED, FLAG_TANTRUM, FLAG_UNDER, TRAP_ARMED,
+                            TRAP_SPENT, TRAP_TRIGGERED, Recorder, _static, pack_replay, record_episode, unpack_replay,
+                            write_viewer)
 from clashrl.world import Placement, World
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -134,6 +135,37 @@ def th9_replay():
     world = World(TH9_LAYOUT, TH9_ARMY, levels, seed=0)
     # The golem comes in worn down, so that it falls (and breaks up) within the attack.
     return drive(world, TH9_PLAN, seconds=60.0, hp={"golem": 400.0}).replay("th9 · scripted")
+
+
+# A town hall 10 attack with what town hall 10 adds: an inferno tower in each
+# mode, B.O.B's hut, miners (who burrow under the wall), bowlers, a clone spell
+# on the balloons and a bat spell. Storages far out in three corners keep the
+# attack going past the clones' time, so they run out on the field.
+TH10_LAYOUT = [
+    Placement("town_hall", 20, 20, 10),
+    Placement("inferno_tower", 14, 21, 3, mode="single"),
+    Placement("inferno_tower", 27, 21, 3, mode="multi"),
+    Placement("bob_hut", 20, 16, 1),
+    Placement("gold_storage", 20, 26, 11),
+    Placement("elixir_storage", 16, 30, 11),
+    Placement("cannon", 21, 31, 10),
+    Placement("x_bow", 24, 25, 3),
+    Placement("bomb", 9, 26, 3),
+    Placement("gold_storage", 36, 4, 11),
+    Placement("elixir_storage", 4, 4, 11),
+    Placement("dark_elixir_storage", 36, 36, 6),
+] + [Placement("wall", 11, y, 9) for y in range(16, 32)]
+TH10_ARMY = {"golem": 1, "miner": 3, "bowler": 2, "balloon": 4, "clone_spell": 1, "bat_spell": 1}
+TH10_PLAN = [(0.0, "golem", 4, 22), (1.0, "clone_spell", 38, 23), (1.0, "balloon", 38, 22), (1.1, "balloon", 38, 23),
+             (1.2, "balloon", 38, 24), (1.3, "balloon", 38, 25), (3.0, "miner", 4, 27), (3.1, "miner", 4, 28),
+             (3.2, "miner", 4, 29), (6.0, "bowler", 21, 39), (6.2, "bowler", 22, 39), (8.0, "bat_spell", 24, 11)]
+
+
+@pytest.fixture(scope="module")
+def th10_replay():
+    levels = {name: stats.troop_level_at_th(name, 10) for name in TH10_ARMY}
+    world = World(TH10_LAYOUT, TH10_ARMY, levels, seed=0)
+    return drive(world, TH10_PLAN, seconds=60.0).replay("th10 · scripted")
 
 
 # ---------------------------------------------------------------- recorder
@@ -373,6 +405,90 @@ def test_th9_attack_records_the_new_units_spells_and_effects(th9_replay):
     assert info["witch"]["summons"] == "skeleton" and info["baby_dragon"]["tantrum"] > 0
 
 
+def test_th10_attack_records_infernos_miners_bowlers_clones_and_bats(th10_replay):
+    r = th10_replay
+    assert json.loads(json.dumps(r)) == r
+    assert unpack_replay(json.loads(json.dumps(pack_replay(r)))) == r     # packed for the page, and back
+    static, frames, types = r["static"], r["frames"], r["static"]["troop_types"]
+    buildings = static["buildings"]
+    kind = {}
+    for f in frames:
+        for row in f["tr"]:
+            kind[row[0]] = types[row[1]]
+
+    # Only what was brought is a deploy; clones and bats are summons, by their spell.
+    assert sorted(d["troop"] for d in r["deploys"]) == sorted(step[1] for step in TH10_PLAN)
+    by = {(m["troop"], m["by"]) for m in r["summons"]}
+    assert ("bat", "bat_spell") in by and ("balloon", "clone_spell") in by
+    assert {b for t, b in by} <= {"bat_spell", "clone_spell", "golem"}
+    summoned = {m["id"] + k for m in r["summons"] for k in range(m["n"])}
+    clones = {m["id"] + k for m in r["summons"] if m["by"] == "clone_spell" for k in range(m["n"])}
+    assert len(clones) >= 4
+    for f in frames:
+        for row in f["tr"]:
+            assert bool(row[7] & FLAG_SUMMONED) == (row[0] in summoned)
+            assert bool(row[7] & FLAG_CLONE) == (row[0] in clones)
+            if row[7] & FLAG_UNDER:     # under the ground: a miner, and not drawn as merely invisible
+                assert kind[row[0]] == "miner" and not row[7] & FLAG_HIDDEN
+    under = [row[7] & FLAG_UNDER for f in frames for row in f["tr"] if kind[row[0]] == "miner"]
+    assert any(under) and not all(under)      # they go under, and come up to dig at a building
+
+    # A clone whose time is up vanishes, said so on its death; the others die the ordinary way.
+    deaths = [d for f in frames for d in f.get("dd", [])]
+    vanished = {d[0] for d in deaths if d[3] & DEATH_VANISHED}
+    assert vanished and vanished <= clones
+    assert all(not d[3] & DEATH_VANISHED for d in deaths if d[0] not in clones)
+
+    # Infernos: a beam row per frame while they burn, single heating up through its steps, multi on several at once.
+    mode = {b["id"]: b.get("mode") for b in buildings if b["name"] == "inferno_tower"}
+    assert sorted(mode.values()) == ["multi", "single"]
+    beams = [row for f in frames for row in f.get("ib", [])]
+    single = [row for row in beams if mode[row[0]] == "single"]
+    multi = [row for row in beams if mode[row[0]] == "multi"]
+    # (heat 0: winding up; a multi tower does not heat up)
+    assert {row[1] for row in single} == {0, 1, 2, 3} and {row[1] for row in multi} == {0, 1}
+    assert max(len(row) - 2 for row in single) == 1 and max(len(row) - 2 for row in multi) > 1
+    for k, f in enumerate(frames):
+        alive = {row[0] for row in f["tr"]}
+        for row in f.get("ib", []):
+            assert set(row[2:]) <= alive, k
+    # Shots counted by the cooldown rising: the X-Bow and the infernos fire again and again (a period
+    # that is not a whole number of ticks no longer hides all but the first shot).
+    shots = {}
+    for f in frames:
+        for row in f["fd"]:
+            shots[buildings[row[0]]["name"]] = shots.get(buildings[row[0]]["name"], 0) + 1
+    assert shots["x_bow"] > 10 and shots["inferno_tower"] > 10
+
+    # The bowler hits, and what the static part says about the new things.
+    info = static["troop_info"]
+    assert info["bowler"]["bounce"] > 0 and info["miner"]["burrows"] is True
+    assert info["bat"]["flying"] is True
+    assert any(kind[h[0]] == "bowler" for f in frames for h in f["ft"])
+    spells = {s["name"]: s for s in r["spells"]}
+    assert set(spells) == {"clone_spell", "bat_spell"} and all(s["duration"] > 0 for s in spells.values())
+    assert "bob_hut" in {b["name"] for b in buildings}
+    single_tower, multi_tower = (b for b in buildings if b["name"] == "inferno_tower")
+    assert single_tower["ramp_times"] and "max_targets" not in single_tower      # heats up; one target
+    assert multi_tower["max_targets"] > 1 and multi_tower["range"] > single_tower["range"]
+
+
+def test_recorder_counts_every_shot_of_a_period_that_is_not_a_whole_number_of_ticks():
+    """The sim carries the part of a tick left over into the next cooldown, so
+    the cooldown after a shot is not always the attack period: a shot is when
+    the cooldown goes up."""
+    st = SimpleNamespace(name="x_bow", category="defense", size=3, hp=100.0, is_defense=True, attack_speed=0.25)
+    troop = SimpleNamespace(id=0, x=10.0, y=10.0, hp=5.0, stats=SimpleNamespace(name="barbarian", hp=5.0),
+                            target=None, cooldown=0.0, blocking_wall=None, alive=True)
+    xbow = SimpleNamespace(id=0, x=20, y=20, hp=100.0, stats=st, target=troop, cooldown=0.25, alive=True)
+    world = SimpleNamespace(buildings=[xbow], troops=[troop], time=0.1, destruction=0.0, stars=0)
+    rec = Recorder(world, ["barbarian"])
+    for k, cd in enumerate([0.25, 0.15, 0.05, 0.20, 0.10, 0.25, 0.15, 0.05, 0.20]):
+        world.time, xbow.cooldown = 0.1 * (k + 1), cd
+        rec(world)
+    assert [k for k, f in enumerate(rec.frames) if f["fd"]] == [0, 3, 5, 8]
+
+
 def test_recorder_reads_projectiles_when_the_world_has_them():
     """world.projectiles is optional: recorded per frame when present, absent otherwise."""
     stats_ = SimpleNamespace(name="mortar", category="defense", size=3, hp=100.0, is_defense=True, attack_speed=5.0,
@@ -522,8 +638,8 @@ def test_editor_keeps_facing_and_troops_of_an_embedded_layout(tmp_path):
 
 
 @pytest.mark.parametrize("base", ["th6_spread", "th7_compartment", "th7_funnel", "th8_compartment", "th9_compartment",
-                                  "th9_funnel"])
-def test_editor_script_embeds_the_town_hall_6_to_9_bases(base, tmp_path):
+                                  "th9_funnel", *sorted(p.stem for p in (ROOT / "bases").glob("th10_*.json"))])
+def test_editor_script_embeds_the_town_hall_6_to_10_bases(base, tmp_path):
     path = ROOT / "bases" / f"{base}.json"
     out = _script_module("editor").main(["--layout", str(path), "--out", str(tmp_path / "e.html"), "--no-open"])
     data = _embedded(out.read_text(), "DATA")
@@ -626,6 +742,26 @@ def test_editor_offers_what_town_hall_8_and_9_add():
         if top and hasattr(stats, "default_guards"):
             assert opts["guards"][str(th)][:max(1, opts["slots"]["hero_hall"][top - 1])] == stats.default_guards(th), th
     assert opts["units"]["minion_prince"]["hero"] and opts["units"]["archer_queen"]["hero"]
+
+
+def test_editor_offers_what_town_hall_10_adds():
+    data = web.editor_data()
+    assert 10 in data["ths"] and data["caps"]["10"] == layouts.building_caps(10)
+    assert data["caps"]["10"]["inferno_tower"] >= 1 and data["caps"]["9"].get("inferno_tower", 0) == 0
+    assert data["caps"]["10"]["bob_hut"] >= 1
+    sizes = {b["name"]: b["size"] for b in data["catalog"]}
+    for name in ("inferno_tower", "bob_hut"):
+        assert sizes[name] == stats.building(name).size
+        assert data["levels"]["10"][name] == layouts.max_building_level(name, 10) >= 1
+    inferno = stats.building("inferno_tower")
+    assert data["options"]["modes"]["inferno_tower"] == {
+        "modes": list(inferno.modes), "default": inferno.mode,
+        "ranges": {m: stats.building("inferno_tower", 1, m).range for m in inferno.modes},
+        "air": {m: stats.building("inferno_tower", 1, m).hits_air for m in inferno.modes}}
+    assert set(data["options"]["modes"]["inferno_tower"]["modes"]) == {"single", "multi"}
+    # The page has art for both (it does not fall back to a plain box).
+    art = (web.WEB_DIR / "iso.js").read_text()
+    assert re.search(r"^  inferno_tower\(b, ctx\) \{", art, re.M) and re.search(r"^  bob_hut\(b\) \{", art, re.M)
 
 
 def test_editor_options_survive_a_simulator_without_them(monkeypatch):
@@ -987,6 +1123,67 @@ def test_viewer_logic_groups_summons_and_reads_town_hall_9_effects(th9_replay, t
     assert done.returncode == 0, done.stderr
 
 
+TH10_VIEWER_CHECK = r"""
+const fs = require("node:fs"), assert = require("node:assert");
+const V = require(process.argv[2]);
+const r = V.prepareReplay(JSON.parse(fs.readFileSync(process.argv[3] + "/th10.json", "utf8"))), F = r.frames.length, S = r.static;
+
+// Rows found by id, the way the page reads them for beams and furrows.
+for (let f = 0; f < F; f += 13) for (const t of r.frames[f].tr) assert.strictEqual(V.rowAt(r, f, t[0]), t);
+assert.strictEqual(V.rowAt(r, 0, 99999), null);
+
+// Inferno beams: per tower its heat and what it burns.
+assert.strictEqual(r._hasBeams, true);
+const mode = {};
+for (const b of S.buildings) if (b.name === "inferno_tower") mode[b.id] = b.mode;
+let hot = 0, wide = 0;
+for (let f = 0; f < F; f++) for (const [id, beam] of V.beamsAt(r, f)) {
+  for (const t of beam.ids) assert.ok(V.rowAt(r, f, t), `beam on a troop not there, frame ${f}`);
+  if (mode[id] === "single" && beam.heat === 3) hot++;
+  if (mode[id] === "multi" && beam.ids.length > 1) wide++;
+}
+assert.ok(hot > 0 && wide > 0, `${hot} ${wide}`);
+assert.strictEqual(V.beamsAt(r, 0).size, 0);
+
+// Miners going under and coming up, one event each time.
+const miners = new Set(r.frames.flatMap((f) => f.tr.filter((t) => V.troopFlag(t, V.FLAG_UNDER)).map((t) => t[0])));
+assert.ok(miners.size > 0 && [...miners].every((id) => r._kind[id] === "miner"));
+assert.ok(r._burrows.some((e) => e.down) && r._burrows.some((e) => !e.down));
+for (const e of r._burrows) {
+  const t = V.rowAt(r, e.frame, e.id);
+  assert.strictEqual(V.troopFlag(t, V.FLAG_UNDER), e.down);
+  assert.ok(r._burrowAt[e.frame].includes(e));
+}
+
+// Clones and bats are listed under the spell that made them, never as troops of the army.
+for (const m of r.summons) {
+  const army = V.armyAt(r, m.frame);
+  if (m.by === "bat_spell" || m.by === "clone_spell") assert.ok(army[m.by].brought[m.troop] >= 1, JSON.stringify(m));
+}
+for (let f = 0; f < F; f += 11) {
+  const army = V.armyAt(r, f);
+  assert.ok(!army.bat || !army.bat.alive, f);
+  const clones = r.frames[f].tr.filter((t) => V.troopFlag(t, V.FLAG_CLONE)).length;
+  const listed = (army.clone_spell.brought || {}).balloon || 0;
+  assert.strictEqual(listed, clones, f);
+}
+assert.strictEqual(V.summonerOf(r, "bat"), "bat_spell");
+// A clone whose time ran out vanishes: its death says so.
+const deaths = r.frames.flatMap((f) => f.dd || []);
+assert.ok(deaths.some((d) => d[3] & V.DEATH_VANISHED));
+"""
+
+
+@pytest.mark.skipif(NODE is None, reason="node is not installed")
+def test_viewer_logic_reads_town_hall_10_beams_burrows_clones_and_bats(th10_replay, tmp_path):
+    (tmp_path / "th10.json").write_text(json.dumps(th10_replay))
+    check = tmp_path / "check.cjs"
+    check.write_text(TH10_VIEWER_CHECK)
+    done = subprocess.run([NODE, str(check), str(web.WEB_DIR / "replay_logic.js"), str(tmp_path)],
+                          capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+
+
 def test_old_format_replay_still_builds_a_viewer_page(tmp_path):
     html = write_viewer([OLD_FORMAT_REPLAY], tmp_path / "old.html").read_text()
     assert _embedded(html, "REPLAYS") == [OLD_FORMAT_REPLAY]
@@ -1066,6 +1263,7 @@ def _agreement_cases() -> list[tuple[str, list[dict], int | None]]:
     variant("town hall 3 building, checked as 5", lambda L: L[L.index(hall)].update(level=3), th=5)
     cases += _town_hall_7_cases()
     cases += _town_hall_9_cases()
+    cases += _town_hall_10_cases()
     cases.append(("empty", [], None))
     cases.append(("only traps", [{"name": "bomb", "x": 3, "y": 3, "level": 1}, {"name": "air_bomb", "x": 4, "y": 3, "level": 1}], None))
     return cases
@@ -1190,6 +1388,40 @@ def _town_hall_9_cases() -> list[tuple[str, list[dict], int | None]]:
     return cases
 
 
+def _town_hall_10_cases() -> list[tuple[str, list[dict], int | None]]:
+    """What town hall 10 adds: the inferno tower's modes and B.O.B's hut, and their caps."""
+    cases = []
+    base = json.loads((ROOT / "bases" / "th10_compartment.json").read_text())
+    size = {d["name"]: stats.building(d["name"]).size for d in base}
+    taken = {(d["x"] + i, d["y"] + j) for d in base for i in range(size[d["name"]]) for j in range(size[d["name"]])}
+    infernos = [i for i, d in enumerate(base) if d["name"] == "inferno_tower"]
+    huts = sum(d["name"] == "bob_hut" for d in base)
+    assert infernos and huts <= layouts.building_caps(10)["bob_hut"]
+    patch = _free_patch(taken, 4)
+    inferno = infernos[0]
+
+    def variant(name, change, th=None):
+        layout = [dict(d) for d in base]
+        change(layout)
+        cases.append((f"th10: {name}", layout, th))
+
+    def huts_up_to(n):     # B.O.B's huts added (in the free patch) until the base has n
+        return lambda L: L.extend({"name": "bob_hut", "x": patch[0] + 2 * (k % 2), "y": patch[1] + 2 * (k // 2), "level": 1}
+                                  for k in range(n - huts))
+
+    variant("one inferno_tower too many", lambda L: L.append({"name": "inferno_tower", "x": patch[0], "y": patch[1], "level": 1}))
+    variant("B.O.B's huts up to the cap", huts_up_to(layouts.building_caps(10)["bob_hut"]))
+    variant("one bob_hut too many", huts_up_to(layouts.building_caps(10)["bob_hut"] + 1))
+    variant("B.O.B's hut checked as town hall 9", huts_up_to(max(1, huts)), th=9)
+    variant("checked as town hall 9", lambda L: None, th=9)
+    variant("inferno set to single", lambda L: L[inferno].update(mode="single"))
+    variant("inferno set to multi", lambda L: L[inferno].update(mode="multi"))
+    variant("inferno without a mode", lambda L: L[inferno].pop("mode", None))
+    variant("inferno set to ground", lambda L: L[inferno].update(mode="ground"))
+    variant("inferno set to air", lambda L: L[inferno].update(mode="air"))
+    return cases
+
+
 AGREEMENT_CHECK = r"""
 const fs = require("node:fs");
 const L = require(process.argv[2]);
@@ -1300,6 +1532,20 @@ def test_editor_validation_agrees_with_validate_layout(tmp_path):
     xbows = [d.get("mode") for d in editor["th9: X-Bow set to ground and air"]["written"] if d["name"] == "x_bow"]
     assert "ground_and_air" in xbows
 
+    # Town hall 10: the inferno tower's modes, its cap and B.O.B's hut's.
+    def th10(name):
+        row = editor[f"th10: {name}"]
+        return row["kinds"], row["optionErrors"], row["optionWarnings"]
+    for name in ("inferno_tower", "bob_hut"):
+        assert th10(f"one {name} too many") == (["cap"], 0, 0), name
+    assert "cap" in th10("checked as town hall 9")[0] and "cap" in th10("B.O.B's hut checked as town hall 9")[0]
+    assert th10("B.O.B's huts up to the cap") == ([], 0, 0)
+    for name in ("inferno set to single", "inferno set to multi", "inferno without a mode"):
+        assert th10(name) == ([], 0, 0), name
+    for name in ("inferno set to ground", "inferno set to air"):
+        assert th10(name) == ([], 1, 0), name
+    assert {d.get("mode") for d in editor["th10: inferno set to multi"]["written"] if d["name"] == "inferno_tower"} >= {"multi"}
+
 
 # ---------------------------------------------------------------- scripts/replay.py
 
@@ -1357,9 +1603,9 @@ def test_replay_script_explains_what_is_wrong_instead_of_crashing(tmp_path, monk
 
 
 @pytest.mark.skipif(NODE is None, reason="node is not installed")
-def test_built_pages_are_valid_javascript(replay, th5_replay, th9_replay, tmp_path):
+def test_built_pages_are_valid_javascript(replay, th5_replay, th9_replay, th10_replay, tmp_path):
     pages = {
-        "viewer": write_viewer([replay, th5_replay, th9_replay, OLD_FORMAT_REPLAY], tmp_path / "v.html"),
+        "viewer": write_viewer([replay, th5_replay, th9_replay, th10_replay, OLD_FORMAT_REPLAY], tmp_path / "v.html"),
         "editor": web.build_editor(tmp_path / "e.html", OPTIONS_LAYOUT, "x.json"),
     }
     for name, page in pages.items():

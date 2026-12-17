@@ -518,6 +518,18 @@ Facts that apply to every defense first, then one line per defense.
   counts as a building. Geared-up Cannons, Archer Towers and Mortars have a
   second firing mode (shorter range, burst fire) chosen by the defender. Source:
   D26 `AltAttackMode`; R17 `GetBuildingCount`.
+- **DEF-19 [likely]** Eagle Artillery (Town Hall 11): dormant until the
+  attacker has deployed 200 housing spaces (a hero counts 25, each spell
+  housing space 5; summoned and cloned units nothing). Range 7 to 50, ground
+  and air. Bursts of 3 shells 0.75 s apart, one burst every 10 s; each shell
+  splashes and sends out a weaker shockwave (3 tiles). Source: wiki
+  `Eagle_Artillery` (revision 626348).
+- **DEF-20** (free).
+- **DEF-21 [likely]** Ice Golem (Town Hall 11): its hits slow the defense or
+  unit it attacks to half the fire rate for 2 s; when it dies it freezes the
+  defenses and units in a large radius (7.5 tiles attacking, smaller and
+  shorter defending), without damage. Source: wiki `Ice_Golem` (revision
+  626687).
 
 ## 7. Traps
 
@@ -572,6 +584,10 @@ Facts that apply to every defense first, then one line per defense.
 - **TRAP-7 [likely]** Trap damage ignores the other layer: ground traps never
   hurt flying units, air traps never hurt ground units. Source: R17
   `LogicTrap`.
+- **TRAP-8 [likely]** Tornado Trap (Town Hall 11): set off by ground or air
+  units; for several seconds it damages the attacking units around it and
+  pulls them toward its center. Source: wiki `Tornado_Trap` (revision 619079);
+  pull speeds not found.
 
 ## 8. Air units
 
@@ -607,6 +623,11 @@ Facts that apply to every defense first, then one line per defense.
   `HERO_HEAL_MULTIPLIER`.
 - **AIR-7 [likely]** A Healer does not keep the battle going: if only Healers
   are left alive the attack ends (MAP-13).
+- **AIR-8 [likely]** Electro Dragon (Town Hall 11): flies, range 3, hits
+  ground and air with chain lightning: after its target, up to 4 more,
+  each the nearest not yet hit to the previous one, each 20 % weaker. When it
+  dies bolts strike around it. Source: wiki `Electro_Dragon` (revision
+  627079).
 
 ## 9. Spells
 
@@ -645,6 +666,9 @@ Unlock levels in this table are from memory and belong to the stats tables.
   `SpeedBoost2`.
 - **SPELL-12 [likely]** A troop dropped into an active spell is affected by it.
   Source: D26 `APPLY_ACTIVE_SPELLS_FOR_DEPLOYED_TROOPS` true.
+- **SPELL-13 [likely]** Invisibility (Town Hall 11): radius 4; attacking
+  units inside cannot be targeted while they stay in it and for a moment
+  after. Source: wiki `Invisibility_Spell` (revision 626507).
 
 ## 10. Clan castle and heroes
 
@@ -680,6 +704,12 @@ Unlock levels in this table are from memory and belong to the stats tables.
   walls. A hero being upgraded does not defend. Source: D26
   `MaxSearchRadiusForDefender` 1000, `PatrolRadius` 300; R17
   `LogicHeroBaseComponent`.
+- **HERO-4 [likely]** Grand Warden (Town Hall 11): set to ground or air by the
+  attacker; ranged support hero who targets the building attacked by the
+  highest-housing troops near him. Life gem aura: extra hit points for nearby
+  units; Eternal Tome: he and the units in his aura are immune to damage for a
+  few seconds. Source: wiki `Grand_Warden` (revision 626948), `Life_Gem`
+  (626775), `Eternal_Tome` (621300).
 
 ## 11. Other things a simulator gets wrong by default
 

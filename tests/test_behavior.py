@@ -546,6 +546,66 @@ def zapquake(building, building_level, lightning_level, lightnings, quake_level=
 
 
 @scenario
+def eagle_awake(troop_housing=0, heroes=0, spells=0):
+    """1 if an eagle artillery has fired within 4 s of the attacker dropping
+    `troop_housing` barbarians and a golem (30), `heroes` heroes and `spells`
+    one-space spells (haste) far from it."""
+    hero_names = ["barbarian_king", "archer_queen", "grand_warden"][:heroes]
+    army = {"barbarian": troop_housing, "golem": 1, "haste_spell": spells, **{h: 1 for h in hero_names}}
+    w = make([Placement("eagle_artillery", 20, 20, 1)], army, {"golem": 7}, th=11)
+    for _ in range(troop_housing):
+        put(w, "barbarian", 40.0, 42.0)
+    for h in hero_names:
+        put(w, h, 42.0, 40.0)
+    for _ in range(spells):
+        w.deploy("haste_spell", 40.0, 2.0)
+    put(w, "golem", 42.0, 2.0)
+    w.run(4.0)
+    return float(w._shots_fired > 0)
+
+
+@scenario
+def chain_damage(hop, level=1):
+    """Damage the electro dragon's lightning does to the `hop`-th building of
+    a row (0 is its target), as a fraction of the first hit."""
+    w = make([Placement("gold_storage", 10 + 4 * k, 20, 12) for k in range(6)], {"electro_dragon": 1},
+             {"electro_dragon": level}, th=11)
+    put(w, "electro_dragon", 11.5, 18.5)
+    before = [b.hp for b in w.buildings]
+    while all(b.hp == h for b, h in zip(w.buildings, before)) and w.time < 5.0:
+        w.step()
+    lost = [h - b.hp for b, h in zip(w.buildings[1:], before[1:])]
+    return lost[hop] / lost[0]
+
+
+@scenario
+def slowed_shots(seconds=2.0):
+    """Shots a level 1 cannon fires in `seconds` after an ice golem's first hit,
+    as a fraction of the shots it fires unslowed."""
+    def shots(golem):
+        w = make([Placement("cannon", 20, 20, 1)], {"ice_golem": 1, "giant": 1}, {"giant": 1}, th=11)
+        put(w, "giant", 21.5, 23.5)
+        g = put(w, "ice_golem", 21.5, 19.8) if golem else None
+        w.run(2.0)
+        n = w._shots_fired
+        w.run(seconds)
+        return w._shots_fired - n
+    return shots(True) / shots(False)
+
+
+@scenario
+def golem_death_freeze(defense, distance):
+    """Seconds a level 1 `defense` with its edge `distance` tiles from a dying
+    level 1 ice golem stays frozen."""
+    w = make([Placement(defense, 20, 20, 1)], {"ice_golem": 1}, {"ice_golem": 1}, th=11)
+    d = first(w, defense)
+    g = put(w, "ice_golem", d.x1 + distance, d.cy)
+    g.hp = 1.0
+    w._damage_troop(g, 5.0)
+    return d.stun
+
+
+@scenario
 def flight_seconds(troop, tiles=10.0, level=1):
     """Seconds an air troop takes to fly `tiles` tiles toward a building."""
     w = make([Placement("builder_hut", 30, 20, 1)], {troop: 1}, {troop: level}, hall=False)
@@ -753,7 +813,7 @@ def test_the_facts_file_is_well_formed():
     assert len(ids) == len(set(ids)) and len(ids) >= 40
     for f in FACTS:
         assert set(f) <= {"id", "th", "claim", "source", "scenario", "args", "expect", "tolerance", "status", "note"}
-        assert f["scenario"] in SCENARIOS and f["claim"] and f["source"] and 1 <= f["th"] <= 10
+        assert f["scenario"] in SCENARIOS and f["claim"] and f["source"] and 1 <= f["th"] <= 11
         assert f.get("status", "check") in ("check", "info")
         assert f.get("status", "check") == "check" or f.get("note"), "an informational fact says why"
     assert {f["th"] for f in FACTS} >= set(range(1, 8))

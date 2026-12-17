@@ -151,3 +151,49 @@ levels = [
   { orb_damage = 75, slow = 35, slow_duration = 11, dps = 46, hp = 813, blacksmith = 3 },
   { orb_damage = 100, slow = 40, slow_duration = 13, dps = 51, hp = 859, blacksmith = 3 },
 ]
+
+# The Grand Warden's two default pieces (town hall 11).
+# eternal_tome (wiki Eternal_Tome, revision 621300): the ability makes the
+#   Warden and every attacking unit in his aura take no damage for
+#   `tome_duration` seconds; a unit that leaves the aura keeps it for `tome_linger`
+#   more seconds (not past the end). Its own push effects (spring traps) still act.
+# life_gem (wiki Life_Gem, revision 626775): all the time, other attacking units
+#   in his aura get `aura_hp_percent` percent of their hit points (when they come
+#   in) as extra hit points, at most `aura_hp_cap`, used up first and lost when
+#   they leave the aura; at most `aura_housing` housing space of troops at a time,
+#   the biggest first (since 2026-11-16). `hp` / `dps` go to the Warden himself.
+[eternal_tome]
+hero = "grand_warden"
+tome_linger = 1.0
+levels = [
+  { tome_duration = 3.2 },
+  { tome_duration = 3.5, blacksmith = 1 },
+  { tome_duration = 4.2, blacksmith = 1 },
+  { tome_duration = 4.5, blacksmith = 1 },
+  { tome_duration = 4.7, blacksmith = 1 },
+  { tome_duration = 5.5, blacksmith = 1 },
+  { tome_duration = 5.7, blacksmith = 1 },
+  { tome_duration = 6, blacksmith = 1 },
+  { tome_duration = 6.7, blacksmith = 1 },
+  { tome_duration = 6.8, blacksmith = 3 },
+  { tome_duration = 6.9, blacksmith = 3 },
+  { tome_duration = 7.2, blacksmith = 3 },
+]
+
+[life_gem]
+hero = "grand_warden"
+aura_housing = 260
+levels = [
+  { aura_hp_percent = 50, aura_hp_cap = 640, hp = 170, dps = 11 },
+  { aura_hp_percent = 50, aura_hp_cap = 640, hp = 184, dps = 13, blacksmith = 1 },
+  { aura_hp_percent = 60, aura_hp_cap = 750, hp = 195, dps = 16, blacksmith = 1 },
+  { aura_hp_percent = 60, aura_hp_cap = 750, hp = 205, dps = 19, blacksmith = 1 },
+  { aura_hp_percent = 60, aura_hp_cap = 750, hp = 217, dps = 21, blacksmith = 1 },
+  { aura_hp_percent = 75, aura_hp_cap = 830, hp = 230, dps = 23, blacksmith = 1 },
+  { aura_hp_percent = 75, aura_hp_cap = 830, hp = 255, dps = 25, blacksmith = 1 },
+  { aura_hp_percent = 75, aura_hp_cap = 830, hp = 282, dps = 27, blacksmith = 1 },
+  { aura_hp_percent = 90, aura_hp_cap = 930, hp = 311, dps = 32, blacksmith = 1 },
+  { aura_hp_percent = 90, aura_hp_cap = 930, hp = 344, dps = 36, blacksmith = 3 },
+  { aura_hp_percent = 90, aura_hp_cap = 930, hp = 381, dps = 43, blacksmith = 3 },
+  { aura_hp_percent = 100, aura_hp_cap = 1010, hp = 398, dps = 47, blacksmith = 3 },
+]

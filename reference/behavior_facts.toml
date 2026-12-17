@@ -1853,3 +1853,104 @@ args = { spell_level = 1 }
 expect = 0.4
 tolerance = 0.0
 status = "check"
+
+# ------------------------------------------------------------ town hall 11
+
+[[fact]]
+id = "eagle_sleeps_at_199_housing"
+th = 11
+claim = "The eagle artillery stays dormant until 200 housing spaces of troops have been deployed: 169 barbarians and a golem (199) do not wake it."
+source = "wiki Eagle_Artillery (revision 626348, 2026-11-16): 'activates only after 200 housing spaces worth of troops have been deployed'"
+scenario = "eagle_awake"
+args = { troop_housing = 169 }
+expect = 0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "eagle_wakes_at_200_housing"
+th = 11
+claim = "One more barbarian (200 housing spaces) wakes it."
+source = "wiki Eagle_Artillery (revision 626348)"
+scenario = "eagle_awake"
+args = { troop_housing = 170 }
+expect = 1
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "eagle_counts_heroes_and_spells"
+th = 11
+claim = "Each hero counts 25 housing spaces and each spell housing space 5: 105 barbarians, a golem, three heroes and 4 one-space haste spells (105 + 30 + 75 + 20 = 230) wake it."
+source = "wiki Eagle_Artillery (revision 626348): 'Each Hero is worth 25 troop housing spaces, and each spell housing space is worth 5 troop housing spaces'"
+scenario = "eagle_awake"
+args = { troop_housing = 105, heroes = 3, spells = 4 }
+expect = 1
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "eagle_sleeps_at_185_with_heroes"
+th = 11
+claim = "105 barbarians, a golem and two heroes (185) leave it asleep."
+source = "wiki Eagle_Artillery (revision 626348)"
+scenario = "eagle_awake"
+args = { troop_housing = 105, heroes = 2 }
+expect = 0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "electro_dragon_chain_second_hop"
+th = 11
+claim = "Each jump of the electro dragon's chain lightning does 20 % less than the one before: the second building after its target takes 0.8 x 0.8 = 0.64 of the first hit."
+source = "wiki Electro_Dragon (revision 627079, 2026-12-10): 'each successive hit inflicting 20% less damage than the previous one'"
+scenario = "chain_damage"
+args = { hop = 2 }
+expect = 0.64
+tolerance = 0.001
+status = "check"
+
+[[fact]]
+id = "electro_dragon_chain_stops_after_four"
+th = 11
+claim = "The chain hits up to 4 other targets after the first: the fifth building after its target is not hit."
+source = "wiki Electro_Dragon (revision 627079): 'capable of hitting up to 4 other targets after the initial hit'"
+scenario = "chain_damage"
+args = { hop = 5 }
+expect = 0.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "ice_golem_halves_fire_rate"
+th = 11
+claim = "An ice golem's hits cut the fire rate of the defense it attacks by 50 % for 2 s: a cannon it keeps hitting fires about half as many shots."
+source = "wiki Ice_Golem (revision 626687, 2026-11-21): 'reducing affected Defensive Buildings or units' fire rate by 50% for 2 seconds'"
+scenario = "slowed_shots"
+args = { seconds = 8.0 }
+expect = 0.5
+tolerance = 0.1
+status = "check"
+
+[[fact]]
+id = "ice_golem_death_freezes_defense"
+th = 11
+claim = "A level 1 ice golem freezes defenses within 7.5 tiles for 4 s when it dies."
+source = "wiki Ice_Golem (revision 626687): death freeze; reference/stats/troops.json ice_golem.levels[0] freeze duration 4 s, radius 7.5"
+scenario = "golem_death_freeze"
+args = { defense = "cannon", distance = 7.0 }
+expect = 4.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "ice_golem_death_freeze_radius"
+th = 11
+claim = "A defense whose nearest edge is 8 tiles away is outside the 7.5 tile freeze."
+source = "reference/stats/troops.json ice_golem freeze radius 7.5"
+scenario = "golem_death_freeze"
+args = { defense = "cannon", distance = 8.0 }
+expect = 0.0
+tolerance = 0.0
+status = "check"

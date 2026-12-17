@@ -72,6 +72,26 @@ class TroopStats:
     burrows: bool = False         # miner: underground between targets (no damage, no traps)
     bounce: float = 0.0           # bowler: tiles his boulder rolls on to a second splash
     resource_mult: float = 1.0    # bat: share of its damage it does to resource buildings
+    # Town hall 11.
+    chain_targets: int = 0        # electro dragon (AIR-8): buildings one hit chains through ...
+    chain_distance: float = 0.0   # ... each within this many tiles of the one before ...
+    chain_decay: float = 0.0      # ... each this share weaker
+    strikes: int = 0              # electro dragon: bolts when it dies ...
+    strike_damage: float = 0.0    # ... each doing this much ...
+    strike_radius: float = 0.0    # ... landing within this many tiles of it ...
+    strike_area: float = 0.0      # ... to buildings within this many tiles of the spot
+    slow: float = 0.0             # ice golem (DEF-21): share of attack rate a defense it hits loses ...
+    slow_time: float = 0.0        # ... for this many seconds
+    freeze: float = 0.0           # ice golem: seconds it freezes what is around when it dies ...
+    freeze_radius: float = 0.0    # ... within this many tiles (attacking) ...
+    freeze_defense: float = 0.0   # ... and the same two when it defends
+    freeze_radius_defense: float = 0.0
+    super_of: str = ""            # super troop: its base troop
+    mega_bomb: bool = False       # super wall breaker: its death damage goes off however it dies
+    deploy_cloak: float = 0.0     # sneaky goblin: seconds no one sees it after it is dropped
+    pierce: float = 0.0           # super archer: tiles her arrow flies, through buildings
+    support: bool = False         # grand warden (HERO-4): follows the other troops
+    aura_radius: float = 0.0      # grand warden: reach of his aura
 
     @property
     def is_spell(self) -> bool:
@@ -98,6 +118,11 @@ class HeroAbility:
     orb_radius: float = 0.0       # ... within this many tiles ...
     orb_slow: float = 0.0         # ... which is slowed by this share ...
     orb_slow_time: float = 0.0    # ... for this many seconds
+    tome_duration: float = 0.0    # eternal tome: seconds nothing in the aura takes damage ...
+    tome_linger: float = 0.0      # ... and kept this long after leaving it
+    aura_hp_percent: float = 0.0  # life gem: extra hit points of a unit in the aura, percent ...
+    aura_hp_cap: float = 0.0      # ... at most this many ...
+    aura_housing: int = 0         # ... for at most this much housing space at a time
 
 
 @dataclass(frozen=True)
@@ -133,6 +158,7 @@ class SpellStats:
     summon_level: int = 1        # bat spell: level of the bats
     capacity: int = 0            # clone: housing space it copies in all ...
     lifespan: float = 0.0        # ... and seconds a copy lasts
+    cloak_time: float = 0.0      # invisibility: seconds one pulse hides a unit for
 
     @property
     def is_spell(self) -> bool:
@@ -200,6 +226,20 @@ class BuildingStats:
     ramp_times: tuple = ()
     multi: bool = False
     max_targets: int = 0
+    # Eagle artillery (DEF-19): asleep until `activation` housing space of units
+    # was put down; `burst` shells `attack_speed` apart every `burst_interval`
+    # seconds, `shock_damage` out to `shock_radius` around each.
+    activation: int = 0
+    burst: int = 0
+    burst_interval: float = 0.0
+    shock_radius: float = 0.0
+    shock_damage: float = 0.0
+    # Tornado trap (TRAP-8): seconds it lasts, damage in all, pull in tiles per
+    # second (on a unit of pull weight 1) and the factor for air units.
+    duration: float = 0.0
+    total_damage: float = 0.0
+    pull: float = 0.0
+    air_pull: float = 0.0
 
     @property
     def is_defense(self) -> bool:
@@ -388,6 +428,20 @@ def summoner(name: str) -> str:
     return str(_load("equipment.toml").get(src, {}).get("hero", src))
 
 
+# Super troops (wiki Super_Troops): boosted from town hall 11, at most two kinds at a time.
+SUPER_TROOP_TH = 11
+MAX_SUPER_TROOPS = 2
+
+
+def is_super_troop(name: str) -> bool:
+    return bool(_load("troops.toml").get(name, {}).get("super_of"))
+
+
+def hero_modes(name: str) -> list[str]:
+    """The modes an attacker can set a hero to (the Grand Warden: ground, air)."""
+    return list(_load("troops.toml").get(name, {}).get("modes", ()))
+
+
 def hero_names() -> list[str]:
     return [n for n, raw in _load("troops.toml").items() if raw.get("hero")]
 
@@ -498,6 +552,11 @@ def hero_ability(name: str, level: int = 1, th: int | None = None, gear: tuple =
             out.update(cloak_duration=float(g["duration"]), cloak_bonus=float(g["shot_damage"]))
         elif "damage_increase" in g:
             out.update(rage_mult=mult, rage_speed=speed, rage_duration=float(g["duration"]))
+        elif "tome_duration" in g:
+            out.update(tome_duration=float(g["tome_duration"]), tome_linger=float(g.get("tome_linger", 0.0)))
+        elif "aura_hp_percent" in g:
+            out.update(aura_hp_percent=float(g["aura_hp_percent"]), aura_hp_cap=float(g["aura_hp_cap"]),
+                       aura_housing=int(g.get("aura_housing", 0)))
     return HeroAbility(**out)
 
 
@@ -520,8 +579,11 @@ def troop(name: str, level: int = 1) -> TroopStats:
     """A troop's stats. For a hero these are his own full-strength numbers,
     without equipment; `hero()` gives the ones he fights with."""
     raw = _load("troops.toml")[name]
-    level = max(1, min(level, len(raw["levels"])))
-    lv = raw["levels"][level - 1]
+    # A super troop's levels start at its base troop's level `first_level`.
+    first = int(raw.get("first_level", 1))
+    index = max(1, min(level - first + 1, len(raw["levels"])))
+    level = first + index - 1
+    lv = raw["levels"][index - 1]
     attack_speed = float(raw["attack_speed"])
     suicide = bool(raw["suicide"])
     # For a suicide troop `dps` is the damage of its one explosion.
@@ -531,7 +593,7 @@ def troop(name: str, level: int = 1) -> TroopStats:
     mech = mechanics()
     splash_radius = float(raw["splash_radius"])
     death_radius = float(raw.get("death_radius", 0.0))
-    if targets == "walls":
+    if targets == "walls" and not raw.get("mega_bomb"):
         # The blast of a wall breaker is a behavior constant (PATH-8).
         splash_radius, death_radius = mech.wb_blast_radius, mech.wb_death_radius
     return TroopStats(
@@ -583,6 +645,25 @@ def troop(name: str, level: int = 1) -> TroopStats:
         burrows=bool(raw.get("burrows", False)),
         bounce=float(raw.get("bounce", 0.0)),
         resource_mult=float(raw.get("resource_damage_mult", 1.0)),
+        chain_targets=int(raw.get("chain_targets", 0)),
+        chain_distance=float(raw.get("chain_distance", 0.0)),
+        chain_decay=float(raw.get("chain_decay", 0.0)) / 100.0,
+        strikes=int(lv.get("strikes", 0)),
+        strike_damage=float(lv.get("strike_damage", 0.0)),
+        strike_radius=float(raw.get("strike_radius", 0.0)),
+        strike_area=float(raw.get("strike_area", 0.0)),
+        slow=float(raw.get("slow", 0.0)) / 100.0,
+        slow_time=float(raw.get("slow_time", 0.0)),
+        freeze=float(lv.get("freeze", 0.0)),
+        freeze_radius=float(raw.get("freeze_radius", 0.0)),
+        freeze_defense=float(lv.get("freeze_defense", 0.0)),
+        freeze_radius_defense=float(raw.get("freeze_radius_defense", 0.0)),
+        super_of=str(raw.get("super_of", "")),
+        mega_bomb=bool(raw.get("mega_bomb", False)),
+        deploy_cloak=float(raw.get("cloak", 0.0)),
+        pierce=float(raw.get("pierce", 0.0)),
+        support=bool(raw.get("support", False)),
+        aura_radius=float(raw.get("aura_radius", 0.0)),
     )
 
 
@@ -605,7 +686,7 @@ def spell(name: str, level: int = 1) -> SpellStats:
     poison = raw["effect"] == "poison"
     interval = float(raw.get("pulse_interval", 0.0))
     pulses = int(raw.get("pulses", 1))
-    if "duration" in lv and interval > 0.0 and raw["effect"] == "haste":
+    if "duration" in lv and interval > 0.0 and raw["effect"] in ("haste", "invisibility"):
         pulses = int(float(lv["duration"]) / interval + 1e-9) + 1   # a pulse every interval, from the cast on
     return SpellStats(
         name=name,
@@ -640,6 +721,7 @@ def spell(name: str, level: int = 1) -> SpellStats:
         summon_level=int(lv.get("summon_level", 1)),
         capacity=int(lv.get("capacity", 0)),
         lifespan=float(raw.get("lifespan", 0.0)),
+        cloak_time=float(raw.get("cloak_time", 0.0)),
     )
 
 
@@ -682,7 +764,7 @@ def building(name: str, level: int = 1, mode: str | None = None) -> BuildingStat
         splash_radius=float(lv.get("radius", raw.get("splash_radius", 0.0))),
         hits_ground=bool(raw.get("hits_ground", False)),
         hits_air=bool(raw.get("hits_air", False)),
-        damage_per_hit=dps * attack_speed,
+        damage_per_hit=float(lv.get("damage_per_hit", dps * attack_speed)),
         resource_target=bool(raw.get("resource_target", False)),
         lightning_immune=bool(raw.get("lightning_immune", False)),
         capacity=int(lv.get("capacity", 0)),
@@ -717,6 +799,15 @@ def building(name: str, level: int = 1, mode: str | None = None) -> BuildingStat
         ramp_times=tuple(float(v) for v in raw.get("ramp_times", ())) if raw.get("ramp") else (),
         multi=bool(raw.get("multi", False)),
         max_targets=int(lv.get("max_targets", 0)) if raw.get("multi") else 0,
+        activation=int(raw.get("activation", 0)),
+        burst=int(raw.get("burst", 0)),
+        burst_interval=float(raw.get("burst_interval", 0.0)),
+        shock_radius=float(raw.get("shock_radius", 0.0)),
+        shock_damage=float(lv.get("shock_damage", 0.0)),
+        duration=float(lv.get("duration", 0.0)),
+        total_damage=float(lv.get("total_damage", 0.0)),
+        pull=float(raw.get("pull", 0.0)),
+        air_pull=float(raw.get("air_pull", 0.0)),
     )
 
 
@@ -760,6 +851,12 @@ def troop_level_at_th(name: str, th: int) -> int:
         raw = _load("troops.toml")[name]
         if raw.get("summoned_only"):
             return 0
+        if raw.get("super_of"):
+            # A super troop: from town hall 11, at its base troop's level once
+            # that has reached the first one it has.
+            base = troop_level_at_th(raw["super_of"], th) if th >= SUPER_TROOP_TH else 0
+            first = int(raw.get("first_level", 1))
+            return min(base, first + len(raw["levels"]) - 1) if base >= first else 0
         if raw.get("hero"):
             # A hero needs his hero hall; his levels are capped by the town hall.
             if building_level_at_th("hero_hall", th) < raw.get("hero_hall", 1):
@@ -846,6 +943,9 @@ def army_problems(army: dict[str, int], th: int) -> list[str]:
     heroes = sum(1 for name, n in army.items() if n > 0 and is_hero(name) and troop_level_at_th(name, th) > 0)
     if heroes > hero_slots(th):
         out.append(f"{heroes} heroes, the hero hall has {hero_slots(th)} slot(s)")
+    supers = sorted(name for name, n in army.items() if n > 0 and is_super_troop(name))
+    if len(supers) > MAX_SUPER_TROOPS:
+        out.append(f"{len(supers)} kinds of super troop ({', '.join(supers)}), at most {MAX_SUPER_TROOPS} can be boosted")
     troops, spells = army_housing(army)
     if troops > camp_capacity(th):
         out.append(f"troops need {troops} housing space, camps hold {camp_capacity(th)}")

@@ -174,8 +174,13 @@ def _generate(th_level: int, rng: np.random.Generator, wall_gap_prob: float,
         for x, y in ring:
             place("wall", int(x), int(y))
 
-    # Everything else scattered around the outside.
-    for name, n in preset["outer"].items():
+    # Everything else scattered around the outside. From town hall 11 the map
+    # is so full that the big buildings go first (smaller ones fill the gaps);
+    # below that the order of the table is kept, so those bases do not change.
+    outer = list(preset["outer"].items())
+    if th_level >= 11:
+        outer.sort(key=lambda item: -stats.building(item[0]).size)
+    for name, n in outer:
         for _ in range(n):
             place_near(name, mid, mid, 9.0, pad=1)
 

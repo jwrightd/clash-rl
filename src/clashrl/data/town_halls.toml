@@ -283,3 +283,50 @@ air_bomb = 5
 giant_bomb = 5
 seeking_air_mine = 5
 skeleton_trap = 3
+
+# Town hall 11: the eagle artillery, the crafting station (a defense; what it
+# crafts is not modeled), a fourth X-Bow, more of the other defenses, the
+# tornado trap; the hero hall (level 5) gets a third hero slot.
+[th11.buildings]
+town_hall = 1
+cannon = 7
+archer_tower = 8
+mortar = 4
+air_defense = 4
+wizard_tower = 5
+air_sweeper = 2
+hidden_tesla = 4
+bomb_tower = 2
+x_bow = 4
+inferno_tower = 2
+eagle_artillery = 1
+crafting_station = 1
+gold_mine = 7
+elixir_collector = 7
+dark_elixir_drill = 3
+gold_storage = 4
+elixir_storage = 4
+dark_elixir_storage = 1
+army_camp = 4
+barracks = 1
+dark_barracks = 1
+laboratory = 1
+spell_factory = 1
+dark_spell_factory = 1
+squad_barracks = 1
+blacksmith = 1
+helper_hut = 1
+bob_hut = 1
+clan_castle = 1
+hero_hall = 1
+builder_hut = 5
+wall = 300
+
+[th11.traps]
+bomb = 6
+spring_trap = 6
+air_bomb = 5
+giant_bomb = 5
+seeking_air_mine = 5
+skeleton_trap = 3
+tornado_trap = 1

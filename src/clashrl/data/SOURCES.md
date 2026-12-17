@@ -461,9 +461,9 @@ Rules followed:
   not both (until 2026-12-17 both defended and `FULL_ARMIES[8]` had both; it
   now has the queen only). A layout's hero hall `troops` names the defenders
   and may not name more than the slots; left out, the first heroes in the
-  order king, queen, prince defend (an assumption: the player chooses). The
-  defenders stand at the hero hall: the Hero Banner, which the player can put
-  anywhere, is not modeled.
+  order king, queen, prince defend (an assumption: the player chooses). Each
+  defender stands at a Hero Banner (below) in layout order; one without a
+  banner stands at the hero hall.
 - **Spell space**: the dark spell factory adds its capacity to the spell
   factory's (6 + 1 = 7 at town hall 8). Poison and earthquake are unlocked by
   the dark spell factory (levels 1 and 2).
@@ -575,8 +575,21 @@ Simplified or assumed:
   only (UNVERIFIED: the reference tables do not have them).
 - Lava hound death damage: buildings only, radius 3.5 (from the page's
   history section; UNVERIFIED).
-- The Hero Banner (where defending heroes stand) is not modeled: they stand at
-  the hero hall.
+- **Hero Banner** (`hero_banner`; wiki `Hero_Banner`, revision 626643, read
+  2026-12-17): the post a defending hero stands at and returns to. 2x2, one
+  from town hall 7, two from 9, three from 11 (the page's NumberAvailable;
+  four from 13). It cannot be targeted, has no hit points and does not count
+  toward destruction, but no troop can be deployed on it or within a tile of
+  it (the page: the only untargetable building that blocks deploying). Whether
+  troops walk through it is not stated: here they do (UNVERIFIED). It is not in
+  `reference/stats` (not a building there) and not in `town_halls.toml`: the
+  caps are in `layouts.py`, and generated bases have none, so their heroes
+  stand at the hero hall as before. Added 2026-12-17 because real TH7+
+  screenshots show it.
+- **Hero Hall size** stays 4x4: wiki `Hero_Hall` (revision 626892) says
+  BuildingSize 4x4, `reference/stats/buildings.json` says size 4, and the
+  game-file extract (coc.py static data) gives width 4. A 3x3 read from a
+  screenshot is a measuring error, not a different building.
 - Baby dragon tantrum: other attacking flyers only count, the defender's do not.
 
 ## The air attack, checked (2026-12-17)
@@ -704,3 +717,96 @@ Simplified or assumed:
 - Golemites stop at level 5 (one per golem level).
 - Environment threat layers count an inferno tower at its top rate (single
   mode 1200 a second at level 3, multi mode 5 x 40), not its starting rate.
+
+## Town hall 11
+
+Pages read (Fandom API, wikitext, one request a second, 2026-12-17):
+`Eagle_Artillery` 626348, `Tornado_Trap` 619079, `Crafting_Station` 627173,
+`Electro_Dragon` 627079, `Ice_Golem` 626687, `Grand_Warden` 626948,
+`Eternal_Tome` 621300, `Life_Gem` 626775, `Invisibility_Spell` 626507,
+`Sneaky_Goblin` 626274, `Super_Wall_Breaker` 626715, `Super_Archer` 626658,
+`Hero_Banner` 626643, `Hero_Hall` 626892. Every level row added for town
+hall 11 (buildings and traps up to `th = 11`, troops and spells up to
+laboratory 9, heroes to 50 / 50 / 30 / 20, equipment to blacksmith 4) was
+generated from `reference/stats/*.json` and is checked by
+`scripts/check_reference.py` (0 mismatches; also the eagle's burst, burst
+interval, shockwave radius and damage, activation and hero/spell weights,
+the tornado's duration and damage, the electro dragon's chain and death bolts,
+the ice golem's slow and freezes, the super troops against
+`reference/stats/troops.json` `super_troops` with their base troop's level,
+the Warden's modes and the tome and life gem rows).
+`reference/behavior_facts.toml` has 9 town hall 11 facts.
+
+Rules followed:
+
+- **Eagle artillery** (DEF-19): asleep until the attacker has deployed 200
+  housing spaces; a hero counts 25, each spell housing space 5 (wiki: "Each Hero
+  is worth 25 troop housing spaces, and each spell housing space is worth 5").
+  Units that appear without being deployed (summons, clones, golemites, bats
+  of the bat spell) count nothing (the wiki: the spell counts, its units do
+  not). Range 7 to 50, ground and air. A burst of 3 shells 0.75 s apart, a
+  burst every 10 s; each shell does `damage_per_hit` inside its splash (0.75)
+  and `shock_damage` out to the shockwave radius (3), to both layers.
+- **Tornado trap** (TRAP-8): set off by an attacking unit of either layer;
+  for `duration` s it does `total_damage` in all, the same share every tick,
+  to every attacking unit within 3 tiles, and pulls it toward its center.
+- **Crafting station**: a building with hit points that never shoots (its
+  crafted defenses change every season and are not modeled; it is counted
+  as a defense in the town hall table).
+- **Electro dragon** (AIR-8): flies, range 3 (own page; the extract has 2.5),
+  hits ground and air. Its bolt hits the target and jumps to the nearest
+  building not hit yet within 3 tiles, up to 5 in all, each 20 % weaker (wiki:
+  "up to 4 other targets ... each successive hit inflicting 20% less damage";
+  ties: more hit points first). When it dies, 6 bolts of `strike_damage` land
+  at random spots within 3 tiles (the world's seeded random generator).
+- **Ice golem** (DEF-21): goes for defenses. A defense it hits fires 50 % as
+  often for 2 s. When it dies every defense with any part of its footprint
+  within 7.5 tiles is frozen for `freeze` s (4 at level 1) and defending units
+  inside too; no damage. A defending ice golem's death freezes attacking
+  units within 5.5 tiles for `freeze_defense` s.
+- **Grand Warden** (HERO-4): from hero hall 5 (town hall 11). Set by the
+  attacker to ground (walks, jumps walls) or air (flies), `World(hero_modes=
+  {"grand_warden": "air"})`. He follows: he goes for the building that the
+  most housing space of the troops near him (10 tiles) is attacking (wiki:
+  "targets the building attacked by the highest-housing troops"), else the
+  nearest. Life gem (default): the units inside his aura get extra hit points,
+  `aura_hp_percent` % of their hit points, at most `aura_hp_cap`, biggest units
+  first up to 260 housing space; hits take the extra first; it is gone when
+  they leave. Eternal tome (his ability): he and the units in his aura take no
+  damage for `tome_duration` s; the protection stays 1 s after leaving.
+  As a defender the Warden has no aura (wiki: the Life Aura was removed from
+  the defensive Warden).
+- **Invisibility spell** (SPELL-13): radius 4; every 0.1 s for its duration
+  the attacking units inside cannot be seen for 0.25 s: defenses drop them,
+  and nothing picks them.
+- **Super troops**: from town hall 11, at most 2 kinds in an army (an army
+  with 3 is reported by `stats.army_problems`). A super troop's level is its
+  base troop's level (the wiki's tables are indexed that way; the extract's
+  `original_min_level` is one lower). Sneaky goblin: unseen for 5 s after it
+  is deployed, double damage on resources. Super wall breaker: on reaching its
+  wall it does its hit and its death damage (both x40 on walls) within 1.6
+  tiles; killed or sprung, only the death damage (wiki). Super archer: her
+  arrow flies on through her target to 11.5 tiles from her and hits every
+  building it crosses (not walls).
+- **Town hall 11 counts and capacities**: from the reference (260 army camp
+  space, 11 spell space, 3 hero slots, 3 hero banners).
+
+Simplified or assumed:
+
+- Eagle: it aims at the attacking unit with the most attacking hit points
+  within the shockwave radius of it (ties: deployed first), a new spot for
+  each burst; shell speed 10 tiles a second, not homing (UNVERIFIED). The
+  shockwave's knockback is not modeled.
+- Tornado pull: 3 tiles a second for a unit of 1-3 housing, divided by
+  ceil(housing / 3) capped at 5; flying units at half that; ground units are
+  only pulled onto open ground (all UNVERIFIED: the wiki gives no speeds).
+- Electro dragon: death bolts hit buildings within 1 tile of where they land
+  (UNVERIFIED), walls are not chained or struck (UNVERIFIED).
+- Grand Warden: aura radius 7 tiles (UNVERIFIED: the wiki describes it in
+  prose only); the rage gem is not modeled (the life gem and tome are his
+  defaults here).
+- Invisibility: it hides attacking units only; the defender's units and
+  buildings inside are not hidden.
+- Not modeled: super barbarian and the other super troops, siege machines and
+  the clan castle's siege slot (the workshop is a town hall 12 building in the
+  reference), the crafted defenses.

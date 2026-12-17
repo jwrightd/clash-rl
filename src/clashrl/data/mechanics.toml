@@ -155,6 +155,9 @@ mortar = { speed = 5.0, homing = false }
 wizard_tower = { speed = 5.0, homing = false }
 bomb_tower = { speed = 8.0, homing = false }
 x_bow = { speed = 24.0, homing = true }   # DEF-4: 23 to 25
+# DEF-19 [sim] UNVERIFIED: the eagle artillery's shells. The reference has no
+# number for how fast they fly; they land on the spot aimed at, not on a unit.
+eagle_artillery = { speed = 10.0, homing = false }
 
 [clan_castle]
 # CC-1 [unsure]: the troops inside come out when an attacking unit is within the
