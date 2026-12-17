@@ -160,6 +160,24 @@ function groundEllipse(cx, cy, r, fill, stroke, z = 0) {
   if (fill) { c.fillStyle = fill; c.fill(); }
   if (stroke) { c.strokeStyle = stroke; c.stroke(); }
 }
+// A piece of a ring on the ground around (cx, cy): from angle a0 to a1
+// (radians; 0 points along +x, pi/2 along +y), between r0 and r1 tiles out.
+// An air sweeper's cone is one of these.
+function groundSector(cx, cy, r0, r1, a0, a1, fill, stroke, z = 0) {
+  const n = Math.max(4, Math.ceil(Math.abs(a1 - a0) / 0.12));
+  c.beginPath();
+  for (let i = 0; i <= n; i++) {
+    const a = a0 + ((a1 - a0) * i) / n, [sx, sy] = iso(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1, z);
+    if (i) c.lineTo(sx, sy); else c.moveTo(sx, sy);
+  }
+  for (let i = n; i >= 0; i--) {
+    const a = a0 + ((a1 - a0) * i) / n, [sx, sy] = iso(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0, z);
+    c.lineTo(sx, sy);
+  }
+  c.closePath();
+  if (fill) { c.fillStyle = fill; c.fill(); }
+  if (stroke) { c.strokeStyle = stroke; c.stroke(); }
+}
 function circle(x, y, r, fill, stroke) {
   c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2);
   if (fill) { c.fillStyle = fill; c.fill(); }
