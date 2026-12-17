@@ -48,7 +48,7 @@ N = MAP_SIZE
 # Types a complete base does not have to show at its cap: most villages own
 # fewer builder huts than the game's limit, traps are often left out of a
 # shared layout, and the hero hall only exists in recent game versions.
-OPTIONAL = frozenset({"builder_hut", "bob_hut", "hero_hall", "helper_hut", "blacksmith",
+OPTIONAL = frozenset({"builder_hut", "bob_hut", "hero_hall", "helper_hut", "blacksmith", "hero_banner",
                       "bomb", "spring_trap", "air_bomb", "giant_bomb", "seeking_air_mine", "skeleton_trap"})
 SECOND_PASS = 0.7        # threshold factor for a type that is short of its cap
 STRONG = 0.10            # margin above the threshold that makes a candidate "strong" evidence
@@ -61,7 +61,26 @@ REACH_OUT = 3            # a weak match, and any wall piece, is only believed th
 RUN_GAP = 2              # longest hidden gap in a straight wall run that is closed
 HALF_HIDDEN = 0.3        # wall score that closes a gap whose piece is hidden only at the foot
 TALL = frozenset({"air_bomb"})   # one-tile pieces that hide what stands behind them (balloons)
+EDGE = 1                 # tiles along the map's border nothing stands on (none of the labels has a
+                         # piece closer; trees and stumps there look like builder huts and mortars)
 LEVEL_MARGIN = 0.05      # a level is "read" when it beats every other allowed level by this much
+
+
+# Caps for the vision catalog's own buildings (the simulator's tables do not
+# list them): the hero banner marks where a hero stands, from Town Hall 7 (one
+# hero) and two once a second hero is unlocked.
+EXTRA_CAPS = {"hero_banner": lambda th: 0 if th < 7 else (1 if th < 9 else 2)}
+
+
+def simulated(layout: list[Placement]) -> list[Placement]:
+    """The placements the simulator can load (drops the vision catalog's own types)."""
+    known = set(_simulator_names())
+    return [p for p in layout if p.name in known]
+
+
+def _simulator_names() -> list[str]:
+    from .catalog import _all_building_names
+    return _all_building_names()
 
 
 @dataclass(frozen=True)
@@ -77,7 +96,11 @@ class TownHallRules:
         if th is None or not layouts.MIN_TH <= th <= layouts.MAX_TH:
             return cls(None)
         caps = layouts.building_caps(th)
-        return cls(int(th), caps, {n: layouts.max_building_level(n, th) or 0 for n in caps})
+        levels = {n: layouts.max_building_level(n, th) or 0 for n in caps}
+        for name, cap in EXTRA_CAPS.items():
+            if name not in caps:
+                caps[name], levels[name] = cap(th), 1
+        return cls(int(th), caps, levels)
 
     def cap(self, name: str) -> int:
         if self.th is None:
@@ -144,7 +167,8 @@ def decode_with_rules(cands: list[Candidate], rules: TownHallRules, thresholds: 
         out.layout.append(Placement(c.name, c.x, c.y, c.level))
         out.scores.append(c.score)
 
-    order = sorted((c for c in cands if rules.allows(c.name, c.level)),
+    order = sorted((c for c in cands if rules.allows(c.name, c.level)
+                    and min(c.x, c.y, N - c.x - c.size, N - c.y - c.size) >= EDGE),
                    key=lambda c: -(c.score + size_bonus * c.size))
     if rules.th is not None:                 # a village has exactly one town hall: place the best first
         halls = [c for c in order if c.name == "town_hall"]
@@ -360,5 +384,6 @@ def judge_levels(dec: Decoded, maps: MatchMaps, sizes: dict[str, int], margin: f
 
 
 def check_layout(layout: list[Placement], th: int | None = None) -> list[str]:
-    """`clashrl.layouts.validate_layout`'s problems for a parsed layout."""
-    return layouts.validate_layout(layout, th)
+    """`clashrl.layouts.validate_layout`'s problems for the part of a parsed
+    layout the simulator knows (see `simulated`)."""
+    return layouts.validate_layout(simulated(layout), th)
