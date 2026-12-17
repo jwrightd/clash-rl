@@ -91,6 +91,10 @@ FULL_ARMIES = {
         "baby_dragon": 1, "witch": 4, "lava_hound": 1, "barbarian_king": 1, "archer_queen": 1,
         "rage_spell": 1, "jump_spell": 1, "freeze_spell": 1, "poison_spell": 1, "earthquake_spell": 1,
         "haste_spell": 1, "skeleton_spell": 1},
+    10: {"archer": 10, "wall_breaker": 4, "wizard": 6, "healer": 1, "golem": 1, "baby_dragon": 1, "witch": 4,
+         "miner": 6, "bowler": 10, "barbarian_king": 1, "archer_queen": 1,
+         "rage_spell": 2, "freeze_spell": 1, "poison_spell": 1, "earthquake_spell": 1, "clone_spell": 1,
+         "bat_spell": 1},
 }
 # Deliberately under-strength so that *how* you attack matters: with a full
 # army even random deployment does well. Only TH3 is tuned so far.
@@ -109,6 +113,8 @@ CHALLENGE_ARMIES = {
         "valkyrie": 2, "golem": 1, "healing_spell": 1, "rage_spell": 1, "poison_spell": 1},
     9: {"archer": 10, "wall_breaker": 4, "wizard": 6, "healer": 1, "valkyrie": 2, "golem": 1, "witch": 2,
         "rage_spell": 1, "jump_spell": 1, "freeze_spell": 1},
+    10: {"archer": 10, "wall_breaker": 4, "wizard": 6, "healer": 1, "golem": 1, "witch": 2, "bowler": 6,
+         "miner": 4, "rage_spell": 1, "freeze_spell": 1, "clone_spell": 1},
 }
 
 

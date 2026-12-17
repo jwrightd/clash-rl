@@ -42,6 +42,9 @@ levels = [
   { summoned = 20, damage_increase = 140, speed_increase = 16, hp = 836, recovery = 440, blacksmith = 1 },
   { summoned = 20, damage_increase = 140, speed_increase = 16, hp = 940, recovery = 495, blacksmith = 1 },
   { summoned = 30, damage_increase = 160, speed_increase = 19.1, hp = 1045, recovery = 572, blacksmith = 1 },
+  { summoned = 30, damage_increase = 160, speed_increase = 19.1, hp = 1155, recovery = 660, blacksmith = 3 },
+  { summoned = 30, damage_increase = 160, speed_increase = 19.1, hp = 1265, recovery = 748, blacksmith = 3 },
+  { summoned = 36, damage_increase = 180, speed_increase = 22.3, hp = 1445, recovery = 847, blacksmith = 3 },
 ]
 low_th = [
   { th = 4, hp = 154.5, recovery = 55 },
@@ -61,6 +64,9 @@ levels = [
   { damage_increase = 135, speed_increase = 25.5, dps = 48, recovery = 600, blacksmith = 1 },
   { damage_increase = 135, speed_increase = 25.5, dps = 54, recovery = 675, blacksmith = 1 },
   { damage_increase = 140, speed_increase = 28.7, dps = 60, recovery = 780, blacksmith = 1 },
+  { damage_increase = 140, speed_increase = 28.7, dps = 66, recovery = 900, blacksmith = 3 },
+  { damage_increase = 140, speed_increase = 28.7, dps = 72, recovery = 1020, blacksmith = 3 },
+  { damage_increase = 145, speed_increase = 32, dps = 79, recovery = 1155, blacksmith = 3 },
 ]
 low_th = [
   { th = 4, dps = 8.5, recovery = 75 },
@@ -80,6 +86,9 @@ levels = [
   { summoned = 15, invisible = 4.5, dps = 78, recovery = 275, blacksmith = 1 },
   { summoned = 15, invisible = 4.5, dps = 88, recovery = 292, blacksmith = 1 },
   { summoned = 20, invisible = 5, dps = 99, recovery = 308, blacksmith = 1 },
+  { summoned = 20, invisible = 5, dps = 110, recovery = 323, blacksmith = 3 },
+  { summoned = 20, invisible = 5, dps = 120, recovery = 341, blacksmith = 3 },
+  { summoned = 25, invisible = 5.5, dps = 127, recovery = 358, blacksmith = 3 },
 ]
 
 [invisibility_vial]
@@ -94,6 +103,9 @@ levels = [
   { duration = 5.4, shot_damage = 920, hp = 250, blacksmith = 1 },
   { duration = 5.4, shot_damage = 1020, hp = 300, blacksmith = 1 },
   { duration = 6, shot_damage = 1120, hp = 340, blacksmith = 1 },
+  { duration = 6, shot_damage = 1220, hp = 380, blacksmith = 3 },
+  { duration = 6, shot_damage = 1310, hp = 420, blacksmith = 3 },
+  { duration = 6.6, shot_damage = 1370, hp = 460, blacksmith = 3 },
 ]
 
 # henchmen_puppet: the ability summons `summoned` henchmen of `summon_level`
@@ -117,6 +129,9 @@ levels = [
   { summoned = 2, summon_level = 3, dps = 71, hp = 500, recovery = 275, blacksmith = 1 },
   { summoned = 2, summon_level = 3, dps = 78, hp = 500, recovery = 292, blacksmith = 1 },
   { summoned = 2, summon_level = 4, dps = 92, hp = 500, recovery = 308, blacksmith = 1 },
+  { summoned = 2, summon_level = 4, dps = 103, hp = 500, recovery = 325, blacksmith = 3 },
+  { summoned = 2, summon_level = 4, dps = 114, hp = 500, recovery = 341, blacksmith = 3 },
+  { summoned = 2, summon_level = 5, dps = 131, hp = 500, recovery = 358, blacksmith = 3 },
 ]
 
 [dark_orb]
@@ -132,4 +147,7 @@ levels = [
   { orb_damage = 65, slow = 30, slow_duration = 10, dps = 32, hp = 675, blacksmith = 1 },
   { orb_damage = 65, slow = 30, slow_duration = 10, dps = 35, hp = 600, blacksmith = 1 },
   { orb_damage = 75, slow = 35, slow_duration = 11, dps = 40, hp = 719, blacksmith = 1 },
+  { orb_damage = 75, slow = 35, slow_duration = 11, dps = 43, hp = 766, blacksmith = 3 },
+  { orb_damage = 75, slow = 35, slow_duration = 11, dps = 46, hp = 813, blacksmith = 3 },
+  { orb_damage = 100, slow = 40, slow_duration = 13, dps = 51, hp = 859, blacksmith = 3 },
 ]

@@ -112,6 +112,9 @@ def _generate(th_level: int, rng: np.random.Generator, wall_gap_prob: float,
         if name == "x_bow":
             # Every second X-Bow hits air too.
             p.mode = "ground_and_air" if sum(q.name == name for q in out) % 2 else "ground"
+        elif name == "inferno_tower":
+            # Every second inferno tower is set to multi mode (DEF-16).
+            p.mode = "multi" if sum(q.name == name for q in out) % 2 else "single"
         out.append(p)
 
     def place_near(name: str, cx: float, cy: float, spread: float, pad: int) -> None:
