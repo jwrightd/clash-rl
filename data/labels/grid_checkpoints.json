@@ -1,0 +1,226 @@
+{
+ "about": "Independent check of the grid detector on real screenshots. Each point is a pixel position read by eye, with a pixel ruler on a 2.5x enlargement of the raw screenshot and without any grid drawn, of a spot whose tile coordinates are known: corners of the flat grass patch under an army camp (a 4x4 footprint, so its left, bottom, right and top corners are tile corners) and points on the visible border of the 44x44 field (the line between the smooth field and the rough land around it, where one tile coordinate is 0 or 44). The camp corners test the scale and the position within a tile; which whole tile they belong to is taken from the label. The border points test the whole-tile offset. Reading accuracy: about 4 px (0.06 tile) for camp corners, whose tips are rounded, and 6-8 px (about 0.1 tile) for the ragged border.",
+ "tolerance_tiles": {
+  "corner": 0.25,
+  "border": 0.35
+ },
+ "images": {
+  "th3_defence_101.jpg": [
+   {
+    "what": "army camp at (16,27): bottom corner",
+    "pixel": [
+     865.5,
+     846.0
+    ],
+    "tile": [
+     20,
+     31
+    ]
+   },
+   {
+    "what": "army camp at (16,27): left corner",
+    "pixel": [
+     709.5,
+     728.0
+    ],
+    "tile": [
+     16,
+     31
+    ]
+   },
+   {
+    "what": "field border, upper left",
+    "pixel": [
+     100.8,
+     207.2
+    ],
+    "tile": [
+     0,
+     null
+    ]
+   },
+   {
+    "what": "field border, upper left",
+    "pixel": [
+     234.8,
+     108.4
+    ],
+    "tile": [
+     0,
+     null
+    ]
+   }
+  ],
+  "th4_war_33.jpg": [
+   {
+    "what": "army camp at (30,18): left corner",
+    "pixel": [
+     1563.5,
+     774.6
+    ],
+    "tile": [
+     30,
+     22
+    ]
+   },
+   {
+    "what": "army camp at (30,18): bottom corner",
+    "pixel": [
+     1698.8,
+     873.8
+    ],
+    "tile": [
+     34,
+     22
+    ]
+   },
+   {
+    "what": "army camp at (30,18): right corner",
+    "pixel": [
+     1830.8,
+     774.6
+    ],
+    "tile": [
+     34,
+     18
+    ]
+   },
+   {
+    "what": "field border, lower right",
+    "pixel": [
+     2252.4,
+     962.8
+    ],
+    "tile": [
+     44,
+     null
+    ]
+   },
+   {
+    "what": "field border, lower right",
+    "pixel": [
+     2342.4,
+     900.0
+    ],
+    "tile": [
+     44,
+     null
+    ]
+   }
+  ],
+  "th5_defence_147.jpg": [
+   {
+    "what": "army camp at (22,32): left corner",
+    "pixel": [
+     891.5,
+     884.2
+    ],
+    "tile": [
+     22,
+     36
+    ]
+   },
+   {
+    "what": "army camp at (22,32): bottom corner",
+    "pixel": [
+     1010.8,
+     971.9
+    ],
+    "tile": [
+     26,
+     36
+    ]
+   },
+   {
+    "what": "army camp at (22,32): right corner",
+    "pixel": [
+     1122.3,
+     883.1
+    ],
+    "tile": [
+     26,
+     32
+    ]
+   },
+   {
+    "what": "field border, lower left",
+    "pixel": [
+     363.2,
+     850.0
+    ],
+    "tile": [
+     null,
+     44
+    ]
+   },
+   {
+    "what": "field border, lower left",
+    "pixel": [
+     421.2,
+     900.0
+    ],
+    "tile": [
+     null,
+     44
+    ]
+   }
+  ],
+  "th5_farm_121.jpg": [
+   {
+    "what": "army camp at (13,26): left corner",
+    "pixel": [
+     737.7,
+     605.4
+    ],
+    "tile": [
+     13,
+     30
+    ]
+   },
+   {
+    "what": "army camp at (13,26): bottom corner",
+    "pixel": [
+     861.9,
+     697.7
+    ],
+    "tile": [
+     17,
+     30
+    ]
+   },
+   {
+    "what": "army camp at (13,26): top corner",
+    "pixel": [
+     861.9,
+     515.8
+    ],
+    "tile": [
+     13,
+     26
+    ]
+   },
+   {
+    "what": "field border, upper right",
+    "pixel": [
+     2132.4,
+     230.4
+    ],
+    "tile": [
+     null,
+     0
+    ]
+   },
+   {
+    "what": "field border, upper right",
+    "pixel": [
+     2276.4,
+     339.2
+    ],
+    "tile": [
+     null,
+     0
+    ]
+   }
+  ]
+ }
+}
