@@ -661,7 +661,7 @@ def test_hero_abilities_are_plan_events(tmp_path):
     assert replay["result"]["destruction"] == plan["result"]["destruction"]
 
 
-@pytest.mark.parametrize("th", [3, 5, 6, 7])
+@pytest.mark.parametrize("th", [3, 5, 6, 7, 8, 9])
 def test_army_candidates_fill_the_camps(th):
     camp, room = stats.camp_capacity(th), stats.spell_capacity(th)
     cands = S.army_candidates(th)
@@ -681,12 +681,14 @@ def test_army_candidates_fill_the_camps(th):
         spells = sum(stats.spell(n, levels[n]).housing * k for n, k in army.items() if stats.is_spell(n))
         assert camp - smallest < troops <= camp, label
         assert spells <= room
-        assert all(army.get(h) == 1 for h in heroes)
-        for _ in range(5):
+        # As many heroes as the hero hall has slots for.
+        slots = min(stats.hero_slots(th), len(heroes))
+        assert sum(army.get(h, 0) for h in heroes) == slots
+        for _ in range(8):
             other = S.mutate_army(army, th, rng)
             if other is not None:
                 assert other != army and stats.army_problems(other, th) == []
-                assert all(other.get(h) == 1 for h in heroes)
+                assert sum(other.get(h, 0) for h in heroes) == slots
 
 
 def test_robustness_over_teslas_castle_and_taps_is_what_replays_give():
@@ -759,3 +761,23 @@ def test_sampled_traps_go_deep_into_the_base():
         traps = [p for s in range(4) for p in S.sample_traps(layout, s)
                  if stats.building(p.name).is_trap]
         assert depth(traps) > depth(buildings) + 0.1
+
+
+def test_units_that_come_out_of_others_count_for_giving_up():
+    # Golemites, lava pups, a witch's skeletons, the skeleton spell's: none is
+    # in the army, all can still take hit points off the base.
+    army = {"golem": 1, "witch": 1, "lava_hound": 1, "skeleton_spell": 1, "earthquake_spell": 1,
+            "archer_queen": 1}
+    pot = S._potential(army, 1)
+    for name in stats.summoned_names():
+        rate, once = pot[name]
+        assert rate >= 0 and once >= 0
+    for name, kid in (("golem", "golemite"), ("lava_hound", "lava_pup")):
+        assert pot[name][0] > stats.troop(name, 1).dps
+    assert pot["skeleton_spell"][0] > 0
+    assert pot["earthquake_spell"][1] == float("inf")
+    # A search that gives up early runs on a town hall 9 base with its full army.
+    layout = fixture("th9_turtle")
+    r = S.search(layout, S.full_army(9), S.default_levels(9, S.full_army(9)), max_evals=2,
+                 workers=1, seed=0, give_up=True)
+    assert r.evaluations == 2

@@ -759,6 +759,7 @@ def sample_hidden(layout: list[Placement], seed: int, th_level: int | None = Non
 
 
 CASTLE = "clan_castle"   # the building whose `Placement.troops` are defending troops
+HERO_HALL = "hero_hall"  # where the defending heroes stand
 
 
 def castle_fills(th_level: int, capacity: int) -> list[list[list]]:
@@ -944,14 +945,28 @@ class _Potential(dict):
     def _of(self, name: str, level: int) -> tuple[float, float]:
         if stats.is_spell(name):
             sp = stats.spell(name, level)
-            return 0.0, 8.0 * max(sp.damage, 0.0)   # a bolt may hit several buildings
+            if sp.percent > 0:
+                # Takes a share of every building's hit points in reach: no
+                # bound that is both safe and useful while it is in hand.
+                return 0.0, math.inf
+            rate, once = 0.0, 8.0 * max(sp.damage, 0.0)   # a bolt may hit several buildings
+            if sp.summons and sp.count:
+                r, o = self[sp.summons]
+                rate, once = rate + sp.count * r, once + sp.count * o
+            return rate, once
         st = stats.troop(name, level)
         extra = 0.0
+        # What comes out of it: when it dies (a golem's golemites), or what
+        # it raises while it lives (a witch's skeletons), all at once.
+        for other, k in ((st.splits_into, st.splits), (st.summons, st.summon_max or st.summon)):
+            if other and k:
+                r, o = self[other]
+                extra += k * (r + o / ATTACK_DURATION)
         if st.hero:
             st = stats.hero(name, level)             # at full strength
             ab = stats.hero_ability(name, level)
             if ab.summons and ab.summoned:
-                extra = ab.summoned * self[ab.summons][0]
+                extra += ab.summoned * self[ab.summons][0]
         area = 1.0 if st.splash_radius <= 0 else (2.0 if st.splash_radius < 1.0 else 4.0)
         mult = area * max(st.favorite_damage_mult if st.targets != "walls" else 1.0, 1.0)
         once = 4.0 * st.death_damage + st.damage_per_hit * mult * self.boost
@@ -1234,9 +1249,16 @@ class _Tiles:
     def __init__(self, world: World, names: Iterable[str], ring: int = 2, open_only: bool = False):
         names = list(names)
         self.heroes = [n for n in names if stats.is_hero(n)]
-        # Spells that keep acting where they were cast: name -> "heal" or "boost".
-        self.lasting = {n: "heal" if stats.spell(n).heal > 0 else "boost"
-                        for n in names if stats.is_spell(n) and stats.spell(n).pulses > 1}
+        # Spells that keep acting on the attacker's troops where they were
+        # cast: name -> "heal" or "boost" (more damage, more speed, over walls).
+        self.lasting = {}
+        for n in names:
+            if stats.is_spell(n):
+                sp = stats.spell(n)
+                if sp.heal > 0:
+                    self.lasting[n] = "heal"
+                elif sp.damage_mult > 1.0 or sp.speed_add > 0 or sp.jump_time > 0:
+                    self.lasting[n] = "boost"
         scored = [b for b in world.buildings if not b.stats.is_wall and not b.hidden]
         centers = [(b.x + b.stats.size / 2, b.y + b.stats.size / 2) for b in scored]
         self.buildings = np.array(centers, dtype=float).reshape(-1, 2)
@@ -1437,6 +1459,15 @@ def _spell_spots(world: World, army: dict[str, int], troop_level: Levels,
             continue
         sp = stats.spell(name, levels[name])
         ranked = []
+        if sp.max_dps > 0:
+            # It hurts troops, not buildings: where the defending troops are.
+            for b in world.buildings:
+                if b.stats.name in (CASTLE, HERO_HALL) and not b.stats.is_trap:
+                    ranked.append((-b.stats.hp, b.id, (b.x + b.stats.size / 2, b.y + b.stats.size / 2, 0.0)))
+            if ranked:
+                ranked.sort()
+                out[name] = [c for _, _, c in ranked[:3]]
+                continue
         for b in world.buildings:
             st = b.stats
             if not st.is_defense or b.hidden or (sp.damage > 0 and st.lightning_immune):
@@ -2147,7 +2178,11 @@ def _troop_kind(u) -> str | None:
     if u.targets == "walls":
         return "breaker"
     if u.flying:
-        return "bomber" if u.targets == "defenses" else "air"
+        if u.targets == "any":
+            return "air"
+        # Goes for defenses (or only some, as a lava hound for air
+        # defenses): one that lasts far longer than it hits is a shield.
+        return "air_tank" if u.hp > 20 * u.dps else "bomber"
     if u.targets == "defenses":
         return "jumper" if u.jumps else "tank"
     if u.targets == "any":
@@ -2162,7 +2197,7 @@ def _spell_kind(sp) -> str | None:
         return "heal"
     if sp.damage_mult > 1.0:
         return "boost"
-    return None
+    return sp.effect or None
 
 
 def _units_at(th_level: int) -> tuple[list, list, list[str]]:
@@ -2264,6 +2299,7 @@ def army_candidates(th_level: int) -> list[tuple[str, dict[str, int]]]:
     tank, jumper, breaker = best("tank"), best("jumper"), best("breaker")
     ranged, shooter, melee = best("ranged"), cheap("ranged"), cheap("melee")
     air, flier, bomber, healer = best("air"), cheap("air"), best("bomber"), best("healer")
+    shield = best("air_tank")
     out: list[tuple[str, dict[str, int]]] = []
 
     def add(label: str, army: dict[str, int]) -> None:
@@ -2272,7 +2308,16 @@ def army_candidates(th_level: int) -> list[tuple[str, dict[str, int]]]:
                 and not stats.army_problems(army, th_level) and all(army != a for _, a in out)):
             out.append((label, army))
 
-    lords = {name: 1 for name in heroes}
+    def lords_for(fly: bool = False) -> dict[str, int]:
+        """As many heroes as the hero hall has slots for: the strongest, and
+        for an army of fliers the ones that fly or can hit fliers first."""
+        def strength(name: str) -> tuple:
+            h = stats.hero(name, stats.troop_level_at_th(name, th_level))
+            return (fly and (h.flying or h.range >= 2.0), h.dps * h.hp)
+        slots = stats.hero_slots(th_level) if hasattr(stats, "hero_slots") else len(heroes)
+        return {name: 1 for name in sorted(heroes, key=strength, reverse=True)[:slots]}
+
+    lords, flyers = lords_for(), lords_for(fly=True)
     full = getattr(env_mod, "FULL_ARMIES", {}).get(th_level)
     if full:
         add("full", dict(full))
@@ -2282,10 +2327,11 @@ def army_candidates(th_level: int) -> list[tuple[str, dict[str, int]]]:
     if air is not None:
         kills = strikes_for_an_air_defense()
         order = [("strike", kills), ("boost", None), ("heal", None)] if kills else [("boost", None)]
-        add("air", {**pack([(air, 1.0), (flier, 0.0)]), **cast(order + [("strike", None)]), **lords})
+        add("air", {**pack([(air, 1.0), (flier, 0.0)]), **cast(order + [("strike", None)]), **flyers})
     if bomber is not None:
-        add("bombers", {**pack([(bomber, 0.6), (flier or shooter, 0.4)]),
-                        **cast([("boost", 1), ("heal", 1), ("strike", None)]), **lords})
+        add("bombers", {**pack([(shield, 2 * shield.housing / camp) if shield else (None, 0.0),
+                                (bomber, 0.6), (flier or shooter, 0.4)]),
+                        **cast([("boost", 1), ("heal", 1), ("strike", None)]), **flyers})
     if jumper is not None:
         add("jump", {**pack([(jumper, 0.7), (ranged, 0.2), (shooter, 0.1)]),
                      **cast([("heal", None)]), **lords})
@@ -2298,8 +2344,16 @@ def army_candidates(th_level: int) -> list[tuple[str, dict[str, int]]]:
 def mutate_army(army: dict[str, int], th_level: int, rng: np.random.Generator) -> dict[str, int] | None:
     """The army with some of one unit swapped for another the town hall has:
     troops for troops within the camps, spells for spells within the spell
-    factory. Heroes stay. None if the draw gave nothing new."""
-    troops, spells, _ = _units_at(th_level)
+    factory; or, when the hero hall has fewer slots than the town hall has
+    heroes, one hero for another. None if the draw gave nothing new."""
+    troops, spells, heroes = _units_at(th_level)
+    benched = [h for h in heroes if not army.get(h)]
+    mine = [h for h in heroes if army.get(h)]
+    if benched and mine and rng.random() < 0.15:
+        gone = mine[int(rng.integers(len(mine)))]
+        out = {k: v for k, v in army.items() if k != gone}
+        out[benched[int(rng.integers(len(benched)))]] = 1
+        return None if stats.army_problems(out, th_level) else out
     in_spells = [sp for sp in spells if army.get(sp.name, 0) > 0]
     if in_spells and len(spells) > 1 and rng.random() < 0.3:
         pool, cap = spells, stats.spell_capacity(th_level)
