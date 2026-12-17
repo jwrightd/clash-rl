@@ -1873,20 +1873,26 @@ def search(layout: list[Placement], army: dict[str, int], troop_level: Levels, *
         bar = pop[-1][0][1] if full else 0
         active = list(range(len(fresh)))
         improved, stop = False, False
-        for r, sc in enumerate(scenarios):
+        r = 0
+        while r < n_sc and active and not stop:
             if max_evals is not None:
                 active = active[:max(max_evals - evals, 0)]
-            if not active or stop:
-                break
-            still = []
-            results = ev.map([(fresh[i][1], (sc,), give_up, army_key) for i in active])
-            for i, res in zip(active, results):
+                if not active:
+                    break
+            # One scenario at a time while many plans are in the running (most
+            # drop out in the first); once they are fewer than the workers,
+            # several scenarios at once so that no worker sits idle.
+            width = 1
+            if r > 0 and max_evals is None:
+                width = max(1, min(n_sc - r, ev.workers // len(active)))
+            block = scenarios[r:r + width]
+            r += width
+            order = [i for _ in block for i in active]
+            results = ev.map([(fresh[i][1], (sc,), give_up, army_key) for sc in block for i in active])
+            for i, res in zip(order, results):
                 evals += 1
                 outs[i].append(res[0])
-                fails = sum(o.stars < 3 for o in outs[i])
-                if outs[i][0].stars == 3 and n_sc - fails >= bar:
-                    still.append(i)
-                if len(outs[i]) == n_sc and fails == 0:
+                if len(outs[i]) == n_sc and all(o.stars == 3 for o in outs[i]):
                     if solved_at is None:
                         solved_at = time.time() - t0
                     # Stop, but let the plans tried alongside finish this
@@ -1895,7 +1901,8 @@ def search(layout: list[Placement], army: dict[str, int], troop_level: Levels, *
                 if time.time() - t0 >= budget_s:
                     stop = True
                     break
-            active = still
+            active = [i for i in active if outs[i] and outs[i][0].stars == 3
+                      and n_sc - sum(o.stars < 3 for o in outs[i]) >= bar]
         for (groups, events), o in zip(fresh, outs):
             if not o:
                 continue
@@ -2485,7 +2492,7 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
                 # Every army gets a short search and, if it finds a 3-star, a
                 # short screening; the rest of the army time goes to changes
                 # to the best one.
-                look = max(0.5 * army_s / len(tries), 1.0)
+                look = min(max(0.5 * army_s / len(tries), 1.0), 6.0)
                 for tr in tries:
                     find(tr, min(budget_s / len(tries), max(0.5 * army_s / len(tries), 2.0)))
                     if tr.found_at is not None and refine_s > 0 and refine_seeds > 0:

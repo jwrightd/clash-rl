@@ -8,13 +8,18 @@ What it does:
   1. reads the screenshot into a layout (the map grid is found automatically),
      says what it found and what looks wrong, and drops or caps what the
      simulator cannot load
-  2. picks the full army for the town hall it sees (the town hall's level
-     decides the army: if the parser read it wrong, say so with --th)
-  3. searches for a 3-star attack in the simulator. The defender's traps are
-     invisible in a real screenshot, so by default the search runs on random
-     plausible trap placements, never on traps written in the layout
-  4. replays the plan under other sim seeds, with the layout's traps and with
-     random ones, and reports how often it still 3-stars
+  2. tries several armies that fill the camps of the town hall it sees and
+     keeps the one whose plan holds up best (the town hall's level decides
+     the armies: if the parser read it wrong, say so with --th; --army pins
+     one army)
+  3. searches for a 3-star attack in the simulator. A screenshot does not
+     show the defender's traps or hidden teslas, nor what is in the clan
+     castle, and a person's taps are never exact. So the search runs on
+     random plausible trap and tesla placements, against an empty castle and
+     a few likely sets of defenders, with taps that are a little off; never
+     on traps, teslas or castle troops written in the layout
+  4. replays the plan under other sim seeds, with the layout as it is and
+     with each of those things varied, and reports how often it still 3-stars
 
 Writes, into --out (default renders/attack_NAME):
     overlay.png   the screenshot with everything that was recognised drawn on it
@@ -188,19 +193,29 @@ def main(argv: list[str] | None = None) -> int:
                    help="the base's town hall level, when the parser misreads it "
                         "(decides the army and the traps)")
     p.add_argument("--army", default=None,
-                   help='"giant=4,archer=20", or "challenge" for the env\'s small army '
-                        "(default: the full army for the town hall)")
+                   help='"giant=4,archer=20", "full" for the env\'s full army for the town '
+                        'hall, or "challenge" for its small one (default: the solver tries '
+                        "several armies that fill the camps and keeps the best)")
+    p.add_argument("--army-seconds", type=float, default=60.0,
+                   help="when the solver chooses the army: about how long it tries armies for")
     p.add_argument("--troop-level", type=int, default=None,
                    help="one level for every troop and spell (default: the best the town "
                         "hall's laboratory allows)")
     p.add_argument("--traps-known", action="store_true",
                    help="plan against the traps written in the layout instead of treating "
                         "traps as hidden")
+    p.add_argument("--teslas-known", action="store_true",
+                   help="the same for hidden teslas")
+    p.add_argument("--castle-known", action="store_true",
+                   help="plan against the clan castle as the layout has it (empty unless it "
+                        "lists troops) instead of several possible sets of defenders")
+    p.add_argument("--exact-taps", action="store_true",
+                   help="do not tune the plan against taps that are a little off")
     p.add_argument("--method", default="search", choices=["search", "ppo", "auto"],
                    help="how to look for the attack (see scripts/solve.py)")
     p.add_argument("--budget-minutes", type=float, default=2.0,
                    help="time limit for finding a 3-star plan")
-    p.add_argument("--refine-seconds", type=float, default=30.0,
+    p.add_argument("--refine-seconds", type=float, default=90.0,
                    help="then spend up to this long making the plan more reliable")
     p.add_argument("--check-seeds", type=int, default=20,
                    help="replay the plan under this many other sim seeds and report the rate")
@@ -264,22 +279,45 @@ def main(argv: list[str] | None = None) -> int:
     except SystemExit as e:
         print(f"STOPPED: {e}")
         return 2
-    levels = args.troop_level if args.troop_level is not None else S.default_levels(th, army)
-    print(f"town hall {th}; army: {cli.army_text(army)} ({cli.levels_text(levels)})")
+    levels = args.troop_level
+    if levels is None and army is not None:
+        levels = S.default_levels(th, army)
+    print(f"town hall {th}; army: {cli.army_text(army)}"
+          + (f" ({cli.levels_text(levels)})" if levels is not None else ""))
 
     # 3. The attack.
-    hidden = not args.traps_known
     n_traps = sum(n for n, _ in S.trap_caps(th).values())
-    if hidden and n_traps:
+    n_teslas = sum(n for n, _ in S.hidden_caps(th).values())
+    fills = S.layout_castle_fills(layout, th)
+    hide_traps = not args.traps_known and n_traps > 0
+    hide_teslas = not args.teslas_known and n_teslas > 0
+    guess_castle = not args.castle_known and len(fills) > 1
+    if hide_traps:
         print(f"traps are hidden: planning against {n_traps} traps placed at random "
               "(a different placement in every scenario)")
+    if hide_teslas:
+        holes = int(S.red_zone_holes(S.strip_hidden(layout)).sum())
+        print(f"hidden teslas cannot be seen: planning against {n_teslas} placed at random"
+              + (f" (likeliest in the {holes} tiles of open ground the base walls in for "
+                 "no visible reason)" if holes else ""))
+    if guess_castle:
+        print("the clan castle may hold defenders: planning against "
+              + "; ".join(S.castle_text(fill) for fill in fills))
+    if not args.exact_taps:
+        print(f"taps are not exact: tuning against drops up to {S.TAP_TILES:g} tile and "
+              f"{S.TAP_SECONDS:g}s off")
     plan = S.solve(layout, army, levels, method=args.method, budget_s=args.budget_minutes * 60,
                    sim_seed=args.sim_seed, workers=args.workers, seed=args.seed,
                    refine_s=args.refine_seconds, check_seeds=args.check_seeds,
-                   hidden_traps=hidden, log=print if args.verbose else None)
+                   hidden_traps=hide_traps, hidden_teslas=hide_teslas,
+                   unknown_castle=guess_castle, tap_error=not args.exact_taps,
+                   choose_army=army is None, army_s=args.army_seconds,
+                   log=print if args.verbose else None)
 
     # 4. The report.
     print()
+    if army is None:
+        print(f"army: {cli.army_text(plan['army'])} ({cli.levels_text(plan['troop_level'])})")
     cli.print_plan(plan)
     cli.print_solver(plan["solver"])
     if not plan["solver"]["solved"]:

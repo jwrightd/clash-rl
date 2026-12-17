@@ -306,7 +306,9 @@ def test_cli_writes_plan_layout_and_replay(tmp_path, capsys):
 
 def test_cli_army_names():
     cli = load_script("solve")
-    assert cli.parse_army(None, 3) == cli.parse_army("full", 3) == env_mod.FULL_ARMIES[3]
+    assert cli.parse_army("full", 3) == env_mod.FULL_ARMIES[3]
+    # No army named: the solver chooses one.
+    assert cli.parse_army(None, 3) is None and cli.parse_army("auto", 3) is None
     assert cli.parse_army("challenge", 3) == S.default_army(3)
     first = env_mod.TROOP_TYPES[0]
     assert cli.parse_army(f"{first}=4", 3) == {first: 4}
@@ -398,9 +400,15 @@ def test_openers_use_the_whole_army_on_allowed_points():
             events = S._decode(groups, tiles)
             used = {}
             for _, name, x, y in events:
+                if x is None:
+                    # A hero's ability, used after he went in.
+                    assert stats.is_hero(name)
+                    continue
                 used[name] = used.get(name, 0) + 1
                 assert w.can_deploy(name, x, y)
             assert used == army
+            heroes = [name for name in army if stats.is_hero(name)]
+            assert sorted(e[1] for e in events if e[2] is None) == sorted(heroes)
     roles = S._roles(S.full_army(5), S.default_levels(5, S.full_army(5)))
     assert set(roles.values()) >= {"tank", "breaker", "air", "ranged", "melee", "spell"}
 
@@ -468,7 +476,7 @@ def test_attack_script_on_a_layout_file(tmp_path, capsys):
     attack = load_script("attack")
     out = tmp_path / "out"
     source = SCRIPTS.parent / "bases" / "th3_turtle.json"
-    code = attack.main(["--layout", str(source), "--budget-minutes", "0.2",
+    code = attack.main(["--layout", str(source), "--army", "full", "--budget-minutes", "0.2",
                         "--refine-seconds", "1", "--check-seeds", "2", "--workers", "1",
                         "--out", str(out)])
     printed = capsys.readouterr().out
