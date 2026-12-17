@@ -3612,6 +3612,300 @@ def test_env_and_generator_at_town_hall_10():
     assert world_digest(w1) == world_digest(w2)
 
 
+# ------------------------------------------------------------- town hall 11
+
+def th11_world(extra, army, levels=None, **kw):
+    """A town hall 11 base with the town hall and a builder hut out of the way."""
+    return World([Placement("town_hall", 2, 2, 11), Placement("builder_hut", 40, 40), *extra], army, levels or {},
+                 seed=0, **kw)
+
+
+def test_town_hall_11_data():
+    assert 11 in stats.th_levels()
+    counts, traps = stats.building_counts(11), stats.trap_counts(11)
+    assert [counts[n] for n in ("cannon", "archer_tower", "mortar", "air_defense", "wizard_tower", "air_sweeper",
+                                "hidden_tesla", "bomb_tower", "x_bow", "inferno_tower", "eagle_artillery",
+                                "crafting_station", "wall")] == [7, 8, 4, 4, 5, 2, 4, 2, 4, 2, 1, 1, 300]
+    assert traps["tornado_trap"] == 1 and traps["skeleton_trap"] == 3
+    lv = stats.building_level_at_th
+    assert [lv(n, 11) for n in ("town_hall", "cannon", "inferno_tower", "eagle_artillery", "tornado_trap",
+                                 "hero_hall", "wall", "spell_factory", "army_camp", "laboratory", "blacksmith")] == \
+        [11, 15, 5, 2, 2, 5, 12, 6, 9, 9, 4]
+    assert (stats.camp_capacity(11), stats.spell_capacity(11), stats.hero_slots(11)) == (260, 11, 3)
+    assert stats.default_guards(11) == ["barbarian_king", "archer_queen", "minion_prince"]
+    tl = stats.troop_level_at_th
+    assert [tl(n, 11) for n in ("electro_dragon", "ice_golem", "sneaky_goblin", "super_wall_breaker", "super_archer",
+                                 "grand_warden", "barbarian_king", "minion_prince", "invisibility_spell",
+                                 "lightning_spell")] == [2, 3, 7, 7, 8, 20, 50, 30, 2, 8]
+    assert [tl(n, 10) for n in ("electro_dragon", "ice_golem", "sneaky_goblin", "grand_warden",
+                                 "invisibility_spell")] == [0] * 5
+    for army in (FULL_ARMIES[11], CHALLENGE_ARMIES[11]):
+        assert stats.army_problems(army, 11) == []
+    assert stats.army_housing(FULL_ARMIES[11]) == (260, 11)
+    assert stats.army_problems({"sneaky_goblin": 1, "super_archer": 1, "super_wall_breaker": 1}, 11) == \
+        ["3 kinds of super troop (sneaky_goblin, super_archer, super_wall_breaker), at most 2 can be boosted"]
+    assert stats.army_problems({"sneaky_goblin": 1}, 10) == ["sneaky_goblin is not unlocked at town hall 10"]
+    # Super troops have their base troop's level (wiki Super_Troops).
+    sg = stats.troop("sneaky_goblin", 7)
+    assert (sg.level, sg.hp, sg.damage_per_hit, sg.housing, sg.speed, sg.deploy_cloak) == (7, 270.0, 155.0, 3, 4.0, 5.0)
+    swb = stats.troop("super_wall_breaker", 7)
+    assert (swb.splash_radius, swb.death_radius, swb.death_damage, swb.damage_per_hit, swb.wall_damage_mult,
+            swb.mega_bomb) == (1.6, 1.6, 175.0, 78.0, 40.0, True)
+    eagle = stats.building("eagle_artillery", 2)
+    assert (eagle.size, eagle.hp, eagle.damage_per_hit, eagle.shock_damage, eagle.range, eagle.min_range,
+            eagle.burst, eagle.burst_interval, eagle.activation) == (4, 4400.0, 250.0, 25.0, 50.0, 7.0, 3, 10.0, 200)
+    edrag = stats.troop("electro_dragon", 2)
+    assert (edrag.hp, edrag.damage_per_hit, edrag.range, edrag.chain_targets, edrag.chain_decay, edrag.strikes,
+            edrag.strike_damage) == (3900.0, 1015.0, 3.0, 5, 0.2, 6, 75.0)
+    warden = stats.hero("grand_warden", 20, 11, (12, 12))
+    ab = stats.hero_ability("grand_warden", 20, 11, (12, 12))
+    assert (warden.hp, warden.dps, warden.range, warden.jumps, warden.support) == (1275.0 + 398.0, 94.0 + 47.0, 7.0,
+                                                                                   True, True)
+    assert (ab.recovery, ab.tome_duration, ab.aura_hp_percent, ab.aura_hp_cap, ab.aura_housing) == \
+        (135.0, 7.2, 100.0, 1010.0, 260)
+    assert stats.equipment_level_at_th("eternal_tome", 11) == 12 and stats.hero_modes("grand_warden") == ["ground", "air"]
+    inv = stats.spell("invisibility_spell", 2)
+    assert (inv.radius, inv.cloak_time, inv.pulses, inv.pulse_interval) == (4.0, 0.25, 38, 0.1)
+
+
+def test_eagle_artillery_wakes_at_200_housing_and_fires_bursts():
+    w = th11_world([Placement("eagle_artillery", 20, 20, 2)], {"golem": 6, "barbarian": 20, "rage_spell": 1},
+                   {"golem": 7, "barbarian": 8})
+    golems = [pin(spawn(w, "golem", 40.0 + 0.1 * k, 5.0)) for k in range(6)]
+    near = [pin(spawn(w, "barbarian", 40.0, 7.0)) for _ in range(19)]
+    for _ in range(30):
+        w.step()
+    # 6 x 30 + 19 = 199 housing space: still asleep.
+    assert w._deployed_weight == 199 and w._shots_fired == 0
+    pin(spawn(w, "barbarian", 41.0, 5.0))
+    fired, seen = [], set()
+    for _ in range(250):
+        w.step()
+        for p in w.projectiles:
+            if p.kind == "eagle_artillery" and p.id not in seen:
+                seen.add(p.id)
+                fired.append((round(p.fired_at, 1), p.target_x, p.target_y))
+    # Three shells 0.75 s apart (on the tick grid: 0.8, then 0.7), a burst
+    # every 10 s, all at the spot with the most hit points around it.
+    assert fired == [(t, 40.0, 5.0) for t in (3.0, 3.8, 4.5, 13.0, 13.8, 14.5, 23.0, 23.8, 24.5)]
+    # Inside the splash: 250 a shell; 2 tiles away only the shockwave (25).
+    assert [g.stats.hp - g.hp for g in golems] == [9 * 250.0] * 6
+    assert near[0].hp == 0.0 and w.troops_lost == 20
+    # A spell counts 5 per housing space, a hero 25 (DEF-19).
+    w2 = th11_world([Placement("eagle_artillery", 20, 20, 2)], {"rage_spell": 1, "archer_queen": 1, "barbarian": 1})
+    w2.deploy("rage_spell", 40.0, 40.0)
+    w2.deploy("archer_queen", 0, 0)
+    w2.deploy("barbarian", 0, 43)
+    assert w2._deployed_weight == 2 * 5 + 25 + 1
+
+
+def test_eagle_artillery_cannot_hit_within_its_min_range():
+    w = th11_world([Placement("eagle_artillery", 20, 20, 1)], {"golem": 7}, {"golem": 7})
+    inside = pin(spawn(w, "golem", 22.0, 27.5))      # 5.5 tiles from its center (22, 22)
+    for _ in range(6):
+        pin(spawn(w, "golem", 40.0, 40.0))
+    for _ in range(40):
+        w.step()
+    assert inside.hp == inside.stats.hp and w._shots_fired == 3
+
+
+def test_tornado_trap_pulls_and_hurts_for_its_duration():
+    w = th11_world([Placement("tornado_trap", 20, 20, 2), Placement("gold_mine", 20, 30, 1)],
+                   {"barbarian": 1, "golem": 1}, {"barbarian": 8, "golem": 7})
+    bar = pin(spawn(w, "barbarian", 20.5, 23.0))     # 2.5 tiles from its center
+    golem = pin(spawn(w, "golem", 22.5, 20.5))
+    track = []
+    for _ in range(70):
+        track.append((bar.y, golem.x))
+        w.step()
+    # Pull weight 1 (a barbarian): 3 tiles/s; 5 (a golem, 30 housing): 0.6 tiles/s.
+    assert [round(y, 3) for y, _ in track[:4]] == [23.0, 22.7, 22.4, 22.1]
+    assert [round(x, 3) for _, x in track[:4]] == [22.5, 22.44, 22.38, 22.32]
+    assert bar.y == 20.5 and track[9][0] == 20.5
+    # Level 2: 47 in all over 6 s, the same share every tick.
+    assert bar.stats.hp - bar.hp == pytest.approx(47.0) and golem.stats.hp - golem.hp == pytest.approx(47.0)
+    assert w.traps[0].state == "spent"
+
+
+def test_electro_dragon_chains_through_buildings_not_walls():
+    w = th11_world([Placement("gold_storage", 20, 20, 12), Placement("gold_storage", 24, 20, 12),
+                    Placement("elixir_storage", 28, 20, 12), Placement("gold_mine", 32, 20, 14),
+                    Placement("cannon", 20, 30, 15), Placement("wall", 23, 19, 1)],
+                   {"electro_dragon": 1}, {"electro_dragon": 1})
+    pin(spawn(w, "electro_dragon", 21.5, 18.5))
+    hits = []
+    for _ in range(40):
+        before = [b.hp for b in w.buildings]
+        w.step()
+        hits += [(round(w.time, 1), b.stats.name, b.x, round(h - b.hp, 2))
+                 for b, h in zip(w.buildings, before) if h != b.hp]
+    # 910 on the target, then 20 % less on each jump to the nearest building
+    # within 3 tiles; the wall next to it is skipped, the cannon is too far.
+    assert hits == [(1.6, "gold_storage", 20, 910.0), (1.6, "gold_storage", 24, 728.0),
+                    (1.6, "elixir_storage", 28, 582.4), (1.6, "gold_mine", 32, 465.92)]
+
+
+def test_electro_dragon_death_bolts():
+    w = th11_world([Placement("gold_storage", 20, 20, 12)], {"electro_dragon": 1}, {"electro_dragon": 2})
+    e = pin(spawn(w, "electro_dragon", 21.5, 21.5))
+    e.hp = 1.0
+    w._damage_troop(e, 5.0)
+    # Six bolts of 75 within 3 tiles of it; a bolt hits what is within 1 tile.
+    lost = w.buildings[2].stats.hp - w.buildings[2].hp
+    assert lost % 75.0 == 0 and 0 < lost <= 6 * 75.0
+
+
+def test_ice_golem_slows_what_it_hits_and_freezes_when_it_dies():
+    w = th11_world([Placement("cannon", 20, 20, 1), Placement("cannon", 32, 20, 1), Placement("archer_tower", 20, 26, 1)],
+                   {"ice_golem": 1}, {"ice_golem": 1})
+    ig = pin(spawn(w, "ice_golem", 21.5, 19.8))
+    cannon = w.buildings[2]
+    for _ in range(50):
+        if ig.hit_tick >= 0:
+            break
+        w.step()
+    # Half the attack rate for 2 s (DEF-21).
+    assert (cannon.chill, cannon.chill_until) == (0.5, ig.hit_tick + 20)
+    ig.hp = 1.0
+    w._damage_troop(ig, 5.0)
+    # Level 1: 4 s, every defense with a part of its footprint within 7.5 tiles.
+    assert [(b.stats.name, b.stun) for b in w.buildings[2:]] == [("cannon", 4.0), ("cannon", 0.0), ("archer_tower", 4.0)]
+
+
+def test_defending_ice_golem_freezes_attackers_around_it():
+    w = th11_world([Placement("clan_castle", 20, 20, 7, troops=["ice_golem"])], {"barbarian": 2}, {"barbarian": 8})
+    near = pin(spawn(w, "barbarian", 21.5, 26.0))
+    far = pin(spawn(w, "barbarian", 21.5, 40.0))
+    for _ in range(50):
+        if w.defenders:
+            break
+        w.step()
+    golem = w.defenders[0]
+    golem.x, golem.y = 21.5, 23.0
+    golem.hp = 1.0
+    w._hurt(golem, 5.0)
+    assert (near.frozen, far.frozen) == (w._tick + 20, 0)      # 2 s, 5.5 tiles
+    x, y = near.x, near.y
+    for _ in range(19):
+        w.step()
+        assert near.hit_tick < 0 and (near.x, near.y) == (x, y)
+
+
+def test_invisibility_spell_hides_the_attackers_inside():
+    w = th11_world([Placement("cannon", 20, 20, 1)], {"giant": 1, "invisibility_spell": 1}, {"giant": 8})
+    giant = pin(spawn(w, "giant", 21.5, 25.0))
+    hits = []
+    for i in range(80):
+        if i == 20:
+            w.deploy("invisibility_spell", 21.5, 25.0)
+        hp = giant.hp
+        w.step()
+        if giant.hp != hp:
+            hits.append(round(w.time, 1))
+    # Cast at 2.0 s: 3.5 s of pulses, each hiding it for 0.25 s (3 ticks).
+    assert giant.cloak == 58
+    assert hits[:2] == [1.1, 1.9] and all(t >= 5.8 for t in hits[2:])
+    assert not w._keeps_going("invisibility_spell")
+
+
+def test_grand_warden_life_gem_and_eternal_tome():
+    levels = {"grand_warden": 20, "eternal_tome": 12, "life_gem": 12, "giant": 8, "golem": 7}
+    w = th11_world([Placement("cannon", 20, 20, 15)], {"grand_warden": 1, "giant": 1, "golem": 1}, levels)
+    warden = pin(spawn(w, "grand_warden", 21.5, 30.0))
+    giant = pin(spawn(w, "giant", 21.5, 25.5))
+    golem = pin(spawn(w, "golem", 21.5, 40.0))
+    w.step()
+    # 100 % of its hit points, at most 1010; the golem is out of the aura (7 tiles).
+    assert (giant.shield, giant.hp, golem.shield, warden.shield) == (1010.0, 1500.0, 0.0, 0.0)
+    log = []
+    for i in range(60):
+        if i == 20:
+            assert w.deploy("grand_warden", 0, 0)        # his ability: the eternal tome
+        hp, shield = giant.hp, giant.shield
+        w.step()
+        if (giant.hp, giant.shield) != (hp, shield):
+            log.append((round(w.time, 1), giant.hp, giant.shield))
+    # The cannon's hits come off the extra hit points first; none land during the tome.
+    assert log == [(1.2, 1500.0, 926.0), (2.0, 1500.0, 842.0)]
+    assert warden.immune == 21 + 72 and giant.immune == w._tick + 9
+    # Out of the aura: the extra hit points are gone.
+    giant.y = 10.0
+    w.step()
+    assert giant.shield == 0.0 and giant.gem is None
+
+
+def test_grand_warden_follows_the_crowd_and_can_fly():
+    w = th11_world([Placement("cannon", 20, 20, 1), Placement("gold_mine", 30, 20, 1), Placement("gold_mine", 20, 30, 1)],
+                   {"grand_warden": 1, "barbarian": 3}, {"grand_warden": 1})
+    for k in range(3):
+        spawn(w, "barbarian", 31.0 + 0.3 * k, 16.0)
+    warden = spawn(w, "grand_warden", 26.0, 15.0)
+    for _ in range(3):
+        w.step()
+    # The cannon is nearer to him, but the barbarians are after the mine.
+    assert warden.target is w.buildings[3]
+    w2 = th11_world([Placement("cannon", 20, 20, 1)], {"grand_warden": 1}, {"grand_warden": 1},
+                    hero_modes={"grand_warden": "air"})
+    assert spawn(w2, "grand_warden", 26.0, 15.0).stats.flying
+    with pytest.raises(ValueError):
+        th11_world([], {"grand_warden": 1}, hero_modes={"grand_warden": "water"})
+
+
+def test_sneaky_goblin_is_unseen_for_five_seconds():
+    w = th11_world([Placement("cannon", 20, 20, 1), Placement("gold_mine", 20, 25, 1)], {"sneaky_goblin": 1},
+                   {"sneaky_goblin": 7})
+    goblin = spawn(w, "sneaky_goblin", 21.5, 30.0)
+    assert goblin.cloak == 50
+    for _ in range(50):
+        w.step()
+    assert goblin.hp == goblin.stats.hp and w.buildings[3].hp == 0.0     # 310 a hit on a mine
+
+
+def test_super_wall_breaker_blows_up_twice_on_its_wall():
+    w = th11_world([Placement("cannon", 20, 20, 1), *wall_ring(18, 18, 24, 24, 12)], {"super_wall_breaker": 1},
+                   {"super_wall_breaker": 7})
+    swb = spawn(w, "super_wall_breaker", 21.5, 28.0)
+    for _ in range(60):
+        w.step()
+    # 78 x 40 + 175 x 40 = 10120 to every wall piece within 1.6 tiles of the one it reached.
+    assert swb.hp == 0.0
+    assert sorted((b.x, b.y) for b in w.buildings if b.is_wall and b.hp == 0.0) == \
+        [(19, 24), (20, 24), (21, 24), (22, 24), (23, 24)]
+
+
+def test_super_archer_arrow_flies_through_buildings():
+    w = th11_world([Placement("gold_mine", 20, 20, 13), Placement("gold_mine", 20, 24, 13),
+                    Placement("gold_mine", 20, 28, 13), Placement("gold_mine", 20, 32, 13), Placement("wall", 21, 23, 1)],
+                   {"super_archer": 1}, {"super_archer": 8})
+    pin(spawn(w, "super_archer", 21.5, 15.0))
+    for _ in range(25):
+        w.step()
+    # 180 a hit; the arrow goes on to 11.5 tiles from her (y = 26.5): the
+    # second mine is hit, the wall in between is not, the third and fourth are too far.
+    assert [b.stats.hp - b.hp for b in w.buildings[2:]] == [180.0, 180.0, 0.0, 0.0, 0.0]
+
+
+def test_env_and_generator_at_town_hall_11():
+    layout = generate_base(11, np.random.default_rng(1))
+    names = Counter(p.name for p in layout)
+    assert names["eagle_artillery"] == 1 and names["crafting_station"] == 1 and names["tornado_trap"] == 1
+    assert names["x_bow"] == 4
+    env = ClashAttackEnv(th_level=11, army=FULL_ARMIES[11])
+    check_env(env, skip_render_check=True)
+    assert env.observation_space["grid"].shape == (len(GRID_CHANNELS), 44, 44)
+    assert env.troop_levels["grand_warden"] == 20 and env.troop_levels["sneaky_goblin"] == 7
+    for name in ("eagle_artillery_hp", "crafting_station_hp", "electro_dragon", "grand_warden"):
+        assert name in GRID_CHANNELS
+    for agent in (RandomAgent(seed=0), FunnelAgent()):
+        run_episode(env, agent, seed=0)
+        assert env.world.destroyed_scored > 0
+    bases = sorted(Path(__file__).resolve().parents[1].glob("bases/th11_*.json"))
+    assert len(bases) == 6
+    w1 = scripted_attack(load_layout(bases[0]), FULL_ARMIES[11], 11, "line", 0)
+    w2 = scripted_attack(load_layout(bases[0]), FULL_ARMIES[11], 11, "line", 0)
+    assert world_digest(w1) == world_digest(w2)
+
+
 if __name__ == "__main__":
     import sys
     if "--record" in sys.argv:

@@ -2090,10 +2090,10 @@ class World:
                         self._hurt(d, st.death_damage)
         if death_damage and st.strikes:
             self._death_strikes(t)
-        if st.freeze > 0.0 and not t.ejected:
-            self._death_freeze(t.x, t.y, st.freeze_radius, st.freeze)
         if not effects:
             return                      # a clone that runs out of time: nothing happens
+        if st.freeze > 0.0 and not t.ejected:
+            self._death_freeze(t.x, t.y, st.freeze_radius, st.freeze)
         if st.splits and not t.ejected:
             self._splits.append((t.x, t.y, st, None))
         if st.hero and not t.ability_used and not t.ejected and self.mechanics.hero_auto_ability:
@@ -2634,8 +2634,8 @@ class World:
         period = st.attack_speed if b.shells else st.burst_interval - (st.burst - 1) * st.attack_speed
         if b.chill:
             period /= 1.0 - b.chill
-        if raw < 0.0:
-            period += max(raw, -TICK)    # keep the exact rhythm (0.75 s is not a whole number of ticks)
+        if -TICK + _EPS < raw < 0.0:
+            period += raw    # it was waiting for this shot: keep the exact rhythm (0.75 s is 7.5 ticks)
         b.cooldown = period
 
     def _eagle_aim(self, b: Building) -> tuple | None:
