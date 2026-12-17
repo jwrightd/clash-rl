@@ -1544,12 +1544,13 @@ const TROOP_ART = {
     circle(px - 0.08 * u, py - 0.94 * u, 0.036 * u, "#fffbd0"); circle(px + 0.08 * u, py - 0.94 * u, 0.036 * u, "#fffbd0");
     // Sparks running over it.
     const on = animFrame & 2;
+    const join = c.lineJoin;
     c.strokeStyle = on ? "#fff7a0" : "#bfe8ff"; c.lineWidth = Math.max(1, 0.035 * u); c.lineJoin = "round";
     c.beginPath();
     c.moveTo(px - 0.22 * u, py - 0.66 * u); c.lineTo(px - 0.08 * u, py - 0.56 * u); c.lineTo(px - 0.16 * u, py - 0.48 * u); c.lineTo(px - 0.02 * u, py - 0.38 * u);
     c.moveTo(px + 0.5 * u, py - 0.86 * u); c.lineTo(px + 0.42 * u, py - 0.72 * u); c.lineTo(px + 0.52 * u, py - 0.66 * u);
     c.moveTo(px - 0.5 * u, py - 0.86 * u); c.lineTo(px - 0.42 * u, py - 0.72 * u); c.lineTo(px - 0.52 * u, py - 0.66 * u);
-    c.stroke();
+    c.stroke(); c.lineJoin = join;
     return py - 1.24 * u;
   },
   // A block of ice with legs and arms of ice, crystals on its back.

@@ -897,13 +897,15 @@ function zigzag(pts, seed, jitter) {
   return out;
 }
 function boltPath(pts, fade) {
+  // Line joins and caps are put back as they were: cached pictures are keyed on them.
+  const join = c.lineJoin, cap = c.lineCap;
   c.lineJoin = "round"; c.lineCap = "round";
   for (const [width, color] of [[0.42, `rgba(90, 160, 255, ${0.35 * fade})`], [0.16, `rgba(190, 230, 255, ${0.9 * fade})`],
                                 [0.06, `rgba(255, 255, 255, ${fade})`]]) {
     c.strokeStyle = color; c.lineWidth = lw(width);
     c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke();
   }
-  c.lineCap = "butt"; c.lineJoin = "miter";
+  c.lineCap = cap; c.lineJoin = join;
 }
 // An eagle artillery shell landing: fire, a big flash and a shockwave ring out to its shock radius.
 function eagleImpact(r, hit, age) {
@@ -1347,7 +1349,12 @@ function draw() {
         facing: b.facing, blow: blow.get(b.id) || 0, zap: zap.has(b.id), heat: beams.has(b.id) ? beams.get(b.id).heat : 0,
         awake: b.activation > 0 ? awakeAt(r, f, b.id) : undefined };
       if (ghost) { c.globalAlpha = 0.4; drawBuilding(b, ctx); c.globalAlpha = 1; }
-      else if (ctx.aim || ctx.zap || ctx.blow || ctx.heat || LIVE_ART.has(b.name)) drawBuilding(b, ctx);
+      else if (b.activation > 0 && ctx.aim && !ctx.zap) {
+        // An eagle artillery turns slowly and its art is heavy: a cached picture per one of 16 headings.
+        const step = Math.round(Math.atan2(ctx.aim[1], ctx.aim[0]) / (Math.PI / 8)) & 15, a = (step * Math.PI) / 8;
+        ctx.aim = [Math.cos(a), Math.sin(a)];
+        drawCached(b.id, `${+ctx.wallE}${+ctx.wallS}a${step}`, b, () => drawBuilding(b, ctx));
+      } else if (ctx.aim || ctx.zap || ctx.blow || ctx.heat || LIVE_ART.has(b.name)) drawBuilding(b, ctx);
       else drawCached(b.id, `${+ctx.wallE}${+ctx.wallS}${ctx.awake ? "a" : ""}`, b, () => drawBuilding(b, ctx));
     } else if (it.bn) drawCached(`banner${it.bn.id}`, "banner", it.bn, () => drawBuilding(it.bn, { hero: it.bn.hero }));
     else if (it.v) drawTrapOnGround(it.v);
