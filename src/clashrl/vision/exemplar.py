@@ -232,6 +232,8 @@ VARIANT_SUPPORT = 0.10   # ... and of a wall template for one way of joining its
 PER_SOURCE = 8           # sightings kept per (name, level, variant) and picture
 SIZE_BONUS = 0.04        # decoding head start per tile of footprint side
 RESCORE_FLOOR = 0.3      # anchors scoring at least this are re-scored at small shifts
+PART_IN_VIEW = 0.5       # an anchor is scored when at least this share of its crop lies in the picture
+MIN_IN_VIEW = 0.7        # ... and a template only when this share of its weight does
 ALIGN_ROUNDS = 2         # times the labelled pictures are re-aligned to each other when a library is built
 ALIGN_ANCHORS = 150      # best matches per footprint size that vote on a picture's offset
 OWN_SHARE = 4            # ... judged by templates of which the picture itself supplied at most 1/OWN_SHARE
@@ -249,16 +251,25 @@ class Template:
     sightings: int
     support: float = 1.0     # total trusted weight as a share of the crop
 
-    def score(self, crops: torch.Tensor) -> torch.Tensor:
+    def score(self, crops: torch.Tensor, inside: torch.Tensor | None = None) -> torch.Tensor:
         """Share (0..1) of this template that each of the crops (n, 3, d)
         reproduces. Per pixel: the colour difference after the best blend
-        towards white, through a Gaussian tolerance."""
+        towards white, through a Gaussian tolerance. `inside` (n, d) marks
+        the pixels that lie in the picture: a sprite at the picture's edge is
+        judged by the part of it that is in view, and not at all (-1) when
+        less than `MIN_IN_VIEW` of the template's weight is."""
         diff = crops[:, :, self.pixels] - self.colour[None]              # (n, 3, k)
         white = 1.0 - self.colour                                          # (3, k)
         a = ((diff * white[None]).sum(1) / (white ** 2).sum(0).clamp_min(1e-4)[None]).clamp_(0.0, WHITE_MAX)
         r2 = ((diff - a[:, None, :] * white[None]) ** 2).sum(1)
         k = torch.exp(-r2 / (2 * MATCH_SIGMA ** 2)) * (1.0 - WHITE_COST * a / WHITE_MAX)
-        return (k * self.weight[None]).sum(1) / self.weight.sum().clamp_min(1e-6)
+        total = self.weight.sum().clamp_min(1e-6)
+        if inside is None:
+            return (k * self.weight[None]).sum(1) / total
+        weight = self.weight[None] * inside[:, self.pixels]
+        in_view = weight.sum(1)
+        return torch.where(in_view >= MIN_IN_VIEW * total, (k * weight).sum(1) / in_view.clamp_min(1e-6),
+                           torch.full_like(in_view, -1.0))
 
 
 def _masked_median(values: torch.Tensor, use: torch.Tensor) -> torch.Tensor:
@@ -558,7 +569,8 @@ class ExemplarLibrary:
         """Score every anchor tile against every template, per footprint size,
         and keep the best template of each (name, level).
 
-        Anchors whose crop is not wholly inside the picture keep score -1.
+        An anchor whose crop is cut by the picture's edge is scored on the
+        part in view; one that is mostly outside keeps score -1.
         Every anchor is scored once in place. From the best matches the
         offset of the whole picture is estimated (the grid is rarely exact to
         a tenth of a tile, and the templates are sharper than that); every
@@ -578,20 +590,24 @@ class ExemplarLibrary:
             n = N - size + 1
             gx, gy = np.meshgrid(np.arange(n), np.arange(n), indexing="ij")
             xs, ys = gx.ravel(), gy.ravel()
-            seen = np.nonzero((extract(inside, self.frame, size, xs, ys)[:, 0].mean(dim=1) > 0.995).numpy())[0]
-            work[size] = (templates, groups, gindex, xs, ys, seen)
+            view = extract(inside, self.frame, size, xs, ys)[:, 0].mean(dim=1).numpy()
+            seen = np.nonzero(view > PART_IN_VIEW)[0]
+            work[size] = (templates, groups, gindex, xs, ys, seen, view > 0.995)
 
         def score(size: int, sel: np.ndarray, shift, best: torch.Tensor | None = None) -> torch.Tensor:
-            templates, groups, gindex, xs, ys, _ = work[size]
+            templates, groups, gindex, xs, ys, _, whole = work[size]
             best = torch.full((len(xs), len(groups)), -1.0) if best is None else best
-            for start in range(0, len(sel), 384):
-                idx = sel[start:start + 384]
-                crops = extract(img, self.frame, size, xs[idx], ys[idx], shift)
-                per = torch.full((len(idx), len(groups)), -1.0)
-                for t in templates:
-                    g = gindex[(t.key.name, t.key.level)]
-                    per[:, g] = torch.maximum(per[:, g], t.score(crops))
-                best[idx] = torch.maximum(best[idx], per)
+            for part in (sel[whole[sel]], sel[~whole[sel]]):          # wholly in the picture; cut by its edge
+                cut = len(part) > 0 and not whole[part[0]]
+                for start in range(0, len(part), 384):
+                    idx = part[start:start + 384]
+                    crops = extract(img, self.frame, size, xs[idx], ys[idx], shift)
+                    mask = (extract(inside, self.frame, size, xs[idx], ys[idx], shift)[:, 0] > 0.995).float() if cut else None
+                    per = torch.full((len(idx), len(groups)), -1.0)
+                    for t in templates:
+                        g = gindex[(t.key.name, t.key.level)]
+                        per[:, g] = torch.maximum(per[:, g], t.score(crops, mask))
+                    best[idx] = torch.maximum(best[idx], per)
             return best
 
         # 1. in place; 2. the whole picture's offset from the best matches; 3. again there, and nearby
@@ -607,7 +623,7 @@ class ExemplarLibrary:
                        for size, sel in top.items() if len(sel))
 
         out.shift = self._best_shift(total) if align else (0, 0)
-        for size, (templates, groups, gindex, xs, ys, seen) in work.items():
+        for size, (templates, groups, gindex, xs, ys, seen, _) in work.items():
             best = first[size] if out.shift == (0, 0) else score(size, seen, out.shift)
             near = np.nonzero((best.max(dim=1).values >= RESCORE_FLOOR).numpy())[0]
             for dx, dy in SHIFTS:
