@@ -19,8 +19,8 @@ def count(layout, name):
 
 # ------------------------------------------------------------------- caps
 
-def test_caps_cover_th1_to_th10():
-    for th in range(1, 11):
+def test_caps_cover_th1_to_th11():
+    for th in range(1, 12):
         caps = L.building_caps(th)
         assert caps["town_hall"] == 1
         assert all(isinstance(v, int) and v >= 0 for v in caps.values())
@@ -28,24 +28,28 @@ def test_caps_cover_th1_to_th10():
 
 
 def test_caps_known_values():
-    assert [L.building_caps(th)["wall"] for th in range(1, 11)] == \
-        [0, 25, 50, 75, 100, 125, 175, 225, 250, 275]
-    assert [L.building_caps(th)["cannon"] for th in range(1, 11)] == [1, 2, 2, 2, 3, 3, 5, 5, 5, 6]
+    assert [L.building_caps(th)["wall"] for th in range(1, 12)] == \
+        [0, 25, 50, 75, 100, 125, 175, 225, 250, 275, 300]
+    assert [L.building_caps(th)["cannon"] for th in range(1, 12)] == [1, 2, 2, 2, 3, 3, 5, 5, 5, 6, 7]
     th4 = L.building_caps(4)
     assert (th4["cannon"], th4["archer_tower"], th4["mortar"], th4["air_defense"]) == (2, 2, 1, 1)
     assert (th4["bomb"], th4["spring_trap"], th4["wizard_tower"]) == (2, 2, 0)
     th10 = L.building_caps(10)
     assert (th10["inferno_tower"], th10["x_bow"], th10["hidden_tesla"]) == (2, 3, 4)
     assert (th4["hero_hall"], L.building_caps(3)["hero_hall"], th4["barracks"]) == (1, 0, 1)
+    th11 = L.building_caps(11)
+    assert (th11["eagle_artillery"], th11["crafting_station"], th11["tornado_trap"], th11["x_bow"],
+            th11["archer_tower"], th11["wizard_tower"]) == (1, 1, 1, 4, 8, 5)
+    assert (L.building_caps(10)["eagle_artillery"], L.max_building_level("eagle_artillery", 11)) == (0, 2)
 
 
 def test_caps_never_shrink_with_town_hall_level():
     for name in L.building_caps(1):
-        counts = [L.building_caps(th)[name] for th in range(1, 11)]
+        counts = [L.building_caps(th)[name] for th in range(1, 12)]
         assert counts == sorted(counts), name
 
 
-@pytest.mark.parametrize("th", [0, 11, -1, 2.5, "3", True])
+@pytest.mark.parametrize("th", [0, 12, -1, 2.5, "3", True])
 def test_caps_reject_bad_town_hall_levels(th):
     with pytest.raises(ValueError):
         L.building_caps(th)
@@ -54,7 +58,7 @@ def test_caps_reject_bad_town_hall_levels(th):
 def test_every_capped_building_has_levels_and_a_size():
     for name in L.building_caps(1):
         assert L._REAL_SIZES[name] >= 1
-        for th in range(1, 11):
+        for th in range(1, 12):
             level = L.max_building_level(name, th)
             # Available <=> it has a level.
             assert (level > 0) == (L.building_caps(th)[name] > 0), (name, th)
@@ -74,7 +78,7 @@ def test_caps_follow_the_reference_table_when_it_is_present(tmp_path, monkeypatc
                            "walls": 25 * (th - 1), "traps": {"bomb": 9}},
                 "max_levels": {"buildings": {"town_hall": th, "cannon": th + 1}, "traps": {"bomb": 2}}}
     ref = tmp_path / "town_halls.json"
-    ref.write_text(json.dumps({"schema_version": 1, "entries": {str(th): entry(th, 7) for th in range(1, 11)}}))
+    ref.write_text(json.dumps({"schema_version": 1, "entries": {str(th): entry(th, 7) for th in range(1, 12)}}))
     monkeypatch.setattr(L, "REFERENCE_FILE", ref)
     assert L.caps_source() == str(ref)
     caps = L.building_caps(3)
@@ -168,6 +172,8 @@ def expected_inventory(th):
             n = min(n, L._TYPICAL[name][th - 1])
         if name == "clan_castle" and th < 3:
             n = 0
+        if name in L._BANNERS:
+            n = 0   # allowed in a layout, but the generators leave them out
         if n:
             want[name] = n
     return want
@@ -253,7 +259,7 @@ def test_make_base_rejects_bad_arguments():
     with pytest.raises(ValueError):
         L.make_base(0, "turtle")
     with pytest.raises(ValueError):
-        L.make_base(11, "turtle")
+        L.make_base(12, "turtle")
 
 
 # A made-up catalog with every real TH1-10 building, standing in for what the
@@ -292,11 +298,11 @@ def full_catalog(monkeypatch):
     monkeypatch.setattr(L, "_sim_levels", lambda name: 20)
 
 
-@pytest.mark.parametrize("th", range(1, 11))
+@pytest.mark.parametrize("th", range(1, 12))
 def test_generators_pick_up_new_buildings(full_catalog, th):
     """With the whole real catalog (traps, 2x2 and 4x4 buildings, up to 114
     buildings and 275 walls) every style still builds a valid, complete base."""
-    assert L.supported_ths() == list(range(1, 11))
+    assert L.supported_ths() == list(range(1, 12))
     for style in L.STYLES:
         layout = L.make_base(th, style, np.random.default_rng(th))
         assert L.validate_layout(layout, th) == [], style

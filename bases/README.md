@@ -24,6 +24,12 @@ ground and air. An inferno tower (town hall 10 on) has `"mode"`: `"single"`
 (range 10, several targets at a low steady damage); the bases here set every
 second one to multi.
 
+Town hall 11 adds the eagle artillery (4x4), the crafting station (3x3, a
+defense that does not shoot here) and the tornado trap. A layout may also
+have hero banners (`"hero_banner"`, 2x2, one from town hall 7, two from 9,
+three from 11): each defending hero stands at one; the bases here have none,
+so their heroes stand at the hero hall.
+
 | File | TH | Style | Buildings | Walls | Design idea |
 |---|---|---|---|---|---|
 | `th1_turtle.json` | 1 | turtle | 10 | 0 | Town hall in the walled core next to the splash defense, other defenses in rooms around it, storages and the rest packed outside as a shield. |
@@ -84,6 +90,12 @@ second one to multi.
 | `th10_funnel.json` | 10 | funnel | 114 | 275 | One ring with deliberate doors that lead troops into lanes between the defenses; the town hall sits in the middle (in its own keep when walls allow). |
 | `th10_spread.json` | 10 | spread | 114 | 275 | Anti-3-star: every defense on its own walled island, the rest two tiles apart so the base is as wide as it can be, builder huts in the map corners to run out the clock. |
 | `th10_corner.json` | 10 | corner | 114 | 275 | The whole base pushed into one corner of the map with the town hall deepest, so it can only be approached from two sides. |
+| `th11_turtle.json` | 11 | turtle | 121 | 300 | Town hall in the walled core next to the splash defense, other defenses in rooms around it, storages and the rest packed outside as a shield. |
+| `th11_compartment.json` | 11 | compartment | 121 | 300 | Every defense in its own small room, rooms sharing walls, so one breach opens only one building. |
+| `th11_farming.json` | 11 | farming | 121 | 300 | Storages and the splash defense in the core, town hall left outside far from the base: gives up a star to keep the loot. |
+| `th11_funnel.json` | 11 | funnel | 121 | 300 | One ring with deliberate doors that lead troops into lanes between the defenses; the town hall sits in the middle (in its own keep when walls allow). |
+| `th11_spread.json` | 11 | spread | 121 | 300 | Anti-3-star: every defense on its own walled island, the rest two tiles apart so the base is as wide as it can be, builder huts in the map corners to run out the clock. |
+| `th11_corner.json` | 11 | corner | 121 | 300 | The whole base pushed into one corner of the map with the town hall deepest, so it can only be approached from two sides. |
 
 Town hall 1 has no walls, so the two styles that are only about walls
 (compartment, funnel) start at town hall 2.
