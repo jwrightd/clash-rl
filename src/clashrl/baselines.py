@@ -70,8 +70,17 @@ class FunnelAgent:
                         continue
                     worst = max(hurt, key=lambda t: t.stats.hp - t.hp)
                     cx, cy = worst.x, worst.y
+                elif stats.spell(name).damage_mult > 1.0:
+                    # A rage spell goes where most of the army is, once it fights.
+                    live = [t for t in w.live_troops() if t.stats.dps > 0]
+                    if not live or w.destroyed_scored == 0:
+                        continue
+                    mx = float(np.median([t.x for t in live]))
+                    my = float(np.median([t.y for t in live]))
+                    near = min(live, key=lambda t: (t.x - mx) ** 2 + (t.y - my) ** 2)
+                    cx, cy = near.x, near.y
                 else:
-                    defenses = [b for b in w.buildings if b.alive and b.stats.is_defense]
+                    defenses = [b for b in w.buildings if b.alive and b.stats.is_defense and not b.hidden]
                     if not defenses:
                         continue
                     cx, cy = max(defenses, key=lambda b: b.stats.dps).center

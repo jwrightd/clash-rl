@@ -52,6 +52,12 @@ or `[name, level]` pairs; none without it).
 | `th6_funnel.json` | 6 | funnel | 54 | 125 | One ring with deliberate doors that lead troops into lanes between the defenses; the town hall sits in the middle (in its own keep when walls allow). |
 | `th6_spread.json` | 6 | spread | 54 | 125 | Anti-3-star: every defense on its own walled island, the rest two tiles apart so the base is as wide as it can be, builder huts in the map corners to run out the clock. |
 | `th6_corner.json` | 6 | corner | 54 | 125 | The whole base pushed into one corner of the map with the town hall deepest, so it can only be approached from two sides. |
+| `th7_turtle.json` | 7 | turtle | 69 | 175 | Town hall in the walled core next to the splash defense, other defenses in rooms around it, storages and the rest packed outside as a shield. |
+| `th7_compartment.json` | 7 | compartment | 69 | 175 | Every defense in its own small room, rooms sharing walls, so one breach opens only one building. |
+| `th7_farming.json` | 7 | farming | 69 | 175 | Storages and the splash defense in the core, town hall left outside far from the base: gives up a star to keep the loot. |
+| `th7_funnel.json` | 7 | funnel | 69 | 175 | One ring with deliberate doors that lead troops into lanes between the defenses; the town hall sits in the middle (in its own keep when walls allow). |
+| `th7_spread.json` | 7 | spread | 69 | 175 | Anti-3-star: every defense on its own walled island, the rest two tiles apart so the base is as wide as it can be, builder huts in the map corners to run out the clock. |
+| `th7_corner.json` | 7 | corner | 69 | 175 | The whole base pushed into one corner of the map with the town hall deepest, so it can only be approached from two sides. |
 
 Town hall 1 has no walls, so the two styles that are only about walls
 (compartment, funnel) start at town hall 2.

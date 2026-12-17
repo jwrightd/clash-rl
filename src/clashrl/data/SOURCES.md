@@ -27,6 +27,8 @@ not typed by hand. Anything that could not be confirmed there is marked
 | Clan castle trigger radius and troop capacity per level; which troops can hit air | `reference/stats/buildings.json`, `reference/stats/troops.json` |
 | Town hall 6: air sweeper (hit points, push per level, range, period, turn to either side, gust arc), giant bomb (damage and radius per level, trigger radius, size), healer (hit points, healing per second for troops and heroes, range, period, radius, stacking table), healing spell (healing per pulse, pulses, interval, radius), level 6 town hall and the higher levels of everything else, counts and level caps | taken from the project's reference tables `reference/stats/defenses.json`, `traps.json`, `troops.json`, `spells.json`, `buildings.json`, `town_halls.json` (wiki pages `Air_Sweeper`, `Giant_Bomb`, `Healer`, `Healing_Spell`, `Town_Hall` and the building pages above, as pinned there), accessed 2026-12-16 |
 | Giant bomb fuse, hero share of a healing spell, healer rules | `reference/mechanics.md` TRAP-3, SPELL-2, AIR-4 to AIR-7 (game data) |
+| Town hall 7: hidden tesla (hit points, damage, range, period, trigger radius), seeking air mine (damage, trigger radius, size), dark elixir drill, dark elixir storage, dark barracks, dragon, minion, hog rider, rage spell (damage percent, speed increase, pulses, interval, radius, time a boost lasts), king levels 2 to 10 with his recovery times, level 2 spring trap (capacity 12, damage 250), level 7 town hall and the higher levels of everything else, counts and level caps | taken from the project's reference tables `reference/stats/defenses.json`, `traps.json`, `troops.json`, `spells.json`, `buildings.json`, `heroes.json`, `town_halls.json` (wiki pages `Hidden_Tesla`, `Seeking_Air_Mine`, `Dragon`, `Minion`, `Hog_Rider`, `Rage_Spell`, `Dark_Elixir_Drill`, `Dark_Elixir_Storage`, `Dark_Barracks`, `Barbarian_King`, `Town_Hall` and the building pages above, as pinned there), accessed 2026-12-17 |
+| Hidden tesla rules, seeking air mine rules, who ignores walls, rage and its stacking, defending heroes | `reference/mechanics.md` DEF-12, DEF-13, TRAP-5, TRAP-6, PATH-10, SPELL-3, SPELL-11, HERO-3 (game data) |
 
 ## Check against the project's reference tables
 
@@ -128,6 +130,12 @@ These are easy to get wrong from memory or from old guides.
 | Air sweeper `gust_arc = 10` degrees | `buildings.toml` | The reference stat table's "about 10" from the wiki; not in the game-data rule. |
 | Healer `range = 5` | `troops.toml` | The reference stat table (wiki) says 5, AIR-4 (game data) 4.5. The stat table is used. |
 | Healer `[healer] area = 3.0` | `mechanics.toml` | Not a number from the game: AIR-5 says she scores areas of the map and does not give their size. |
+| Seeking air mine `speed = 2.5` | `buildings.toml` | The reference gives no speed for it ("then flies"); the air bomb's speed (TRAP-3) is used. |
+| `[hidden] reveal_when_alone = true` | `mechanics.toml` | Not in the reference. A tesla nobody walks up to would otherwise make a base impossible to finish for an attacker who cannot know where it is; the sim shows the teslas once nothing else stands. A switch. |
+| `[hidden] reveal_at_destruction = 0` | `mechanics.toml` | DEF-13 is marked unsure (a 50 percent rule that may have been removed); off. Setting it to 50 turns the rule on. Open question 13 of the spec. |
+| Dragon `range = 3.0` | `troops.toml` | The reference stat table (wiki) says 3, AIR-3 (game data) 2.5 "(3.0 in 2017)". The stat table is used. |
+| Defending king `search_radius = 9` | `troops.toml` | The reference hero table gives the king 9 tiles; HERO-3 (game data) says 10 for defending heroes in general. The hero table is used. |
+| Rage `damage_percent` read as a multiplier (130 = x1.3) | `spells.toml` | SPELL-3 calls x1.3 "the usual reading; not verified". |
 
 No longer flagged (settled from `reference/mechanics.md` on 2026-12-16):
 
@@ -221,6 +229,35 @@ Followed:
 - **End of the battle** (MAP-13, AIR-7): it ends when no live troop that deals
   damage is on the map and nothing is left to deploy but spells that do no
   damage. A healer on the map and a running healing spell do not keep it going.
+- **Hidden tesla** (DEF-12): until it shows itself nothing can go for it or hurt
+  it (troops, splash, lightning), it does not shoot, and it is not among the
+  defenses; it counts in the destruction percentage all the same and its tiles
+  cannot be deployed on. Twice a second (every 5th tick) it looks for a live
+  attacking unit, ground or air, within 6 tiles of its center and shows itself
+  for good. Then: ground and air, range 7, a hit every 0.6 s, no projectile.
+- **Seeking air mine** (TRAP-5, TRAP-6): set off by an air unit of 5 housing
+  space or more within 4 tiles (not a minion; a healer does), rises 0.29 s,
+  flies at its unit and does 1500 to that unit only.
+- **Spring trap level 2** (TRAP-4): throws out 12 housing space; a unit too big
+  to throw takes its 250 damage (a hero half).
+- **Dragon** (AIR-3): flies, no favorite target, hits ground and air, a breath
+  every 1.25 s with 0.3 tiles of splash. **Minion**: flies, 2 housing space,
+  range 2.75, hits ground and air.
+- **Hog rider** (PATH-10): a ground troop that goes for defenses and ignores
+  walls. Ground traps work on him.
+- **Rage spell** (SPELL-3, SPELL-11): 60 pulses 0.3 s apart (17.7 s). Each pulse
+  gives every troop of the attacker within 5 tiles its damage multiplier (1.3
+  to 1.6) and speed (+20 to +26 on the game's scale, half of that for troops
+  with a favorite target) for 1 s, so the boost outlasts the circle by up to a
+  second. Boosts do not add up: the stronger one stays (the king's own rage
+  beats the spell) and the other takes over if it is still running.
+- **Defending king** (HERO-3, TGT-8): from town hall 7 the base's king stands at
+  the middle of his hero hall and goes for ground troops that come within his
+  search radius of it, over walls; he walks back when nobody is left. He has no
+  ability when defending. Attackers react to him by the same alert rule as to
+  clan castle troops. `Placement.troops` on the hero hall sets who defends:
+  left out = every hero the town hall has, at his highest level there; `[]` =
+  nobody (a hero being upgraded); `[["barbarian_king", 5]]` = that level.
 
 Simplified or assumed:
 
@@ -291,3 +328,26 @@ Simplified or assumed:
   defenses only.
 - **Not modeled**: defending heroes (they only defend from town hall 7), the
   30 s scouting timer, loot.
+- **Town hall 7, simplest readings** where the spec is silent:
+  - *Hidden tesla*: it takes room like any building while hidden (troops walk
+    around it, nothing can be deployed on it), so the red zone gives its place
+    away to anyone who looks; the observation leaves it out of every other
+    layer until it shows itself. The look happens on ticks 0, 5, 10, ... of the
+    battle clock for all teslas at once. It also shows itself when nothing
+    else is left standing (see the UNVERIFIED table).
+  - *Seeking air mine*: it flies at the speed of the air bomb; if its unit dies
+    on the way it is wasted. Defending clan castle troops do not set it off.
+  - *Hog rider*: he goes for the nearest defense by straight-line distance and
+    walks at it in a straight line, over walls and, for simplicity, across
+    other buildings too (no path search), to his range from its core.
+  - *Rage*: healing is not boosted (a healer's or a spell's); the first pulse
+    lands the moment the spell is cast; summoned barbarians are boosted like
+    any troop; defenders are not.
+  - *Defending king*: he does not patrol (HERO-3 says within 3 tiles), stands
+    still until someone comes near, has the same hit points and damage as the
+    attacking king of that level (his default equipment's bonus included),
+    and lightning hurts him. He never fights air troops (he cannot hit them).
+    A layout made for a town hall below 7 has no defending king; a town hall 7
+    layout without a hero hall has none either.
+  - *Random bases and fixtures*: teslas are placed like other defenses, the
+    seeking air mine like other traps.

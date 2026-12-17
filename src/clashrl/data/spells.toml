@@ -6,7 +6,10 @@
 # stun           seconds a struck defense stops and drops its target
 # levels[].lab   laboratory level needed for that spell level
 #
-# effect         lightning | heal
+# effect         lightning | heal | rage
+# boost_time     rage: seconds a pulse's boost lasts (so it lingers after leaving)
+# levels[].damage_percent / speed_increase   rage: damage of a boosted troop in
+#                percent of normal, and what is added to its speed number
 # pulses, pulse_interval   a lasting spell acts `pulses` times, the first at once,
 #                then every `pulse_interval` seconds
 # hero_percent   share of a healing a hero gets
@@ -42,4 +45,20 @@ levels = [
   { heal = 15, lab = 0 },
   { heal = 20, lab = 2 },
   { heal = 25, lab = 4 },
+  { heal = 30, lab = 5 },
+]
+
+[rage_spell]
+housing = 2
+spell_factory = 3
+effect = "rage"
+radius = 5.0
+pulses = 60
+pulse_interval = 0.3
+boost_time = 1.0
+levels = [
+  { damage_percent = 130, speed_increase = 20, lab = 0 },
+  { damage_percent = 140, speed_increase = 22, lab = 3 },
+  { damage_percent = 150, speed_increase = 24, lab = 4 },
+  { damage_percent = 160, speed_increase = 26, lab = 5 },
 ]

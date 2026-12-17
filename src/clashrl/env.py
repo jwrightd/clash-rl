@@ -78,6 +78,9 @@ FULL_ARMIES = {
         "wizard": 6, "barbarian_king": 1, "lightning_spell": 2},
     6: {"barbarian": 15, "archer": 15, "giant": 12, "wall_breaker": 6, "balloon": 2,
         "wizard": 6, "healer": 1, "barbarian_king": 1, "lightning_spell": 2, "healing_spell": 1},
+    7: {"barbarian": 20, "archer": 20, "giant": 10, "wall_breaker": 6, "wizard": 8, "healer": 1,
+        "dragon": 1, "minion": 1, "hog_rider": 6, "barbarian_king": 1,
+        "lightning_spell": 2, "healing_spell": 1, "rage_spell": 1},
 }
 # Deliberately under-strength so that *how* you attack matters: with a full
 # army even random deployment does well. Only TH3 is tuned so far.
@@ -90,6 +93,8 @@ CHALLENGE_ARMIES = {
         "wizard": 2, "lightning_spell": 1},
     6: {"barbarian": 10, "archer": 15, "giant": 6, "wall_breaker": 3, "balloon": 1,
         "wizard": 3, "healer": 1, "lightning_spell": 1, "healing_spell": 1},
+    7: {"barbarian": 12, "archer": 14, "giant": 6, "wall_breaker": 4, "wizard": 4, "healer": 1,
+        "dragon": 1, "hog_rider": 4, "lightning_spell": 1, "healing_spell": 1, "rage_spell": 1},
 }
 
 
@@ -303,7 +308,7 @@ class ClashAttackEnv(gym.Env):
     def _threat_maps(self) -> tuple[np.ndarray, np.ndarray]:
         """(ground, air) threat layers. Cached: they only change when a defense dies."""
         w = self.world
-        alive = w.defenses_alive
+        alive = (w.defenses_alive, w.reveals)
         if self._threat is not None and self._threat[0] == alive:
             return self._threat[1]
         xs = np.arange(self.size) + 0.5 - self.ring
@@ -311,7 +316,7 @@ class ClashAttackEnv(gym.Env):
         ground = np.zeros((self.size, self.size), np.float32)
         air = np.zeros((self.size, self.size), np.float32)
         for b in w.buildings:
-            if b.alive and b.stats.is_defense:
+            if b.alive and b.stats.is_defense and not b.hidden:
                 cx, cy = b.center
                 d = np.hypot(gx - cx, gy - cy)
                 cover = ((d >= b.stats.min_range) & (d <= b.stats.range)) * b.stats.dps
@@ -333,7 +338,7 @@ class ClashAttackEnv(gym.Env):
             # First observation of the episode: draw every building.
             base = self._base = np.zeros((len(GRID_CHANNELS), self.size, self.size), np.float32)
             for b in w.buildings:
-                if b.alive:
+                if b.alive and not b.hidden:        # a hidden tesla is drawn when it shows itself
                     base[_building_channel(b.stats), b.x + r:b.x1 + r, b.y + r:b.y1 + r] = b.hp / b.stats.hp
             self._base_key = None
             del w.damaged[:]
@@ -343,7 +348,7 @@ class ClashAttackEnv(gym.Env):
                 base[_building_channel(b.stats), b.x + r:b.x1 + r, b.y + r:b.y1 + r] = b.hp / b.stats.hp
             del w.damaged[:]
         # Traps are deliberately absent: the attacker cannot see them.
-        key = (w.destroyed_scored, w.walls_destroyed)
+        key = (w.destroyed_scored, w.walls_destroyed, w.reveals)
         if self._base_key != key:
             self._base_key = key
             base[ch["deployable"]] = self._tile_mask()

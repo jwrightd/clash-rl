@@ -1254,7 +1254,7 @@ def make_base(th: int, style: str, rng: np.random.Generator | None = None) -> li
 
 # --------------------------------------------------------------------- files
 
-FIXTURE_THS = (1, 2, 3, 4, 5, 6)
+FIXTURE_THS = (1, 2, 3, 4, 5, 6, 7)
 # Styles that need walls say nothing new at TH1 (which has none).
 _NEEDS_WALLS = ("compartment", "funnel")
 BASES_DIR = Path(__file__).resolve().parents[2] / "bases"

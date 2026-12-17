@@ -489,7 +489,11 @@ def compare_buildings(docs: dict, rep: Report) -> list[str]:
             if "min_housing" in s:
                 rep.add("building", name, "min_housing", s["min_housing"], r.get("min_target_housing"))
         if "trigger_radius" in s and s.get("category") != "trap":
-            rep.add("building", name, "trigger_radius", s["trigger_radius"], r.get("trigger_radius"))
+            # A hidden tesla's is called trigger_range in the reference.
+            rep.add("building", name, "trigger_radius", s["trigger_radius"],
+                    r.get("trigger_radius", r.get("trigger_range")))
+        if "hidden" in s:
+            rep.add("building", name, "hidden", s["hidden"], r.get("hidden"))
         ref_levels = r["levels"]
         # The simulator's key -> the reference's key for a per-level value.
         level_keys = {"hp": ("hp",), "dps": ("dps",), "damage": ("damage",), "push": ("push_strength",),
@@ -615,8 +619,14 @@ def compare_town_halls(docs: dict, rep: Report) -> None:
                 have = building_level("hero_hall", th) >= s.get("hero_hall", 1)
                 level = _levels_at(s["levels"], "th", th, 1) if have else 0
             else:
-                maker, need = ("spell_factory", s.get("spell_factory", 1)) if name in sim_s else ("barracks", s.get("barracks", 1))
-                level = _levels_at(s["levels"], "lab", lab, 0) if building_level(maker, th) >= need else 0
+                if name in sim_s:
+                    maker, need = "spell_factory", s.get("spell_factory", 1)
+                elif "dark_barracks" in s:
+                    maker, need = "dark_barracks", s["dark_barracks"]
+                else:
+                    maker, need = "barracks", s.get("barracks", 1)
+                made = building_level(maker, th) if maker in sim_b else 0
+                level = _levels_at(s["levels"], "lab", lab, 0) if made >= need else 0
             rep.add("town hall", who, f"{name} level", level, ref_units.get(name, 0))
         camps = sim[key].get("buildings", {}).get("army_camp", 0)
         camp_levels = sim_b.get("army_camp", {}).get("levels", [])
@@ -648,6 +658,10 @@ def compare_troops(docs: dict, rep: Report) -> list[str]:
             rep.add("troop", name, "hits_air", s["hits_air"], r.get("hits_air"))
         if "barracks" in s:
             rep.add("troop", name, "barracks", s["barracks"], r.get("barracks_required"))
+        if "dark_barracks" in s:
+            rep.add("troop", name, "dark_barracks", s["dark_barracks"], r.get("dark_barracks_required"))
+        if "jumps_walls" in s:
+            rep.add("troop", name, "jumps_walls", s["jumps_walls"], r.get("abilities", {}).get("jumps_walls"))
         rep.add("troop", name, "speed", s.get("speed"), r.get("speed"), "in-game speed number")
         if "speed_internal" in s and "speed_tiles_per_second" in r:
             rep.add("troop", name, "speed tiles/s", round(s["speed_internal"] / 100, 4), r["speed_tiles_per_second"],
@@ -705,13 +719,16 @@ def compare_spells(docs: dict, rep: Report) -> list[str]:
         for key in ("pulses", "pulse_interval"):
             if key in s:
                 rep.add("spell", name, key, s[key], r.get(key))
-        if "pulses" in s and "pulse_interval" in s:
+        if "pulses" in s and "pulse_interval" in s and "duration" in r:
             rep.add("spell", name, "duration", round((s["pulses"] - 1) * s["pulse_interval"], 6), r.get("duration"),
                     "sim = (pulses - 1) x pulse_interval")
+        if "boost_time" in s:
+            rep.add("spell", name, "boost_time", s["boost_time"], r.get("boost_time"))
         ref_levels = r["levels"]
         for i, lv in enumerate(s.get("levels", []), start=1):
             rl = ref_levels[i - 1] if i <= len(ref_levels) else None
-            for key, ref_keys in (("damage", ("damage",)), ("heal", ("heal", "heal_per_pulse")), ("duration", ("duration",))):
+            for key, ref_keys in (("damage", ("damage",)), ("heal", ("heal", "heal_per_pulse")), ("duration", ("duration",)),
+                                  ("damage_percent", ("damage_percent",)), ("speed_increase", ("speed_increase",))):
                 if key in lv:
                     rep.add("spell", name, f"L{i} {key}", lv[key],
                             None if rl is None else next((rl[k] for k in ref_keys if k in rl), None))

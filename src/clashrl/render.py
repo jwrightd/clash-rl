@@ -40,11 +40,15 @@ TROOP_COLORS = {
     "wizard": (90, 150, 250),
     "healer": (250, 250, 170),
     "barbarian_king": (200, 150, 30),
+    "dragon": (200, 40, 160),
+    "minion": (110, 110, 230),
+    "hog_rider": (170, 110, 60),
 }
 DEFENDER_COLOR = (150, 60, 200)      # clan castle troops
-TROOP_RADIUS = {"giant": 5, "balloon": 6, "healer": 5, "barbarian_king": 6}
+TROOP_RADIUS = {"giant": 5, "balloon": 6, "healer": 5, "barbarian_king": 6, "dragon": 7, "hog_rider": 4}
 DEFENSE_LABEL = {"cannon": "C", "archer_tower": "A", "mortar": "M", "air_defense": "AD",
-                 "wizard_tower": "W", "air_sweeper": "AS"}
+                 "wizard_tower": "W", "air_sweeper": "AS", "hidden_tesla": "T"}
+HIDDEN_COLOR = (95, 115, 80)         # a hidden tesla that has not shown itself yet
 TRAP_COLORS = {"armed": (70, 70, 70), "triggered": (255, 200, 0), "spent": (60, 100, 50)}
 SPELL_FLASH = 0.6  # seconds a spell stays drawn
 
@@ -83,7 +87,9 @@ class Renderer:
             if not b.alive:
                 pygame.draw.rect(s, COLORS["rubble"], r)
                 continue
-            pygame.draw.rect(s, COLORS.get(b.stats.category, COLORS["other"]), r)
+            # This is the developer's view: a tesla still in hiding is drawn, in a dull color.
+            hidden = getattr(b, "hidden", False)
+            pygame.draw.rect(s, HIDDEN_COLOR if hidden else COLORS.get(b.stats.category, COLORS["other"]), r)
             if b.stats.is_defense:
                 cx, cy = b.center
                 lbl = self.small.render(DEFENSE_LABEL.get(b.stats.name, "D"), True, COLORS["text"])

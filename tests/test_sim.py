@@ -1884,7 +1884,7 @@ def th6_world(army, extra=(), **kw):
 
 
 def test_town_hall_6_data():
-    assert stats.th_levels() == [1, 2, 3, 4, 5, 6]
+    assert stats.th_levels()[:6] == [1, 2, 3, 4, 5, 6]
     counts, traps = stats.building_counts(6), stats.trap_counts(6)
     assert (counts["air_sweeper"], counts["mortar"], counts["air_defense"], counts["wizard_tower"]) == (1, 2, 2, 2)
     assert (counts["wall"], counts["army_camp"], counts["gold_mine"]) == (125, 3, 6)
@@ -2081,6 +2081,16 @@ def test_renderer_draws_the_new_things():
     from clashrl.render import Renderer
     frame = Renderer(headless=True).draw(w)
     assert frame is None or frame.shape[2] == 3
+    # Town hall 7: a tesla in hiding, a defending king, the new troops, a rage spell.
+    w = World([TH7, Placement("hidden_tesla", 20, 20, 1), Placement("hero_hall", 30, 30, 1)],
+              {"dragon": 1, "minion": 1, "hog_rider": 1, "rage_spell": 1})
+    for name, x, y in (("dragon", 10.0, 30.0), ("minion", 12.0, 30.0), ("hog_rider", 14.0, 36.0)):
+        spawn(w, name, x, y)
+    w.deploy("rage_spell", 12.0, 31.0)
+    w.run(1.0)
+    assert w.buildings[1].hidden and w.defenders
+    frame = Renderer(headless=True).draw(w)
+    assert frame is None or frame.shape[2] == 3
 
 
 # ----------------------------------------------------------------- healer
@@ -2241,6 +2251,369 @@ def test_funnel_agent_heals_a_hurt_army():
     assert cast_at is not None and cast_at > 1.0            # not before somebody was hurt
 
 
+# ------------------------------------------------------------ town hall 7
+
+TH7 = Placement("town_hall", 2, 2, 7)
+
+
+def test_town_hall_7_data():
+    assert stats.th_levels() == [1, 2, 3, 4, 5, 6, 7]
+    counts, traps = stats.building_counts(7), stats.trap_counts(7)
+    assert [counts[n] for n in ("cannon", "archer_tower", "mortar", "air_defense", "wizard_tower", "air_sweeper",
+                                "hidden_tesla", "army_camp", "wall", "dark_elixir_drill", "dark_barracks")] == \
+        [5, 4, 3, 3, 2, 1, 2, 4, 175, 1, 1]
+    assert traps == {"bomb": 6, "spring_trap": 4, "air_bomb": 2, "giant_bomb": 2, "seeking_air_mine": 1}
+    lv = stats.building_level_at_th
+    assert [lv(n, 7) for n in ("town_hall", "cannon", "archer_tower", "mortar", "air_defense", "wizard_tower",
+                                "air_sweeper", "hidden_tesla", "wall", "bomb", "spring_trap", "air_bomb",
+                                "giant_bomb", "seeking_air_mine", "dark_elixir_storage")] == \
+        [7, 8, 8, 5, 5, 4, 3, 3, 7, 4, 2, 3, 2, 1, 2]
+    assert [lv(n, 6) for n in ("hidden_tesla", "seeking_air_mine", "dark_barracks", "cannon", "spring_trap")] == [0, 0, 0, 7, 1]
+    assert stats.camp_capacity(7) == 200 and stats.spell_capacity(7) == 6
+    tl = stats.troop_level_at_th
+    assert [tl(n, 7) for n in ("barbarian", "wizard", "healer", "dragon", "minion", "hog_rider", "barbarian_king",
+                                "lightning_spell", "healing_spell", "rage_spell")] == [4, 4, 2, 2, 2, 2, 10, 4, 4, 4]
+    assert [tl(n, 6) for n in ("dragon", "minion", "hog_rider", "rage_spell", "barbarian_king")] == [0, 0, 0, 0, 1]
+    for army in (FULL_ARMIES[7], CHALLENGE_ARMIES[7]):
+        assert stats.army_problems(army, 7) == []
+    assert stats.army_housing(FULL_ARMIES[7]) == (200, 6)
+    assert set(FULL_ARMIES) == set(stats.th_levels()) == set(CHALLENGE_ARMIES)
+    king = stats.hero("barbarian_king", 10, 7)
+    assert (king.hp, king.dps) == (1805.0 + 309.0, 122.0 + 17.0)       # level 10 and his level 1 equipment
+    assert stats.hero_ability("barbarian_king", 10, 7).recovery == 310.0 + 110.0 + 150.0
+    dragon, minion, hog = stats.troop("dragon"), stats.troop("minion"), stats.troop("hog_rider")
+    assert (dragon.housing, dragon.hp, dragon.damage_per_hit, dragon.range, dragon.splash_radius) == (20, 1900.0, 175.0, 3.0, 0.3)
+    assert dragon.flying and dragon.hits_air and minion.flying and minion.hits_air and not hog.flying
+    assert (minion.housing, minion.hp, minion.dps, minion.speed, minion.range) == (2, 58.0, 38.0, 4.0, 2.75)
+    assert (hog.housing, hog.hp, hog.dps, hog.speed, hog.range, hog.targets, hog.jumps) == (5, 270.0, 60.0, 3.0, 0.6, "defenses", True)
+
+
+def test_env_and_generator_at_town_hall_7():
+    layout = generate_base(7, np.random.default_rng(1))
+    names = Counter(p.name for p in layout)
+    assert names["hidden_tesla"] == 2 and names["seeking_air_mine"] == 1 and names["dark_elixir_storage"] == 1
+    env = ClashAttackEnv(th_level=7, army=FULL_ARMIES[7])
+    check_env(env, skip_render_check=True)
+    assert env.troop_levels["barbarian_king"] == 10 and env.troop_levels["rage_spell"] == 4
+    for name in ("hidden_tesla_hp", "dragon", "minion", "hog_rider"):
+        assert name in GRID_CHANNELS
+    for agent in (RandomAgent(seed=0), FunnelAgent()):
+        result = run_episode(env, agent, seed=2)
+        assert 0.0 < result["destruction"] <= 1.0
+        assert env.world.defenders and env.world.defenders[0].stats.name == "barbarian_king"
+
+
+# ------------------------------------------------------------ hidden tesla
+
+def test_hidden_tesla_is_out_of_the_battle_until_someone_comes_near():
+    layout = [TH7, Placement("hidden_tesla", 20, 20, 1), Placement("builder_hut", 21, 30)]
+    w = World(layout, {"barbarian": 2, "wizard": 1, "lightning_spell": 1, "balloon": 1})
+    tesla, hut = w.buildings[1], w.buildings[2]
+    assert tesla.hidden and tesla.center == (21.0, 21.0) and tesla.stats.trigger_radius == 6.0
+    assert w.total_scored == 3 and w.defenses_alive == 0            # it counts, but is not there yet
+    assert not w.can_deploy("barbarian", 20, 20) and not w.can_deploy("barbarian", 19, 19)   # it still takes room
+    assert w.can_deploy("barbarian", 18, 18)
+    # Nothing can go for it or hurt it: a barbarian right beside it walks to the
+    # hut 9 tiles away, lightning and a wizard's splash do nothing to it.
+    w.mechanics = replace(w.mechanics, reveal_interval=1e9)
+    w._reveal_ticks = 10 ** 9
+    w.step()
+    barb = spawn(w, "barbarian", 21.0, 23.5)
+    w.deploy("lightning_spell", 21.0, 21.0)
+    w.step()
+    assert barb.target is hut and tesla.hp == 600.0 and tesla.hidden
+    w._damage_building(tesla, 50.0)
+    assert tesla.hp == 600.0
+
+
+def test_hidden_tesla_shows_itself_and_shoots():
+    layout = [TH7, Placement("hidden_tesla", 20, 20, 1), Placement("builder_hut", 36, 36)]
+    w = World(layout, {"giant": 2, "balloon": 1})
+    tesla = w.buildings[1]
+    w.damaged = []
+    w.run(0.2)
+    far = pin(spawn(w, "giant", 21.0, 27.1))        # 6.1 from its center: not near enough
+    w.run(1.0)
+    assert tesla.hidden and w.reveals == 0
+    near = pin(spawn(w, "balloon", 21.0, 26.9))     # 5.9: air troops count too
+    seen = {}
+    for _ in range(30):
+        w.step()
+        seen[round(w.time, 1)] = (tesla.hidden, near.hp, far.hp)
+    # It looks twice a second (ticks 0, 5, 10, ...): the balloon came at 1.2 s,
+    # so it shows itself in the tick that ends at 1.6 s. Then it is a defense like
+    # any other: range 7, a first hit after 0.6 s, 34 x 0.6 = 20.4 per hit, at once.
+    assert seen[1.5][0] and not seen[1.6][0]
+    assert w.reveals == 1 and w.defenses_alive == 1 and tesla in w.damaged and tesla in w._scored
+    assert tesla.target is near                     # the nearer of the two, and it hits air
+    assert seen[2.1][1] == 150.0 and seen[2.2][1] == pytest.approx(150.0 - 20.4)
+    assert seen[2.7][1] == seen[2.2][1] and seen[2.8][1] == pytest.approx(150.0 - 2 * 20.4)
+    assert seen[4.2][1] == pytest.approx(150.0 - 4 * 20.4) and far.hp == 400.0
+
+
+def test_hidden_tesla_shows_itself_when_it_is_all_that_is_left():
+    layout = [TH7, Placement("hidden_tesla", 30, 30, 2), Placement("builder_hut", 10, 10)]
+    w = World(layout, {"barbarian": 1})
+    tesla = w.buildings[1]
+    spawn(w, "barbarian", 10.5, 12.5)
+    w._damage_building(w.buildings[0], 1e6)
+    assert tesla.hidden and w.stars == 1
+    w._damage_building(w.buildings[2], 1e6)
+    assert not tesla.hidden and w.destruction_percent == 67 and not w.done     # it counts: no third star yet
+    w._damage_building(tesla, 1e6)
+    assert w.stars == 3 and w.done
+
+
+def test_env_hides_a_tesla_until_it_shows_itself():
+    layout = [TH7, Placement("hidden_tesla", 20, 20, 3), Placement("cannon", 30, 30, 8)]
+    env = ClashAttackEnv(th_level=7, fixed_layout=layout, army={"barbarian": 4})
+    obs, _ = env.reset(seed=0)
+    ch = GRID_CHANNELS.index("hidden_tesla_hp")
+    air = GRID_CHANNELS.index("threat_air")
+    r = env.ring
+    assert obs["grid"][ch].sum() == 0.0 and obs["grid"][air].sum() == 0.0
+    assert obs["grid"][GRID_CHANNELS.index("deployable"), 20 + r, 20 + r] == 0.0     # the gap in the red zone is there to see
+    w = env.world
+    w.troops.append(spawn(w, "barbarian", 21.0, 24.0)) if False else spawn(w, "barbarian", 21.0, 24.0)
+    obs, *_ = env.step(0)
+    assert not w.buildings[1].hidden
+    assert obs["grid"][ch, 20 + r:22 + r, 20 + r:22 + r].tolist() == [[1.0, 1.0], [1.0, 1.0]]
+    assert obs["grid"][air, 21 + r, 26 + r] == pytest.approx(48.0 / 200.0)           # its 48 dps over range 7
+
+
+# ------------------------------------------------------- seeking air mine
+
+def test_seeking_air_mine_takes_one_big_air_unit():
+    w = World([TH7, Placement("seeking_air_mine", 20, 20, 1), Placement("builder_hut", 36, 36)],
+              {"minion": 1, "balloon": 2, "barbarian": 1})
+    mine = w.traps[0]
+    assert (mine.stats.damage, mine.stats.trigger_radius, mine.stats.min_housing, mine.stats.delay) == (1500.0, 4.0, 5, 0.29)
+    for name in ("minion", "barbarian"):            # 2 housing space, and not in the air
+        small = pin(spawn(w, name, 20.5, 21.5))
+        w._trip_traps(small)
+    w.run(1.0)
+    assert mine.armed
+    one = pin(spawn(w, "balloon", 20.5, 24.0))      # 3.5 away
+    two = pin(spawn(w, "balloon", 20.6, 24.0))      # right beside it
+    w._trip_traps(one)
+    assert mine.state == "triggered" and mine.target is one
+    w.run(0.2)
+    assert mine.py == 20.5                           # 0.29 s to rise: it moves on the third tick
+    w.run(1.3)
+    assert mine.py == pytest.approx(20.5 + 13 * 0.25) and one.hp == 150.0       # 2.5 tiles per second
+    w.step()
+    assert mine.state == "spent" and one.hp == 0.0 and two.hp == 150.0          # 1500 to that one unit only
+    assert small.hp == 45.0
+
+
+def test_seeking_air_mine_is_wasted_when_its_unit_dies_first():
+    w = World([TH7, Placement("seeking_air_mine", 20, 20, 1), Placement("builder_hut", 36, 36)], {"balloon": 2})
+    one = pin(spawn(w, "balloon", 20.5, 24.0))
+    two = pin(spawn(w, "balloon", 20.6, 24.0))
+    w._trip_traps(one)
+    w.run(0.5)
+    one.hp = 0.0
+    w.run(2.0)
+    assert w.traps[0].state == "spent" and two.hp == 150.0
+
+
+def test_healer_sets_off_a_seeking_air_mine():
+    w = World([TH7, Placement("seeking_air_mine", 20, 20, 1), Placement("builder_hut", 36, 36)],
+              {"healer": 1, "barbarian": 1})
+    healer = spawn(w, "healer", 20.5, 22.5)
+    w._trip_traps(healer)
+    w.run(1.5)
+    assert w.traps[0].state == "spent" and not healer.alive      # 14 housing space; 1500 > her 500 (TRAP-6)
+
+
+# ----------------------------------------------------------- spring trap
+
+def test_level_2_spring_trap_hurts_what_it_cannot_throw():
+    st = stats.building("spring_trap", 2)
+    assert (st.capacity, st.damage) == (12, 250.0)
+    w = World([TH7, Placement("spring_trap", 20, 20, 2), Placement("spring_trap", 30, 30, 2),
+               Placement("builder_hut", 36, 36)], {"giant": 1, "barbarian_king": 1})
+    giant = pin(spawn(w, "giant", 20.5, 20.5))
+    king = pin(spawn(w, "barbarian_king", 30.5, 30.5))
+    full = king.hp
+    for t in (giant, king):
+        w._trip_traps(t)
+    w.run(1.0)
+    assert giant.ejected and not giant.alive          # 5 housing space: thrown out
+    assert king.alive and king.hp == full - 125.0     # too big: half the 250 damage for a hero (TRAP-4)
+
+
+# ---------------------------------------------------------- new troops
+
+def test_dragon_and_minion_fly_and_hit():
+    w = World([TH7, Placement("builder_hut", 20, 20), Placement("wall", 22, 20, 1), Placement("cannon", 30, 30, 1)],
+              {"dragon": 1, "minion": 1})
+    hut, wall = w.buildings[1], w.buildings[2]
+    dragon = spawn(w, "dragon", 21.0, 25.0)
+    w.run(0.4)
+    assert dragon.y == pytest.approx(24.2)            # 2 tiles per second, straight
+    w.run(1.7)
+    # In range (3 tiles, center to center) after 0.6 s; one breath per 1.25 s:
+    # 175 to the hut (250 hit points) and, 0.3 tiles of splash, nothing to a wall 1.5 tiles away.
+    assert dragon.y == pytest.approx(23.8) and hut.hp == 75.0 and wall.hp == wall.stats.hp
+    w.run(1.2)
+    assert not hut.alive and wall.hp == wall.stats.hp
+    cannon = w.buildings[3]
+    minion = spawn(w, "minion", 31.5, 37.5)
+    w.run(0.5)
+    assert minion.y == pytest.approx(35.5) and minion.target is cannon      # 4 tiles per second, straight
+    w.run(1.5)
+    assert minion.y == pytest.approx(33.9)            # the first step that puts it within 2.75 of its center
+    assert cannon.hp == 300.0 - 38.0                  # the first hit a second after arriving
+    assert cannon.target is None                      # a cannon cannot shoot back at it
+
+
+def test_hog_rider_jumps_walls():
+    ring = [Placement("wall", x, y, 7) for x in range(18, 25) for y in range(18, 25) if x in (18, 24) or y in (18, 24)]
+    layout = [TH7, Placement("cannon", 20, 20, 1), Placement("builder_hut", 21, 29), *ring]
+    w = World(layout, {"hog_rider": 1, "giant": 1})
+    cannon = w.buildings[1]
+    hog = spawn(w, "hog_rider", 21.5, 32.5)
+    w.run(1.0)
+    assert hog.target is cannon                      # defenses first, past the hut in front of it
+    assert (hog.x, hog.y) == (21.5, pytest.approx(29.5))      # 3 tiles per second, straight at it
+    w.run(2.5)
+    # Over the wall at y = 24 without stopping, to 0.6 tiles from the cannon's core.
+    assert hog.y == pytest.approx(22.9) and cannon.hp == 300.0
+    w.run(1.1)
+    assert cannon.hp == 240.0                        # the first hit a second after arriving, 60 a hit
+    assert all(b.hp == b.stats.hp for b in w.buildings if b.is_wall)
+    # A giant from the same place has to break in.
+    w = World(layout, {"giant": 1})
+    giant = spawn(w, "giant", 21.5, 32.5)
+    w.step()
+    assert giant.target is w.buildings[1] and giant.blocking_wall is not None
+
+
+def test_hog_rider_is_a_ground_troop_for_traps():
+    w = World([TH7, Placement("cannon", 20, 20, 1), Placement("spring_trap", 21, 26, 1)], {"hog_rider": 1})
+    hog = spawn(w, "hog_rider", 21.5, 30.5)
+    w.run(2.5)
+    assert hog.ejected and w.traps[0].state == "spent"       # 5 housing space
+
+
+# ------------------------------------------------------------ rage spell
+
+def test_rage_spell_boosts_damage_and_speed():
+    sp = stats.spell("rage_spell", 1)
+    assert (sp.housing, sp.radius, sp.pulses, sp.pulse_interval, sp.boost_time, sp.damage_mult, sp.speed_add) == \
+        (2, 5.0, 60, 0.3, 1.0, 1.3, 2.5)
+    assert [stats.spell("rage_spell", lv).damage_mult for lv in (2, 3, 4)] == [1.4, 1.5, 1.6]
+    w = World([TH7, Placement("builder_hut", 40, 26)], {"barbarian": 3, "giant": 1, "rage_spell": 2}, {"rage_spell": 1})
+    hall = w.buildings[0]
+    hitter = pin(spawn(w, "barbarian", 4.0, 5.8))            # at the town hall
+    outside = pin(spawn(w, "barbarian", 4.0, 12.5))          # 5.5 from the spell
+    walker = spawn(w, "barbarian", 24.0, 26.5)               # these two walk to the hut
+    giant = spawn(w, "giant", 24.0, 27.0)
+    assert w.deploy("rage_spell", 4.0, 7.0) and w.deploy("rage_spell", 26.0, 26.5)
+    assert hitter.damage_mult == 1.3 and outside.damage_mult == 1.0          # the first pulse at once
+    w.step()
+    assert walker.speed == stats.troop("barbarian").speed + 2.5              # +20 on the speed shown in the game
+    assert giant.speed == 1.5 + 1.25                         # a troop with a favorite target gets half
+    w.run(1.0)
+    assert hall.hp == pytest.approx(hall.stats.hp - stats.troop("barbarian").damage_per_hit * 1.3)   # one hit, times 1.3
+    w.run(17.5)                                              # 60 pulses: the last one at 17.7 s, good for 1 s more
+    assert hitter.damage_mult == 1.3 and not w._spells and outside.damage_mult == 1.0
+    w.run(0.2)
+    assert hitter.damage_mult == 1.0 and hitter.speed_add == 0.0
+    assert [c.duration for c in w.spells_cast] == [pytest.approx(17.7)] * 2
+
+
+def test_rage_lingers_a_second_and_the_stronger_boost_stays():
+    w = World([TH7, Placement("builder_hut", 40, 40)], {"barbarian": 1, "barbarian_king": 1, "rage_spell": 1})
+    barb = pin(spawn(w, "barbarian", 5.0, 9.0))
+    king = pin(spawn(w, "barbarian_king", 4.0, 6.3))
+    assert w.use_ability("barbarian_king") and king.damage_mult == 2.2       # his own rage: +120 %
+    w.deploy("rage_spell", 4.0, 7.0)
+    w.run(0.5)
+    assert king.damage_mult == 2.2 and barb.damage_mult == 1.3               # SPELL-11: they do not add
+    barb.x = 40.0                                            # out of the circle after the pulse at 0.3 s
+    w.run(0.7)
+    assert barb.damage_mult == 1.3                           # that pulse still holds at 1.2 s ...
+    w.run(0.2)
+    assert barb.damage_mult == 1.0                           # ... and is over a second after it came
+    w.run(8.5)
+    assert king.damage_mult == 2.2                           # 9.9 s: still his own
+    king.x, king.y = 4.0, 7.0
+    w.run(0.4)
+    assert king.damage_mult == 1.3                           # the spell takes over when his own has run out
+
+
+def test_funnel_agent_uses_every_spell():
+    env = ClashAttackEnv(th_level=7, army=FULL_ARMIES[7])
+    run_episode(env, FunnelAgent(), seed=1)
+    assert sorted(c.name for c in env.world.spells_cast) == ["healing_spell", "lightning_spell", "lightning_spell", "rage_spell"]
+
+
+# ---------------------------------------------------------- defending king
+
+def guard_world(army, th=7, troops=None, extra=()):
+    return World([Placement("town_hall", 2, 2, th), Placement("hero_hall", 20, 20, 1, troops=troops),
+                  Placement("builder_hut", 40, 40), *extra], army)
+
+
+def test_king_defends_from_town_hall_7():
+    assert stats.hero_defends("barbarian_king", 7) and not stats.hero_defends("barbarian_king", 6)
+    assert guard_world({}, th=6).defenders == [] and guard_world({}, th=4).defenders == []
+    assert guard_world({}, troops=[]).defenders == []                         # the layout says he is away
+    assert World([TH7], {}).defenders == []                                   # no hero hall, no hero
+    w = guard_world({"barbarian": 3, "balloon": 1})
+    king = w.defenders[0]
+    assert (king.stats.name, king.stats.level, king.hp, king.stats.dps) == ("barbarian_king", 10, 2114.0, 139.0)
+    assert (king.x, king.y) == (22.0, 22.0) and king.defender        # at the middle of his hall
+    low = guard_world({}, troops=[["barbarian_king", 3]]).defenders[0]
+    assert (low.stats.level, low.hp) == (3, 1518.0 + 309.0)
+    with pytest.raises(ValueError, match="not a hero"):
+        guard_world({}, troops=["archer"])
+
+
+def test_defending_king_fights_what_comes_within_nine_tiles():
+    w = guard_world({"barbarian": 3, "balloon": 1})
+    king = w.defenders[0]
+    balloon = pin(spawn(w, "balloon", 22.0, 24.0))
+    far = pin(spawn(w, "barbarian", 22.0, 31.5))          # 9.5 from the middle of the hall
+    w.run(1.0)
+    assert king.foe is None and (king.x, king.y) == (22.0, 22.0)     # not air troops, not beyond 9 tiles
+    near = pin(spawn(w, "barbarian", 22.0, 29.0))         # 7 tiles
+    w.run(3.0)
+    assert king.foe is near and king.y == pytest.approx(28.0)        # 2 tiles per second
+    w.run(1.2)
+    assert king.y == pytest.approx(28.2) and near.hp == 45.0         # inside his range of 1; 1.2 s to the first hit
+    w.run(0.4)
+    assert not near.alive                                 # 139 x 1.2 = 166.8 a hit
+    w.run(3.6)
+    assert (king.x, king.y) == (22.0, 22.0) and far.alive and balloon.hp == balloon.stats.hp      # back at his hall
+
+
+def test_spells_on_a_defending_king():
+    w = guard_world({"lightning_spell": 1, "rage_spell": 1, "healing_spell": 1, "barbarian": 1})
+    king = w.defenders[0]
+    pin(spawn(w, "barbarian", 40.0, 5.0))
+    w.deploy("rage_spell", 22.0, 22.0)
+    w.run(0.5)
+    assert king.damage_mult == 1.0                        # the attacker's spells boost the attacker's troops only
+    w.deploy("lightning_spell", 22.0, 22.0)
+    w.run(2.0)
+    assert king.hp == 2114.0 - 150.0                      # lightning hurts him (level 1: 150)
+    w.deploy("healing_spell", 22.0, 22.0)
+    w.run(2.0)
+    assert king.hp == 2114.0 - 150.0
+
+
+def test_attackers_turn_on_the_king_when_he_hits_one():
+    w = guard_world({"barbarian": 6})
+    king = w.defenders[0]
+    barbs = [spawn(w, "barbarian", 21.0 + 0.4 * i, 26.5) for i in range(6)]
+    w.run(6.0)
+    assert sum(b.alive for b in barbs) < 6 and king.hp < king.stats.hp       # he kills, and they hit back (TGT-8)
+    assert all(b.foe is king or not b.alive or b.target is not None for b in barbs)
+
+
 # ------------------------------------------------------ layout blueprints
 
 def _plain(value, seen):
@@ -2277,7 +2650,7 @@ def _mutable_parts(value, out, seen):
         out[id(value)] = value
 
 
-@pytest.mark.parametrize("name", ["th3_turtle", "th5_compartment", "th6_corner"])
+@pytest.mark.parametrize("name", ["th3_turtle", "th5_compartment", "th6_corner", "th7_funnel"])
 def test_world_from_a_blueprint_is_the_same_world(name, monkeypatch):
     th = int(name[2])
     layout = load_layout(Path(__file__).resolve().parent.parent / "bases" / f"{name}.json")

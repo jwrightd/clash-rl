@@ -30,6 +30,7 @@ levels = [
   { hp = 2000, th = 4 },
   { hp = 2400, th = 5 },
   { hp = 2800, th = 6 },
+  { hp = 3300, th = 7 },
 ]
 
 # Level 2: the level table says town hall 1, but a note on the Town Hall page says that
@@ -51,6 +52,7 @@ levels = [
   { hp = 600, dps = 23, th = 4 },
   { hp = 660, dps = 30, th = 5 },
   { hp = 730, dps = 40, th = 6 },
+  { hp = 800, dps = 48, th = 7 },
 ]
 
 [archer_tower]
@@ -70,6 +72,7 @@ levels = [
   { hp = 540, dps = 30, th = 5 },
   { hp = 580, dps = 35, th = 5 },
   { hp = 630, dps = 42, th = 6 },
+  { hp = 690, dps = 48, th = 7 },
 ]
 
 [mortar]
@@ -86,6 +89,7 @@ levels = [
   { hp = 450, dps = 5, th = 4 },
   { hp = 500, dps = 6, th = 5 },
   { hp = 550, dps = 7, th = 6 },
+  { hp = 600, dps = 9, th = 7 },
 ]
 
 [air_defense]
@@ -102,6 +106,7 @@ levels = [
   { hp = 850, dps = 110, th = 4 },
   { hp = 900, dps = 140, th = 5 },
   { hp = 950, dps = 160, th = 6 },
+  { hp = 1000, dps = 190, th = 7 },
 ]
 
 [wizard_tower]
@@ -117,6 +122,7 @@ levels = [
   { hp = 620, dps = 11, th = 5 },
   { hp = 650, dps = 13, th = 5 },
   { hp = 680, dps = 16, th = 6 },
+  { hp = 730, dps = 20, th = 7 },
 ]
 
 # Does no damage: every `attack_speed` seconds it blows the air troops in a narrow
@@ -140,6 +146,27 @@ gust_arc = 10.0
 levels = [
   { hp = 750, push = 1.6, th = 6 },
   { hp = 800, push = 2.0, th = 6 },
+  { hp = 850, push = 2.4, th = 7 },
+]
+
+# DEF-12 [likely]: hidden, and then nothing can target or damage it, until an
+# attacking unit comes within trigger_radius of its center (the reference's
+# trigger_range). Its hits land at once (no entry under [projectiles]).
+[hidden_tesla]
+category = "defense"
+size = 2
+range = 7.0
+min_range = 0.0
+attack_speed = 0.6
+splash_radius = 0.0
+hits_ground = true
+hits_air = true
+hidden = true
+trigger_radius = 6.0
+levels = [
+  { hp = 600, dps = 34, th = 7 },
+  { hp = 630, dps = 40, th = 7 },
+  { hp = 660, dps = 48, th = 7 },
 ]
 
 [wall]
@@ -152,6 +179,7 @@ levels = [
   { hp = 800, th = 4 },
   { hp = 1200, th = 5 },
   { hp = 1800, th = 6 },
+  { hp = 2400, th = 7 },
 ]
 
 [gold_mine]
@@ -169,6 +197,7 @@ levels = [
   { hp = 660, th = 4 },
   { hp = 720, th = 5 },
   { hp = 780, th = 5 },
+  { hp = 860, th = 7 },
 ]
 
 [elixir_collector]
@@ -186,6 +215,35 @@ levels = [
   { hp = 660, th = 4 },
   { hp = 720, th = 5 },
   { hp = 780, th = 5 },
+  { hp = 860, th = 7 },
+]
+
+[dark_elixir_drill]
+category = "resource"
+size = 3
+resource_target = true
+levels = [
+  { hp = 800, th = 7 },
+  { hp = 860, th = 7 },
+  { hp = 920, th = 7 },
+]
+
+[dark_elixir_storage]
+category = "resource"
+size = 3
+resource_target = true
+lightning_immune = true
+levels = [
+  { hp = 2000, th = 7 },
+  { hp = 2200, th = 7 },
+]
+
+[dark_barracks]
+category = "other"
+size = 3
+levels = [
+  { hp = 500, th = 7 },
+  { hp = 550, th = 7 },
 ]
 
 [gold_storage]
@@ -204,6 +262,7 @@ levels = [
   { hp = 1500, th = 4 },
   { hp = 1700, th = 5 },
   { hp = 1900, th = 6 },
+  { hp = 2100, th = 7 },
 ]
 
 [elixir_storage]
@@ -222,6 +281,7 @@ levels = [
   { hp = 1500, th = 4 },
   { hp = 1700, th = 5 },
   { hp = 1900, th = 6 },
+  { hp = 2100, th = 7 },
 ]
 
 # Levels 2 and 3: marked "1*" in the level table, in the game files for town hall 1 but
@@ -238,6 +298,7 @@ levels = [
   { hp = 420, th = 4 },
   { hp = 500, th = 5 },
   { hp = 575, th = 6 },
+  { hp = 650, th = 7 },
 ]
 
 # capacity = troop housing space per camp
@@ -261,6 +322,7 @@ levels = [
   { hp = 550, th = 4 },
   { hp = 600, th = 5 },
   { hp = 650, th = 6 },
+  { hp = 700, th = 7 },
 ]
 
 # capacity = spell housing space
@@ -270,6 +332,7 @@ size = 3
 levels = [
   { hp = 425, capacity = 2, th = 5 },
   { hp = 470, capacity = 4, th = 6 },
+  { hp = 520, capacity = 6, th = 7 },
 ]
 
 # Counted as unlocked at town hall 3 (it can only be rebuilt earlier with bought elixir).
@@ -320,6 +383,7 @@ levels = [
   { damage = 20, th = 3 },
   { damage = 24, th = 3 },
   { damage = 29, th = 5 },
+  { damage = 35, th = 7 },
 ]
 
 # Ejects ONE troop: the one with the most housing space inside the trigger radius,
@@ -340,6 +404,7 @@ hits_ground = true
 hits_air = false
 levels = [
   { capacity = 10, damage = 0, th = 4 },
+  { capacity = 12, damage = 250, th = 7 },
 ]
 
 # A 2x2 trap. delay: the game data fuse of TRAP-3 [likely] (the wiki gives none).
@@ -354,6 +419,23 @@ hits_air = false
 levels = [
   { damage = 175, radius = 3.0, th = 6 },
   { damage = 200, radius = 3.5, th = 6 },
+]
+
+# TRAP-5 [likely]: set off only by an air unit of at least min_housing housing
+# space, chases that one unit and hits nothing else. delay: TRAP-3.
+# speed: UNVERIFIED, the reference has none ("then flies"); the air bomb's is used.
+[seeking_air_mine]
+category = "trap"
+size = 1
+trigger_radius = 4.0
+delay = 0.29
+speed = 2.5
+splash_radius = 0.0
+min_housing = 5
+hits_ground = false
+hits_air = true
+levels = [
+  { damage = 1500, th = 7 },
 ]
 
 # Rises and flies at the air troop that set it off, then explodes.
@@ -371,5 +453,6 @@ hits_air = true
 levels = [
   { damage = 100, th = 5 },
   { damage = 120, th = 5 },
+  { damage = 144, th = 7 },
 ]
 

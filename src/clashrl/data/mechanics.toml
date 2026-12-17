@@ -203,3 +203,19 @@ area = 3.0
 # A sweeper whose layout gives no facing points away from the middle of the base
 # (the mean of its buildings' centers), to the nearest of the eight directions.
 push_time = 0.0
+
+[hidden]
+# DEF-12 [likely]: a hidden building looks for attackers in its trigger radius
+# "about twice a second".
+reveal_interval = 0.5
+# [sim] Not in the reference: when a hidden building is all that is left standing
+# it shows itself, so an attack is not stuck with troops that have nothing to
+# aim at. A switch.
+reveal_when_alone = true
+# DEF-13 [unsure]: every hidden building shows itself once this share of the base
+# is destroyed (game data still has 50; believed removed around 2016). 0 = off.
+reveal_at_destruction = 0
+
+[rage]
+# SPELL-11 [likely]: troops with a favorite target get this share of the speed boost.
+favorite_speed_factor = 0.5
