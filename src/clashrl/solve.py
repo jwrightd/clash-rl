@@ -210,10 +210,46 @@ def default_levels(th_level: int, army: dict[str, int]) -> dict[str, int]:
     return {name: int(levels.get(name, 1)) for name in army}
 
 
+def gear_levels(army: dict[str, int], troop_level: Levels, th_level: int | None) -> dict[str, int]:
+    """The levels of the equipment the army's heroes carry: as written in a
+    `troop_level` dict under each piece's name, else the best the blacksmith
+    of `th_level` allows (what the env gives them)."""
+    out = {}
+    for name in army:
+        if not stats.is_hero(name):
+            continue
+        for piece in stats.equipment_names(name):
+            if isinstance(troop_level, dict) and piece in troop_level:
+                out[piece] = int(troop_level[piece])
+            elif th_level is not None:
+                out[piece] = int(stats.equipment_level_at_th(piece, th_level))
+    return out
+
+
+_TH_OF: dict[int, tuple[list, int | None]] = {}
+
+
+def _th_of(layout: list[Placement]) -> int | None:
+    """`th_level_of`, remembered for the layouts a search keeps using."""
+    hit = _TH_OF.get(id(layout))
+    if hit is not None and hit[0] is layout:
+        return hit[1]
+    if len(_TH_OF) > 256:
+        _TH_OF.clear()
+    th = th_level_of(layout)
+    _TH_OF[id(layout)] = (layout, th)
+    return th
+
+
 def new_world(layout: list[Placement], army: dict[str, int], troop_level: Levels,
               sim_seed: int) -> World:
+    """A world for one attack. Heroes carry the equipment the env gives them
+    at the layout's town hall unless `troop_level` names its levels."""
     army = {k: v for k, v in army.items() if v > 0}
-    return World(layout, army, unit_levels(army, troop_level), seed=sim_seed)
+    levels = unit_levels(army, troop_level)
+    if any(stats.is_hero(n) for n in army):
+        levels.update(gear_levels(army, troop_level, _th_of(layout)))
+    return World(layout, army, levels, seed=sim_seed)
 
 
 def _coord(v):
@@ -492,10 +528,13 @@ class PlanRecordingEnv(ClashAttackEnv):
 def _make_env(layout: list[Placement], army: dict[str, int], troop_level: Levels,
               sim_seed: int | None = None, **kwargs) -> PlanRecordingEnv:
     army = {k: v for k, v in army.items() if v > 0}
-    e = PlanRecordingEnv(th_level=th_level_of(layout) or 1, army=army, troop_level=1,
+    th = th_level_of(layout)
+    e = PlanRecordingEnv(th_level=th or 1, army=army, troop_level=1,
                          fixed_layout=layout, sim_seed=sim_seed, **kwargs)
-    # The same levels `new_world` uses, so env episodes and replays agree.
-    e.troop_levels = {**e.troop_levels, **unit_levels(army, troop_level)}
+    # Exactly the levels `new_world` uses, so env episodes and replays agree:
+    # nothing for the units the army does not bring (the troops a hero's
+    # ability summons then come at the town hall's level, as in `new_world`).
+    e.troop_levels = {**unit_levels(army, troop_level), **gear_levels(army, troop_level, th)}
     return e
 
 
@@ -918,6 +957,10 @@ def _outcome(w: World, cut: bool = False, track: tuple = ()) -> Outcome:
                    alive / housing if housing else 0.0, standing, cut, track)
 
 
+# Equipment levels past the top of the data: read as the top level.
+_TOP_GEAR = (1 << 10,) * 4
+
+
 class _Potential(dict):
     """Unit name -> (damage per second, one-off damage): generous upper
     bounds on what one unit can still take off the base's hit points. A unit
@@ -933,7 +976,7 @@ class _Potential(dict):
             if stats.is_spell(name):
                 self.boost = max(self.boost, stats.spell(name, level).damage_mult)
             elif stats.is_hero(name):
-                ab = stats.hero_ability(name, level)
+                ab = stats.hero_ability(name, level, gear=_TOP_GEAR)
                 self.boost = max(self.boost, ab.rage_mult, ab.summon_mult)
         for name, level in levels.items():
             self[name] = self._of(name, level)
@@ -963,8 +1006,8 @@ class _Potential(dict):
                 r, o = self[other]
                 extra += k * (r + o / ATTACK_DURATION)
         if st.hero:
-            st = stats.hero(name, level)             # at full strength
-            ab = stats.hero_ability(name, level)
+            st = stats.hero(name, level, gear=_TOP_GEAR)    # at full strength
+            ab = stats.hero_ability(name, level, gear=_TOP_GEAR)
             if ab.summons and ab.summoned:
                 extra += ab.summoned * self[ab.summons][0]
         area = 1.0 if st.splash_radius <= 0 else (2.0 if st.splash_radius < 1.0 else 4.0)
@@ -1444,6 +1487,17 @@ def _roles(army: dict[str, int], troop_level: Levels) -> dict[str, str]:
     return out
 
 
+def _threat(st) -> float:
+    """Damage per second a defense can put out against an army: an inferno
+    tower in single mode at half its top rate (it has to heat up), in multi
+    mode on all its targets at once."""
+    if getattr(st, "multi", False):
+        return st.dps * max(int(getattr(st, "max_targets", 1) or 1), 1)
+    if getattr(st, "ramp", False):
+        return 0.5 * float(getattr(st, "dps3", st.dps) or st.dps)
+    return st.dps
+
+
 def _spell_spots(world: World, army: dict[str, int], troop_level: Levels,
                  roles: dict[str, str]) -> dict[str, list[tuple[float, float, float]]]:
     """For each spell, the best few places to open with: defenses it can
@@ -1472,7 +1526,7 @@ def _spell_spots(world: World, army: dict[str, int], troop_level: Levels,
             st = b.stats
             if not st.is_defense or b.hidden or (sp.damage > 0 and st.lightning_immune):
                 continue
-            value = st.dps * (2.0 if st.splash_radius > 0 else 1.0)
+            value = _threat(st) * (2.0 if st.splash_radius > 0 else 1.0)
             if st.hits_air:
                 # Mostly air: what cannot shoot up does not matter at all.
                 value *= 1.0 + 4.0 * flies
@@ -1557,11 +1611,45 @@ def _openers(army: dict[str, int], troop_level: Levels, tiles: _Tiles, world: Wo
         return groups
 
     leaders = [n for n in of("tank") + of("air") + of("melee") + of("ranged") if army.get(n, 0)]
+    # Strikes first, so that an earthquake can go with them (below).
+    casts = sorted(of("spell"), key=lambda n: stats.spell(n, levels[n]).damage <= 0)
+    quakes = [n for n in casts if stats.spell(n, levels[n]).percent > 0]
+
+    def arrival(theta: float, x: float, y: float) -> int:
+        """Ticks until the main group, going in from `theta`, is close to
+        (x, y), fighting its way at about half its speed."""
+        lead = leaders[0]
+        ex, ey = tiles.entry(lead, theta)
+        pace = stats.troop(lead, levels[lead]).speed / 2.0
+        return int(10 * max(math.hypot(x - ex, y - ey) - 3.0, 0.0) / max(pace, 0.1))
 
     def spells(k: int, theta: float) -> list[Group]:
         out = []
-        for name in of("spell"):
+        quake_left = {n: army[n] for n in quakes}
+        dead: set = set()       # spots the strikes destroy
+        for name in casts:
             sp = stats.spell(name, levels[name])
+            timed = leaders and (sp.freeze > 0 or sp.max_dps > 0 or sp.capacity > 0)
+            if timed and sp.capacity > 0:
+                # A clone: on the main group soon after it goes in, while it
+                # is still together.
+                ex, ey = tiles.entry(leaders[0], theta)
+                cx, cy = tiles.center
+                for i in range(army[name]):
+                    f = 0.15 + 0.15 * i
+                    x, y = tiles.place(name, ex + f * (cx - ex), ey + f * (cy - ey))
+                    out.append(Group(name, 1, x, y, x, y, arrival(theta, x, y) + 20, 1))
+                continue
+            if timed:
+                # A freeze or a poison: on its target when the main group gets
+                # there (a castle's defenders only come out then).
+                where = [c for c in spots.get(name, ()) if c[:2] not in dead] or \
+                    spots.get(name) or [(*tiles.center, 0.0)]
+                for i in range(army[name]):
+                    x, y, _ = where[(k + i) % len(where)]
+                    when = arrival(theta, x, y) + (20 if sp.max_dps > 0 else 0)
+                    out.append(Group(name, 1, x, y, x, y, max(when, 0), 1))
+                continue
             if name in tiles.lasting and leaders:
                 # On the line from where the main group goes in to the middle
                 # of the base, when a group that fights its way gets there.
@@ -1578,15 +1666,30 @@ def _openers(army: dict[str, int], troop_level: Levels, tiles: _Tiles, world: Wo
                     out.append(Group(name, 1, x, y, x, y, when, 1))
                 continue
             where = spots.get(name) or [(*tiles.center, 0.0)]
-            left, j = army[name], k
+            if sp.damage <= 0:
+                where = [c for c in where if c[:2] not in dead] or where
+            left, j = (quake_left[name] if name in quake_left else army[name]), k
             while left > 0:
                 x, y, hp = where[j % len(where)]
                 need = left
                 if sp.damage > 0 and left * sp.damage >= hp:
                     need = max(1, math.ceil(hp / sp.damage))    # enough to destroy it
+                    for q in quakes:
+                        # An earthquake first takes a share of its hit points
+                        # off, if that saves at least one bolt.
+                        share = stats.spell(q, levels[q]).percent / 100.0
+                        fewer = max(1, math.ceil(hp * (1.0 - share) / sp.damage))
+                        if quake_left[q] > 0 and fewer < need:
+                            out.append(Group(q, 1, x, y, x, y, 0, 1))
+                            quake_left[q] -= 1
+                            need = fewer
+                            break
+                    dead.add((x, y))
                 out.append(Group(name, need, x, y, x, y, 0, 1))
                 left -= need
                 j += 1
+            if name in quake_left:
+                quake_left[name] = 0
         return out
 
     plans = []
@@ -2186,6 +2289,9 @@ def _troop_kind(u) -> str | None:
     if u.targets == "defenses":
         return "jumper" if u.jumps else "tank"
     if u.targets == "any":
+        if getattr(u, "burrows", False):
+            # Goes under walls and traps to anything: a miner.
+            return "burrower"
         return "ranged" if u.range >= 2.0 else "melee"
     return None
 
@@ -2226,6 +2332,9 @@ def army_candidates(th_level: int) -> list[tuple[str, dict[str, int]]]:
                striking spells to take out an air defense
     bombers    fliers that go for defenses, with cheap fliers to clean up
     jump       troops that go for defenses over the walls, with healing spells
+    burrow     troops that travel under walls and traps (miners, town hall
+               10 on), with healing spells and a poison for the castle
+    hybrid     the same with troops that jump the walls to defenses
     mixed      some of each
     """
     camp, room = stats.camp_capacity(th_level), stats.spell_capacity(th_level)
@@ -2299,7 +2408,7 @@ def army_candidates(th_level: int) -> list[tuple[str, dict[str, int]]]:
     tank, jumper, breaker = best("tank"), best("jumper"), best("breaker")
     ranged, shooter, melee = best("ranged"), cheap("ranged"), cheap("melee")
     air, flier, bomber, healer = best("air"), cheap("air"), best("bomber"), best("healer")
-    shield = best("air_tank")
+    shield, burrower = best("air_tank"), best("burrower")
     out: list[tuple[str, dict[str, int]]] = []
 
     def add(label: str, army: dict[str, int]) -> None:
@@ -2335,6 +2444,12 @@ def army_candidates(th_level: int) -> list[tuple[str, dict[str, int]]]:
     if jumper is not None:
         add("jump", {**pack([(jumper, 0.7), (ranged, 0.2), (shooter, 0.1)]),
                      **cast([("heal", None)]), **lords})
+    if burrower is not None:
+        # Under the walls and the traps, kept alive by healing spells; the
+        # poison for the castle's defenders.
+        add("burrow", {**pack([(burrower, 1.0)]), **cast([("heal", None), ("poison", 1)]), **lords})
+        add("hybrid", {**pack([(burrower, 0.65), (jumper, 0.35)]),
+                       **cast([("heal", None), ("poison", 1)]), **lords})
     add("mixed", {**pack([(tank, 0.2), (jumper, 0.2), (air, 0.3), (ranged, 0.2), (breaker, 0.05),
                           (melee, 0.05)]),
                   **cast([("boost", 1), ("heal", 1), ("strike", None)]), **lords})
@@ -2401,6 +2516,7 @@ class _Try:
     population: list = field(default_factory=list)
     screen: tuple | None = None       # `_rank` of its best plan over the screening scenarios
     changes: int = 0                  # army mutations away from a candidate
+    screens: int = 0                  # screenings so far
 
 
 def _better(a: tuple | None, b: tuple | None) -> bool:
@@ -2549,9 +2665,10 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
             and note in how many the best one holds up."""
             nonlocal searched
             on = tuned_on(tr, refine_seeds)
+            tr.screens += 1
             r = search(layout, tr.army, tr.levels, budget_s=budget, max_evals=max_evals,
-                       scenarios=on, seed=seed + 1, evaluator=ev, start_from=tr.population,
-                       n_random=0, openers=False, give_up=True)
+                       scenarios=on, seed=seed + 1 + 100 * (tr.screens - 1), evaluator=ev,
+                       start_from=tr.population, n_random=0, openers=False, give_up=True)
             searched += r.seconds
             held = sum(o.stars == 3 for o in r.outcomes) if r.outcomes else 0
             attempts.append({"method": "screen", "army": tr.label, "seconds": r.seconds,
@@ -2580,6 +2697,24 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
                     find(tr, min(budget_s / len(tries), max(0.5 * army_s / len(tries), 2.0)))
                     if tr.found_at is not None and refine_s > 0 and refine_seeds > 0:
                         screen(tr, look)
+                # A short screening says little where attacks are slow to
+                # simulate and seldom 3-star by a wide margin (town hall 10): a
+                # lucky plan can make a weak army look best. So the better
+                # half of the armies with a 3-star are tuned on, longer each
+                # round, until one is left or one holds up everywhere.
+                alive = [tr for tr in tries if tr.found_at is not None and tr.screen is not None]
+                more, halvings = look, 0
+                while len(alive) > 1 and (halvings < 1 if max_evals is not None else True):
+                    alive.sort(key=standing, reverse=True)
+                    if alive[0].screen[1] >= refine_seeds > alive[1].screen[1]:
+                        break
+                    alive = alive[:(len(alive) + 1) // 2]
+                    more *= 1.5
+                    if len(alive) < 2 or time.time() - t0 + len(alive) * more > budget_s:
+                        break
+                    halvings += 1
+                    for tr in alive:
+                        screen(tr, more)
                 best = max(tries, key=standing)
                 if best.found_at is None and budget_s - (time.time() - t0) > 1.0:
                     # No army has a 3-star yet: the most promising gets the rest.

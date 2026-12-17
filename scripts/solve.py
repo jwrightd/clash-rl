@@ -12,7 +12,7 @@
 The town hall level is read from the layout. Without --army the solver tries
 several armies that fill the camps and the spell factory of that town hall
 (the env's full army, and ones built around ground troops, fliers, hog
-riders and so on) and keeps the one whose plan holds up best; --army pins
+riders, miners and so on) and keeps the one whose plan holds up best; --army pins
 one. Troop levels default to the env's for the town hall.
 
 By default the solver sees everything the layout file says. --hidden-traps,
