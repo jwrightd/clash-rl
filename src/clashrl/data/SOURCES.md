@@ -636,7 +636,7 @@ Left as it was, flagged:
 
 ## Town hall 10
 
-Pages read (Fandom API, wikitext, one request a second, 2026-12-17):
+Pages (Fandom wikitext; dates of the reads in `reference/SOURCES.md`):
 `Inferno_Tower/Home_Village` 626612, `Miner` 627132, `Bowler` 627015,
 `Clone_Spell` 626423, `Bat_Spell` 626888, `Henchmen_Puppet/Henchmen` 625871.
 Every level row added for town hall 10 (buildings and traps up to `th = 10`,
@@ -720,7 +720,7 @@ Simplified or assumed:
 
 ## Town hall 11
 
-Pages read (Fandom API, wikitext, one request a second, 2026-12-17):
+Pages (Fandom wikitext; dates of the reads in `reference/SOURCES.md`):
 `Eagle_Artillery` 626348, `Tornado_Trap` 619079, `Crafting_Station` 627173,
 `Electro_Dragon` 627079, `Ice_Golem` 626687, `Grand_Warden` 626948,
 `Eternal_Tome` 621300, `Life_Gem` 626775, `Invisibility_Spell` 626507,
@@ -814,7 +814,7 @@ Simplified or assumed:
 
 ## Town hall 12
 
-Pages read (Fandom API, wikitext, one request a second, 2026-12-17):
+Pages (Fandom wikitext; dates of the reads in `reference/SOURCES.md`):
 `Town_Hall/Giga_Tesla` 626909, `Wall_Wrecker` 626732, `Battle_Blimp` 626725,
 `Stone_Slammer` 626731, `Siege_Machines` 623486, `Template:PreferredTarget`
 626985, `Yeti` 627046, `Headhunter` 627146, `Overgrowth_Spell` 626765,
