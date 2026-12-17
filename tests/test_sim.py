@@ -3230,7 +3230,9 @@ def test_x_bow_ground_and_air_mode_is_shorter():
 
 
 def test_baby_dragon_throws_a_tantrum_alone():
-    for friend, expect in ((False, [(1.1, 170.0), (1.8, 170.0), (2.5, 170.0), (3.2, 170.0), (3.9, 170.0)]),
+    # In a tantrum a hit every 2/3 s (6.67 ticks): the fraction of a tick
+    # carries over, so the hits land on 1.1, 1.8, 2.5, 3.1, 3.8.
+    for friend, expect in ((False, [(1.1, 170.0), (1.8, 170.0), (2.5, 170.0), (3.1, 170.0), (3.8, 170.0)]),
                            (True, [(1.1, 85.0), (2.1, 85.0), (3.1, 85.0)])):
         w = th9_world([Placement("cannon", 20, 20, 11)], {"baby_dragon": 1, "minion": 1},
                       {"baby_dragon": 2, "minion": 1})

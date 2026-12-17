@@ -578,3 +578,45 @@ Simplified or assumed:
 - The Hero Banner (where defending heroes stand) is not modeled: they stand at
   the hero hall.
 - Baby dragon tantrum: other attacking flyers only count, the defender's do not.
+
+## The air attack, checked (2026-12-17)
+
+The solver picks mass dragons with lightning spells at town halls 7 to 9.
+`reference/behavior_facts.toml` now checks the numbers that decide it (23
+facts, wiki pages `Dragon` 626977, `Air_Defense/Home_Village` 626597,
+`Lightning_Spell/Home_Village` 626764, `Seeking_Air_Mine` 626618, `Air_Bomb`
+626946, `Air_Sweeper` 626043, `Baby_Dragon/Home_Village` 627078, `Lava_Hound`
+627062): air defense shots to kill a dragon of the same town hall (12, 10, 10),
+dragon breaths to kill an air defense, dragon speed, lightning spells per air
+defense at each town hall (the wiki's own examples: four level 5 for a level 6;
+four level 4 and an earthquake), seeking air mines and air bombs on a dragon,
+sweeper push on a dragon, baby dragon tantrum next to a lava hound, the hound's
+target and pups. The stat values were already right (`scripts/check_reference.py`).
+
+One rule was wrong and is fixed:
+
+- **Attack periods that are not a whole number of ticks.** A dragon breathes
+  every 1.25 s, 12.5 ticks; the sim rounded every wait up to 13 ticks, so a
+  dragon hit 4 % too seldom (an air defense fell to its 5th breath at 6.6 s
+  instead of 6.25 s). The same held for the Archer Queen (0.75 s: 8 ticks),
+  the Minion Prince (0.85 s: 9 ticks) and the baby dragon's tantrum (2/3 s: 7
+  ticks). Now the part of a tick a hit waited past its time counts toward the
+  next one, as for the X-Bow: hits land on the tick their exact time falls in,
+  and the rate comes out right. A poisoned or slowed defending unit keeps the
+  old rounding. Every troop whose period is a whole number of ticks hits
+  exactly as before.
+
+Left as it was, flagged:
+
+- The air sweeper's gust arc (10 degrees, UNVERIFIED above). The fact
+  `air_sweeper_gust_takes_a_group` (informational) records that with the
+  page's 30 degrees a gust would push a group of three dragons 1.5 tiles apart
+  at 8 tiles, where the sim pushes one. Played out, it hardly matters: a plain
+  mass-dragon attack (every dragon on one edge, the lightning spells on the
+  nearest air defenses) on the 18 town hall 7 to 9 fixtures from all four
+  sides gives the same 3-stars with 30 degrees (TH7 15/24 against 14/24, TH8
+  and TH9 0/24 either way) and at most 1.5 points less destruction.
+- Dragon range 3 (UNVERIFIED above); a dragon's splash on a building is
+  centered on the footprint point nearest to it, so it reaches a wall piece
+  touching that side (the wiki says splash hits walls; the fact is
+  informational).

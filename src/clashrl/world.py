@@ -70,6 +70,18 @@ _NEVER = 1 << 60     # a tick that never comes
 _LONG_AGO = -(1 << 60)
 
 
+_FRACTIONS: dict[float, float] = {}
+
+
+def _fraction(seconds: float) -> float:
+    """An attack period in ticks if it is not a whole number of ticks, else 0."""
+    p = _FRACTIONS.get(seconds)
+    if p is None:
+        p = round(seconds / TICK, 6)
+        p = _FRACTIONS[seconds] = p if abs(p - round(p)) > 1e-6 else 0.0
+    return p
+
+
 def _empty_path_grid() -> tuple[list[int], list[float]]:
     """(terrain, blank distance list) of a map with nothing on it: free
     inside, a blocked border around."""
@@ -257,6 +269,9 @@ class Troop:
     chill_until: int = 0
     summon_tick: int = -1
     raised: list | None = None
+    # An attack period that is not a whole number of ticks (the dragon's
+    # 1.25 s): the tick, with its fraction, the next hit is due on.
+    due: float = -1.0
 
     def _ticks_played(self) -> int:
         if self.hp <= 0:
@@ -1219,6 +1234,21 @@ class World:
                                           _countdown(st.windup, True))
         return tables
 
+    def _next_fire(self, u: Troop, tick: int) -> int:
+        """The tick of a unit's next hit, after one on this tick. A period
+        that is not a whole number of ticks (the dragon's 12.5) is kept on
+        its exact schedule: the part of a tick a hit had to wait past its
+        time counts toward the next one, so a dragon breathes 8 times in
+        10 s, not 7.7 times."""
+        table = u.cooldowns
+        p = _fraction(table[0])        # a cooldown table starts at the period
+        if not p:
+            return tick + len(table) - 1
+        due = u.due
+        base = due if tick - 1 + 1e-6 < due <= tick + 1e-6 else tick
+        u.due = base + p
+        return max(tick + 1, math.ceil(u.due - 1e-6))
+
     def _tick_at(self, when: float) -> int:
         """The first tick, from the current one on, whose time has reached `when`."""
         k = self._tick
@@ -1601,6 +1631,7 @@ class World:
                 if st.windup > 0.0:
                     t.winding = True
                     fire = tick + len(t.windups) - 1
+                    t.due = tick + round(st.windup / TICK, 6)
                 else:
                     t.winding = False
                     fire = max(tick + 1, t.hit_tick + len(t.cooldowns) - 1)
@@ -1616,7 +1647,7 @@ class World:
             self._troop_attack(t, victim)
             t.winding = False
             t.hit_tick = tick
-            t.fire_tick = fire = tick + len(t.cooldowns) - 1
+            t.fire_tick = fire = self._next_fire(t, tick)
             if victim.hp > 0 and target.hp > 0:
                 t.wake = fire
             return
@@ -2011,13 +2042,16 @@ class World:
                 self._strike(d, foe)
                 d.winding = False
                 d.hit_tick = tick
-                wait = len(d.cooldowns) - 1
-                if d.slow_attack:
-                    # Poisoned: a lower attack rate (SPELL-7).
-                    wait = int(round(wait / (1.0 - d.slow_attack)))
-                if d.chill:
-                    wait = int(round(wait / (1.0 - d.chill)))    # a dark orb's slow
-                d.fire_tick = tick + wait
+                if d.slow_attack or d.chill:
+                    wait = len(d.cooldowns) - 1
+                    if d.slow_attack:
+                        # Poisoned: a lower attack rate (SPELL-7).
+                        wait = int(round(wait / (1.0 - d.slow_attack)))
+                    if d.chill:
+                        wait = int(round(wait / (1.0 - d.chill)))    # a dark orb's slow
+                    d.fire_tick = tick + wait
+                else:
+                    d.fire_tick = self._next_fire(d, tick)
                 self._alert(foe)
             return
         d.foe_close = False
@@ -2037,6 +2071,7 @@ class World:
         if u.stats.windup > 0.0:
             u.winding = True
             u.fire_tick = tick + len(u.windups) - 1
+            u.due = tick + round(u.stats.windup / TICK, 6)
         else:
             u.winding = False
             u.fire_tick = max(tick + 1, u.hit_tick + len(u.cooldowns) - 1)
@@ -2171,7 +2206,7 @@ class World:
                 self._strike(t, foe)
                 t.winding = False
                 t.hit_tick = tick
-                t.fire_tick = tick + len(t.cooldowns) - 1
+                t.fire_tick = self._next_fire(t, tick)
             return
         t.foe_close = False
         if not self._can_fight(t, foe, d2):
@@ -2360,7 +2395,7 @@ class World:
                 self._heal_pulse(t, patient, tick)
                 t.winding = False
                 t.hit_tick = tick
-                t.fire_tick = tick + len(t.cooldowns) - 1
+                t.fire_tick = self._next_fire(t, tick)
             return
         t.foe_close = False
         self._step_toward(t, patient.x, patient.y, (st.speed + t.speed_add) * TICK)
