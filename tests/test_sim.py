@@ -3370,7 +3370,7 @@ def test_hero_banners_post_the_defending_heroes():
     # Wiki Hero_Banner (626643): 2x2, one from TH7, two from TH9, three from
     # TH11; not targetable, no hit points, not counted; no deploying on it.
     from clashrl import layouts as L
-    assert [L.building_caps(th)["hero_banner"] for th in (6, 7, 8, 9, 10)] == [0, 1, 1, 2, 2]
+    assert [L.building_caps(th)["hero_banner"] for th in (6, 7, 8, 9, 10, 11)] == [0, 1, 1, 2, 2, 3]
     base = [Placement("town_hall", 2, 2, 9), Placement("hero_hall", 20, 20, 3), Placement("builder_hut", 40, 40)]
     w = World(base + [Placement("hero_banner", 10, 30)], {})
     # The first guard stands at the banner, the second (no banner left) at the hall.
