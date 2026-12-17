@@ -1,5 +1,6 @@
 from collections import Counter
 from dataclasses import replace
+import dataclasses
 from pathlib import Path
 
 import numpy as np
@@ -7,10 +8,11 @@ import pytest
 from gymnasium.utils.env_checker import check_env
 
 from clashrl import pathing, stats
-from clashrl.basegen import generate_base
-from clashrl.baselines import FunnelAgent, RandomAgent, run_episode
+from clashrl.basegen import generate_base, load_layout
+from clashrl.baselines import FunnelAgent, RandomAgent, run_episode, scripted_attack, world_digest
 from clashrl.env import (CHALLENGE_ARMIES, DEPLOY_TYPES, FULL_ARMIES, GRID_CHANNELS, HERO_TYPES,
                          ClashAttackEnv)
+import clashrl.world as world_module
 from clashrl.world import TICK, Troop, World, Placement
 
 
@@ -2237,6 +2239,87 @@ def test_funnel_agent_heals_a_hurt_army():
             sp = env.world.spells_cast[0]
             assert min(np.hypot(t.x - sp.x, t.y - sp.y) for t in env.world.troops) < 2.0
     assert cast_at is not None and cast_at > 1.0            # not before somebody was hurt
+
+
+# ------------------------------------------------------ layout blueprints
+
+def _plain(value, seen):
+    """A world attribute as plain data, to compare two worlds field by field."""
+    if isinstance(value, np.ndarray):
+        return value.tolist()
+    if isinstance(value, (list, tuple)):
+        return [_plain(v, seen) for v in value]
+    if isinstance(value, dict):
+        return {repr(k): _plain(v, seen) for k, v in value.items()}
+    if hasattr(value, "__dict__") and not isinstance(value, type):
+        if id(value) in seen:
+            return f"<{type(value).__name__} {getattr(value, 'id', '')}>"
+        seen.add(id(value))
+        return {k: _plain(v, seen) for k, v in vars(value).items() if k not in ("rng", "_rnd", "mechanics")}
+    return value
+
+
+def _mutable_parts(value, out, seen):
+    """Every list, dict, array and object reachable from a world."""
+    if isinstance(value, (str, int, float, bool, type(None), type)) or id(value) in seen:
+        return
+    seen.add(id(value))
+    if isinstance(value, (list, tuple)):
+        for v in value:
+            _mutable_parts(v, out, seen)
+    elif isinstance(value, dict):
+        for v in value.values():
+            _mutable_parts(v, out, seen)
+    elif hasattr(value, "__dict__") and not dataclasses.is_dataclass(value) or isinstance(value, (world_module.Building, world_module.Trap)):
+        for v in vars(value).values():
+            _mutable_parts(v, out, seen)
+    if isinstance(value, (list, dict, np.ndarray, World, world_module.Building, world_module.Trap)):
+        out[id(value)] = value
+
+
+@pytest.mark.parametrize("name", ["th3_turtle", "th5_compartment", "th6_corner"])
+def test_world_from_a_blueprint_is_the_same_world(name, monkeypatch):
+    th = int(name[2])
+    layout = load_layout(Path(__file__).resolve().parent.parent / "bases" / f"{name}.json")
+    layout[next(i for i, p in enumerate(layout) if p.name == "clan_castle")].troops = ["archer", ["barbarian", 2]]
+    army = FULL_ARMIES[th]
+    monkeypatch.setattr(world_module, "BLUEPRINTS", 0)
+    slow = World(layout, army, seed=5)
+    monkeypatch.setattr(world_module, "BLUEPRINTS", 4)
+    world_module._BLUEPRINT_CACHE.clear()
+    first, second = World(layout, army, seed=1), World(layout, army, seed=2)     # seen, kept
+    assert isinstance(next(iter(world_module._BLUEPRINT_CACHE.values())), world_module._Blueprint)
+    fast = World(layout, army, seed=5)
+    other = World(layout, army, seed=5)
+    assert _plain(fast, set()) == _plain(slow, set())
+    # Two worlds from one blueprint share nothing that a battle writes to: only
+    # the cell lists and the two grids that are never written after the setup.
+    a, b = {}, {}
+    _mutable_parts(fast, a, set())
+    _mutable_parts(other, b, set())
+    shared = [a[k] for k in a.keys() & b.keys()]
+    allowed = {id(fast._occ), id(fast._cell_occ)} | {id(x.cells) for x in fast.buildings}
+    assert all(id(v) in allowed for v in shared), [type(v) for v in shared if id(v) not in allowed][:5]
+    # A battle on one of them leaves the next world on the layout untouched.
+    played = [scripted_attack(layout, army, th, "line", 3) for _ in range(2)]
+    monkeypatch.setattr(world_module, "BLUEPRINTS", 0)
+    assert world_digest(played[0]) == world_digest(played[1]) == world_digest(scripted_attack(layout, army, th, "line", 3))
+
+
+def test_blueprints_follow_the_layout_not_the_list():
+    world_module._BLUEPRINT_CACHE.clear()
+    layout = [Placement("town_hall", 20, 20, 3), Placement("cannon", 26, 20, 1), Placement("wall", 30, 30)]
+    for _ in range(3):
+        assert World(layout, {}).buildings[1].stats.level == 1
+    layout[1] = Placement("cannon", 26, 20, 4)                  # same list, changed in place
+    layout[2].x = 31
+    w = World(layout, {})
+    assert w.buildings[1].stats.level == 4 and w.buildings[2].x == 31 and w.occupant[30, 30] == -1
+    assert len(world_module._BLUEPRINT_CACHE) == 2
+    # The cache is bounded.
+    for k in range(world_module.BLUEPRINTS + 5):
+        World([Placement("town_hall", 10 + k, 10, 1)], {})
+    assert len(world_module._BLUEPRINT_CACHE) == world_module.BLUEPRINTS
 
 
 # ------------------------------------------------- speed work changes nothing

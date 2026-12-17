@@ -94,6 +94,31 @@ def main() -> None:
               f"{1e3 * dt / args.env_episodes:>11.1f}")
     print("(the whole step includes the simulator ticks it plays; the last step of an episode plays the attack out)")
 
+    print()
+    print("a new World on a layout (ms): placing every building, and copying the layout's blueprint")
+    print(f"{'TH':>2} {'placements':>11} {'slow':>7} {'blueprint':>10}")
+    from clashrl import stats, world
+    for th in args.th:
+        layout = load_layout(sorted(BASES.glob(f"th{th}_*.json"))[0])
+        army = FULL_ARMIES[th]
+        levels = {n: max(1, stats.max_level_at_th("spell" if stats.is_spell(n) else "troop", n, th)) for n in army}
+        took = []
+        keep = world.BLUEPRINTS
+        for size in (0, keep):
+            world.BLUEPRINTS = size
+            world._BLUEPRINT_CACHE.clear()
+            for seed in range(3):
+                world.World(layout, army, levels, seed=seed)
+            best = float("inf")
+            for _ in range(max(args.repeat, 3)):
+                t0 = time.perf_counter()
+                for seed in range(100):
+                    world.World(layout, army, levels, seed=seed)
+                best = min(best, (time.perf_counter() - t0) / 100)
+            took.append(1e3 * best)
+        world.BLUEPRINTS = keep
+        print(f"{th:>2} {len(layout):>11} {took[0]:>7.3f} {took[1]:>10.3f}")
+
     if args.digest:
         Path(args.digest).write_text(json.dumps(digests, indent=1))
         print(f"\nwrote {len(digests)} digests to {args.digest}")

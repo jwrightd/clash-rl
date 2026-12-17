@@ -24,6 +24,7 @@ in data/SOURCES.md.
 from __future__ import annotations
 
 import math
+import operator
 import random
 from dataclasses import dataclass
 
@@ -356,6 +357,64 @@ class AttackResult:
     troops_lost: int
 
 
+# How many layouts keep a blueprint (0 = build every world the slow way).
+BLUEPRINTS = 16
+_BLUEPRINT_CACHE: dict = {}      # layout key -> None (seen once) or its _Blueprint
+_PLACEMENT_KEY = operator.attrgetter("name", "x", "y", "level", "facing", "troops")
+
+
+def _layout_key(layout) -> tuple | None:
+    """What a layout says, as a dictionary key (None: build it the slow way)."""
+    try:
+        key = tuple(map(_PLACEMENT_KEY, layout))
+        hash(key)
+    except TypeError:
+        # A clan castle's troops are a list: spell them out.
+        key = tuple((p.name, p.x, p.y, p.level, p.facing, repr(p.troops)) for p in layout)
+    except AttributeError:
+        return None                     # not Placements
+    return key
+
+
+class _Blueprint:
+    """The part of a new World that depends on the layout alone, kept so the
+    next World on the same layout copies it instead of working it out again
+    (placing 150 buildings one by one is most of the cost of a World). Taken
+    from a World right after its setup. Everything in it is either copied for
+    each new World or never written to after the setup."""
+
+    def __init__(self, w: "World"):
+        self.mechanics = w.mechanics
+        self.occupant = w.occupant.copy()
+        self.terrain = w.terrain.copy()
+        self.no_deploy = w.no_deploy.copy()
+        self.buildings = []
+        for b in w.buildings:
+            model = object.__new__(Building)
+            model.__dict__.update(b.__dict__)
+            model.watchers = []
+            model.garrison = list(b.garrison)
+            model.__dict__.pop("pools", None)     # a defense's pools belong to its World
+            self.buildings.append(model)
+        self.traps = []
+        for t in w.traps:
+            model = object.__new__(Trap)
+            model.__dict__.update(t.__dict__)
+            self.traps.append(model)
+        self.occ = w._occ
+        self.cell_occ = w._cell_occ
+        self.terr = w._terr[:]
+        self.blank = w._blank[:]
+        self.ground_traps = self._cells(w._ground_trap_grid)
+        self.air_traps = self._cells(w._air_trap_grid)
+
+    @staticmethod
+    def _cells(grid: list | None) -> list | None:
+        if grid is None:
+            return None
+        return [(i, tuple(t.id for t in cell)) for i, cell in enumerate(grid) if cell is not None]
+
+
 class World:
     def __init__(
         self,
@@ -418,42 +477,61 @@ class World:
         self._hand = sum(n for name, n in army.items() if self._keeps_going(name))
         self._fighters = 0      # live troops that do damage
 
-        # Per-tile grids.
-        self.occupant = np.full((MAP_SIZE, MAP_SIZE), -1, dtype=np.int32)
-        self.terrain = np.full((MAP_SIZE, MAP_SIZE), pathing.FREE, dtype=np.int8)
-        # How many live buildings forbid deploying on each tile (the red zone).
-        self.no_deploy = np.zeros((MAP_SIZE, MAP_SIZE), dtype=np.int32)
+        # Everything below that depends on the layout alone is worked out once
+        # per layout and copied for the next world built on it (`_Blueprint`).
+        n = _CS * _CS
+        key = _layout_key(layout) if BLUEPRINTS > 0 else None
+        blueprint = _BLUEPRINT_CACHE.get(key) if key is not None else None
+        if isinstance(blueprint, _Blueprint) and blueprint.mechanics is m:
+            self._restore(blueprint)
+            fresh = False
+        else:
+            fresh = True
+            # Per-tile grids.
+            self.occupant = np.full((MAP_SIZE, MAP_SIZE), -1, dtype=np.int32)
+            self.terrain = np.full((MAP_SIZE, MAP_SIZE), pathing.FREE, dtype=np.int8)
+            # How many live buildings forbid deploying on each tile (the red zone).
+            self.no_deploy = np.zeros((MAP_SIZE, MAP_SIZE), dtype=np.int32)
 
-        for p in layout:
-            if not stats.building(p.name, p.level).is_trap:
-                self._add_building(p)
-        for p in layout:
-            if stats.building(p.name, p.level).is_trap:
-                self._add_trap(p)
+            for p in layout:
+                if not stats.building(p.name, p.level).is_trap:
+                    self._add_building(p)
+            for p in layout:
+                if stats.building(p.name, p.level).is_trap:
+                    self._add_trap(p)
+            # A sweeper whose layout does not say where it points: away from the
+            # middle of the base, to the nearest of the eight directions.
+            sweepers = [b for b in self.buildings if b.sweeper and not b.aimed]
+            if sweepers:
+                solid = [b for b in self.buildings if not b.is_wall]
+                mx = sum(b.cx for b in solid) / len(solid)
+                my = sum(b.cy for b in solid) / len(solid)
+                for b in sweepers:
+                    b.facing = (round(math.atan2(b.cy - my, b.cx - mx) / (math.pi / 4)) % 8) * (math.pi / 4)
+
+            # Flat padded mirror of the occupant grid for the hot loops.
+            occ = np.full((MAP_SIZE + 2, MAP_SIZE + 2), -1, dtype=np.int32)
+            occ[1:-1, 1:-1] = self.occupant
+            self._occ: list[int] = occ.ravel().tolist()
+            # The path grid (see pathing.py): what is in each cell, which
+            # building, and the blank distance list of a new field.
+            self._terr: list[int] = _TERR0[:]
+            self._cell_occ: list[int] = [-1] * n
+            self._blank: list[float] = _BLANK0[:]
+            for b in self.buildings:
+                b.cells = self._solid_cells(b)
+                kind = pathing.WALL if b.is_wall else pathing.BLOCKED
+                for i in b.cells:
+                    self._cell_occ[i] = b.id
+                    self._terr[i] = kind
+                    if kind == pathing.BLOCKED:
+                        self._blank[i] = pathing.NO_ENTRY
         if attacker_th is None:
             attacker_th = next((b.stats.level for b in self.buildings
                                 if b.stats.category == "town_hall"), None)
         self.attacker_th = attacker_th
-        # A sweeper whose layout does not say where it points: away from the
-        # middle of the base, to the nearest of the eight directions.
-        sweepers = [b for b in self.buildings if b.sweeper and not b.aimed]
-        if sweepers:
-            solid = [b for b in self.buildings if not b.is_wall]
-            mx = sum(b.cx for b in solid) / len(solid)
-            my = sum(b.cy for b in solid) / len(solid)
-            for b in sweepers:
-                b.facing = (round(math.atan2(b.cy - my, b.cx - mx) / (math.pi / 4)) % 8) * (math.pi / 4)
         self._castles = [b for b in self.buildings if b.garrison]   # with troops still inside
 
-        # Flat padded mirror of the occupant grid for the hot loops.
-        occ = np.full((MAP_SIZE + 2, MAP_SIZE + 2), -1, dtype=np.int32)
-        occ[1:-1, 1:-1] = self.occupant
-        self._occ: list[int] = occ.ravel().tolist()
-        # The path grid (see pathing.py): what is in each cell, which building,
-        # what crossing it costs, and the blank distance list of a new field.
-        n = _CS * _CS
-        self._terr: list[int] = _TERR0[:]
-        self._cell_occ: list[int] = [-1] * n
         # Wall costs, one list per multiplier in use (PATH-2: wall breakers pay
         # half). `_cost_class` maps a troop name to the index of its list.
         mults = [1.0]
@@ -467,21 +545,13 @@ class World:
         self._wall_mults = mults
         self._extras: list[list[float]] = [[0.0] * n for _ in mults]
         self._extra = self._extras[0]
-        self._blank: list[float] = _BLANK0[:]
         self._selected: list[Building] = []   # wall pieces with a running selection
+        # The random part of a wall piece's cost is drawn per battle, in the
+        # order the pieces were built.
+        uniform, noise = self._rnd.uniform, m.wall_cost_random
         for b in self.buildings:
-            b.cells = self._solid_cells(b)
-            wall = b.is_wall
-            if wall:
-                b.cost_noise = self._rnd.uniform(0.0, m.wall_cost_random)
-            for i in b.cells:
-                self._cell_occ[i] = b.id
-                if wall:
-                    self._terr[i] = pathing.WALL
-                else:
-                    self._terr[i] = pathing.BLOCKED
-                    self._blank[i] = pathing.NO_ENTRY
-            if wall:
+            if b.is_wall:
+                b.cost_noise = uniform(0.0, noise)
                 self._set_wall_cost(b)
 
         # Live units, kept as lists so nothing has to skip the dead.
@@ -502,8 +572,12 @@ class World:
             b.min_reach2 = b.stats.min_range ** 2
 
         # Tile -> armed traps whose trigger circle touches that tile.
-        self._ground_trap_grid = self._build_trap_grid(False)
-        self._air_trap_grid = self._build_trap_grid(True)
+        if fresh:
+            self._ground_trap_grid = self._build_trap_grid(False)
+            self._air_trap_grid = self._build_trap_grid(True)
+        else:
+            self._ground_trap_grid = self._trap_grid(blueprint.ground_traps)
+            self._air_trap_grid = self._trap_grid(blueprint.air_traps)
         self._active_traps: list[Trap] = []
 
         self.total_scored = len(self._scored)
@@ -516,6 +590,48 @@ class World:
         self._fields: dict[int, pathing.Field] = {}
         self._path_log: list[tuple[int, list[int]]] = []
         self._terrain_version = 0   # counts destroyed walls
+        if fresh and key is not None:
+            # Seen once: remember the layout. Seen twice: keep its blueprint.
+            if key in _BLUEPRINT_CACHE:
+                _BLUEPRINT_CACHE[key] = _Blueprint(self)
+            else:
+                while len(_BLUEPRINT_CACHE) >= BLUEPRINTS:
+                    del _BLUEPRINT_CACHE[next(iter(_BLUEPRINT_CACHE))]
+                _BLUEPRINT_CACHE[key] = None
+
+    def _restore(self, bp: _Blueprint) -> None:
+        """Set up the map from a blueprint: the same state the slow way
+        through the layout leaves, on fresh objects."""
+        self.occupant = bp.occupant.copy()
+        self.terrain = bp.terrain.copy()
+        self.no_deploy = bp.no_deploy.copy()
+        make = object.__new__
+        buildings = self.buildings
+        for model in bp.buildings:
+            b = make(Building)
+            b.__dict__.update(model.__dict__)
+            b.watchers = []
+            b.garrison = list(model.garrison)
+            buildings.append(b)
+        traps = self.traps
+        for model in bp.traps:
+            t = make(Trap)
+            t.__dict__.update(model.__dict__)
+            traps.append(t)
+        self._occ = bp.occ              # never written after the setup: shared
+        self._cell_occ = bp.cell_occ    # the same
+        self._terr = bp.terr[:]
+        self._blank = bp.blank[:]
+
+    def _trap_grid(self, cells: list | None) -> list | None:
+        """A trap grid (see _build_trap_grid) from a blueprint's (tile, trap ids)."""
+        if cells is None:
+            return None
+        grid: list = [None] * (_TS * _TS)
+        traps = self.traps
+        for i, ids in cells:
+            grid[i] = [traps[k] for k in ids]
+        return grid
 
     # ------------------------------------------------------------------ setup
 
