@@ -2489,6 +2489,20 @@ def army_candidates(th_level: int) -> list[tuple[str, dict[str, int]]]:
                10 on), with healing spells and a poison for the castle
     hybrid     the same with troops that jump the walls to defenses
     mixed      some of each
+
+    From town hall 10 on also:
+
+    lavaloon   flying shields (lava hounds), balloons and cheap fliers
+    queen      queen charge: the queen with four healers, then miners and
+               hog riders
+    bowitch    big tanks, witches and bowlers
+    edrag, edrag_loon  the heaviest flier when it is not the best for its
+               space (the electro dragon, town hall 11), alone or with
+               balloons
+
+    Every army brings as many heroes as the hero hall has slots for; a hero
+    who supports the others (the Grand Warden) always comes, flying with an
+    army of fliers (`default_hero_modes`).
     """
     camp, room = stats.camp_capacity(th_level), stats.spell_capacity(th_level)
     troops, spells, heroes = _units_at(th_level)
@@ -2627,6 +2641,18 @@ def army_candidates(th_level: int) -> list[tuple[str, dict[str, int]]]:
                                   (jumper, 0.25), (shooter, 0.0)]),
                           **cast([("boost", 1), ("heal", None), ("poison", 1)]),
                           **lords_for(first=(queen,))})
+        ranged_ = kinds.get("ranged", [])
+        summoner = max((u for u in ranged_ if u.summon), key=worth, default=None)
+        bouncer = max((u for u in ranged_ if u.splash_radius > 0 and not u.summon and u.housing >= 6),
+                      key=lambda u: u.hp, default=None)
+        big = max(kinds.get("tank", []), key=lambda u: u.hp, default=None)
+        if summoner is not None and bouncer is not None and big is not None:
+            # Bowler-witch: big tanks in front, witches raising skeletons and
+            # bowlers behind them; rage, a freeze and a poison for the core.
+            add("bowitch", {**pack([(big, 2 * big.housing / camp), (summoner, 0.3), (bouncer, 0.4),
+                                    (breaker, 0.04), one(healer)]),
+                            **cast([("boost", 2), ("freeze", 1), ("poison", 1), ("heal", None)]),
+                            **lords})
         heavy = max(kinds.get("air", []), key=lambda u: u.hp, default=None)
         if heavy is not None and heavy is not air:
             # A heavier flier than the best one by strength for its space

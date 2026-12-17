@@ -945,7 +945,7 @@ def test_the_grand_warden_flies_with_an_air_army_and_the_plan_says_so():
 
 def test_town_hall_11_armies_bring_the_warden_and_keep_to_the_rules():
     cands = dict(S.army_candidates(11))
-    assert {"edrag", "edrag_loon", "lavaloon", "queen"} <= set(cands)
+    assert {"edrag", "edrag_loon", "lavaloon", "queen", "bowitch"} <= set(cands)
     for label, army in cands.items():
         assert stats.army_problems(army, 11) == [], label
         assert army.get("grand_warden") == 1, label
@@ -953,7 +953,7 @@ def test_town_hall_11_armies_bring_the_warden_and_keep_to_the_rules():
     assert cands["edrag"]["electro_dragon"] * 30 >= 0.75 * stats.camp_capacity(11)
     assert cands["queen"]["archer_queen"] == 1 and cands["queen"]["healer"] == 4
     # Town halls 1-9 keep the armies they had.
-    assert all(not {"edrag", "lavaloon", "queen"} & set(dict(S.army_candidates(th)))
+    assert all(not {"edrag", "lavaloon", "queen", "bowitch"} & set(dict(S.army_candidates(th)))
                for th in range(1, 10))
     rng = np.random.default_rng(0)
     for _ in range(40):
