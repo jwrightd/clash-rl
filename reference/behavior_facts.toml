@@ -1954,3 +1954,148 @@ args = { defense = "cannon", distance = 8.0 }
 expect = 0.0
 tolerance = 0.0
 status = "check"
+
+# ------------------------------------------------------------ town hall 12
+
+[[fact]]
+id = "giga_tesla_asleep_at_50_percent"
+th = 12
+claim = "The Giga Tesla stays inside the town hall while the town hall is untouched and less than 51 % of the base is destroyed."
+source = "wiki Town_Hall/Giga_Tesla (revision 626909, 2026-11-28): it activates when the Town Hall is damaged or 51% of the village is destroyed"
+scenario = "town_hall_weapon_awake"
+args = { destroyed = 50, total = 100 }
+expect = 0.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "giga_tesla_wakes_at_51_percent"
+th = 12
+claim = "Once 51 % of the base is destroyed the Giga Tesla wakes even if the town hall was never hit."
+source = "wiki Town_Hall/Giga_Tesla (revision 626909): activation at 51% destruction"
+scenario = "town_hall_weapon_awake"
+args = { destroyed = 51, total = 100 }
+expect = 1.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "giga_tesla_hits_four_targets"
+th = 12
+claim = "The Giga Tesla hits up to 4 units at once."
+source = "wiki Town_Hall/Giga_Tesla (revision 626909); reference/stats/buildings.json town_hall.weapon.giga_tesla max_targets 4"
+scenario = "town_hall_weapon_targets"
+args = { units = 6, seconds = 3.0 }
+expect = 4.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "giga_tesla_blast_hits_air"
+th = 12
+claim = "When the town hall falls the Giga Tesla blows up: 500 damage to units within 4 tiles, air units too."
+source = "wiki Town_Hall/Giga_Tesla (revision 626909): death damage 500, radius 4; the page says the blast takes out balloons"
+scenario = "town_hall_weapon_blast"
+args = { troop = "dragon", distance = 3.0 }
+expect = 500.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "giga_tesla_blast_radius"
+th = 12
+claim = "A unit 5 tiles from the town hall's center is outside the 4 tile blast."
+source = "wiki Town_Hall/Giga_Tesla (revision 626909): death damage radius 4"
+scenario = "town_hall_weapon_blast"
+args = { troop = "golem", distance = 5.0 }
+expect = 0.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "yeti_first_yetimite_at_1200"
+th = 12
+claim = "A yeti lets out his first yetimite after taking 1,200 damage."
+source = "wiki Yeti (revision 627046, 2026-12-08): 'After taking 1,200 damage, and every 600 damage thereafter, a Yeti spawns a Yetimite'"
+scenario = "yetimites_out"
+args = { damage = 1200.0 }
+expect = 1.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "yeti_yetimite_every_600"
+th = 12
+claim = "After 2,999 damage a yeti has let out three yetimites (at 1,200, 1,800 and 2,400)."
+source = "wiki Yeti (revision 627046): one per 600 damage after the first; one hit past several thresholds lets out one for each"
+scenario = "yetimites_out"
+args = { damage = 2999.0, level = 2 }
+expect = 3.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "yeti_releases_the_rest_on_death"
+th = 12
+claim = "A level 1 yeti that dies has let out all 8 of his yetimites."
+source = "wiki Yeti (revision 627046): 'Once destroyed, a Yeti releases any remaining Yetimites'; reference yetimites 8 at level 1"
+scenario = "yetimites_out"
+args = { damage = 1000000.0 }
+expect = 8.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "headhunter_four_times_on_heroes"
+th = 12
+claim = "A headhunter does 4 times her damage to a hero."
+source = "wiki Headhunter (revision 627146, 2026-12-15): preferred target 'Heroes (x4 Damage)'"
+scenario = "headhunter_hero_factor"
+args = {}
+expect = 4.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "overgrown_building_takes_no_damage"
+th = 12
+claim = "A building inside an overgrowth spell takes no damage, spell damage included."
+source = "wiki Overgrowth_Spell (revision 626765, 2026-11-25): 'cannot be harmed by any form of damage, including spell damage'"
+scenario = "overgrown_damage"
+args = { target = "cannon" }
+expect = 0.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "overgrowth_leaves_walls"
+th = 12
+claim = "Walls are not affected by the overgrowth spell: a lightning bolt still damages a wall inside it."
+source = "wiki Overgrowth_Spell (revision 626765): 'The spell has no effect on Walls and Traps'; level 5 lightning damage 270 (reference spells.json)"
+scenario = "overgrown_damage"
+args = { target = "wall" }
+expect = 270.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "wall_wrecker_ten_times_on_walls"
+th = 12
+claim = "A wall wrecker does 10 times its damage to walls."
+source = "wiki Wall_Wrecker (revision 626732): preferred target 'Walls (Damage x10)'; reference siege_machines.json walls_damage_mult 10"
+scenario = "siege_wall_factor"
+args = {}
+expect = 10.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "spring_trap_halves_on_siege_machines"
+th = 12
+claim = "A spring trap does not throw a siege machine; it takes half the trap's damage (300 from a level 7 trap's 600)."
+source = "wiki Spring_Trap/Home_Village (revision 626914): heroes, pets and siege machines take half damage instead of being launched"
+scenario = "siege_spring_damage"
+args = { level = 7 }
+expect = 300.0
+tolerance = 0.0
+status = "check"

@@ -3906,6 +3906,265 @@ def test_env_and_generator_at_town_hall_11():
     assert world_digest(w1) == world_digest(w2)
 
 
+# ------------------------------------------------------------- town hall 12
+
+def th12_world(extra, army, levels=None, hall=(2, 2), **kw):
+    """A town hall 12 base: the town hall (with its Giga Tesla) and a
+    builder hut out of the way, plus `extra`."""
+    return World([Placement("town_hall", hall[0], hall[1], 12), Placement("builder_hut", 40, 40), *extra],
+                 army, levels or {}, seed=0, **kw)
+
+
+def test_town_hall_12_data():
+    assert 12 in stats.th_levels()
+    counts, traps = stats.building_counts(12), stats.trap_counts(12)
+    assert [counts[n] for n in ("cannon", "archer_tower", "hidden_tesla", "inferno_tower", "x_bow", "workshop",
+                                "wall")] == [7, 8, 5, 3, 4, 1, 300]
+    assert [traps[n] for n in ("spring_trap", "air_bomb", "giant_bomb", "seeking_air_mine")] == [8, 6, 6, 6]
+    assert (stats.camp_capacity(12), stats.spell_capacity(12), stats.hero_slots(12)) == (280, 11, 3)
+    assert (stats.siege_capacity(11), stats.siege_capacity(12), stats.castle_capacity(12)) == (0, 1, 40)
+    assert [stats.troop_level_at_th(n, 12) for n in ("yeti", "headhunter", "wall_wrecker", "battle_blimp",
+                                                      "stone_slammer", "overgrowth_spell", "barbarian_king",
+                                                      "grand_warden")] == [2, 2, 3, 3, 3, 2, 65, 40]
+    assert [stats.troop_level_at_th(n, 11) for n in ("yeti", "headhunter", "wall_wrecker", "overgrowth_spell")] == \
+        [0, 0, 0, 0]
+    hall = stats.building("town_hall", 12)
+    assert (hall.hp, hall.dps, hall.damage_per_hit, hall.range, hall.max_targets, hall.multi) == \
+        (7500.0, 140.0, 70.0, 10.0, 4, True)
+    assert (hall.death_damage, hall.death_radius, hall.death_air, hall.wake_at) == (500.0, 4.0, True, 51)
+    assert not stats.building("town_hall", 11).multi and stats.building("town_hall", 11).dps == 0.0
+    # Siege machines take no camp space; one at most.
+    for army in (FULL_ARMIES[12], CHALLENGE_ARMIES[12]):
+        assert stats.army_problems(army, 12) == []
+    assert stats.army_housing(FULL_ARMIES[12]) == (280, 11)
+    assert stats.army_problems({"wall_wrecker": 1, "battle_blimp": 1}, 12) == \
+        ["2 siege machines, the clan castle holds 1"]
+    ww, bb, ss = (stats.troop(n, 3) for n in ("wall_wrecker", "battle_blimp", "stone_slammer"))
+    assert (ww.hp, ww.damage_per_hit, ww.wall_damage_mult, ww.speed) == (6500.0, 455.0, 10.0, 1.5)
+    assert (bb.hp, bb.damage_per_hit, bb.death_damage, bb.flying, bb.speed) == (4000.0, 270.0, 900.0, True, 2.25)
+    assert (ss.damage_per_hit, ss.slam_min, ss.slam_max, ss.slam_wall_mult) == (1500.0, 200.0, 400.0, 25.0)
+    assert stats.troop("headhunter", 1).speed == 3.0      # game files (300), not her page's 32
+
+
+def test_giga_tesla_sleeps_until_the_town_hall_is_hit():
+    w = th12_world([], {"golem": 5}, {"golem": 9}, hall=(20, 20))
+    hall = w._hall
+    golems = [pin(spawn(w, "golem", 22.0, 26.0 + k)) for k in range(5)]    # 4, 5, .. 8 tiles from its center
+    for _ in range(30):
+        w.step()
+    assert not hall.awake and hall not in w._defenses and all(g.hp == g.stats.hp for g in golems)
+    w._damage_building(hall, 1.0)
+    assert hall.awake and hall in w._defenses
+    for _ in range(50):
+        w.step()
+    taken = [g.stats.hp - g.hp for g in golems]
+    # Four beams at once, 70 a hit; the fifth golem is left alone.
+    assert taken[4] == 0.0 and len(set(taken[:4])) == 1 and taken[0] > 0 and taken[0] % 70.0 == 0.0
+    for _ in range(20):                                   # 2 s more: 4 more hits (one every 0.5 s)
+        w.step()
+    assert [g.stats.hp - g.hp for g in golems] == [taken[0] + 280.0] * 4 + [0.0]
+
+
+def test_giga_tesla_wakes_at_51_percent():
+    w = th12_world([Placement("builder_hut", 30, 2), Placement("builder_hut", 34, 2)], {"barbarian": 1})
+    huts = [b for b in w.buildings if b.stats.name == "builder_hut"]
+    w._damage_building(huts[0], 1e9)
+    w._damage_building(huts[1], 1e9)
+    assert w.destruction_percent == 50 and not w._hall.awake
+    w._damage_building(huts[2], 1e9)
+    assert w.destruction_percent == 75 and w._hall.awake and w._hall.hp == 7500.0
+    assert w.defenses_alive == 1
+
+
+def test_giga_tesla_death_blast_hits_both_layers():
+    w = th12_world([], {"golem": 2, "balloon": 1}, {"golem": 9, "balloon": 8}, hall=(20, 20))
+    near = pin(spawn(w, "golem", 22.0, 25.5))          # 3.5 tiles from the center
+    air = pin(spawn(w, "balloon", 25.0, 22.0))         # 3 tiles
+    far = pin(spawn(w, "golem", 22.0, 26.5))           # 4.5 tiles
+    w._damage_building(w._hall, 1e9)
+    assert w.town_hall_destroyed
+    for _ in range(9):
+        w.step()
+    assert near.hp == near.stats.hp and air.hp == air.stats.hp
+    for _ in range(2):
+        w.step()
+    assert (near.stats.hp - near.hp, air.stats.hp - air.hp, far.stats.hp - far.hp) == (500.0, 500.0, 0.0)
+
+
+def test_wall_wrecker_breaks_through_to_the_town_hall_and_lets_out_the_castle_troops():
+    walls = [Placement("wall", 26, y, 13) for y in range(18, 28)]
+    w = th12_world(walls, {"wall_wrecker": 1}, {"wall_wrecker": 1}, hall=(34, 20),
+                   castle_troops=["pekka", ["valkyrie", 7]])
+    assert not w.can_deploy("clan_castle", 0, 0)        # they ride in the siege machine
+    assert w.deploy("wall_wrecker", 10.0, 22.0)
+    ww = w.troops[0]
+    piece = next(b for b in w.buildings if b.is_wall and b.y == 22)
+    while piece.hp == piece.stats.hp:
+        w.step()
+    assert piece.stats.hp - piece.hp == 3250.0           # 325 x 10 on a wall
+    while ww.hp > 0:
+        w.step()
+    # It broke apart at the town hall (not lost); the troops come out there, at the end of that tick.
+    assert w._hall.core_dist(ww.x, ww.y) < 1.5 and w.troops_lost == 0
+    assert [(t.stats.name, t.stats.level) for t in w.troops[1:]] == [("pekka", 8), ("valkyrie", 7)]
+    assert all(abs(t.x - ww.x) <= 0.5 + 1e-9 and abs(t.y - ww.y) <= 0.5 + 1e-9 for t in w.troops[1:])
+    assert not w.can_deploy("clan_castle", 0, 0)
+
+
+def test_battle_blimp_bombs_on_its_way_and_crashes_at_the_town_hall():
+    w = th12_world([Placement("gold_mine", 14, 21, 15)], {"battle_blimp": 1}, {"battle_blimp": 1}, hall=(30, 20),
+                   castle_troops=["minion"])
+    mine = next(b for b in w.buildings if b.stats.name == "gold_mine")
+    assert w.deploy("battle_blimp", 0.5, 22.0)
+    blimp = w.troops[0]
+    while blimp.hp > 0:
+        w.step()
+    w.step()
+    hit = mine.stats.hp - mine.hp
+    assert hit > 0 and hit % 150.0 == 0.0                 # bombs of 150 at level 1
+    # It breaks within reach of the town hall: 700 crash damage to it, which wakes the Giga Tesla.
+    assert w._hall.stats.hp - w._hall.hp == 700.0 and w._hall.awake
+    assert [t.stats.name for t in w.troops[1:]] == ["minion"] and w.troops_lost == 0
+
+
+def test_stone_slammer_second_blow_and_release():
+    w = th12_world([Placement("cannon", 20, 20, 17), *(Placement("wall", x, 21, 13) for x in (23, 24, 25))],
+                   {"stone_slammer": 1}, {"stone_slammer": 1}, castle_troops=["archer"])
+    cannon = next(b for b in w.buildings if b.stats.name == "cannon")
+    near_wall, mid_wall, far_wall = (b for b in w.buildings if b.is_wall)
+    slammer = pin(spawn(w, "stone_slammer", 21.5, 21.5))
+    w._troop_attack(slammer, cannon)
+    # First blow 1000 plus the second blow at full strength (200) on the cannon.
+    assert cannon.stats.hp - cannon.hp == 1200.0
+    # The walls are 1.5, 2.5 and 3.5 tiles from the landing spot (the slammer
+    # is over the cannon): 200 (full out to 2 tiles), 150 (half way down to the
+    # 100 at 3 tiles) and nothing, x25 on walls.
+    assert [b.stats.hp - b.hp for b in (near_wall, mid_wall, far_wall)] == [5000.0, 3750.0, 0.0]
+    assert w.release_castle() and slammer.hp == 0.0
+    w.step()
+    assert [t.stats.name for t in w.troops[1:]] == ["archer"] and w.troops_lost == 0
+
+
+def test_siege_machines_ignore_the_attackers_spells_and_springs_throw_none():
+    w = th12_world([Placement("spring_trap", 10, 10, 7)], {"wall_wrecker": 1, "rage_spell": 1, "healing_spell": 1},
+                   {"wall_wrecker": 1, "rage_spell": 6, "healing_spell": 9})
+    ww = pin(spawn(w, "wall_wrecker", 30.0, 35.0))
+    ww.hp -= 1000.0
+    w.deploy("rage_spell", 30.0, 35.0)
+    w.deploy("healing_spell", 30.0, 35.0)
+    for _ in range(10):
+        w.step()
+    assert ww.damage_mult == 1.0 and ww.hp == ww.stats.hp - 1000.0
+    ww.x, ww.y = 10.5, 10.5
+    spring = w.traps[0]
+    w._check_traps(ww, [spring])
+    for _ in range(10):                                   # its 0.6 s fuse
+        w.step()
+    assert ww.hp > 0 and not ww.ejected
+    assert ww.stats.hp - 1000.0 - ww.hp == spring.stats.damage * 0.5
+
+
+def test_yeti_lets_out_yetimites_as_he_is_hurt_and_the_rest_when_he_falls():
+    w = th12_world([], {"yeti": 1}, {"yeti": 2})
+    yeti = pin(spawn(w, "yeti", 20.0, 20.0))
+    mites = lambda: [t for t in w.troops if t.stats.name == "yetimite"]
+    w._damage_troop(yeti, 1199.0)
+    w.step()
+    assert mites() == []
+    w._damage_troop(yeti, 1.0)
+    w.step()
+    assert len(mites()) == 1
+    w._damage_troop(yeti, 1300.0)          # 2500 in all: two more (at 1800 and 2400)
+    w.step()
+    assert len(mites()) == 3
+    w._damage_troop(yeti, 1e9)
+    w.step()
+    assert len(mites()) == 9 and all(m.stats.level == 2 and m.stats.hp == 350.0 for m in mites())
+    assert w.troops_lost == 1
+
+
+def test_yetimite_damage_multipliers():
+    w = th12_world([Placement("cannon", 20, 20, 1), Placement("gold_mine", 25, 20, 1), Placement("army_camp", 30, 20, 1)],
+                   {"barbarian": 1})
+    mite = stats.troop("yetimite", 1)
+    by_name = {b.stats.name: b for b in w.buildings}
+    mult = [World._favorite_mult(mite, by_name[n]) for n in ("cannon", "town_hall", "gold_mine", "army_camp")]
+    assert mult == [4.0, 2.0, 0.5, 1.0]
+    w._damage_building(w._hall, 1.0)                      # awake, the town hall is a defense
+    assert World._favorite_mult(mite, w._hall) == 4.0
+
+
+def test_headhunter_goes_over_walls_for_a_defending_hero_and_poisons_him():
+    ring = wall_ring(16, 16, 27, 27, 13)
+    w = World([Placement("town_hall", 2, 2, 12), Placement("hero_hall", 20, 20, 6, troops=["barbarian_king"]), *ring],
+              {"headhunter": 1}, {"headhunter": 1}, seed=0)
+    king = w.defenders[0]
+    hh = spawn(w, "headhunter", 10.0, 22.0)
+    for _ in range(5):
+        w.step()
+    assert hh.foe is king
+    before = king.hp
+    while king.hp == before and hh.hp > 0:
+        w.step()
+    # 63 x 4 to a hero, then poisoned (220 a second, 22 on the same tick): slower, attacking less often.
+    assert before - king.hp == pytest.approx(252.0 + 22.0)
+    assert king.slow_attack == 0.55 and king.speed_add == -king.stats.speed * 0.40 and king in w._poisoned
+
+
+def test_overgrowth_hides_buildings_and_stops_defenses_for_its_duration():
+    w = th12_world([Placement("cannon", 20, 20, 1), Placement("gold_mine", 30, 30, 1)],
+                   {"archer": 1, "overgrowth_spell": 1}, {"overgrowth_spell": 1})
+    cannon, mine = (b for b in w.buildings if b.stats.name in ("cannon", "gold_mine"))
+    archer = pin(spawn(w, "archer", 21.5, 25.0))            # in the cannon's range
+    w.deploy("overgrowth_spell", 21.5, 21.5)
+    assert cannon.hidden and cannon not in w._scored and cannon not in w._defenses and mine in w._scored
+    for _ in range(50):
+        w.step()
+    assert archer.hp == archer.stats.hp and cannon.hp == cannon.stats.hp
+    assert archer.target is not cannon
+    w._damage_building(cannon, 100.0)
+    assert cannon.hp == cannon.stats.hp
+    for _ in range(22 * 10 - 50):
+        w.step()
+    assert cannon.hidden                                  # 22 s at level 1
+    w.step()
+    assert not cannon.hidden and cannon in w._defenses and cannon in w._scored
+
+
+def test_castle_troops_are_dropped_by_hand_without_a_siege_machine():
+    w = th12_world([], {"archer": 1}, castle_troops=["pekka", "wizard", "wizard"])
+    assert w.can_deploy("clan_castle", 0, 0) and w.deploy("clan_castle", 0, 0)
+    assert [t.stats.name for t in w.troops] == ["pekka", "wizard", "wizard"]
+    assert not w.can_deploy("clan_castle", 0, 0)
+    with pytest.raises(ValueError):
+        th12_world([], {"archer": 1}, castle_troops=["pekka"] * 3)      # 75 housing space, the castle holds 40
+    with pytest.raises(ValueError):
+        th12_world([], {"archer": 1}, castle_troops=["wall_wrecker"])
+
+
+def test_env_and_generator_at_town_hall_12():
+    layout = generate_base(12, np.random.default_rng(1))
+    names = Counter(p.name for p in layout)
+    assert names["workshop"] == 1 and names["hidden_tesla"] == 5 and names["inferno_tower"] == 3
+    env = ClashAttackEnv(th_level=12, army=FULL_ARMIES[12], castle_troops=["pekka", "wizard"])
+    check_env(env, skip_render_check=True)
+    assert env.observation_space["grid"].shape == (len(GRID_CHANNELS), 44, 44)
+    assert env.observation_space["vec"].shape == (len(DEPLOY_TYPES) + len(HERO_TYPES) + 3,)
+    assert env.action_space.n == 1 + len(DEPLOY_TYPES) * 22 * 22
+    for name in ("yeti", "headhunter", "wall_wrecker", "battle_blimp", "stone_slammer"):
+        assert name in GRID_CHANNELS and name in DEPLOY_TYPES
+    assert "overgrowth_spell" in DEPLOY_TYPES
+    assert env.troop_levels["yeti"] == 2 and env.troop_levels["wall_wrecker"] == 3
+    for agent in (RandomAgent(seed=0), FunnelAgent()):
+        run_episode(env, agent, seed=0)
+        assert env.world.destroyed_scored > 0
+    bases = sorted(Path(__file__).resolve().parents[1].glob("bases/th12_*.json"))
+    assert len(bases) == 6
+    w1 = scripted_attack(load_layout(bases[0]), FULL_ARMIES[12], 12, "line", 0)
+    w2 = scripted_attack(load_layout(bases[0]), FULL_ARMIES[12], 12, "line", 0)
+    assert world_digest(w1) == world_digest(w2)
+
+
 if __name__ == "__main__":
     import sys
     if "--record" in sys.argv:

@@ -807,6 +807,124 @@ Simplified or assumed:
   defaults here).
 - Invisibility: it hides attacking units only; the defender's units and
   buildings inside are not hidden.
-- Not modeled: super barbarian and the other super troops, siege machines and
-  the clan castle's siege slot (the workshop is a town hall 12 building in the
-  reference), the crafted defenses.
+- Not modeled: super barbarian and the other super troops, the crafted
+  defenses. (Siege machines and the clan castle's siege slot came with town
+  hall 12, below; a siege machine donated to a town hall 10-11 attacker is
+  not modeled.)
+
+## Town hall 12
+
+Pages read (Fandom API, wikitext, one request a second, 2026-12-17):
+`Town_Hall/Giga_Tesla` 626909, `Wall_Wrecker` 626732, `Battle_Blimp` 626725,
+`Stone_Slammer` 626731, `Siege_Machines` 623486, `Template:PreferredTarget`
+626985, `Yeti` 627046, `Headhunter` 627146, `Overgrowth_Spell` 626765,
+`Hero_Banner` 626643 (TH11=3, TH13=4 banners, so 3 at TH12). Every level row
+added for town hall 12 (buildings and traps up to `th = 12`, troops and spells
+up to laboratory 10, heroes to 65 / 65 / 40 / 40, equipment to blacksmith 5,
+the new units, the workshop and the town hall's weapon) was generated from
+`reference/stats/*.json` and is checked by `scripts/check_reference.py`
+(0 mismatches; also the Giga Tesla's range, targets, damage, blast and
+activation, the clan castle's siege slot, the siege machines against
+`siege_machines.json` with their workshop level, wall multipliers and the
+slammer's second blow, the yeti's yetimite thresholds and counts, the
+yetimite's town hall and resource multipliers, the headhunter's poison).
+`reference/behavior_facts.toml` has 13 town hall 12 facts.
+
+Decided reference conflicts:
+
+- Headhunter speed: her own page says 32 (as fast as goblins); the Troop
+  Movement Speed page and the game-file extract say internal 300 (shown 24).
+  The simulator uses 300, as it uses game-file speeds everywhere, and two
+  sources agree; `check_reference.py` lists it as KNOWN.
+- Building count at town hall 12: the per-building counts add up to 94, the
+  wiki's stated total is 93 because it leaves out the crafting station. The
+  per-building counts are used (as at town hall 11).
+
+Rules followed:
+
+- **Giga Tesla** (DEF-22): the level 12 town hall's `weapon` (buildings.toml)
+  applies from level 12. Asleep, the town hall is not a defense (giants,
+  balloons and other defense-targeting troops do not pick it). It wakes on
+  the first damage it takes or when the destruction reaches 51 %; awake it is
+  a defense (targeted as one, frozen, slowed and stunned like one) and fires
+  like a multi-mode inferno tower: up to 4 units at once, 70 every 0.5 s each,
+  ground and air, range 10. When the town hall falls, 500 damage to every
+  attacking unit within 4 tiles, both layers, 1 s later (a miner underground
+  escapes it).
+- **Siege machines** (MISC-5): no army camp space; at most the clan castle's
+  siege slots (1 at clan castle 6-8) per army; available from workshop level
+  1 / 2 / 3 (all at town hall 12), levels 2-3 need laboratory 10. Immune to
+  the attacker's rage, heal, haste, invisibility and clone spells and to
+  healers; the life gem and eternal tome work on them. A spring trap does half
+  its damage to one and does not launch it; a tornado pulls one as weight 1;
+  the eagle artillery counts one as 1 housing space.
+  - Wall wrecker: walks a straight line to the town hall (or where it
+    stood), hitting whatever building or wall piece is half a tile ahead
+    (325 a hit at level 1, 10 times on walls); within 1.5 tiles of the
+    town hall's core it breaks apart (not counted as lost).
+  - Battle blimp: flies straight to the town hall, a bomb every 1.5 s on the
+    buildings within 2 tiles under it (150 at level 1); within reach of the
+    town hall's center it breaks apart, and every time it breaks its
+    `death_damage` (700 at level 1) falls on buildings within 1.2 tiles.
+  - Stone slammer: a defense-targeting flyer (range 0, a drop every 2.5 s):
+    `damage_per_hit` (1000 at level 1) within 1 tile of where the boulder
+    lands, plus a second blow: `slam_max` (200) within 2 tiles, falling in a
+    straight line to `slam_min` (100) at 3 tiles, 25 times on walls. 500
+    death damage within 1.2 tiles when destroyed.
+- **The attacker's clan castle troops** (CC-6): `World(castle_troops=[...])`
+  (names or [name, level]; without a level, `troop_levels` or the highest at
+  the attacker's town hall), at most the clan castle's capacity (40 at town
+  hall 12). The first siege machine dropped carries them; they come out on a
+  small circle where it breaks, at the end of that tick. Without a siege
+  machine in the army, `deploy("clan_castle", x, y)` puts them all down at
+  once. `World.release_castle()` opens the carrying siege machine now. The
+  env takes `castle_troops` too; it has no "clan_castle" action.
+- **Yeti** (MISC-6): 8 / 9 yetimites at levels 1 / 2, of his level; one
+  after 1200 damage taken and one per 600 more (several at once after a big
+  hit), the rest when he dies (not when launched by a spring trap).
+- **Yetimite**: goes for defenses, jumps walls, bursts on its first hit for
+  its damage (56 at level 1) within 0.8 tiles: x4 on defenses (an awake town
+  hall included), x2 on the town hall, x0.5 on resource buildings.
+- **Headhunter** (TGT-11): looks for the nearest defending hero first and
+  chases him straight, over walls; 4 times the damage on heroes. Each hit on
+  a defending unit poisons it: slowed by 40 %, attacking 55 % less often and
+  losing 220 a second (level 1) for 1 s after the last hit. With no defending
+  hero she behaves like a troop with no favourite target.
+- **Overgrowth spell** (SPELL-14): every building (not walls) with any part
+  of its footprint within 6 tiles is taken out of every target pool for 22 s
+  (level 1): nothing targets or damages it, a defense among them does not
+  shoot; troops that were after one look for a new target. A hidden tesla
+  that has not shown itself is left alone. A clan castle inside still lets its
+  troops out.
+- **Town hall 12 counts and capacities**: from the reference (280 army camp
+  space, 11 spell space, 3 hero slots, 3 hero banners, clan castle 40 + 1
+  siege machine).
+
+Simplified or assumed (UNVERIFIED unless a source is named):
+
+- The Giga Tesla's blast delay (1 s, the bomb tower's) and its first-shot
+  wind-up (0.5 s, the default for a defense: one attack period).
+- Wall wrecker: a straight line rather than the game's path; it reaches half
+  a tile ahead; single-target (the reference says splash but gives no radius).
+- Battle blimp: bomb radius 2 tiles (the wiki compares one bomb to one
+  lightning spell); death damage radius 1.2 (the balloon's); the crash damage
+  also falls when it breaks at the town hall (which wakes the Giga Tesla).
+- Stone slammer: the second blow falls off in a straight line; death radius
+  1.2.
+- Siege machines count as 30 housing space for traps (`trap_housing`; the
+  wiki says donating one counts as 30 units); this matters for the seeking air
+  mine's minimum and the spring trap's choice of what to throw.
+- Clan castle troops come out all at once (the game lets them out one by
+  one); a siege machine with no clan castle troops still breaks apart at its
+  goal; the eagle artillery does not count clan castle troops (wiki: weight
+  0).
+- Headhunter: the poison's 1 s linger and its constant damage (the wiki says
+  it "wears off extremely quickly" and does not ramp unless several stack);
+  she walks straight at the hero through buildings while chasing him; a
+  defending headhunter does not prefer heroes or poison attackers.
+- A defending yeti lets out no yetimites.
+- Overgrowth: an electro dragon's chain skips a tangled building rather than
+  passing through it; tangled buildings keep their place on the env's grid.
+- Not modeled: hero equipment beyond the defaults (healer puppet, noble iron
+  and the rest), the crafted defenses, siege machines donated at town hall
+  10-11, siege barracks and the town hall 13+ machines.
