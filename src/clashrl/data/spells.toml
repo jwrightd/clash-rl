@@ -232,3 +232,24 @@ levels = [
   { count = 11, summon_level = 1, lab = 8 },
   { count = 16, summon_level = 1, lab = 9 },
 ]
+
+# Town hall 11 (spell factory level 6, SPELL-13, wiki Invisibility_Spell,
+# revision 626507). For `duration` seconds every attacking unit inside (center
+# within the radius) cannot be seen: defenses and defending units drop it and do
+# not pick it (splash, traps and shots on the way still hit). The wiki says the
+# spell works by putting a short effect (`cloak_time`, 0.25 s) on everything
+# inside, one after another, so a unit that leaves is seen again that much
+# later; here the spell looks every `pulse_interval` seconds (one tick). Not
+# modeled: it also hides the base's own units and buildings inside from the
+# attacker's troops.
+[invisibility_spell]
+housing = 1
+spell_factory = 6
+effect = "invisibility"
+radius = 4.0
+pulse_interval = 0.1
+cloak_time = 0.25
+levels = [
+  { duration = 3.5, lab = 0 },
+  { duration = 3.75, lab = 9 },
+]

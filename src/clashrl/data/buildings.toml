@@ -292,6 +292,47 @@ levels = [
   { hp = 2700, dps = 50, dps2 = 150, dps3 = 1500, max_targets = 5, th = 11 },
 ]
 
+# Town hall 11 (DEF-19, wiki Eagle_Artillery). Asleep until the attacker has
+# put down `activation` housing space of units (a hero counts 25, one housing
+# space of spell 5; units that come out of other units, clones and summons
+# count nothing). Then it fires bursts of `burst` shells `attack_speed`
+# seconds apart, a new burst every `burst_interval` seconds (from first shell to
+# first shell: the wiki's dps = burst x damage_per_hit / burst_interval). For
+# every burst it aims at the attacking unit, between `min_range` and `range`,
+# with the most hit points of attacking units within `shock_radius` of it
+# (ties: the one dropped first); the shells fly to that spot and do not follow.
+# Each does `damage_per_hit` within `splash_radius` and `shock_damage` from
+# there out to `shock_radius`, on the ground and in the air. The knockback of
+# the shockwave is not modeled.
+[eagle_artillery]
+category = "defense"
+size = 4
+range = 50.0
+min_range = 7.0
+attack_speed = 0.75
+burst = 3
+burst_interval = 10.0
+splash_radius = 0.75
+shock_radius = 3.0
+hits_ground = true
+hits_air = true
+activation = 200
+levels = [
+  { hp = 4000, damage_per_hit = 225, dps = 67.5, shock_damage = 20, th = 11 },
+  { hp = 4400, damage_per_hit = 250, dps = 75, shock_damage = 25, th = 11 },
+]
+
+# Town hall 11 (wiki Crafting_Station). A defense (troops that go for
+# defenses go for it), but what it crafts changes every four months and its
+# stats are not in the reference: here it is the empty station, which does not
+# shoot.
+[crafting_station]
+category = "defense"
+size = 3
+levels = [
+  { hp = 1000, th = 11 },
+]
+
 
 [wall]
 category = "wall"
@@ -745,4 +786,27 @@ levels = [
   { spawned = 3, skeleton_level = 1, th = 8 },
   { spawned = 4, skeleton_level = 1, th = 9 },
   { spawned = 5, skeleton_level = 1, th = 10 },
+]
+
+# Town hall 11 (TRAP-8, wiki Tornado_Trap). Set off by an attacking unit of
+# either layer within `trigger_radius` (skeletons and bats do not set it off).
+# For `duration` seconds it does `total_damage` in all, spread evenly over the
+# ticks, to every attacking unit within `splash_radius`, and pulls them toward
+# its center: a unit of pull weight w (housing space / 3 rounded up, at most 5;
+# a hero 5) moves `pull` / w tiles a second toward it, an air unit 1.5 times
+# that (the pull speeds are UNVERIFIED: the wiki gives the weights only). A
+# miner underground is not pulled. Ground units are not pulled into anything
+# solid.
+[tornado_trap]
+category = "trap"
+size = 1
+trigger_radius = 3.0
+splash_radius = 3.0
+hits_ground = true
+hits_air = true
+pull = 3.0
+air_pull = 1.5
+levels = [
+  { duration = 5, total_damage = 39, th = 11 },
+  { duration = 6, total_damage = 47, th = 11 },
 ]

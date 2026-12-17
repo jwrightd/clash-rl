@@ -96,6 +96,12 @@ FULL_ARMIES = {
          "miner": 6, "bowler": 10, "barbarian_king": 1, "archer_queen": 1,
          "rage_spell": 2, "freeze_spell": 1, "poison_spell": 1, "earthquake_spell": 1, "clone_spell": 1,
          "bat_spell": 1},
+    # Town hall 11: electro dragons, ice golems, two kinds of super troop, the
+    # Grand Warden (three hero slots), the invisibility spell.
+    11: {"archer": 10, "wizard": 4, "healer": 1, "witch": 2, "bowler": 8, "electro_dragon": 3, "ice_golem": 2,
+         "sneaky_goblin": 4, "super_wall_breaker": 2, "barbarian_king": 1, "archer_queen": 1, "grand_warden": 1,
+         "rage_spell": 2, "freeze_spell": 1, "invisibility_spell": 1, "poison_spell": 1, "earthquake_spell": 1,
+         "clone_spell": 1},
 }
 # Deliberately under-strength so that *how* you attack matters: with a full
 # army even random deployment does well. Only TH3 is tuned so far.
@@ -116,6 +122,8 @@ CHALLENGE_ARMIES = {
         "rage_spell": 1, "jump_spell": 1, "freeze_spell": 1},
     10: {"archer": 10, "wall_breaker": 4, "wizard": 6, "healer": 1, "golem": 1, "witch": 2, "bowler": 6,
          "miner": 4, "rage_spell": 1, "freeze_spell": 1, "clone_spell": 1},
+    11: {"archer": 10, "wizard": 6, "healer": 1, "witch": 2, "bowler": 6, "electro_dragon": 2, "ice_golem": 1,
+         "super_wall_breaker": 1, "rage_spell": 1, "freeze_spell": 1, "invisibility_spell": 1},
 }
 
 

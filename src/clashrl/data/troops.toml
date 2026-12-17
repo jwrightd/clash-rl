@@ -690,6 +690,148 @@ levels = [
   { hp = 420, dps = 84, lab = 9 },
 ]
 
+# Town hall 11 (barracks 13, wiki Electro_Dragon). AIR-8: each hit is a chain
+# of lightning: the target takes the full hit, then up to `chain_targets` - 1
+# more buildings, each the nearest one not hit yet within `chain_distance` tiles
+# of the previous (ties: more maximum hit points), each jump `chain_decay`
+# percent weaker. Walls are not part of a chain (UNVERIFIED). When it dies,
+# `strikes` bolts land at random spots within `strike_radius` tiles, each
+# doing `strike_damage` to the buildings within `strike_area` tiles of its spot
+# (radius and area UNVERIFIED: the reference only says "nearby"). Range 3: the
+# reference keeps the wiki's 3 against the game-file extract's 2.5 (older);
+# speed 13 (internal 160, the extract; the wiki's history agrees).
+[electro_dragon]
+housing = 30
+barracks = 13
+speed = 13
+speed_internal = 160
+flying = true
+range = 3.0
+attack_speed = 3.5
+hits_air = true
+targets = "any"
+favorite_damage_mult = 1.0
+splash_radius = 0.0
+suicide = false
+death_radius = 0.0
+chain_targets = 5
+chain_distance = 3.0
+chain_decay = 20
+strike_radius = 3.0
+strike_area = 1.0
+levels = [
+  { hp = 3400, dps = 260, strike_damage = 65, strikes = 6, lab = 0 },
+  { hp = 3900, dps = 290, strike_damage = 75, strikes = 6, lab = 9 },
+]
+
+# Town hall 11 (dark barracks 8, wiki Ice_Golem). DEF-21: each hit slows the
+# defense it hits: its time between shots is doubled (`slow` percent less attack
+# rate) for `slow_time` seconds. When it dies it freezes every defense and
+# defending unit within `freeze_radius` tiles for `freeze` seconds (a defending
+# one: attacking units within `freeze_radius_defense` for `freeze_defense`).
+# No damage. The slowing of units it hits is not modeled.
+[ice_golem]
+housing = 15
+dark_barracks = 8
+speed = 12
+speed_internal = 150
+flying = false
+range = 1.0
+attack_speed = 2.0
+hits_air = false
+targets = "defenses"
+favorite_damage_mult = 1.0
+splash_radius = 0.0
+suicide = false
+death_radius = 0.0
+slow = 50
+slow_time = 2.0
+freeze_radius = 7.5
+freeze_radius_defense = 5.5
+levels = [
+  { hp = 2600, dps = 24, freeze = 4, freeze_defense = 2, lab = 0 },
+  { hp = 2800, dps = 28, freeze = 4.75, freeze_defense = 2.25, lab = 9 },
+  { hp = 3000, dps = 32, freeze = 5.5, freeze_defense = 2.5, lab = 9 },
+]
+
+# Super troops (from town hall 11, wiki Super_Troops): a boosted version of a
+# base troop, at the base troop's level, once that has reached `first_level`.
+# `super_of` names the base troop. `levels` starts at `first_level` (the first
+# row is the base troop's level `first_level`); rows past what town hall 11
+# reaches are left out. At most two kinds of super troop in one army.
+#
+# Sneaky goblin (wiki Sneaky_Goblin, revision 626274): a goblin that no
+# defense or defending unit can see for `cloak` seconds after it is dropped.
+[sneaky_goblin]
+super_of = "goblin"
+first_level = 7
+housing = 3
+speed = 32
+speed_internal = 400
+flying = false
+range = 0.4
+attack_speed = 1.0
+hits_air = false
+targets = "resources"
+favorite_damage_mult = 2.0
+splash_radius = 0.0
+suicide = false
+death_radius = 0.0
+cloak = 5.0
+levels = [
+  { hp = 270, dps = 155 },
+]
+
+# Super wall breaker (wiki Super_Wall_Breaker, revision 626715): a wall breaker
+# whose blast reaches `splash_radius` tiles (1.6, its own, not the wall
+# breaker's constant). `mega_bomb`: its barrel goes off for `death_damage`
+# whenever it dies: killed, thrown by a spring trap, or on its target, where it
+# does both its damage and its death damage (the wiki). Death radius = blast
+# radius (UNVERIFIED).
+[super_wall_breaker]
+super_of = "wall_breaker"
+first_level = 7
+housing = 8
+speed = 28
+speed_internal = 350
+flying = false
+range = 0.6
+attack_speed = 1.0
+hits_air = false
+targets = "walls"
+wall_damage_mult = 40.0
+splash_radius = 1.6
+mega_bomb = true
+suicide = true
+death_radius = 1.6
+levels = [
+  { hp = 350, dps = 78, death_damage = 175 },
+]
+
+# Super archer (wiki Super_Archer, revision 626658): sees targets `range` tiles
+# away (6) and her arrow flies on to `pierce` tiles (11.5, the wiki), hitting
+# every building (not walls) whose footprint the line crosses (a line of no
+# width, UNVERIFIED). Hits air.
+[super_archer]
+super_of = "archer"
+first_level = 8
+housing = 12
+speed = 24
+speed_internal = 300
+flying = false
+range = 6.0
+attack_speed = 1.5
+hits_air = true
+targets = "any"
+favorite_damage_mult = 1.0
+splash_radius = 0.0
+suicide = false
+death_radius = 0.0
+pierce = 11.5
+levels = [
+  { hp = 450, dps = 120 },
+]
+
 # A hero is deployed once, like a troop, and takes no army camp space.
 # hero           true
 # hero_hall      hero hall level that unlocks the hero
@@ -906,4 +1048,58 @@ levels = [
   { hp = 1334, dps = 337, recovery = 400, th = 11 },
   { hp = 1376, dps = 345, recovery = 400, th = 11 },
   { hp = 1418, dps = 354, recovery = 440, th = 11 },
+]
+
+# Town hall 11 (hero hall level 5, wiki Grand_Warden, revision 626948). HERO-4:
+# ranged, hits ground and air, passes over walls. The attacker picks his mode
+# (World(hero_modes=...)): ground (default) or air (he flies). He defends in
+# ground mode, without equipment. On attack he supports: he goes for the
+# building that the most housing space of other attacking troops within
+# `search_radius` of him is after (the wiki: "the building being attacked by the
+# highest number/troop space troop"), else the nearest as usual. His aura
+# (life gem, equipment.toml) reaches `aura_radius` tiles (UNVERIFIED: the wiki
+# only says "his radius"; 7 = his range).
+[grand_warden]
+hero = true
+housing = 0
+trap_housing = 25
+hero_hall = 5
+speed = 16
+speed_internal = 200
+flying = false
+range = 7.0
+attack_speed = 1.8
+hits_air = true
+targets = "any"
+favorite_damage_mult = 1.0
+splash_radius = 0.0
+suicide = false
+death_radius = 0.0
+search_radius = 10.0
+jumps_walls = true
+support = true
+aura_radius = 7.0
+modes = ["ground", "air"]
+equipment = ["eternal_tome", "life_gem"]
+levels = [
+  { hp = 850, dps = 43, recovery = 90, th = 11 },
+  { hp = 868, dps = 44, recovery = 90, th = 11 },
+  { hp = 886, dps = 46, recovery = 90, th = 11 },
+  { hp = 904, dps = 48, recovery = 90, th = 11 },
+  { hp = 923, dps = 49, recovery = 97, th = 11 },
+  { hp = 942, dps = 51, recovery = 97, th = 11 },
+  { hp = 961, dps = 54, recovery = 97, th = 11 },
+  { hp = 982, dps = 56, recovery = 97, th = 11 },
+  { hp = 1003, dps = 59, recovery = 97, th = 11 },
+  { hp = 1025, dps = 61, recovery = 109, th = 11 },
+  { hp = 1048, dps = 64, recovery = 109, th = 11 },
+  { hp = 1072, dps = 66, recovery = 109, th = 11 },
+  { hp = 1097, dps = 70, recovery = 109, th = 11 },
+  { hp = 1122, dps = 73, recovery = 109, th = 11 },
+  { hp = 1148, dps = 77, recovery = 122, th = 11 },
+  { hp = 1173, dps = 80, recovery = 122, th = 11 },
+  { hp = 1199, dps = 83, recovery = 122, th = 11 },
+  { hp = 1224, dps = 87, recovery = 122, th = 11 },
+  { hp = 1250, dps = 90, recovery = 122, th = 11 },
+  { hp = 1275, dps = 94, recovery = 135, th = 11 },
 ]
