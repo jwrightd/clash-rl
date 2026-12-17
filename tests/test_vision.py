@@ -122,10 +122,9 @@ def test_catalog_comes_from_stats_and_knows_real_extras():
 
 # ----------------------------------------------------------- grid detection
 
-# Known weakness: on this synthetic view the detector misreads the tile size for
-# seeds 6 and 8 (14 of seeds 1-16 pass). Those two are tracked by the xfail below.
-@pytest.mark.parametrize("seed", [1, 2, pytest.param(6, marks=pytest.mark.xfail(strict=False)),
-                                  pytest.param(8, marks=pytest.mark.xfail(strict=False))])
+# Seeds 6 and 8 have the smallest tiles of seeds 1-16: there the comb used to
+# be read at the end of its range instead of at a peak.
+@pytest.mark.parametrize("seed", [1, 2, 6, 8])
 def test_grid_detection_on_game_like_view(seed):
     ex = synth.make_example([5, seed], size=(1600, 900), game_view=True)
     assert min(ex.corners[0, 1], ex.corners[3, 0]) < 0          # corners really are off screen

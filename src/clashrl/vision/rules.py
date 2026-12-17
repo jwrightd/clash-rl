@@ -54,6 +54,7 @@ STRONG = 0.10            # margin above the threshold that makes a candidate "st
 TH_WEIGHT = 3.0          # weight of the town hall sprite's score when choosing the level
 MISSING_BUILDING = 0.25  # cost of one expected building a level would leave missing
 MISSING_WALL = 0.02      # ... and of one wall piece
+WALL_OVER_CAP = 0.25     # weight of a strong wall candidate that only the count cap rejects
 WALL_SPREAD = 0.25       # a wall piece may score this much below the picture's typical wall piece
 REACH_OUT = 3            # a weak match is only believed this close (tiles) to the buildings already found
 RUN_GAP = 2              # longest hidden gap in a straight wall run that is closed
@@ -212,31 +213,28 @@ def _close_wall_runs(out: Decoded, order: list[Candidate], occ: np.ndarray, coun
             return True
         return (at(x + 1, y) or at(x, y + 1)) and seen.get((x, y), 0.0) >= HALF_HIDDEN
 
-    changed = True
-    while changed:
-        changed = False
-        for (x, y) in sorted(walls):
-            for dx, dy in ((1, 0), (0, 1)):
-                for gap in range(1, RUN_GAP + 1):
-                    tiles = [(x + dx * k, y + dy * k) for k in range(1, gap + 1)]
-                    end = (x + dx * (gap + 1), y + dy * (gap + 1))
-                    if end not in walls or any(t in walls for t in tiles):
-                        continue
-                    if not all(0 <= tx < N and 0 <= ty < N and not occ[tx, ty] and hidden(tx, ty) for tx, ty in tiles):
-                        continue
-                    if counts.get("wall", 0) + len(tiles) > rules.cap("wall"):
-                        continue
-                    for tx, ty in tiles:
-                        piece = Placement("wall", tx, ty, level)
-                        occ[tx, ty] = True
-                        walls[(tx, ty)] = level
-                        counts["wall"] = counts.get("wall", 0) + 1
-                        out.layout.append(piece)
-                        out.scores.append(seen.get((tx, ty), 0.0))
-                        out.assumed.append(piece)
-                        out.notes.append(f"wall at ({tx}, {ty}): not seen (hidden behind the sprite in front); "
-                                         f"assumed because the run of wall continues on both sides")
-                    changed = True
+    real = set(walls)                        # only pieces that were seen can vouch for a hidden one
+    for (x, y) in sorted(real):
+        for dx, dy in ((1, 0), (0, 1)):
+            for gap in range(1, RUN_GAP + 1):
+                tiles = [(x + dx * k, y + dy * k) for k in range(1, gap + 1)]
+                end = (x + dx * (gap + 1), y + dy * (gap + 1))
+                if end not in real or any(t in walls for t in tiles):
+                    continue
+                if not all(0 <= tx < N and 0 <= ty < N and not occ[tx, ty] and hidden(tx, ty) for tx, ty in tiles):
+                    continue
+                if counts.get("wall", 0) + len(tiles) > rules.cap("wall"):
+                    continue
+                for tx, ty in tiles:
+                    piece = Placement("wall", tx, ty, level)
+                    occ[tx, ty] = True
+                    walls[(tx, ty)] = level
+                    counts["wall"] = counts.get("wall", 0) + 1
+                    out.layout.append(piece)
+                    out.scores.append(seen.get((tx, ty), 0.0))
+                    out.assumed.append(piece)
+                    out.notes.append(f"wall at ({tx}, {ty}): not seen (hidden behind the sprite in front); "
+                                     f"assumed because the run of wall continues on both sides")
 
 
 def choose_town_hall(maps: MatchMaps, thresholds: dict[int, float], levels: list[int] | None = None) -> tuple[int | None, dict]:
@@ -261,7 +259,14 @@ def choose_town_hall(maps: MatchMaps, thresholds: dict[int, float], levels: list
         dec = decode_with_rules(cands, rules, thresholds, second_pass=1.0)
         sprite = max((c.score for c in cands if c.name == "town_hall"), default=0.0)
         kept = {(p.name, p.x, p.y) for p in dec.layout}
-        lost = sum(s for p, s in zip(strong.layout, strong.scores) if (p.name, p.x, p.y) not in kept)
+        guessed = {(p.x, p.y) for p in strong.assumed}
+        lost = 0.0
+        for p, score in zip(strong.layout, strong.scores):
+            if (p.name, p.x, p.y) not in kept and not (p.name == "wall" and (p.x, p.y) in guessed):
+                # a wall piece too many is weak evidence (a tile beside a wall can look like one);
+                # a piece whose level or type the town hall does not have is strong evidence
+                over_cap_wall = p.name == "wall" and rules.allows(p.name, p.level)
+                lost += score * (WALL_OVER_CAP if over_cap_wall else 1.0)
         missing = sum((want - got) * (MISSING_WALL if name == "wall" else MISSING_BUILDING)
                       for name, (got, want) in dec.shortfalls.items() if name != "town_hall")
         report[th] = {"sprite": sprite, "lost": lost, "missing": missing,
