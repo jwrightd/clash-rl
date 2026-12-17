@@ -16,7 +16,8 @@ import pytest
 from clashrl import layouts, stats, web
 from clashrl.baselines import RandomAgent
 from clashrl.env import CHALLENGE_ARMIES, ClashAttackEnv
-from clashrl.replay import (DATA_PLACEHOLDER, DEATH_EJECTED, FLAG_FLYING, TRAP_ARMED, TRAP_SPENT, TRAP_TRIGGERED,
+from clashrl.replay import (DATA_PLACEHOLDER, DEATH_EJECTED, FLAG_FLYING, FLAG_FROZEN, FLAG_HASTED, FLAG_HIDDEN,
+                            FLAG_POISONED, FLAG_SUMMONED, FLAG_TANTRUM, TRAP_ARMED, TRAP_SPENT, TRAP_TRIGGERED,
                             Recorder, _static, pack_replay, record_episode, unpack_replay, write_viewer)
 from clashrl.world import Placement, World
 
@@ -65,15 +66,22 @@ TH5_PLAN = [(0.0, "giant", 4, 21), (0.5, "barbarian", 4, 21), (0.6, "barbarian",
 CANNON, BOMB, SPRING, AIR_BOMB = 1, 0, 1, 2   # building id of the cannon; trap ids
 
 
-def drive(world: World, plan, seconds: float = 30.0) -> Recorder:
-    """Play a scripted attack on a World, recording every tick."""
+def drive(world: World, plan, seconds: float = 30.0, hp: dict | None = None) -> Recorder:
+    """Play a scripted attack on a World, recording every tick. A plan step
+    (t, "ability", hero, None) fires that hero's ability; `hp` sets the hit
+    points a unit of that name enters with."""
     rec = Recorder(world)
     rec(world)
     todo = list(plan)
     while not world.done and world.time < seconds:
         while todo and todo[0][0] <= world.time + 1e-9:
             _, name, x, y = todo.pop(0)
+            if name == "ability":
+                assert world.use_ability(x), x
+                continue
             assert world.deploy(name, x, y), (name, x, y)
+            if hp and name in hp:
+                world.troops[-1].hp = hp[name]
         world.step()
         rec(world)
     return rec
@@ -85,6 +93,47 @@ def th5_replay():
     levels = {name: stats.troop_level_at_th(name, 5) for name in army}
     world = World(TH5_LAYOUT, army, levels, seed=0)
     return drive(world, TH5_PLAN).replay("th5 · scripted")
+
+
+# A town hall 9 attack that uses everything town halls 8 and 9 add: the new
+# troops and heroes, all six new spells and both heroes' abilities, against an
+# X-Bow set to hit air, a bomb tower, skeleton traps in both modes and a level 3
+# hero hall with two defending heroes (whom the poison is dropped on). The
+# golem and the lava hound go in alone first so the defenses break them up.
+TH9_LAYOUT = [
+    Placement("town_hall", 20, 20, 9),
+    Placement("x_bow", 14, 20, 3, mode="ground_and_air"),
+    Placement("bomb_tower", 26, 20, 2),
+    Placement("cannon", 20, 14, 5),
+    Placement("archer_tower", 20, 26, 5),
+    Placement("hero_hall", 30, 30, 3, troops=["archer_queen", "minion_prince"]),
+    Placement("skeleton_trap", 11, 21, 2, mode="air"),
+    Placement("skeleton_trap", 10, 24, 2, mode="ground"),
+    Placement("air_defense", 8, 30, 6),
+    Placement("air_defense", 16, 30, 6),
+    Placement("wizard_tower", 7, 16, 6),
+    Placement("mortar", 16, 15, 6),
+] + [Placement("wall", 12, y, 5) for y in range(16, 30)]
+TH9_ARMY = {"pekka": 1, "valkyrie": 1, "golem": 1, "baby_dragon": 1, "witch": 1, "lava_hound": 1, "archer_queen": 1,
+            "minion_prince": 1, "poison_spell": 1, "earthquake_spell": 1, "jump_spell": 1, "freeze_spell": 1,
+            "haste_spell": 1, "skeleton_spell": 1}
+TH9_PLAN = [(0.0, "golem", 4, 21), (0.1, "lava_hound", 4, 30), (14.0, "pekka", 4, 22), (14.1, "valkyrie", 4, 20),
+            (14.2, "witch", 3, 21), (14.3, "baby_dragon", 4, 12), (14.4, "archer_queen", 4, 23),
+            (14.5, "minion_prince", 4, 19), (15.0, "jump_spell", 12, 21), (15.5, "haste_spell", 8, 21),
+            (17.0, "earthquake_spell", 15, 21), (18.0, "freeze_spell", 15, 21), (19.0, "poison_spell", 31, 31),
+            (20.0, "skeleton_spell", 16, 21), (22.0, "ability", "archer_queen", None),
+            (23.0, "ability", "minion_prince", None)]
+TH9_SUMMONS = {("archer", "archer_queen"), ("golemite", "golem"), ("henchman", "minion_prince"),
+               ("lava_pup", "lava_hound"), ("skeleton", "witch"), ("spell_skeleton", "skeleton_spell")}
+
+
+@pytest.fixture(scope="module")
+def th9_replay():
+    levels = {name: stats.troop_level_at_th(name, 9) for name in TH9_ARMY}
+    levels.update(golem=1, lava_hound=1)
+    world = World(TH9_LAYOUT, TH9_ARMY, levels, seed=0)
+    # The golem comes in worn down, so that it falls (and breaks up) within the attack.
+    return drive(world, TH9_PLAN, seconds=60.0, hp={"golem": 400.0}).replay("th9 · scripted")
 
 
 # ---------------------------------------------------------------- recorder
@@ -248,6 +297,80 @@ def test_th5_attack_records_traps_spells_and_flying(th5_replay):
     assert abs(x - 11.5) <= 1 and abs(y - 21.5) <= 1
     assert all(tid not in {row[0] for row in f["tr"]} for f in frames[k:])
     assert balloon in {d[1] for d in deaths}
+
+
+def test_th9_attack_records_the_new_units_spells_and_effects(th9_replay):
+    r = th9_replay
+    assert json.loads(json.dumps(r)) == r
+    assert unpack_replay(json.loads(json.dumps(pack_replay(r)))) == r     # packed for the page, and back
+    static, frames, types = r["static"], r["frames"], r["static"]["troop_types"]
+    assert r["result"]["stars"] >= 1
+
+    # Only what was brought is a deploy, in plan order; everything else came out of something.
+    assert [d["troop"] for d in r["deploys"]] == [step[1] for step in TH9_PLAN if step[1] != "ability"]
+    assert {(m["troop"], m["by"]) for m in r["summons"]} == TH9_SUMMONS
+    first_seen = {}
+    for k, f in enumerate(frames):
+        for row in f["tr"]:
+            first_seen.setdefault(row[0], k)
+    for m in r["summons"]:
+        assert m["troop"] in types and m["n"] >= 1
+        ids = range(m["id"], m["id"] + m["n"])
+        assert all(first_seen[i] == m["frame"] for i in ids), m
+        if m["from"] >= 0:      # who brought them is on the field by then, and is what "by" names
+            assert first_seen[m["from"]] <= m["frame"] and types[r["frames"][first_seen[m["from"]]]["tr"][[row[0] for row in r["frames"][first_seen[m["from"]]]["tr"]].index(m["from"])][1]] == m["by"]
+        else:
+            assert m["by"] == "skeleton_spell"
+    summoned = {m["id"] + k for m in r["summons"] for k in range(m["n"])}
+    for f in frames:
+        for row in f["tr"]:
+            assert bool(row[7] & FLAG_SUMMONED) == (row[0] in summoned)
+    assert [(a["hero"]) for a in r["abilities"]] == ["archer_queen", "minion_prince"]
+
+    # Unit states, as flags on the rows.
+    seen = {}
+    for f in frames:
+        for row in f["tr"]:
+            seen[types[row[1]]] = seen.get(types[row[1]], 0) | row[7]
+        for row in f.get("df", []):
+            seen["base " + types[row[1]]] = seen.get("base " + types[row[1]], 0) | row[6]
+    assert seen["baby_dragon"] & FLAG_TANTRUM and seen["baby_dragon"] & FLAG_FLYING
+    assert seen["pekka"] & FLAG_HASTED and seen["archer"] & FLAG_HIDDEN      # the queen's archers come in unseen
+    assert seen["base archer_queen"] & FLAG_POISONED and seen["base minion_prince"] & FLAG_POISONED
+    assert any(v & FLAG_FROZEN for k, v in seen.items() if k.startswith("base "))
+    assert not any(v & FLAG_TANTRUM for k, v in seen.items() if k != "baby_dragon")
+    assert "base trap_skeleton" in seen
+
+    # Spells: every one lasting, the jump spell with the walls it opened.
+    spells = {s["name"]: s for s in r["spells"]}
+    assert set(spells) == {n for n in TH9_ARMY if n.endswith("_spell")}
+    assert all(s["duration"] > 0 for s in spells.values())
+    jump = spells["jump_spell"]
+    walls = {b["id"]: b for b in static["buildings"] if b["category"] == "wall"}
+    assert jump["walls"] and set(jump["walls"]) <= set(walls)
+    for wid in jump["walls"]:
+        w = walls[wid]
+        assert (w["x"] + 0.5 - jump["x"]) ** 2 + (w["y"] + 0.5 - jump["y"]) ** 2 <= (jump["radius"] + 1) ** 2
+
+    # The dark orb in flight, chilled buildings, X-Bow and bomb tower shots.
+    orbs = [row for f in frames for row in f.get("ob", [])]
+    assert orbs and all(len(row) == 4 for row in orbs)
+    assert any(f.get("bc") for f in frames)
+    assert {"x_bow", "bomb_tower"} <= {p[5] for f in frames for p in f.get("pj", [])}
+
+    # What the static part says about the new buildings and traps.
+    by_name = {}
+    for b in static["buildings"]:
+        by_name.setdefault(b["name"], b)
+    assert by_name["x_bow"]["mode"] == "ground_and_air" and by_name["x_bow"]["air"] is True
+    assert by_name["bomb_tower"]["death_radius"] > 0 and by_name["bomb_tower"]["death_delay"] > 0
+    assert by_name["hero_hall"]["slots"] == 2
+    assert "mode" not in by_name["cannon"] and "slots" not in by_name["cannon"]
+    assert [(t["name"], t["mode"], t["spawned"] > 0) for t in static["traps"]] == [
+        ("skeleton_trap", "air", True), ("skeleton_trap", "ground", True)]
+    info = static["troop_info"]
+    assert info["golem"]["splits_into"] == "golemite" and info["lava_hound"]["splits_into"] == "lava_pup"
+    assert info["witch"]["summons"] == "skeleton" and info["baby_dragon"]["tantrum"] > 0
 
 
 def test_recorder_reads_projectiles_when_the_world_has_them():
@@ -761,6 +884,75 @@ def test_viewer_logic_reads_old_and_new_replays(th5_replay, tmp_path):
     assert done.returncode == 0, done.stderr
 
 
+TH9_VIEWER_CHECK = r"""
+const fs = require("node:fs"), assert = require("node:assert");
+const V = require(process.argv[2]);
+const read = (name) => JSON.parse(fs.readFileSync(process.argv[3] + "/" + name + ".json", "utf8"));
+const r = V.prepareReplay(read("th9")), F = r.frames.length, S = r.static;
+
+// Summoned units are listed under what brought them (or on their own row when that was not brought).
+for (const m of r.summons) {
+  const army = V.armyAt(r, m.frame), owner = army[m.by];
+  if (m.by in S.army) assert.ok(owner.brought[m.troop] >= 1, JSON.stringify(m));
+  else assert.ok(army[m.troop].summoned >= 1 && army[m.troop].by === m.by, JSON.stringify(m));
+  // The tables name the summoner, except for a hero's ability (the queen's archers are ordinary archers).
+  assert.ok(V.summonerOf(r, m.troop) === m.by || r.abilities.some((a) => a.hero === m.by && a.frame === m.frame), JSON.stringify(m));
+}
+for (let f = 0; f < F; f += 7) {
+  const army = V.armyAt(r, f);
+  for (const [k, n] of Object.entries(army)) {
+    assert.ok(n.deployed <= n.army, k);
+    assert.ok(!["golemite", "lava_pup", "henchman", "spell_skeleton"].includes(k) || !n.army, k);
+  }
+}
+assert.deepStrictEqual(Object.keys(V.armyAt(r, F - 1)).filter((k) => !V.armyAt(r, F - 1)[k].army).sort(), []);
+assert.deepStrictEqual(r._groups.filter((g) => !g.spell).map((g) => g.troop),
+  ["golem", "lava_hound", "pekka", "valkyrie", "witch", "baby_dragon", "archer_queen", "minion_prince"]);
+const heroes = r._log.filter((e) => e.kind === "ability").map((e) => e.troop);
+assert.deepStrictEqual(heroes, ["archer_queen", "minion_prince"]);
+assert.strictEqual(V.armyAt(r, F - 1).archer_queen.ability, "used");
+
+// Unit states, read from the flags.
+const any = (pred) => r.frames.some((f) => f.tr.some(pred));
+assert.ok(any((t) => r._kind[t[0]] === "baby_dragon" && V.troopFlag(t, V.FLAG_TANTRUM)));
+assert.ok(any((t) => V.troopFlag(t, V.FLAG_HASTED)));
+assert.ok(r.frames.some((f) => (f.df || []).some((d) => V.defenderFlag(d, V.FLAG_POISONED))));
+
+// The jump spell opens its walls while it lasts, and only then.
+assert.strictEqual(r._jumps.length, 1);
+const jump = r._jumps[0], wall = jump.walls[0];
+assert.strictEqual(V.jumpedAt(r, jump.frame - 1, wall), false);
+assert.strictEqual(V.jumpedAt(r, jump.frame, wall), true);
+assert.strictEqual(V.jumpedAt(r, jump.until + 1, wall), false);
+// The freeze: some defense in it is frozen while it lasts, none after.
+assert.strictEqual(r._freezes.length, 1);
+const fz = r._freezes[0];
+assert.ok(S.buildings.some((b) => V.frozenAt(r, fz.frame + 2, b)));
+assert.ok(!S.buildings.some((b) => V.frozenAt(r, fz.until + 2, b)));
+// The bomb tower goes off a second after it falls; the orb is there.
+const tower = S.buildings.find((b) => b.name === "bomb_tower");
+assert.ok(r._destroyedAt[tower.id] > 0);
+assert.deepStrictEqual(r._blasts.map((b) => [b.frame, b.radius]), [[r._destroyedAt[tower.id] + Math.round(tower.death_delay / S.tick), tower.death_radius]]);
+assert.strictEqual(r._hasOrbs, true);
+
+// A replay whose summons do not say who brought them (an older recorder) groups them the same way.
+const bare = read("th9");
+for (const m of bare.summons) { delete m.by; delete m.from; }
+const b = V.prepareReplay(bare);
+for (const f of [0, Math.floor(F / 3), Math.floor(F / 2), F - 1]) assert.deepStrictEqual(V.armyAt(b, f), V.armyAt(r, f));
+"""
+
+
+@pytest.mark.skipif(NODE is None, reason="node is not installed")
+def test_viewer_logic_groups_summons_and_reads_town_hall_9_effects(th9_replay, tmp_path):
+    (tmp_path / "th9.json").write_text(json.dumps(th9_replay))
+    check = tmp_path / "check.cjs"
+    check.write_text(TH9_VIEWER_CHECK)
+    done = subprocess.run([NODE, str(check), str(web.WEB_DIR / "replay_logic.js"), str(tmp_path)],
+                          capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+
+
 def test_old_format_replay_still_builds_a_viewer_page(tmp_path):
     html = write_viewer([OLD_FORMAT_REPLAY], tmp_path / "old.html").read_text()
     assert _embedded(html, "REPLAYS") == [OLD_FORMAT_REPLAY]
@@ -1067,9 +1259,9 @@ def test_replay_script_explains_what_is_wrong_instead_of_crashing(tmp_path, monk
 
 
 @pytest.mark.skipif(NODE is None, reason="node is not installed")
-def test_built_pages_are_valid_javascript(replay, th5_replay, tmp_path):
+def test_built_pages_are_valid_javascript(replay, th5_replay, th9_replay, tmp_path):
     pages = {
-        "viewer": write_viewer([replay, th5_replay, OLD_FORMAT_REPLAY], tmp_path / "v.html"),
+        "viewer": write_viewer([replay, th5_replay, th9_replay, OLD_FORMAT_REPLAY], tmp_path / "v.html"),
         "editor": web.build_editor(tmp_path / "e.html", OPTIONS_LAYOUT, "x.json"),
     }
     for name, page in pages.items():

@@ -127,8 +127,17 @@ function prepareReplay(r) {
   // Troop id -> what brought it in (a hero, a troop or a spell): "by" of its
   // summons entry, or, for older replays, what the troop table says.
   r._summonedBy = {};
+  // Without "by": what the tables say, else a hero whose ability went off in that frame.
+  const heroAt = (m) => {
+    let best = null, bd = Infinity;
+    for (const a of r._abilities) if (a.frame === m.frame) {
+      const d = (a.x - m.x) ** 2 + (a.y - m.y) ** 2;
+      if (d < bd) { best = a.hero; bd = d; }
+    }
+    return best;
+  };
   for (const m of r._summons) {
-    const by = m.by || summonerOf(r, m.troop);
+    const by = m.by || summonerOf(r, m.troop) || heroAt(m);
     if (by) for (let k = 0; k < (m.n || 1); k++) r._summonedBy[m.id + k] = by;
   }
   for (const d of r.deploys) if (d.summoned && d.id !== undefined) r._summonedBy[d.id] = summonerOf(r, d.troop) || d.troop;

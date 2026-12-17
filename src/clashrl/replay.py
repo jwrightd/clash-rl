@@ -139,6 +139,7 @@ the page unpacks when it loads. A replay that is not packed is read as it is.
 
 from __future__ import annotations
 
+import functools
 from pathlib import Path
 
 from .web import embed_json, inline_shared
@@ -429,6 +430,17 @@ def _projectile_start(p) -> list[float]:
     return []
 
 
+@functools.cache
+def _hero_summons(name: str) -> str:
+    """What a hero's ability brings in ("" when the stats cannot tell)."""
+    try:
+        from . import stats
+
+        return str(getattr(stats.hero_ability(name), "summons", "") or "")
+    except Exception:
+        return ""
+
+
 class Recorder:
     """Call it with the world once per tick; it collects the frames of a replay."""
 
@@ -504,8 +516,9 @@ class Recorder:
             raised = getattr(o, "raised", None)
             if raised and any(s is u for s in raised):
                 return str(o.stats.name), int(o.id)
-        if heroes and getattr(u, "summoned", False):
-            hero = min(heroes, key=lambda h: (h.x - u.x) ** 2 + (h.y - u.y) ** 2)
+        mine = [h for h in heroes if _hero_summons(str(h.stats.name)) in ("", name)]
+        if mine and getattr(u, "summoned", False):
+            hero = min(mine, key=lambda h: (h.x - u.x) ** 2 + (h.y - u.y) ** 2)
             return str(hero.stats.name), int(hero.id)
         best, best_d = None, float("inf")
         for o in units:

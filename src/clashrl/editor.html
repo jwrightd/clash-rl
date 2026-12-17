@@ -172,6 +172,7 @@ kbd { font: 11px ui-monospace, monospace; background: var(--panel-2); border: 1p
           <span>tile</span><b id="sel-pos"></b>
           <span>level</span><select id="sel-level"></select>
           <span id="sel-facing-label" hidden title="Where the sweeper points: it blows air troops back inside the cone drawn on the map (R turns it)">facing</span><select id="sel-facing" hidden></select>
+          <span id="sel-mode-label" hidden title="An X-Bow shoots ground only (longer range) or ground and air; a skeleton trap lets out ground or flying skeletons">mode</span><select id="sel-mode" hidden></select>
         </div>
         <div id="sel-troops-box" hidden>
           <label for="sel-troops" id="sel-troops-label"></label>
@@ -254,6 +255,7 @@ const REAL_SIZES = (DATA && DATA.real_sizes) || {};
 // which buildings have a facing or hold defending troops, and the troop table.
 const OPTIONS = (DATA && DATA.options) || {};
 const SWEEPERS = OPTIONS.sweepers || {}, HOLDERS = OPTIONS.holders || {};
+const MODES = OPTIONS.modes || {}, SLOTS = OPTIONS.slots || {};
 // Facing steps as they look on screen (0 = +x runs down-right on the map).
 const FACING_ARROWS = ["↘", "↓", "↙", "←", "↖", "↑", "↗", "→"];
 // Town hall levels on offer: the ones the build says bases can be made for
@@ -286,7 +288,10 @@ let ptr = null, spaceDown = false;
 const isWall = (name) => !!CATALOG[name] && CATALOG[name].category === "wall";
 const categoryOf = (name) => (CATALOG[name] ? CATALOG[name].category : "other");
 const size = (it) => (CATALOG[it.name] ? CATALOG[it.name].size : REAL_SIZES[it.name] || 1);
-const asBuilding = (it, i) => ({ id: i, name: it.name, category: categoryOf(it.name), x: it.x, y: it.y, size: size(it) });
+const asBuilding = (it, i) => ({ id: i, name: it.name, category: categoryOf(it.name), x: it.x, y: it.y, size: size(it),
+  level: it.level, mode: modeOf(it) });
+// The mode a building or trap is in: its own "mode", else the simulator's default ("" if it has none).
+const modeOf = (it) => (MODES[it.name] ? (typeof it.mode === "string" ? it.mode : MODES[it.name].default) : "");
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const stem = (s) => String(s).replace(/\.[^.\/\\]+$/, "") || "layout";
 
@@ -437,6 +442,12 @@ function facingOf(i, items = ed.items) {
 function setFacing(i, facing) {
   const it = ed.items[i]; if (!it || !SWEEPERS[it.name]) return;
   if (facing === null) delete it.facing; else it.facing = ((facing % 8) + 8) % 8;
+  commit();
+}
+// A building's or trap's mode: null = the simulator's default (no "mode" key written).
+function setMode(i, mode) {
+  const it = ed.items[i]; if (!it || !MODES[it.name]) return;
+  if (mode === null) delete it.mode; else it.mode = mode;
   commit();
 }
 function turnSelected(steps) {
@@ -597,6 +608,22 @@ function ghostSweeper(ghost) {
   const i = moving ? ghost.moving : items.length - 1;
   return { item: items[i], step: facingOf(i, items) };
 }
+// The range of a building with modes (an X-Bow) in the mode it is in, in its
+// mode color; dashed when the mode also hits air.
+function drawModeRange(it) {
+  const info = MODES[it.name], mode = modeOf(it), range = info && info.ranges[mode];
+  if (!range) return;
+  const s = size(it), cx = it.x + s / 2, cy = it.y + s / 2, pts = [];
+  for (let k = 0; k <= 64; k++) { const a = (k / 64) * Math.PI * 2; pts.push(tileToScreen(cx + Math.cos(a) * range, cy + Math.sin(a) * range)); }
+  if (pts.some((q) => !q)) return;
+  c.save();
+  pathPoly(pts);
+  c.fillStyle = "rgba(255, 255, 255, .08)"; c.fill();
+  if (info.air[mode]) c.setLineDash([9 * DPR, 6 * DPR]);
+  c.strokeStyle = "rgba(0, 0, 0, .45)"; c.lineWidth = 3.5 * DPR; c.stroke();
+  c.strokeStyle = xbowModeColor(mode); c.lineWidth = 1.8 * DPR; c.stroke();
+  c.restore();
+}
 // Extra drawing context for a building's art: where a sweeper points.
 const artContext = (b) => (SWEEPERS[b.name] && ed.items[b.id] ? { facing: (facingOf(b.id) * Math.PI) / 4 } : undefined);
 
@@ -657,13 +684,16 @@ function drawArt() {
     c.strokeStyle = "#fff"; c.lineWidth = 2.5 * DPR; c.stroke();
   }
   drawFacings(ghost);
+  if (sel && MODES[sel.name] && !(ghost && ghost.moving === ed.sel)) drawModeRange(sel);
   if (ghost) {
     pathPoly(footprint(ghost.x, ghost.y, ghost.size));
     c.fillStyle = ghost.ok ? "rgba(120, 255, 120, .35)" : "rgba(255, 70, 50, .45)"; c.fill();
     c.strokeStyle = ghost.ok ? "#d8ffd8" : "#ff5a3d"; c.lineWidth = 2 * DPR; c.stroke();
     c.globalAlpha = 0.7;
     const sweeper = ghostSweeper(ghost);
-    drawBuilding({ id: 0, name: ghost.name, category: categoryOf(ghost.name), x: ghost.x, y: ghost.y, size: ghost.size },
+    const moved = ghost.moving !== undefined ? ed.items[ghost.moving] : null;
+    drawBuilding({ id: 0, name: ghost.name, category: categoryOf(ghost.name), x: ghost.x, y: ghost.y, size: ghost.size,
+      level: moved ? moved.level : 1, mode: moved ? modeOf(moved) : modeOf({ name: ghost.name }) },
       sweeper ? { facing: (sweeper.step * Math.PI) / 4 } : {});
     c.globalAlpha = 1;
   } else if (ed.tool.kind === "erase" && ed.hover) {
@@ -852,10 +882,20 @@ function refreshPanels() {
       FACING_ARROWS.map((a, k) => `<option value="${k}">${a} ${k}</option>`).join("");
     $("sel-facing").value = Number.isFinite(it.facing) ? String(((it.facing % 8) + 8) % 8) : "auto";
   }
+  const modes = it ? MODES[it.name] : null;
+  $("sel-mode-label").hidden = $("sel-mode").hidden = !modes;
+  if (modes) {
+    const label = (m) => NICE(m) + (modes.ranges[m] ? ` · range ${modes.ranges[m]}` : "");
+    $("sel-mode").innerHTML = `<option value="default">default (${label(modes.default)})</option>` +
+      modes.modes.map((m) => `<option value="${m}">${label(m)}</option>`).join("") +
+      (typeof it.mode === "string" && !modes.modes.includes(it.mode) ? `<option value="${it.mode}">${it.mode} (not a mode)</option>` : "");
+    $("sel-mode").value = typeof it.mode === "string" ? it.mode : "default";
+  }
   $("sel-troops-box").hidden = !holds;
   if (holds) {
     const field = $("sel-troops");
-    $("sel-troops-label").textContent = holds === "heroes" ? "defending heroes" : "defending troops inside";
+    const slots = SLOTS[it.name], n = slots && slots.length ? slots[clamp(it.level, 1, slots.length) - 1] : 0;
+    $("sel-troops-label").textContent = holds === "heroes" ? `defending heroes${n ? ` (${n} slot${n === 1 ? "" : "s"} at level ${it.level})` : ""}` : "defending troops inside";
     field.placeholder = holds === "heroes" ? "the usual heroes" : "none";
     if (document.activeElement !== field) { field.value = formatTroops(it.troops); troopsTarget = it; }
     if (troopsTarget === it) showTroopsNote(it);
@@ -941,6 +981,7 @@ function updateStatus() {
         const it = ed.items[i];
         text += ` · ${NICE(it.name)} lvl ${it.level}`;
         if (SWEEPERS[it.name]) text += ` · facing ${FACING_ARROWS[facingOf(i)]}${Number.isFinite(it.facing) ? "" : " (auto)"}`;
+        if (MODES[it.name]) text += ` · ${NICE(modeOf(it))} mode${typeof it.mode === "string" ? "" : " (default)"}`;
         if (HOLDERS[it.name] && troopsSet(it)) text += ` · ${HOLDERS[it.name] === "heroes" ? "defended by" : "holds"} ${formatTroops(it.troops)}`;
       }
     }
@@ -1276,6 +1317,7 @@ $("t-grid").onchange = (e) => { ed.grid = e.target.checked; save(); requestDraw(
 $("t-levels").onchange = (e) => { ed.levels = e.target.checked; save(); requestDraw(); };
 $("sel-level").onchange = (e) => setLevel(ed.sel, +e.target.value);
 $("sel-facing").onchange = (e) => setFacing(ed.sel, e.target.value === "auto" ? null : +e.target.value);
+$("sel-mode").onchange = (e) => setMode(ed.sel, e.target.value === "default" ? null : e.target.value);
 $("sel-troops").onfocus = () => { troopsTarget = ed.items[ed.sel] || null; };
 $("sel-troops").oninput = () => { if (troopsTarget) showTroopsNote(troopsTarget); };
 $("sel-troops").onchange = applyTroopsText;

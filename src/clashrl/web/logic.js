@@ -203,6 +203,13 @@ function optionIssues(items, catalog, options) {
       if (!sweepers[it.name]) add(`${at} has a facing, which only an air sweeper uses (ignored)`, i, "warning");
       else if (it.facing < 0 || it.facing > 7) add(`${at}: facing ${it.facing} is read as ${((it.facing % 8) + 8) % 8} (0..7)`, i, "warning");
     }
+    const modes = (options.modes || {})[it.name];
+    if (typeof it.mode === "string") {
+      // The simulator refuses a mode a building does not have, and a mode on one without modes.
+      if (!modes) add(`${at}: a ${nice(it.name)} has no mode`, i);
+      else if (!modes.modes.includes(it.mode))
+        add(`${at}: a ${nice(it.name)}'s mode is one of ${modes.modes.join(", ")}, not '${it.mode}'`, i);
+    }
     if (!Array.isArray(it.troops)) return;
     const holds = holders[it.name];
     if (!holds) {
@@ -225,6 +232,11 @@ function optionIssues(items, catalog, options) {
       }
       if (level !== null && !(Number.isInteger(level) && level >= 1 && level <= unit.max_level))
         add(`${at}: ${nice(name)} level ${level} is outside 1..${unit.max_level} (the simulator uses the nearest)`, i, "warning");
+    }
+    const hallSlots = (options.slots || {})[it.name];
+    if (holds === "heroes" && hallSlots && hallSlots.length) {
+      const n = hallSlots[Math.max(1, Math.min(it.level, hallSlots.length)) - 1];
+      if (it.troops.length > Math.max(n, 1)) add(`${at}: a level ${it.level} hero hall has ${n} hero slot(s), not ${it.troops.length}`, i);
     }
     const caps = (options.capacity || {})[it.name];
     if (holds === "troops" && caps && caps.length) {

@@ -967,10 +967,12 @@ function draw() {
       poly([iso(b.x, b.y), iso(b.x + 1, b.y), iso(b.x + 1, b.y + 1), iso(b.x, b.y + 1)], "rgba(110, 230, 90, .35)", "rgba(200, 255, 180, .8)");
       continue;
     }
-    if (r._freezes.length && frozenAt(r, f, b)) {
-      // Frozen: an ice block over it.
+    if (b.category === "defense" && r._freezes.length && frozenAt(r, f, b)) {
+      // A frozen defense: an ice block over it.
       const s = b.size, z = topZ(b);
-      c.globalAlpha = 0.55; box(b.x + 0.1, b.y + 0.1, s - 0.2, s - 0.2, 0, z * 0.85, ICE); c.globalAlpha = 1;
+      c.globalAlpha = 0.42; box(b.x + 0.2, b.y + 0.2, s - 0.4, s - 0.4, 0, z * 0.8, ICE); c.globalAlpha = 1;
+      const [sx, sy] = iso(cx, cy, z * 0.8 + 0.3);
+      flakeGlyph(sx, sy, U * 0.22, "#ffffff");
       continue;
     }
     if (chilled.has(b.id)) {
