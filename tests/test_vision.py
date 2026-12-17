@@ -319,13 +319,18 @@ def test_parse_result_reports_town_hall_validity_and_doubts():
     assert report["shortfalls"] == {"cannon": {"found": 0, "expected": 2}}
 
 
-def test_buildings_the_simulator_lacks_are_parsed_but_kept_out_of_its_layout():
+def test_buildings_the_simulator_lacks_are_parsed_but_kept_out_of_its_layout(monkeypatch):
     catalog = building_catalog()
     assert catalog.size("hero_banner") == 2 and catalog.size("hero_hall") == 3
     rules = TownHallRules.for_level(7)
     assert rules.cap("hero_banner") == 1 and rules.max_level("hero_banner") == 1
     assert rules.expected("hero_banner") == 0 and TownHallRules.for_level(6).cap("hero_banner") == 0
     layout = [Placement("town_hall", 20, 20, 7), Placement("hero_banner", 10, 10, 1)]
+    # The simulator models hero banners now, so they reach its layout ...
+    assert [p.name for p in simulated(layout)] == ["town_hall", "hero_banner"]
+    # ... and a type it did not model would be kept out of it.
+    from clashrl.vision import rules as rules_module
+    monkeypatch.setattr(rules_module, "_simulator_names", lambda: ["town_hall"])
     assert [p.name for p in simulated(layout)] == ["town_hall"]
     assert not any("hero_banner" in p for p in check_layout(layout))
     result = ParseResult(layout, [0.9, 0.8], CORNERS, None, th=7)
