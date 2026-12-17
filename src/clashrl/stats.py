@@ -8,7 +8,7 @@ Where each number comes from is recorded in `data/SOURCES.md`.
 from __future__ import annotations
 
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cache
 from pathlib import Path
 
@@ -45,10 +45,32 @@ class TroopStats:
     lab: int = 0        # laboratory level this troop level needs
     windup: float = 0.0   # seconds from coming into range to the first hit
     wall_cost_mult: float = 1.0   # multiplier on what a wall costs this troop's path search
+    hits_air: bool = False     # can hit flying units (every troop can hit ground units)
+    trap_housing: int = 0      # housing space a trap counts it as (a hero: 25)
+    hero: bool = False
+    recovery: float = 0.0      # hero: hit points its ability restores
+    search_radius: float = 0.0   # hero: how far it looks for a target when defending
+    heal: float = 0.0          # healer: hit points per pulse to a troop (splash_radius around her patient)
+    heal_hero: float = 0.0     # the same to a hero
+    jumps: bool = False        # walls are not in its way (hog rider, PATH-10)
 
     @property
     def is_spell(self) -> bool:
         return False
+
+
+@dataclass(frozen=True)
+class HeroAbility:
+    """What a hero's ability does (the sum of its two pieces of equipment)."""
+    recovery: float            # hit points restored
+    rage_mult: float           # the hero's damage multiplier while enraged
+    rage_speed: float          # tiles per second added while enraged
+    rage_duration: float
+    summons: str               # troop it summons ("" = none)
+    summoned: int
+    summon_mult: float         # the same three for the summoned troops
+    summon_speed: float
+    summon_duration: float
 
 
 @dataclass(frozen=True)
@@ -62,10 +84,21 @@ class SpellStats:
     stun: float
     spell_factory: int = 1
     lab: int = 0
+    heal: float = 0.0            # hit points per pulse to every troop of the attacker inside
+    pulses: int = 1              # a lasting spell acts this many times, the first at once
+    pulse_interval: float = 0.0  # seconds between pulses
+    hero_factor: float = 1.0     # share of a healing a hero gets
+    damage_mult: float = 1.0     # rage: damage of a boosted troop, times normal
+    speed_add: float = 0.0       # rage: tiles per second a boosted troop is faster
+    boost_time: float = 0.0      # rage: seconds one pulse's boost lasts
 
     @property
     def is_spell(self) -> bool:
         return True
+
+    @property
+    def duration(self) -> float:
+        return (self.pulses - 1) * self.pulse_interval
 
 
 @dataclass(frozen=True)
@@ -98,6 +131,13 @@ class BuildingStats:
     projectile_homing: bool = True
     windup: float = 0.0   # seconds from picking a target to the first shot
     core_inset: float = 0.0   # the solid core is the footprint shrunk by this on every side
+    # Air sweeper: tiles it pushes air troops back, degrees it can turn in all,
+    # degrees one gust covers.
+    push: float = 0.0
+    cone: float = 0.0
+    gust_arc: float = 0.0
+    hidden: bool = False     # cannot be seen, targeted or damaged until an attacker is within trigger_radius
+    min_housing: int = 0     # trap: smallest unit (housing space) that sets it off
 
     @property
     def is_defense(self) -> bool:
@@ -150,6 +190,23 @@ class Mechanics:
     windup_cap: float
     defense_range_bonus: float
     air_troop_range_bonus: float
+    # [clan_castle]
+    cc_release_interval: float = 0.32
+    cc_search_radius: float = 9.0
+    alert_radius: float = 7.0
+    alert_unit_radius: float = 7.0
+    # [heroes]
+    hero_auto_ability: bool = True
+    hero_summon_radius: float = 1.0
+    # [healer]
+    heal_stack: tuple[float, ...] = (1.0,)
+    healer_switch_factor: float = 1.5
+    healer_area: float = 3.0
+    # [hidden], [rage]
+    reveal_interval: float = 0.5
+    reveal_when_alone: bool = True
+    reveal_at_destruction: float = 0.0
+    rage_favorite_speed: float = 0.5
     # [first_attack_delay]: unit name -> seconds
     first_attack_delay: tuple[tuple[str, float], ...] = ()
     # [projectiles]: defense name -> (speed, homing)
@@ -184,6 +241,7 @@ def mechanics() -> Mechanics:
     raw = _load("mechanics.toml")
     tgt, walls, combat, wb = raw["targeting"], raw["walls"], raw["combat"], raw["wall_breaker"]
     geo = raw["geometry"]
+    cc, heroes, healer = raw.get("clan_castle", {}), raw.get("heroes", {}), raw.get("healer", {})
     insets = [float(geo["core_inset"]), *map(float, geo.get("core_inset_override", {}).values())]
     if any(v < 0 or (2 * v) % 1 for v in insets):
         raise ValueError("core insets must be multiples of half a tile")
@@ -215,6 +273,19 @@ def mechanics() -> Mechanics:
         windup_cap=float(combat["windup_cap"]),
         defense_range_bonus=float(combat["defense_range_bonus"]),
         air_troop_range_bonus=float(combat["air_troop_range_bonus"]),
+        cc_release_interval=float(cc.get("release_interval", 0.32)),
+        cc_search_radius=float(cc.get("search_radius", 9.0)),
+        alert_radius=float(cc.get("alert_radius", 7.0)),
+        alert_unit_radius=float(cc.get("unit_radius", 7.0)),
+        hero_auto_ability=bool(heroes.get("auto_ability", True)),
+        hero_summon_radius=float(heroes.get("summon_radius", 1.0)),
+        heal_stack=tuple(float(v) / 100.0 for v in healer.get("stack_percent", (100,))),
+        healer_switch_factor=float(healer.get("switch_factor", 1.5)),
+        healer_area=float(healer.get("area", 3.0)),
+        reveal_interval=float(raw.get("hidden", {}).get("reveal_interval", 0.5)),
+        reveal_when_alone=bool(raw.get("hidden", {}).get("reveal_when_alone", True)),
+        reveal_at_destruction=float(raw.get("hidden", {}).get("reveal_at_destruction", 0)),
+        rage_favorite_speed=float(raw.get("rage", {}).get("favorite_speed_factor", 0.5)),
         first_attack_delay=tuple((n, float(v)) for n, v in raw.get("first_attack_delay", {}).items()),
         projectiles=tuple((n, float(v["speed"]), bool(v["homing"]))
                           for n, v in raw.get("projectiles", {}).items()),
@@ -227,8 +298,21 @@ _FILES = {"troop": "troops.toml", "spell": "spells.toml", "building": "buildings
 
 
 def troop_names() -> list[str]:
-    """Every troop, in barracks unlock order."""
+    """Every troop, in barracks unlock order, then the heroes."""
     return list(_load("troops.toml").keys())
+
+
+def hero_names() -> list[str]:
+    return [n for n, raw in _load("troops.toml").items() if raw.get("hero")]
+
+
+def is_hero(name: str) -> bool:
+    return bool(_load("troops.toml").get(name, {}).get("hero"))
+
+
+# The speed shown in the game (and used by "moves N faster" bonuses) is the
+# game-file speed / 12.5; the sim moves game-file speed / 100 tiles per second.
+SHOWN_SPEED_TO_TILES = 12.5 * INTERNAL_SPEED_TO_TILES
 
 
 def spell_names() -> list[str]:
@@ -265,8 +349,64 @@ def max_level(kind: str, name: str) -> int:
     return len(_load(_FILES[kind])[name]["levels"])
 
 
+def _hero_rows(name: str, level: int, th: int | None) -> tuple[dict, list[dict]]:
+    """(the hero's level row, his equipment's level rows), with the weaker
+    numbers of town halls 4 and 5 put in when `th` is one of them."""
+    raw = _load("troops.toml")[name]
+    level = max(1, min(level, len(raw["levels"])))
+    row = dict(raw["levels"][level - 1])
+    gear = []
+    for piece in raw.get("equipment", ()):
+        e = _load("equipment.toml")[piece]
+        g = {k: v for k, v in e.items() if k not in ("levels", "low_th")}
+        g.update(e["levels"][0])
+        gear.append((e, g))
+    if th is not None and level == 1:
+        for low in raw.get("low_th", ()):
+            if low["th"] == th:
+                row.update(low)
+        for e, g in gear:
+            for low in e.get("low_th", ()):
+                if low["th"] == th:
+                    g.update(low)
+    return row, [g for _, g in gear]
+
+
+@cache
+def hero_ability(name: str, level: int = 1, th: int | None = None) -> HeroAbility:
+    """The ability of a hero with his default equipment. `th` is the
+    attacker's town hall (the hero is weaker at town halls 4 and 5)."""
+    row, gear = _hero_rows(name, level, th)
+    recovery = float(row.get("recovery", 0.0)) + sum(float(g.get("recovery", 0.0)) for g in gear)
+    out = dict(recovery=recovery, rage_mult=1.0, rage_speed=0.0, rage_duration=0.0, summons="",
+               summoned=0, summon_mult=1.0, summon_speed=0.0, summon_duration=0.0)
+    for g in gear:
+        mult = 1.0 + float(g.get("damage_increase", 0.0)) / 100.0
+        speed = float(g.get("speed_increase", 0.0)) * SHOWN_SPEED_TO_TILES
+        if g.get("summons"):
+            out.update(summons=g["summons"], summoned=int(g["summoned"]), summon_mult=mult,
+                       summon_speed=speed, summon_duration=float(g["rage_duration"]))
+        else:
+            out.update(rage_mult=mult, rage_speed=speed, rage_duration=float(g["duration"]))
+    return HeroAbility(**out)
+
+
+@cache
+def hero(name: str, level: int = 1, th: int | None = None) -> TroopStats:
+    """A hero as he fights for an attacker of town hall `th` (None = full
+    strength): his own numbers plus what his equipment adds."""
+    base = troop(name, level)
+    row, gear = _hero_rows(name, level, th)
+    hp = float(row["hp"]) + sum(float(g.get("hp", 0.0)) for g in gear)
+    dps = float(row["dps"]) + sum(float(g.get("dps", 0.0)) for g in gear)
+    return replace(base, hp=hp, dps=dps, damage_per_hit=dps * base.attack_speed,
+                   recovery=hero_ability(name, level, th).recovery)
+
+
 @cache
 def troop(name: str, level: int = 1) -> TroopStats:
+    """A troop's stats. For a hero these are his own full-strength numbers,
+    without equipment; `hero()` gives the ones he fights with."""
     raw = _load("troops.toml")[name]
     level = max(1, min(level, len(raw["levels"])))
     lv = raw["levels"][level - 1]
@@ -304,6 +444,14 @@ def troop(name: str, level: int = 1) -> TroopStats:
         lab=int(lv.get("lab", 0)),
         windup=mech.windup(name, attack_speed),
         wall_cost_mult=dict(mech.wall_cost_mult).get(name, 1.0),
+        hits_air=bool(raw.get("hits_air", False)),
+        trap_housing=int(raw.get("trap_housing", raw["housing"])),
+        hero=bool(raw.get("hero", False)),
+        recovery=float(lv.get("recovery", 0.0)),
+        search_radius=float(raw.get("search_radius", 0.0)),
+        heal=float(lv.get("heal", 0.0)) * attack_speed,
+        heal_hero=float(lv.get("heal_hero", lv.get("heal", 0.0))) * attack_speed,
+        jumps=bool(raw.get("jumps_walls", False)),
     )
 
 
@@ -318,10 +466,17 @@ def spell(name: str, level: int = 1) -> SpellStats:
         housing=int(raw["housing"]),
         effect=raw["effect"],
         radius=float(raw["radius"]),
-        damage=float(lv["damage"]),
+        damage=float(lv.get("damage", 0.0)),
         stun=float(raw.get("stun", 0.0)),
         spell_factory=int(raw.get("spell_factory", 1)),
         lab=int(lv.get("lab", 0)),
+        heal=float(lv.get("heal", 0.0)),
+        pulses=int(raw.get("pulses", 1)),
+        pulse_interval=float(raw.get("pulse_interval", 0.0)),
+        hero_factor=float(raw.get("hero_percent", 100.0)) / 100.0,
+        damage_mult=float(lv.get("damage_percent", 100.0)) / 100.0,
+        speed_add=float(lv.get("speed_increase", 0.0)) * SHOWN_SPEED_TO_TILES,
+        boost_time=float(raw.get("boost_time", 0.0)),
     )
 
 
@@ -351,7 +506,7 @@ def building(name: str, level: int = 1) -> BuildingStats:
         range=float(raw.get("range", 0.0)),
         min_range=float(raw.get("min_range", 0.0)),
         attack_speed=attack_speed,
-        splash_radius=float(raw.get("splash_radius", 0.0)),
+        splash_radius=float(lv.get("radius", raw.get("splash_radius", 0.0))),
         hits_ground=bool(raw.get("hits_ground", False)),
         hits_air=bool(raw.get("hits_air", False)),
         damage_per_hit=dps * attack_speed,
@@ -367,6 +522,11 @@ def building(name: str, level: int = 1) -> BuildingStats:
         projectile_homing=shot_homing,
         windup=mechanics().windup(name, attack_speed),
         core_inset=inset,
+        push=float(lv.get("push", 0.0)),
+        cone=float(raw.get("cone", 0.0)),
+        gust_arc=float(raw.get("gust_arc", 0.0)),
+        hidden=bool(raw.get("hidden", False)),
+        min_housing=int(raw.get("min_housing", 0)),
     )
 
 
@@ -405,11 +565,26 @@ def troop_level_at_th(name: str, th: int) -> int:
         unlocked = building_level_at_th("spell_factory", th) >= raw.get("spell_factory", 1)
     else:
         raw = _load("troops.toml")[name]
-        unlocked = building_level_at_th("barracks", th) >= raw.get("barracks", 1)
+        if raw.get("hero"):
+            # A hero needs his hero hall; his levels are capped by the town hall.
+            if building_level_at_th("hero_hall", th) < raw.get("hero_hall", 1):
+                return 0
+            return sum(1 for lv in raw["levels"] if lv.get("th", 1) <= th)
+        if "dark_barracks" in raw:
+            unlocked = building_level_at_th("dark_barracks", th) >= raw["dark_barracks"]
+        else:
+            unlocked = building_level_at_th("barracks", th) >= raw.get("barracks", 1)
     if not unlocked:
         return 0
     lab = building_level_at_th("laboratory", th)
     return sum(1 for lv in raw["levels"] if lv.get("lab", 0) <= lab)
+
+
+def hero_defends(name: str, th: int) -> bool:
+    """Does this hero defend a base of this town hall (he attacks from an
+    earlier one)?"""
+    raw = _load("troops.toml")[name]
+    return bool(raw.get("hero")) and th >= raw.get("defends_from_th", 1) and troop_level_at_th(name, th) > 0
 
 
 def units_at_th(th: int) -> list[str]:
@@ -451,6 +626,8 @@ def army_problems(army: dict[str, int], th: int) -> list[str]:
     for name, n in army.items():
         if n > 0 and troop_level_at_th(name, th) == 0:
             out.append(f"{name} is not unlocked at town hall {th}")
+        elif n > 1 and is_hero(name):
+            out.append(f"there is only one {name}")
     troops, spells = army_housing(army)
     if troops > camp_capacity(th):
         out.append(f"troops need {troops} housing space, camps hold {camp_capacity(th)}")

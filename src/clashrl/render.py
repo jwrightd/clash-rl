@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 
 import pygame
@@ -37,10 +38,17 @@ TROOP_COLORS = {
     "wall_breaker": (240, 240, 240),
     "balloon": (220, 60, 60),
     "wizard": (90, 150, 250),
+    "healer": (250, 250, 170),
+    "barbarian_king": (200, 150, 30),
+    "dragon": (200, 40, 160),
+    "minion": (110, 110, 230),
+    "hog_rider": (170, 110, 60),
 }
-TROOP_RADIUS = {"giant": 5, "balloon": 6}
+DEFENDER_COLOR = (150, 60, 200)      # clan castle troops
+TROOP_RADIUS = {"giant": 5, "balloon": 6, "healer": 5, "barbarian_king": 6, "dragon": 7, "hog_rider": 4}
 DEFENSE_LABEL = {"cannon": "C", "archer_tower": "A", "mortar": "M", "air_defense": "AD",
-                 "wizard_tower": "W"}
+                 "wizard_tower": "W", "air_sweeper": "AS", "hidden_tesla": "T"}
+HIDDEN_COLOR = (95, 115, 80)         # a hidden tesla that has not shown itself yet
 TRAP_COLORS = {"armed": (70, 70, 70), "triggered": (255, 200, 0), "spent": (60, 100, 50)}
 SPELL_FLASH = 0.6  # seconds a spell stays drawn
 
@@ -79,7 +87,9 @@ class Renderer:
             if not b.alive:
                 pygame.draw.rect(s, COLORS["rubble"], r)
                 continue
-            pygame.draw.rect(s, COLORS.get(b.stats.category, COLORS["other"]), r)
+            # This is the developer's view: a tesla still in hiding is drawn, in a dull color.
+            hidden = getattr(b, "hidden", False)
+            pygame.draw.rect(s, HIDDEN_COLOR if hidden else COLORS.get(b.stats.category, COLORS["other"]), r)
             if b.stats.is_defense:
                 cx, cy = b.center
                 lbl = self.small.render(DEFENSE_LABEL.get(b.stats.name, "D"), True, COLORS["text"])
@@ -99,10 +109,20 @@ class Renderer:
             pygame.draw.line(s, color, (cx - 4, cy - 4), (cx + 4, cy + 4), 2)
             pygame.draw.line(s, color, (cx - 4, cy + 4), (cx + 4, cy - 4), 2)
 
+        # A spell stays drawn for as long as it acts (a moment for one strike).
         for cast in w.spells_cast:
-            if w.time - cast.time <= SPELL_FLASH:
+            if w.time - cast.time <= max(SPELL_FLASH, getattr(cast, "duration", 0.0)):
                 pygame.draw.circle(s, (255, 255, 120), (o + int(cast.x * TILE), o + int(cast.y * TILE)),
                                    int(cast.radius * TILE), 2)
+
+        # An air sweeper's gust: a line the way it blew, for a moment.
+        for at, bid, aim in getattr(w, "gusts", ()):
+            if w.time - at <= SPELL_FLASH:
+                b = w.buildings[bid]
+                start = (o + int(b.center[0] * TILE), o + int(b.center[1] * TILE))
+                end = (o + int((b.center[0] + b.stats.range * math.cos(aim)) * TILE),
+                       o + int((b.center[1] + b.stats.range * math.sin(aim)) * TILE))
+                pygame.draw.line(s, (200, 230, 255), start, end, 2)
 
         # Shots in flight: a dot, with a ring where a splash shot will land.
         for p in getattr(w, "projectiles", ()):
@@ -120,6 +140,14 @@ class Renderer:
             pos = (o + int(t.x * TILE), o + int(t.y * TILE))
             pygame.draw.circle(s, TROOP_COLORS.get(t.stats.name, (255, 255, 255)), pos, rad)
             pygame.draw.circle(s, (255, 255, 255) if t.stats.flying else (20, 20, 20), pos, rad, 1)
+
+        # Clan castle troops that are out.
+        for t in getattr(w, "defenders", ()):
+            if t.alive:
+                pos = (o + int(t.x * TILE), o + int(t.y * TILE))
+                pygame.draw.circle(s, DEFENDER_COLOR, pos, TROOP_RADIUS.get(t.stats.name, 3))
+                pygame.draw.circle(s, (255, 255, 255) if t.stats.flying else (20, 20, 20), pos,
+                                   TROOP_RADIUS.get(t.stats.name, 3), 1)
 
         # HUD
         top = LEVEL_SIZE * TILE

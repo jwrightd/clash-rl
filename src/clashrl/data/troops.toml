@@ -12,6 +12,9 @@
 #                an air troop to its center
 # attack_speed   seconds between hits
 # targets        any | defenses | resources | walls  (favorite target; falls back to any)
+# hits_air       can it hit flying units (a defending clan castle troop against an
+#                air troop, an attacker against a flying defender); every troop
+#                here can hit ground units
 # favorite_damage_mult  damage multiplier against the favorite target
 # wall_damage_mult      the same for a troop whose favorite target is walls
 # splash_radius  tiles around the point of impact, 0 = single target
@@ -30,6 +33,7 @@ speed_internal = 220
 flying = false
 range = 0.4
 attack_speed = 1.0
+hits_air = false
 targets = "any"
 favorite_damage_mult = 1.0
 splash_radius = 0.0
@@ -39,6 +43,7 @@ levels = [
   { hp = 45, dps = 9, lab = 0 },
   { hp = 54, dps = 12, lab = 1 },
   { hp = 65, dps = 15, lab = 3 },
+  { hp = 85, dps = 18, lab = 5 },
 ]
 
 [archer]
@@ -49,6 +54,7 @@ speed_internal = 300
 flying = false
 range = 3.5
 attack_speed = 1.0
+hits_air = true
 targets = "any"
 favorite_damage_mult = 1.0
 splash_radius = 0.0
@@ -58,6 +64,7 @@ levels = [
   { hp = 22, dps = 8, lab = 0 },
   { hp = 26, dps = 10, lab = 1 },
   { hp = 29, dps = 13, lab = 3 },
+  { hp = 33, dps = 16, lab = 5 },
 ]
 
 [giant]
@@ -68,6 +75,7 @@ speed_internal = 150
 flying = false
 range = 1.0
 attack_speed = 2.0
+hits_air = false
 targets = "defenses"
 favorite_damage_mult = 1.0
 splash_radius = 0.0
@@ -77,6 +85,7 @@ levels = [
   { hp = 400, dps = 12, lab = 0 },
   { hp = 500, dps = 15, lab = 2 },
   { hp = 600, dps = 20, lab = 4 },
+  { hp = 700, dps = 24, lab = 5 },
 ]
 
 [goblin]
@@ -87,6 +96,7 @@ speed_internal = 400
 flying = false
 range = 0.4
 attack_speed = 1.0
+hits_air = false
 targets = "resources"
 favorite_damage_mult = 2.0
 splash_radius = 0.0
@@ -96,6 +106,7 @@ levels = [
   { hp = 25, dps = 11, lab = 0 },
   { hp = 30, dps = 14, lab = 1 },
   { hp = 36, dps = 19, lab = 3 },
+  { hp = 50, dps = 24, lab = 5 },
 ]
 
 [wall_breaker]
@@ -106,6 +117,7 @@ speed_internal = 300
 flying = false
 range = 1.0
 attack_speed = 1.0
+hits_air = false
 targets = "walls"
 wall_damage_mult = 40.0
 splash_radius = 2.0  # wiki value. The sim uses [wall_breaker] blast_radius in mechanics.toml instead.
@@ -115,6 +127,7 @@ levels = [
   { hp = 20, dps = 10, death_damage = 6, lab = 0 },
   { hp = 24, dps = 20, death_damage = 9, lab = 2 },
   { hp = 29, dps = 25, death_damage = 13, lab = 4 },
+  { hp = 35, dps = 30, death_damage = 16, lab = 5 },
 ]
 
 [balloon]
@@ -125,6 +138,7 @@ speed_internal = 130
 flying = true
 range = 0.5
 attack_speed = 3.0
+hits_air = false
 targets = "defenses"
 favorite_damage_mult = 1.0
 splash_radius = 1.2
@@ -134,6 +148,7 @@ levels = [
   { hp = 150, dps = 25, death_damage = 25, lab = 0 },
   { hp = 180, dps = 32, death_damage = 32, lab = 2 },
   { hp = 216, dps = 48, death_damage = 48, lab = 4 },
+  { hp = 280, dps = 72, death_damage = 72, lab = 5 },
 ]
 
 [wizard]
@@ -144,6 +159,7 @@ speed_internal = 200
 flying = false
 range = 3.0
 attack_speed = 1.5
+hits_air = true
 targets = "any"
 favorite_damage_mult = 1.0
 splash_radius = 0.3
@@ -153,5 +169,140 @@ levels = [
   { hp = 75, dps = 50, lab = 0 },
   { hp = 90, dps = 70, lab = 3 },
   { hp = 108, dps = 90, lab = 4 },
+  { hp = 135, dps = 125, lab = 5 },
 ]
 
+
+# Does no damage: every attack_speed seconds she heals the attacker's ground
+# troops within splash_radius of the troop she is on (AIR-4). levels[].heal is
+# hit points per second (per pulse = heal * attack_speed), heal_hero the same for
+# a hero. range: the reference stat table's 5; the game data says 4.5.
+[healer]
+housing = 14
+barracks = 8
+speed = 16
+speed_internal = 200
+flying = true
+range = 5.0
+attack_speed = 0.7
+hits_air = false
+targets = "any"
+favorite_damage_mult = 1.0
+splash_radius = 1.5
+suicide = false
+death_radius = 0.0
+levels = [
+  { hp = 500, dps = 0, heal = 36, heal_hero = 19, lab = 0 },
+  { hp = 700, dps = 0, heal = 48, heal_hero = 26, lab = 5 },
+]
+
+# AIR-3. range: the reference stat table's 3; the game data says 2.5.
+[dragon]
+housing = 20
+barracks = 9
+speed = 16
+speed_internal = 200
+flying = true
+range = 3.0
+attack_speed = 1.25
+hits_air = true
+targets = "any"
+favorite_damage_mult = 1.0
+splash_radius = 0.3
+suicide = false
+death_radius = 0.0
+levels = [
+  { hp = 1900, dps = 140, lab = 0 },
+  { hp = 2100, dps = 160, lab = 5 },
+]
+
+# Made in the dark barracks (`dark_barracks` is the level it needs).
+[minion]
+housing = 2
+dark_barracks = 1
+speed = 32
+speed_internal = 400
+flying = true
+range = 2.75
+attack_speed = 1.0
+hits_air = true
+targets = "any"
+favorite_damage_mult = 1.0
+splash_radius = 0.0
+suicide = false
+death_radius = 0.0
+levels = [
+  { hp = 58, dps = 38, lab = 0 },
+  { hp = 63, dps = 41, lab = 5 },
+]
+
+# jumps_walls: walls are not in its way (PATH-10).
+[hog_rider]
+housing = 5
+dark_barracks = 2
+speed = 24
+speed_internal = 300
+flying = false
+range = 0.6
+attack_speed = 1.0
+hits_air = false
+targets = "defenses"
+favorite_damage_mult = 1.0
+splash_radius = 0.0
+suicide = false
+death_radius = 0.0
+jumps_walls = true
+levels = [
+  { hp = 270, dps = 60, lab = 0 },
+  { hp = 312, dps = 70, lab = 5 },
+]
+
+# ---------------------------------------------------------------- heroes
+#
+# A hero is deployed once, like a troop, and takes no army camp space.
+# hero           true
+# hero_hall      hero hall level that unlocks the hero
+# trap_housing   housing space a trap counts the hero as (HERO-1)
+# search_radius  how far a defending hero looks for a target
+# equipment      the two pieces he carries below town hall 8 (equipment.toml); they
+#                add to his hit points and damage and give him his ability
+# levels[].th    town hall level that allows the hero level
+# levels[].recovery   hit points restored when the ability is used
+# low_th         the level 1 hero is weaker at town halls 4 and 5: these rows
+#                replace the level 1 numbers there
+
+[barbarian_king]
+hero = true
+housing = 0
+trap_housing = 25
+hero_hall = 1
+speed = 16
+speed_internal = 200
+flying = false
+range = 1.0
+attack_speed = 1.2
+hits_air = false
+targets = "any"
+favorite_damage_mult = 1.0
+splash_radius = 0.0
+suicide = false
+death_radius = 0.0
+search_radius = 9.0
+defends_from_th = 7        # at town halls 4-6 he only attacks (reference note)
+equipment = ["barbarian_puppet", "rage_vial"]
+levels = [
+  { hp = 1445, dps = 102, recovery = 200, th = 4 },
+  { hp = 1481, dps = 104, recovery = 200, th = 7 },
+  { hp = 1518, dps = 105, recovery = 200, th = 7 },
+  { hp = 1556, dps = 108, recovery = 200, th = 7 },
+  { hp = 1595, dps = 110, recovery = 250, th = 7 },
+  { hp = 1635, dps = 112, recovery = 250, th = 7 },
+  { hp = 1675, dps = 115, recovery = 250, th = 7 },
+  { hp = 1717, dps = 116, recovery = 250, th = 7 },
+  { hp = 1760, dps = 119, recovery = 250, th = 7 },
+  { hp = 1805, dps = 122, recovery = 310, th = 7 },
+]
+low_th = [
+  { th = 4, hp = 722.5, dps = 51, recovery = 100 },
+  { th = 5, hp = 1083.75, dps = 76.5, recovery = 150 },
+]

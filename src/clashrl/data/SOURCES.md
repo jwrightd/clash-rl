@@ -22,6 +22,13 @@ not typed by hand. Anything that could not be confirmed there is marked
 | Town hall hit points; number and maximum level of every building and trap per town hall | `Town_Hall` |
 | Hit points and sizes of the other buildings; army camp and spell factory capacity | `Gold_Mine/Home_Village`, `Elixir_Collector/Home_Village`, `Gold_Storage/Home_Village`, `Elixir_Storage/Home_Village`, `Barracks`, `Army_Camp/Home_Village`, `Laboratory`, `Spell_Factory`, `Clan_Castle`, `Hero_Hall`, `Builder's_Hut` |
 | Battle length, stars, how the damage percentage is rounded | `Multiplayer_Battles` |
+| Barbarian King and his default equipment: hit points, damage, recovery, the reduced numbers at town halls 4 and 5, ability numbers | taken from the project's reference table `reference/stats/heroes.json` (wiki pages `Barbarian_King`, `Barbarian_Puppet`, `Rage_Vial`, `Hero_Hall`) |
+| Level of the barbarians the king's ability summons (the level the attacker has researched) | `Barbarian_Puppet`, page text, accessed 2026-12-16. Not in the reference tables and not cross-checked: UNVERIFIED |
+| Clan castle trigger radius and troop capacity per level; which troops can hit air | `reference/stats/buildings.json`, `reference/stats/troops.json` |
+| Town hall 6: air sweeper (hit points, push per level, range, period, turn to either side, gust arc), giant bomb (damage and radius per level, trigger radius, size), healer (hit points, healing per second for troops and heroes, range, period, radius, stacking table), healing spell (healing per pulse, pulses, interval, radius), level 6 town hall and the higher levels of everything else, counts and level caps | taken from the project's reference tables `reference/stats/defenses.json`, `traps.json`, `troops.json`, `spells.json`, `buildings.json`, `town_halls.json` (wiki pages `Air_Sweeper`, `Giant_Bomb`, `Healer`, `Healing_Spell`, `Town_Hall` and the building pages above, as pinned there), accessed 2026-12-16 |
+| Giant bomb fuse, hero share of a healing spell, healer rules | `reference/mechanics.md` TRAP-3, SPELL-2, AIR-4 to AIR-7 (game data) |
+| Town hall 7: hidden tesla (hit points, damage, range, period, trigger radius), seeking air mine (damage, trigger radius, size), dark elixir drill, dark elixir storage, dark barracks, dragon, minion, hog rider, rage spell (damage percent, speed increase, pulses, interval, radius, time a boost lasts), king levels 2 to 10 with his recovery times, level 2 spring trap (capacity 12, damage 250), level 7 town hall and the higher levels of everything else, counts and level caps | taken from the project's reference tables `reference/stats/defenses.json`, `traps.json`, `troops.json`, `spells.json`, `buildings.json`, `heroes.json`, `town_halls.json` (wiki pages `Hidden_Tesla`, `Seeking_Air_Mine`, `Dragon`, `Minion`, `Hog_Rider`, `Rage_Spell`, `Dark_Elixir_Drill`, `Dark_Elixir_Storage`, `Dark_Barracks`, `Barbarian_King`, `Town_Hall` and the building pages above, as pinned there), accessed 2026-12-17 |
+| Hidden tesla rules, seeking air mine rules, who ignores walls, rage and its stacking, defending heroes | `reference/mechanics.md` DEF-12, DEF-13, TRAP-5, TRAP-6, PATH-10, SPELL-3, SPELL-11, HERO-3 (game data) |
 
 ## Check against the project's reference tables
 
@@ -31,7 +38,11 @@ these TOML files that the reference also holds was compared with it on 2026-12-1
 hit points, damage, ranges, attack speeds, radii, sizes, housing, speeds, trap and
 spell numbers, laboratory and town hall requirements, and for town halls 1-5 the
 count and maximum level of every building, trap, troop and spell and the camp and
-spell capacity. They agree, except where this file deliberately differs:
+spell capacity. Since 2026-12-16 `scripts/check_reference.py` makes the same
+comparison by itself, town hall 6 included: trap numbers, the hero and his
+equipment, healing numbers, the level each thing needs, and per town hall the
+counts, level caps and capacities. They agree, except where this file
+deliberately differs:
 
 | Value | Here | Reference | Why |
 |---|---|---|---|
@@ -40,6 +51,16 @@ spell capacity. They agree, except where this file deliberately differs:
 | Archer and giant at town hall 1 | not available | level 1 | Follows from the barracks rows above. A TH1 attacker has barbarians only. |
 | Clan castle level 1 needs town hall | 3 | 2 | The reference itself counts the clan castle from town hall 3 (0 at TH1-2); the level row says 2 with a caveat (the ruin can only be rebuilt early with bought resources). |
 | Town hall level N needs town hall | N | N-1 | Same fact, different convention: here `th` is the town hall level a building level exists at. |
+
+These differences were looked at again on 2026-12-16 and kept. The reference
+itself lists the first four as unresolved (`reference/SOURCES.md`: the wiki says
+one town hall earlier than the game-file extract, "treat as uncertain until checked
+in game"), and its town hall table carries a note that cannon level 2 at town hall 1
+is normally not reachable. The sim keeps the later town hall, which is the
+game-file extract's value: a real base can then never be "too good" for its town
+hall in the sim, only the other way round, and that only at town halls 1 and 2.
+`scripts/check_reference.py` lists the four as known differences. The last row is
+a naming convention, not a difference in the game.
 
 Names follow the reference (`lightning_spell`, `air_defense`, `spring_trap`, ...).
 
@@ -100,11 +121,30 @@ These are easy to get wrong from memory or from old guides.
 
 | Value | Where | Why |
 |---|---|---|
-| Spring trap `delay = 0.6` s | `buildings.toml` | The wiki only says there is "a short activation delay", that speed-32 troops cross the trap unharmed and speed-24 troops sometimes do. 0.6 s with a 1 tile radius reproduces both. |
-| Air bomb `speed = 3.0` tiles/s | `buildings.toml` | Not on the wiki. Known only to be slower than a speed-32 troop (4 tiles/s). |
-| Air bomb `delay = 0.0` s | `buildings.toml` | The time it takes to rise is not given. |
-| Wall breaker `blast_radius = 0.8`, `death_radius = 1.5` | `mechanics.toml` | The wiki's 2 tiles does not match the game data; the sim uses the radii `reference/mechanics.md` recommends (PATH-8) in place of the two values in `troops.toml`. |
+| Spring trap `delay = 0.6` s | `buildings.toml` | Kept flagged. The two references disagree: the stat table (wiki) says "a short activation delay, so very fast units (speed 32+) can run across it", which 0.6 s with a 1 tile radius reproduces; `reference/mechanics.md` TRAP-3 gives a game-data fuse of 0.21 s, with which a speed-32 troop cannot get across a trap 2 tiles wide. The observed behavior was kept; a recorded attack (open question 10/11) settles it. |
+| Wall breaker `blast_radius = 0.8` | `mechanics.toml` | PATH-8 is marked unsure: game data 0.8, wikis 2. The spec says to use the data value until a recorded attack settles it. |
+| Level of the summoned barbarians | `world.py` | From the wiki page text only (see the table of pages). |
+| A hero's unused ability goes off when he falls (`[heroes] auto_ability`) | `mechanics.toml` | Not in the reference; from memory of the game. A switch, on. |
 | Projectile speeds, first-hit delays, core sizes | `mechanics.toml` | Not in the reference stat tables. Each has its rule ID and confidence next to it. |
+| Air sweeper `cone = 90` degrees | `buildings.toml` | DEF-11 is marked unsure and the sources disagree: the reference stat table says 45 degrees to either side (used here), the game data 105 in all, older wiki text 120. Open question 16 of the spec. |
+| Air sweeper `gust_arc = 10` degrees | `buildings.toml` | The reference stat table's "about 10" from the wiki; not in the game-data rule. |
+| Healer `range = 5` | `troops.toml` | The reference stat table (wiki) says 5, AIR-4 (game data) 4.5. The stat table is used. |
+| Healer `[healer] area = 3.0` | `mechanics.toml` | Not a number from the game: AIR-5 says she scores areas of the map and does not give their size. |
+| Seeking air mine `speed = 2.5` | `buildings.toml` | The reference gives no speed for it ("then flies"); the air bomb's speed (TRAP-3) is used. |
+| `[hidden] reveal_when_alone = true` | `mechanics.toml` | Not in the reference. A tesla nobody walks up to would otherwise make a base impossible to finish for an attacker who cannot know where it is; the sim shows the teslas once nothing else stands. A switch. |
+| `[hidden] reveal_at_destruction = 0` | `mechanics.toml` | DEF-13 is marked unsure (a 50 percent rule that may have been removed); off. Setting it to 50 turns the rule on. Open question 13 of the spec. |
+| Dragon `range = 3.0` | `troops.toml` | The reference stat table (wiki) says 3, AIR-3 (game data) 2.5 "(3.0 in 2017)". The stat table is used. |
+| Defending king `search_radius = 9` | `troops.toml` | The reference hero table gives the king 9 tiles; HERO-3 (game data) says 10 for defending heroes in general. The hero table is used. |
+| Rage `damage_percent` read as a multiplier (130 = x1.3) | `spells.toml` | SPELL-3 calls x1.3 "the usual reading; not verified". |
+
+No longer flagged (settled from `reference/mechanics.md` on 2026-12-16):
+
+| Value | Now | Rule |
+|---|---|---|
+| Air bomb time to rise | 0.29 s (was 0.0) | TRAP-3 [likely], game data |
+| Air bomb speed | 2.5 tiles/s (was 3.0) | TRAP-3 [likely], game data |
+| Wall breaker death radius | 1.5 tiles | PATH-8 [likely], game data `DieDamageRadius` |
+| Bomb fuse | 1.5 s (wiki page); the game data's 1.46 s is the same 15 ticks | TRAP-3 |
 
 ## Rules the sim follows, simplifies or assumes
 
@@ -145,11 +185,108 @@ Followed:
   appears exactly where it is dropped. The 44x44 size is not on the wiki pages
   read; the reference tables take it from a 2015 news report on the update that
   grew the village from 40x40.
+- **Barbarian King** (HERO-1, HERO-2): deployed once like a troop, no camp space,
+  25 housing space for traps (a spring trap cannot throw him; one that does
+  damage hurts him half), no pause after a kill (U-9). His numbers are the level 1
+  hero plus his two level 1 pieces of equipment, with the reduced rows at town
+  halls 4 and 5; the attacker's town hall is `World(attacker_th=...)`, by default
+  the town hall of the base. The ability (once per attack, `World.use_ability`, or
+  dropping him a second time) gives back hit points, enrages him for 10 s and
+  summons 8 barbarians enraged for 20 s. He does not defend below town hall 7
+  (the reference says so), so a hero hall is a plain building here.
+- **Clan castle troops** (CC-1 to CC-4, TGT-5, TGT-8): a layout can list the
+  troops in a clan castle (`Placement.troops`; none by default). They come out
+  one at a time when an attacker they can hit is within 12 tiles of the castle's
+  center, chase attackers inside that radius and within 9 tiles of themselves,
+  cross walls, and walk back when nobody is in reach. Attacking troops with no
+  favourite target take a defender that is nearer than the nearest building, and
+  turn on one within 7 tiles when a defender hits a troop within 7 tiles of them.
+  Troops with a favourite target never react. Lightning hurts defenders.
+- **Giant bomb** (TRAP-3): a 2x2 trap set off by a ground troop within 2 tiles of
+  its center; 1.54 s later (the 16th tick) it hurts every ground troop within
+  3 tiles (3.5 at level 2). Air troops neither set it off nor get hurt (TRAP-7).
+- **Air sweeper** (DEF-11): no damage, air troops only, 1 to 15 tiles. It points
+  one of eight ways (`Placement.facing`) and only turns 45 degrees to either
+  side. It picks the nearest air troop it can turn to, and after the usual
+  wind-up blows every 5 s: every air troop within the 10 degree gust around the
+  target is thrown `push` tiles (1.6, 2.0) straight away from the sweeper. A
+  troop blown out of range of its target flies back and winds up again. It is a
+  defense for everything else (giants and balloons go for it, it counts in
+  `defenses_alive`).
+- **Healer** (AIR-4 to AIR-7, TRAP-6): flies, does no damage, has no target among
+  the buildings. Every 0.5 s she scores the map by the housing space of the
+  damaged ground troops and goes to the troop nearest the middle of the best
+  area; she leaves the troop she is on only for an area with 1.5 times as much.
+  Within range she pulses every 0.7 s: 36 hit points per second (19 to a hero)
+  to every ground troop of the attacker within 1.5 tiles of her troop, never
+  above full health, never air troops or healers. Several healers on one troop
+  give 100, 100, 90, 90, 70, 40, 10, 0 percent in the order they started on it.
+  Defenses that hit air shoot her, air traps go off under her.
+- **Healing spell** (SPELL-2, SPELL-11, SPELL-12): 41 pulses 0.3 s apart (12 s),
+  each giving every troop of the attacker inside 5 tiles, ground or air, its
+  hit points per pulse (15, 20, 25), a hero 55 percent of that. Troops that
+  walk in later get the pulses that are left; two spells add up.
+- **End of the battle** (MAP-13, AIR-7): it ends when no live troop that deals
+  damage is on the map and nothing is left to deploy but spells that do no
+  damage. A healer on the map and a running healing spell do not keep it going.
+- **Hidden tesla** (DEF-12): until it shows itself nothing can go for it or hurt
+  it (troops, splash, lightning), it does not shoot, and it is not among the
+  defenses; it counts in the destruction percentage all the same and its tiles
+  cannot be deployed on. Twice a second (every 5th tick) it looks for a live
+  attacking unit, ground or air, within 6 tiles of its center and shows itself
+  for good. Then: ground and air, range 7, a hit every 0.6 s, no projectile.
+- **Seeking air mine** (TRAP-5, TRAP-6): set off by an air unit of 5 housing
+  space or more within 4 tiles (not a minion; a healer does), rises 0.29 s,
+  flies at its unit and does 1500 to that unit only.
+- **Spring trap level 2** (TRAP-4): throws out 12 housing space; a unit too big
+  to throw takes its 250 damage (a hero half).
+- **Dragon** (AIR-3): flies, no favorite target, hits ground and air, a breath
+  every 1.25 s with 0.3 tiles of splash. **Minion**: flies, 2 housing space,
+  range 2.75, hits ground and air.
+- **Hog rider** (PATH-10): a ground troop that goes for defenses and ignores
+  walls. Ground traps work on him.
+- **Rage spell** (SPELL-3, SPELL-11): 60 pulses 0.3 s apart (17.7 s). Each pulse
+  gives every troop of the attacker within 5 tiles its damage multiplier (1.3
+  to 1.6) and speed (+20 to +26 on the game's scale, half of that for troops
+  with a favorite target) for 1 s, so the boost outlasts the circle by up to a
+  second. Boosts do not add up: the stronger one stays (the king's own rage
+  beats the spell) and the other takes over if it is still running.
+- **Defending king** (HERO-3, TGT-8): from town hall 7 the base's king stands at
+  the middle of his hero hall and goes for ground troops that come within his
+  search radius of it, over walls; he walks back when nobody is left. He has no
+  ability when defending. Attackers react to him by the same alert rule as to
+  clan castle troops. `Placement.troops` on the hero hall sets who defends:
+  left out = every hero the town hall has, at his highest level there; `[]` =
+  nobody (a hero being upgraded); `[["barbarian_king", 5]]` = that level.
 
 Simplified or assumed:
 
-- **Projectile speeds** are estimates (`mechanics.toml`); the reference tables do
-  not carry them. Troops' own ranged attacks land instantly.
+- **Town hall 6, simplest readings** where the spec is silent:
+  - *Air sweeper*: the push happens at once, on the tick it fires (no time for
+    the gust to travel or for the troop to slide); it turns to a target at
+    once (`AimRotateStep` is not modeled); a pushed troop is not stopped by
+    anything and stays inside the deploy ring; clan castle troops in the air
+    are not pushed. A layout without a facing gets a sweeper pointing away from
+    the middle of the base (the mean of its buildings' centers), to the nearest
+    of the eight directions: the generated bases and the fixtures rely on that.
+  - *Healer*: an area is a 3-tile square of a fixed grid (`[healer] area`); the
+    distance penalty of AIR-5 has no number, so distance only breaks ties
+    between equal areas. Her first pulse comes one period (0.7 s) after she is
+    in range, like any first hit (U-8). With nobody hurt she stays with her
+    troop, or flies to the nearest ground troop if she has none; with no ground
+    troop on the map she hovers. A healer's place in the stacking order is
+    kept while she pulses on that troop and is given up after two missed
+    pulses. She does not avoid air defenses.
+  - *Healing spell*: the first pulse lands the moment it is cast, like
+    lightning; 0.3 s is exactly 3 ticks.
+  - *Battle end*: a healer still in the hand counts as "a troop left to
+    deploy" (MAP-13 names troops without exception there and only excludes
+    healers on the field).
+  - *Random bases* (`basegen`): a 2x2 trap is placed like the others; when the
+    random tries find no room on a crowded town hall 6 map the generator takes
+    any free spot instead of giving up.
+- **Projectile speeds** of defenses are the game-data values of DEF-4
+  (`mechanics.toml`); the reference stat tables do not carry them.
 - **Range half tile** (DEF-1, U-7): the 2017 logic adds half a tile to the reach of
   a defense and of an air troop. Not confirmed for the current game, so both are
   switches in `mechanics.toml`, off.
@@ -171,7 +308,46 @@ Simplified or assumed:
   the game does not have. It taps the center of a tile in the cell, give or take
   0.2 tiles (`env_tap_scatter`). The ring around the map is only offered to the
   agent with `ClashAttackEnv(deploy_ring=True)`.
-- **Not modeled**: clan castle defenders, heroes (since May 2026 the Barbarian King
-  is available from town hall 4, both attacking and defending; the hero hall is in
-  the data and on the bases as a plain building, the hero is not), healing, the
+- **Clan castle troops, simplest readings** where the spec is silent: one comes
+  out every 0.32 s, which is every fourth 0.1 s tick; defenders walk in straight
+  lines over walls and buildings; troops still inside a castle that is destroyed
+  are lost; a ground attacker only takes on a defender it can already reach or
+  walk straight to (it does not path around walls to a unit that is coming for
+  it anyway); the 1 s length of an alert is not modeled (the alerted troop picks
+  its unit at once); wall breakers and healers cannot be put in a castle; a
+  defending balloon does no crash damage. Defenders do not set off traps and
+  defenses ignore them.
+- **Hero ability, simplest readings**: the summoned barbarians appear on a circle
+  1 tile around the king (`[heroes] summon_radius`); of two boosts on one unit the
+  stronger stays and the weaker does not take over afterwards.
+- **Attack positions** (TGT-6): still not modeled. The rule comes only from the
+  2017 reconstruction (open question 18) and gives no size for the random offset
+  that spreads troops around their second and later targets, so there is nothing
+  to implement it from.
+- **Troops' own ranged shots** land instantly: the reference has shot speeds for
+  defenses only.
+- **Not modeled**: defending heroes (they only defend from town hall 7), the
   30 s scouting timer, loot.
+- **Town hall 7, simplest readings** where the spec is silent:
+  - *Hidden tesla*: it takes room like any building while hidden (troops walk
+    around it, nothing can be deployed on it), so the red zone gives its place
+    away to anyone who looks; the observation leaves it out of every other
+    layer until it shows itself. The look happens on ticks 0, 5, 10, ... of the
+    battle clock for all teslas at once. It also shows itself when nothing
+    else is left standing (see the UNVERIFIED table).
+  - *Seeking air mine*: it flies at the speed of the air bomb; if its unit dies
+    on the way it is wasted. Defending clan castle troops do not set it off.
+  - *Hog rider*: he goes for the nearest defense by straight-line distance and
+    walks at it in a straight line, over walls and, for simplicity, across
+    other buildings too (no path search), to his range from its core.
+  - *Rage*: healing is not boosted (a healer's or a spell's); the first pulse
+    lands the moment the spell is cast; summoned barbarians are boosted like
+    any troop; defenders are not.
+  - *Defending king*: he does not patrol (HERO-3 says within 3 tiles), stands
+    still until someone comes near, has the same hit points and damage as the
+    attacking king of that level (his default equipment's bonus included),
+    and lightning hurts him. He never fights air troops (he cannot hit them).
+    A layout made for a town hall below 7 has no defending king; a town hall 7
+    layout without a hero hall has none either.
+  - *Random bases and fixtures*: teslas are placed like other defenses, the
+    seeking air mine like other traps.
