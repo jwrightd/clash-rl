@@ -155,9 +155,10 @@ def real_sizes() -> dict[str, int]:
 
 
 def _plain_layout(layout) -> list[dict]:
-    """Layout entries (Placement objects or dicts) as plain dicts. The two
+    """Layout entries (Placement objects or dicts) as plain dicts. The
     optional keys are kept when they are set, the way clashrl.layouts.to_json
-    writes them: "facing" (air sweeper) and "troops" (clan castle, hero hall).
+    writes them: "facing" (air sweeper), "troops" (clan castle, hero hall)
+    and "mode" (X-Bow, skeleton trap).
     An empty troops list is kept too: on a hero hall it means "no defending
     heroes", which is not the same as leaving it out."""
     out = []
@@ -171,6 +172,9 @@ def _plain_layout(layout) -> list[dict]:
         troops = d.get("troops")
         if troops is not None:
             row["troops"] = json.loads(json.dumps(list(troops)))
+        mode = d.get("mode")
+        if mode is not None:
+            row["mode"] = str(mode)
         out.append(row)
     return out
 
@@ -186,6 +190,10 @@ def placement_options() -> dict:
         units      {troop: {"housing", "max_level", "hero", "defends"}}:
                    "defends" = the simulator can field it as a defending troop
         guards     {town hall level: [heroes that defend a base of that level]}
+        modes      {building or trap: {"modes": [...], "default", "ranges":
+                   {mode: range}, "air": {mode: hits air}}}: the ones whose
+                   "mode" matters (an X-Bow, a skeleton trap)
+        slots      {building: [hero slots at level 1, 2, ...]} (the hero hall)
 
     Everything is read defensively: a simulator without one of these features
     gives an empty table and the page hides that control."""
@@ -233,7 +241,48 @@ def placement_options() -> dict:
                 guards[str(th)] = [n for n, u in units.items() if u["hero"] and defends(n, th)]
             except Exception:
                 continue
-    return {"sweepers": sweepers, "holders": holders, "capacity": capacity, "units": units, "guards": guards}
+    modes, slots = _modes_and_slots()
+    return {"sweepers": sweepers, "holders": holders, "capacity": capacity, "units": units, "guards": guards,
+            "modes": modes, "slots": slots}
+
+
+def _modes_and_slots() -> tuple[dict, dict]:
+    """The placement modes the simulator reads (an X-Bow's from its stats, a
+    skeleton trap's "ground"/"air", which World._add_trap checks) and the hero
+    hall's slots per level. Read defensively: missing features give {}."""
+    modes, slots = {}, {}
+    names = list(_building_names())
+    try:
+        names += [n for n in stats.trap_names() if n not in names]
+    except Exception:
+        pass
+    for name in names:
+        try:
+            st = stats.building(name)
+        except Exception:
+            continue
+        listed = tuple(getattr(st, "modes", ()) or ())
+        if listed:
+            entry = {"modes": list(listed), "default": str(getattr(st, "mode", "") or listed[0]), "ranges": {}, "air": {}}
+            for m in listed:
+                try:
+                    ms = stats.building(name, 1, m)
+                except Exception:
+                    continue
+                entry["ranges"][m] = float(getattr(ms, "range", 0.0) or 0.0)
+                entry["air"][m] = bool(getattr(ms, "hits_air", False))
+            modes[name] = entry
+        elif getattr(st, "category", "") == "trap" and int(getattr(st, "spawned", 0) or 0) > 0:
+            modes[name] = {"modes": ["ground", "air"], "default": "ground", "ranges": {}, "air": {"ground": False, "air": True}}
+        if name == "hero_hall":
+            try:
+                n = stats.max_level("building", name)
+                levels = [int(getattr(stats.building(name, lv), "slots", 0) or 0) for lv in range(1, n + 1)]
+            except Exception:
+                levels = []
+            if any(levels):
+                slots[name] = levels
+    return modes, slots
 
 
 def _map_size() -> int:

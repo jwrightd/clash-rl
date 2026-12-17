@@ -49,6 +49,11 @@ aside { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .kv b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 .troops { display: grid; grid-template-columns: 22px 1fr auto; gap: 3px 8px; align-items: center; }
 .uicon { width: 22px; height: 22px; display: block; flex: none; }
+.troops .sub { padding-left: 14px; color: var(--muted); font-size: 12px; }
+.troops .sub .uicon { width: 16px; height: 16px; display: inline-block; vertical-align: -3px; margin-right: 4px; }
+.troops .group { grid-column: 1 / -1; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .6px; margin-top: 4px; }
+.troops .ready { color: var(--accent); font-weight: 600; }
+#log li.defender span:nth-child(3) { color: #ff8a7a; }
 .dot { width: 12px; height: 12px; border-radius: 50%; border: 1px solid #0006; flex: none; }
 .toggles label { display: flex; align-items: center; gap: 8px; padding: 2px 0; cursor: pointer; }
 .toggles label .hint { margin-left: auto; }
@@ -94,6 +99,10 @@ aside { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
       <h2>Army</h2>
       <div class="troops" id="army"></div>
     </div>
+    <div class="card" id="defense-card" hidden>
+      <h2>The base's units</h2>
+      <div class="troops" id="defense"></div>
+    </div>
     <div class="card toggles">
       <h2>Overlays</h2>
       <label><input type="checkbox" id="t-red" checked> Deploy boundary</label>
@@ -104,7 +113,7 @@ aside { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
       <label title="Traps are hidden from the attacker until something sets them off"><input type="checkbox" id="t-traps"> Show traps <span class="hint" id="trap-count"></span></label>
     </div>
     <div class="card">
-      <h2>Deploys and spells <span class="hint">· click to jump</span></h2>
+      <h2>Deploys, spells and abilities <span class="hint">· click to jump</span></h2>
       <ul id="log"></ul>
     </div>
     <p class="hint">Space play/pause · ←/→ step (Shift: 1 s) · Home/End<br>
@@ -221,22 +230,29 @@ function drawShot(r, fr, p) {
   const q = shotProgress(r, p), start = r._projStart.get(p[0]) || [x, y];
   // Height: from the muzzle down (or up) to the target; a mortar shell is lobbed.
   let endZ = 0.4;
+  const lobbed = kind === "mortar" || kind === "bomb_tower";
   if (kind === "air_defense") endZ = FLY_Z + 0.4;
   else for (const t of fr.tr) if (Math.abs(t[2] - tx) < 0.35 && Math.abs(t[3] - ty) < 0.35 && isFlying(r, t)) { endZ = FLY_Z + 0.4; break; }
   const startZ = MUZZLE_Z[kind] || 1;
   let z = lerp(startZ, endZ, q);
-  if (kind === "mortar") z += Math.sin(Math.PI * q) * Math.min(9, 2 + Math.hypot(tx - start[0], ty - start[1]) * 0.7);
+  const arc = kind === "bomb_tower" ? 0.35 : 0.7;
+  if (lobbed) z += Math.sin(Math.PI * q) * Math.min(9, 2 + Math.hypot(tx - start[0], ty - start[1]) * arc);
   const [sx, sy] = iso(x, y, z);
   // Heading on screen, from a point a little further back along the path.
   const back = Math.max(0, q - 0.08);
   let bz = lerp(startZ, endZ, back);
-  if (kind === "mortar") bz += Math.sin(Math.PI * back) * Math.min(9, 2 + Math.hypot(tx - start[0], ty - start[1]) * 0.7);
+  if (lobbed) bz += Math.sin(Math.PI * back) * Math.min(9, 2 + Math.hypot(tx - start[0], ty - start[1]) * arc);
   const [px, py] = iso(lerp(start[0], tx, back), lerp(start[1], ty, back), bz);
   const ang = Math.atan2(sy - py, sx - px) || 0, cos = Math.cos(ang), sin = Math.sin(ang);
-  if (kind === "mortar") {
+  if (lobbed) {
     groundEllipse(x, y, 0.22, "rgba(0,0,0,.25)", null);
-    circle(sx, sy, U * 0.2, "#2a2a2e", "#000");
+    circle(sx, sy, U * (kind === "mortar" ? 0.2 : 0.17), "#2a2a2e", "#000");
     circle(sx - U * 0.06, sy - U * 0.06, U * 0.06, "#8a8a92");
+    if (kind === "bomb_tower") circle(sx + U * 0.1, sy - U * 0.14, U * 0.05, (animFrame & 1) ? "#fff3b0" : "#ff7a1e");
+  } else if (kind === "x_bow") {
+    line(sx - cos * U * 1.2, sy - sin * U * 1.2, sx - cos * U * 0.3, sy - sin * U * 0.3, "rgba(200, 170, 255, .45)", lw(0.12));
+    line(sx - cos * U * 0.45, sy - sin * U * 0.45, sx, sy, "#e8e6f0", lw(0.08));
+    circle(sx, sy, U * 0.06, "#b48cff");
   } else if (kind === "cannon") {
     line(sx - cos * U * 0.5, sy - sin * U * 0.5, sx, sy, "rgba(60, 60, 66, .35)", lw(0.12));
     circle(sx, sy, U * 0.14, "#1a1a1e", "#000");
@@ -411,15 +427,21 @@ function drawEffects(r, f) {
     for (const hit of r._impacts[k] || []) {
       let z = 0;
       if (hit.kind === "air_defense") z = FLY_Z;
-      if (hit.kind === "mortar") { if (age <= 6) blast(hit.x, hit.y, 0, hit.splash || 1.5, age / 6); }
+      if (hit.kind === "mortar" || hit.kind === "bomb_tower") { if (age <= 6) blast(hit.x, hit.y, 0, hit.splash || 1.5, age / 6); }
       else if (hit.kind === "wizard_tower") {
         if (age <= 5) { c.lineWidth = lw(0.06); groundEllipse(hit.x, hit.y, (hit.splash || 1) * (0.4 + (age / 5) * 0.6), `rgba(190, 120, 255, ${0.5 * (1 - age / 5)})`, `rgba(235, 200, 255, ${0.8 * (1 - age / 5)})`, z); }
       } else if (hit.splash > 0) { if (age <= 5) blast(hit.x, hit.y, z, hit.splash, age / 5); }
       else if (age <= 3) puff(hit.x, hit.y, z + 0.4, age / 3, hit.kind === "air_defense" ? "255, 190, 110" : "200, 190, 170", 0.18);
     }
   }
-  // Spells: a strike lasts a little longer than the other effects.
-  r._spells.forEach((s, i) => { if (s.frame <= f && f - s.frame <= 12) drawLightning(s, f - s.frame, i + 1); });
+  // Spells: a strike lasts a little longer than the other effects; the others
+  // fall from the sky and open where they land.
+  r._spells.forEach((s, i) => {
+    if (s.frame > f) return;
+    if (s.effect === "lightning") { if (f - s.frame <= 12) drawLightning(s, f - s.frame, i + 1); }
+    else if (f - s.frame <= 10) drawSpellDrop(s, f - s.frame);
+  });
+  drawTh9Effects(r, f);
   // Shots in flight right now.
   for (const p of r.frames[f].pj || []) drawShot(r, r.frames[f], p);
   // Buildings collapsing: a dust cloud.
@@ -434,6 +456,272 @@ function drawEffects(r, f) {
       circle(sx, sy, U * (0.25 + p * 0.5) * (b.category === "wall" ? 0.6 : 1), `rgba(150, 135, 115, ${0.55 * (1 - p)})`);
     }
   }
+}
+
+// ================================================================ lasting spells
+// Colors per spell effect: [fill rgb, edge rgb].
+const SPELL_TINT = { heal: ["255, 220, 90", "255, 240, 170"], rage: ["190, 70, 230", "235, 170, 255"],
+  poison: ["120, 170, 40", "200, 240, 120"], haste: ["255, 110, 190", "255, 200, 235"],
+  freeze: ["120, 200, 255", "225, 248, 255"], quake: ["150, 105, 60", "230, 200, 150"],
+  jump: ["90, 220, 80", "200, 255, 180"], skeletons: ["90, 60, 130", "200, 180, 240"] };
+const tintOf = (s) => SPELL_TINT[s.effect] || ["255, 255, 255", "255, 255, 255"];
+
+// A spell that is not a strike, in its first frames: the orb falls and opens.
+function drawSpellDrop(s, age) {
+  const [fill, edge] = tintOf(s), R = s.radius || 2;
+  if (age <= 3) {
+    const q = (age + 1) / 4, [sx, sy] = iso(s.x, s.y, lerp(9, 0.6, q * q));
+    const art = SPELL_ART[s.name], u = U * 1.4;
+    if (art) art(sx, sy + 0.42 * u, u);
+    else circle(sx, sy, U * 0.4, `rgba(${fill}, .9)`, OUTLINE);
+  } else {
+    const p = (age - 3) / 7;
+    c.lineWidth = lw(0.12 * (1 - p) + 0.03);
+    groundEllipse(s.x, s.y, R * (0.3 + 0.7 * p), `rgba(${fill}, ${0.35 * (1 - p)})`, `rgba(${edge}, ${1 - p})`);
+  }
+}
+
+// The ground under each spell that is still acting (drawn before buildings).
+function drawSpellAreas(r, f) {
+  for (const s of r._lasting) {
+    if (s.frame > f || f > s.until || s.effect === "lightning") continue;
+    const [fill, edge] = tintOf(s), R = s.radius || 2, left = s.until - f;
+    const fade = Math.min(1, left / 6, (f - s.frame + 1) / 4);
+    c.lineWidth = lw(0.06);
+    c.setLineDash([U * 0.3, U * 0.2]);
+    groundEllipse(s.x, s.y, R, `rgba(${fill}, ${0.16 * fade})`, `rgba(${edge}, ${0.75 * fade})`);
+    c.setLineDash([]);
+    if (s.effect === "quake") {
+      // Cracks run out from the middle and shock rings go out with each pulse.
+      const rand = rng(Math.round(s.x * 97 + s.y * 13));
+      c.strokeStyle = `rgba(60, 40, 20, ${0.7 * fade})`; c.lineWidth = lw(0.07);
+      for (let i = 0; i < 7; i++) {
+        const a = rand() * Math.PI * 2;
+        c.beginPath();
+        let [qx, qy] = iso(s.x, s.y);
+        c.moveTo(qx, qy);
+        for (let k = 1; k <= 4; k++) {
+          const d = (R * 0.9 * k) / 4, w = (rand() - 0.5) * 0.5;
+          [qx, qy] = iso(s.x + Math.cos(a + w) * d, s.y + Math.sin(a + w) * d);
+          c.lineTo(qx, qy);
+        }
+        c.stroke();
+      }
+      const ph = ((f - s.frame) % 4) / 4;
+      c.lineWidth = lw(0.08);
+      groundEllipse(s.x, s.y, R * ph, null, `rgba(255, 230, 180, ${0.8 * (1 - ph) * fade})`);
+    } else if (s.effect === "skeletons") {
+      const rand = rng(Math.round(s.x * 31 + s.y * 7));
+      for (let i = 0; i < 5; i++) {       // small graves
+        const a = rand() * Math.PI * 2, d = rand() * R * 0.8, gx = s.x + Math.cos(a) * d, gy = s.y + Math.sin(a) * d;
+        const [sx, sy] = iso(gx, gy);
+        c.globalAlpha = fade;
+        c.fillStyle = "#8d8aa0"; c.fillRect(sx - U * 0.1, sy - U * 0.3, U * 0.2, U * 0.3);
+        c.beginPath(); c.arc(sx, sy - U * 0.3, U * 0.1, Math.PI, 0); c.fill();
+        c.globalAlpha = 1;
+      }
+    }
+  }
+}
+
+// What hangs in the air over a spell (drawn over the units): poison bubbles,
+// ice, haste streaks, jump arrows.
+function drawSpellOverlays(r, f) {
+  for (const s of r._lasting) {
+    if (s.frame > f || f > s.until) continue;
+    const R = s.radius || 2, left = s.until - f, fade = Math.min(1, left / 6, (f - s.frame + 1) / 4);
+    const rand = rng(Math.round(s.x * 53 + s.y * 29) + s.frame);
+    if (s.effect === "poison") {
+      for (let i = 0; i < 9; i++) {
+        const a = rand() * Math.PI * 2, d = Math.sqrt(rand()) * R * 0.9, ph = ((f * 0.05 + rand()) % 1);
+        const [sx, sy] = iso(s.x + Math.cos(a) * d, s.y + Math.sin(a) * d, 0.3 + ph * 2.2);
+        circle(sx, sy, U * (0.08 + 0.1 * rand()), `rgba(${i & 1 ? "150, 70, 200" : "140, 200, 60"}, ${0.6 * (1 - ph) * fade})`);
+      }
+    } else if (s.effect === "freeze") {
+      for (let i = 0; i < 6; i++) {
+        const a = rand() * Math.PI * 2, d = Math.sqrt(rand()) * R * 0.85;
+        const [sx, sy] = iso(s.x + Math.cos(a) * d, s.y + Math.sin(a) * d, 0.8 + rand() * 1.5);
+        c.globalAlpha = 0.8 * fade; flakeGlyph(sx, sy, U * 0.18, "#f2fdff"); c.globalAlpha = 1;
+      }
+    } else if (s.effect === "haste") {
+      c.strokeStyle = `rgba(255, 190, 230, ${0.7 * fade})`; c.lineWidth = lw(0.05);
+      for (let i = 0; i < 6; i++) {
+        const a = rand() * Math.PI * 2, d = Math.sqrt(rand()) * R * 0.85, ph = (f * 0.15 + rand()) % 1;
+        const [sx, sy] = iso(s.x + Math.cos(a) * d, s.y + Math.sin(a) * d, 0.5 + rand());
+        c.beginPath(); c.moveTo(sx - U * (0.6 - ph * 0.4), sy); c.lineTo(sx + U * ph * 0.4, sy); c.stroke();
+      }
+    } else if (s.effect === "jump") {
+      for (let i = 0; i < 5; i++) {
+        const a = rand() * Math.PI * 2, d = Math.sqrt(rand()) * R * 0.8, ph = (f * 0.04 + rand()) % 1;
+        const [sx, sy] = iso(s.x + Math.cos(a) * d, s.y + Math.sin(a) * d, 0.4 + ph * 1.8);
+        c.globalAlpha = 0.75 * (1 - ph) * fade; arrowGlyph(sx, sy, U * 0.2, "#d4ffb8", null); c.globalAlpha = 1;
+      }
+    } else if (s.effect === "rage" || s.effect === "heal") {
+      const [fill] = tintOf(s);
+      for (let i = 0; i < 4; i++) {
+        const a = rand() * Math.PI * 2, d = Math.sqrt(rand()) * R * 0.8, ph = (f * 0.05 + rand()) % 1;
+        const [sx, sy] = iso(s.x + Math.cos(a) * d, s.y + Math.sin(a) * d, 0.3 + ph * 2);
+        circle(sx, sy, U * 0.08, `rgba(${fill}, ${0.7 * (1 - ph) * fade})`);
+      }
+    }
+  }
+}
+
+// ================================================================ unit states
+// Marks a unit's state on its figure: (px, py) its feet, top the top of the figure.
+// What goes behind the figure: a rage ring, a tantrum's glow, an orb's slow.
+function drawUnitAura(px, py, flags) {
+  if (flags & FLAG_BOOSTED) {
+    c.lineWidth = lw(0.05);
+    c.beginPath(); c.ellipse(px, py, U * 0.42, U * 0.18, 0, 0, Math.PI * 2);
+    c.strokeStyle = "rgba(210, 120, 255, .85)"; c.stroke();
+  }
+  if (flags & FLAG_TANTRUM) circle(px, py - U * 0.85, U * 0.75, (animFrame & 2) ? "rgba(255, 90, 40, .35)" : "rgba(255, 150, 40, .28)");
+  if (flags & FLAG_SLOWED) {
+    c.strokeStyle = "rgba(120, 60, 200, .9)"; c.lineWidth = lw(0.06);
+    c.beginPath(); c.ellipse(px, py, U * 0.4, U * 0.16, 0, animFrame * 0.3, animFrame * 0.3 + Math.PI * 1.4); c.stroke();
+  }
+}
+function drawUnitState(px, py, top, flags, defender) {
+  const h = py - top;
+  if (flags & FLAG_HASTED) {
+    c.strokeStyle = "rgba(255, 150, 215, .9)"; c.lineWidth = lw(0.045);
+    c.beginPath();
+    for (const k of [0.3, 0.55, 0.8]) { c.moveTo(px - U * 0.55, py - h * k); c.lineTo(px - U * 0.25, py - h * k); }
+    c.stroke();
+  }
+  if (flags & FLAG_POISONED) {
+    for (let i = 0; i < 3; i++) {
+      const ph = (animFrame * 0.08 + i / 3) % 1;
+      circle(px + (i - 1) * U * 0.14, top - ph * U * 0.4, U * 0.06, `rgba(150, 220, 70, ${0.9 * (1 - ph)})`);
+    }
+  }
+  if (flags & FLAG_FROZEN) {
+    c.fillStyle = "rgba(170, 225, 255, .45)"; c.strokeStyle = "rgba(235, 250, 255, .95)"; c.lineWidth = lw(0.04);
+    c.beginPath(); c.rect(px - U * 0.38, top - U * 0.1, U * 0.76, h + U * 0.12); c.fill(); c.stroke();
+  }
+}
+
+// ================================================================ town hall 8-9 events
+function drawTh9Effects(r, f) {
+  const fr = r.frames[f];
+  for (let k = Math.max(1, f - EFFECT_FRAMES); k <= f; k++) {
+    const age = f - k, then = r.frames[k];
+    // Units that were not dropped: a witch's wave, a golem's golemites, a hero's summons.
+    for (const m of r._summonAt[k] || []) {
+      const by = m.by || summonerOf(r, m.troop), info = r._info[by] || {};
+      if (info.splits_into === m.troop) {
+        // It broke apart: chunks fly out from where it fell.
+        if (age > 8) continue;
+        const lava = m.troop === "lava_pup", rand = rng(m.id * 17 + 3), p = age / 8;
+        for (let i = 0; i < 8; i++) {
+          const a = rand() * Math.PI * 2, d = (0.4 + rand()) * p * 1.6;
+          const [sx, sy] = iso(m.x + Math.cos(a) * d, m.y + Math.sin(a) * d, (lava ? FLY_Z : 0.3) + Math.sin(Math.PI * p) * 1.2);
+          circle(sx, sy, U * (0.12 + rand() * 0.08), lava ? `rgba(255, ${120 + (i * 13) % 80}, 40, ${1 - p})` : `rgba(140, 130, 115, ${1 - p})`);
+        }
+      } else if (info.summons === m.troop || m.troop === "spell_skeleton") {
+        // Skeletons rise: a dark ring at the one who raised them, smoke at each.
+        if (age > 7) continue;
+        const p = age / 7, src = m.from >= 0 ? then.tr.find((t) => t[0] === m.from) : null;
+        if (src) { c.lineWidth = lw(0.07); groundEllipse(src[2], src[3], 0.4 + p * 1.2, `rgba(120, 70, 190, ${0.3 * (1 - p)})`, `rgba(200, 160, 255, ${0.9 * (1 - p)})`); }
+        for (let i = 0; i < (m.n || 1); i++) {
+          const row = fr.tr.find((t) => t[0] === m.id + i), x = row ? row[2] : m.x, y = row ? row[3] : m.y;
+          puff(x, y, 0.1, p, "70, 50, 100", 0.25);
+        }
+      } else if (age <= 6) {
+        for (let i = 0; i < (m.n || 1); i++) {
+          const row = fr.tr.find((t) => t[0] === m.id + i);
+          if (row) puff(row[2], row[3], 0.2, age / 6, "255, 240, 200", 0.22);
+        }
+      }
+    }
+    // A hero's ability: a golden burst (and a shimmer for the queen's cloak).
+    for (const a of r._abilityAt[k] || []) {
+      if (age > 10) continue;
+      const p = age / 10;
+      c.lineWidth = lw(0.1 * (1 - p) + 0.03);
+      const z = (r._info[a.hero] || {}).flying ? FLY_Z : 0;
+      groundEllipse(a.x, a.y, 0.5 + p * 2.2, `rgba(255, 210, 80, ${0.25 * (1 - p)})`, `rgba(255, 240, 160, ${1 - p})`, z);
+      const [sx, sy] = iso(a.x, a.y, z + 1 + p * 1.5);
+      star4(sx, sy, U * 0.5 * (1 - p), `rgba(255, 245, 190, ${1 - p})`);
+    }
+    // The base's units hitting attackers and the other way round.
+    for (const [side, from, , x, y, tx, ty] of then.uh || []) {
+      const kind = side === HIT_DEFENDER ? r._kind[from] : r._defKind[from], info = r._info[kind] || {};
+      const z0 = (side === HIT_DEFENDER ? r._flies[from] : info.flying) ? FLY_Z : 0;
+      if (info.range >= 2 && age <= 2) {
+        const [sx, sy] = iso(x, y, 0.8 + z0), [ex, ey] = iso(tx, ty, 0.6), p = (age + 1) / 3;
+        const qx = lerp(sx, ex, p), qy = lerp(sy, ey, p), ang = Math.atan2(ey - sy, ex - sx);
+        line(qx - Math.cos(ang) * U * 0.35, qy - Math.sin(ang) * U * 0.35, qx, qy, side === HIT_TROOP ? "#ff7a6a" : troopColor(kind), lw(0.05));
+      } else if (age <= 1) {
+        const [sx, sy] = iso(lerp(x, tx, 0.7), lerp(y, ty, 0.7), 0.6), R = U * 0.2;
+        c.strokeStyle = side === HIT_TROOP ? `rgba(255, 150, 130, ${1 - age * 0.5})` : `rgba(255, 245, 200, ${1 - age * 0.5})`;
+        c.lineWidth = lw(0.05); c.beginPath();
+        for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + 0.4; c.moveTo(sx + Math.cos(a) * R * 0.3, sy + Math.sin(a) * R * 0.3); c.lineTo(sx + Math.cos(a) * R, sy + Math.sin(a) * R); }
+        c.stroke();
+      }
+    }
+    // The base's units that fell.
+    for (const d of r._defDeaths[k] || []) if (age <= 6) puff(d.x, d.y, d.flying ? FLY_Z : 0.4, age / 6, "255, 170, 150", 0.22);
+    // Air sweeper gusts: arcs going out the way it blew.
+    for (const g of r._gustAt[k] || []) {
+      if (age > 8) continue;
+      const b = r._byId[g.id]; if (!b) continue;
+      const cx = b.x + b.size / 2, cy = b.y + b.size / 2, p = age / 8;
+      c.lineWidth = lw(0.08);
+      groundSector(cx, cy, 1 + p * 6, 1.3 + p * 6, g.dir - 0.45, g.dir + 0.45, null, `rgba(235, 248, 255, ${0.85 * (1 - p)})`, FLY_Z * 0.8);
+    }
+    // Skeleton traps opening.
+    for (const e of r._trapBooms[k] || []) {
+      const trap = r._traps[e.trap];
+      if (trap && trap.spawned > 0 && age <= 8) puff(trap.x + 0.5, trap.y + 0.5, 0.2, age / 8, "120, 230, 140", 0.35);
+    }
+  }
+  // A fallen bomb tower blows up.
+  for (const bl of r._blasts) if (bl.frame <= f && f - bl.frame <= 10) blast(bl.x, bl.y, 0, bl.radius, (f - bl.frame) / 10, "255, 110, 30");
+  // Healers' beams.
+  for (const [hid, pid, state] of fr.hl || []) {
+    if (state === HEAL_MOVING) continue;
+    const h = fr.tr.find((t) => t[0] === hid), pt = fr.tr.find((t) => t[0] === pid);
+    if (!h || !pt) continue;
+    const [sx, sy] = iso(h[2], h[3], flyLift(h[0]) + 0.6), [ex, ey] = iso(pt[2], pt[3], (isFlying(r, pt) ? FLY_Z : 0) + 0.5);
+    line(sx, sy, ex, ey, "rgba(255, 235, 140, .55)", lw(0.08));
+    if (state === HEAL_PULSE) { c.lineWidth = lw(0.06); groundEllipse(pt[2], pt[3], 0.8, "rgba(255, 230, 120, .25)", "rgba(255, 245, 190, .9)"); }
+  }
+  // Dark orbs in flight, with a trail behind.
+  for (const [x, y, dx, dy] of fr.ob || []) {
+    for (let i = 3; i >= 1; i--) {
+      const [tx, ty] = iso(x - dx * i * 0.35, y - dy * i * 0.35, FLY_Z * 0.6);
+      circle(tx, ty, U * (0.28 - i * 0.05), `rgba(110, 50, 170, ${0.4 - i * 0.1})`);
+    }
+    groundEllipse(x, y, 0.3, "rgba(0,0,0,.2)", null);
+    const [sx, sy] = iso(x, y, FLY_Z * 0.6);
+    circle(sx, sy, U * 0.42, "rgba(150, 80, 230, .3)");
+    sphere(x, y, FLY_Z * 0.6, 0.32, "#c8a0ff", "#24103c");
+  }
+}
+
+// The base's own units (castle troops, defending heroes, skeletons from a
+// trap): figures like the attacker's, a red ring at their feet and a red bar.
+const DEF_BAR = "#ff6a5a";
+function collectDefenders(r, fr, items, flyers) {
+  for (const d of fr.df || []) {
+    const name = typeName(r, d), info = r._info[name] || null, air = defenderFlies(r, d);
+    const it = { k: d[2] + d[3], d, name, info, def: true };
+    if (air) { troopShadow(d[2], d[3], name, info, true); flyers.push(it); } else items.push(it);
+  }
+}
+function drawDefender(it, z) {
+  const d = it.d, flags = d.length > 6 ? d[6] : 0;
+  if (!z) troopShadow(d[2], d[3], it.name, it.info, false);
+  c.lineWidth = lw(0.05);
+  groundEllipse(d[2], d[3], 0.32, null, "rgba(255, 70, 50, .9)", z ? z - 0.15 : 0);
+  const [px, py] = iso(d[2], d[3], z);
+  if (flags > 1) drawUnitAura(px, py, flags);
+  if (flags & FLAG_HIDDEN) c.globalAlpha = 0.4;
+  const top = troopFigure(px, py, it.name, it.info, d[4], DEF_BAR);
+  c.globalAlpha = 1;
+  if (flags > 1) drawUnitState(px, py, top, flags, true);
 }
 
 // ================================================================ HUD
@@ -465,7 +753,7 @@ function trapView(r, f, i, showAll) {
   return { trap, state, e, since };   // a sprung spring stays where it is
 }
 function drawTrapOnGround(v) {
-  const t = v.trap, b = { id: t.id, name: t.name, category: "trap", x: t.x, y: t.y, size: 1 };
+  const t = v.trap, b = { id: t.id, name: t.name, category: "trap", x: t.x, y: t.y, size: t.size || 1, mode: t.mode };
   if (v.gone) {
     c.globalAlpha = 0.3; drawBuilding(b, {}); c.globalAlpha = 1;
     return;
@@ -482,10 +770,11 @@ function drawTrapOnGround(v) {
 // built once per (buildings standing, view) and reused.
 let redCache = { key: "", fill: null, edge: null };
 function redZone(r, f) {
-  const key = `${st.ri}:${r._nDown[f]}:${TW}:${OX}:${OY}`;
+  const hidden = r._hiddenIds.filter((id) => hiddenAt(r, f, id)).length;
+  const key = `${st.ri}:${r._nDown[f]}:${hidden}:${TW}:${OX}:${OY}`;
   if (redCache.key === key) return redCache;
   const B = r._byId, red = new Uint8Array(N * N);
-  for (const b of B) if (hpAt(r, f, b.id) > 0)
+  for (const b of B) if (hpAt(r, f, b.id) > 0 && !(b.hidden && hiddenAt(r, f, b.id)))
     for (let x = Math.max(0, b.x - 1); x < Math.min(N, b.x + b.size + 1); x++)
       for (let y = Math.max(0, b.y - 1); y < Math.min(N, b.y + b.size + 1); y++) red[x * N + y] = 1;
   const fill = new Path2D(), edge = new Path2D();
@@ -533,6 +822,15 @@ function draw() {
     for (const b of B) if (b.category === "defense" && alive(b)) {
       const cx = b.x + b.size / 2, cy = b.y + b.size / 2;
       c.lineWidth = lw(0.05);
+      if (b.mode) {
+        // An X-Bow's ring in the color of its mode, dashed when it also hits air.
+        const col = xbowModeColor(b.mode);
+        if (b.air) c.setLineDash([U * 0.5, U * 0.25]);
+        c.lineWidth = lw(0.08);
+        groundEllipse(cx, cy, b.range, "rgba(255,255,255,.06)", col);
+        c.setLineDash([]);
+        continue;
+      }
       groundEllipse(cx, cy, b.range, "rgba(255,255,255,.07)", "rgba(255,255,255,.55)");
       if (b.min_range > 0) {
         c.setLineDash([U * 0.3, U * 0.3]);
@@ -542,8 +840,9 @@ function draw() {
     }
   }
 
+  drawSpellAreas(r, f);
   // Ground marks: where lightning struck and where bombs went off.
-  for (const s of r._spells) if (s.frame <= f) {
+  for (const s of r._spells) if (s.frame <= f && s.effect === "lightning") {
     groundEllipse(s.x, s.y, (s.radius || 2) * 0.6, "rgba(45, 40, 35, .22)", null);
     groundEllipse(s.x, s.y, (s.radius || 2) * 0.3, "rgba(30, 26, 24, .3)", null);
   }
@@ -561,7 +860,7 @@ function draw() {
         groundEllipse(g.x, g.y, g.radius || 1, null, troopColor(g.troop));
         c.setLineDash([]);
         const [sx, sy] = iso(g.x, g.y);
-        boltGlyph(sx, sy, U * 0.32, troopColor(g.troop), "rgba(0,0,0,.5)");
+        spellGlyph(g.troop, sx, sy, U * 0.32, troopColor(g.troop), "rgba(0,0,0,.5)");
       } else groundEllipse(g.tx + 0.5, g.ty + 0.5, 0.45, "rgba(255,255,255,.12)", troopColor(g.troop));
     }
   }
@@ -605,13 +904,25 @@ function draw() {
   const items = [], flyers = [];
   for (const b of B) {
     if (!alive(b)) continue;
+    if (b.hidden && hiddenAt(r, f, b.id) && !showTraps) continue;     // still underground
     if (b.name === "army_camp") { drawBuilding(b, {}); continue; }
     items.push({ k: b.x + b.y + b.size, b });
   }
+  // Defenses that fired just now flare (shots in flight start at their center).
+  const zap = new Set();
+  for (const row of fr.fd) zap.add(row[0]);
+  if (r._hasProj) for (const pj of fr.pj || []) if (shotProgress(r, pj) < 0.3) {
+    const at = r._projStart.get(pj[0]), b = at && r._centerOf.get(`${at[0]},${at[1]}`);
+    if (b !== undefined) zap.add(b);
+  }
+  // Air sweepers in the middle of a gust.
+  const blow = new Map();
+  for (let k = Math.max(0, f - 5); k <= f; k++) for (const g of r._gustAt[k] || []) blow.set(g.id, (f - k + 1) / 6);
   for (const v of trapViews) {
     if (v.flying) flyers.push({ k: r._trapX[f * T.length + v.trap.id] + r._trapY[f * T.length + v.trap.id], v });
     else items.push({ k: v.trap.x + v.trap.y + 1, v });
   }
+  collectDefenders(r, fr, items, flyers);
   // Troops don't collide in the sim, so a group often sits on one exact spot.
   // Fan each stack out into a small crowd (visual only) so you can see how many.
   const stackRank = new Map();
@@ -629,20 +940,45 @@ function draw() {
   items.sort((a, b) => a.k - b.k);
   for (const it of items) {
     if (it.b) {
-      const b = it.b;
-      drawBuilding(b, { aim: aim.get(b.id), wallE: walls.has((b.x + 1) * N + b.y), wallS: walls.has(b.x * N + b.y + 1) });
+      const b = it.b, ghost = b.hidden && hiddenAt(r, f, b.id);
+      if (ghost) c.globalAlpha = 0.4;
+      drawBuilding(b, { aim: aim.get(b.id), wallE: walls.has((b.x + 1) * N + b.y), wallS: walls.has(b.x * N + b.y + 1),
+        facing: b.facing, blow: blow.get(b.id) || 0, zap: zap.has(b.id) });
+      if (ghost) c.globalAlpha = 1;
     } else if (it.v) drawTrapOnGround(it.v);
-    else drawTroop(it.t, it.name, it.ox, it.oy, it.info, false);
+    else if (it.def) drawDefender(it, 0);
+    else drawUnit(r, it.t, it.name, it.ox, it.oy, it.info, 0);
   }
 
   // Health bars on damaged buildings, and stars circling the stunned ones.
+  const chilled = new Set(fr.bc || []);
   for (const b of B) {
     const h = hpAt(r, f, b.id);
     if (h <= 0) continue;
     const cx = b.x + b.size / 2, cy = b.y + b.size / 2;
-    if (h < 1) {
+    if (b.hidden && hiddenAt(r, f, b.id)) continue;
+    // A wall's bar only while it is being hit (an earthquake scratches dozens at once).
+    if (h < 1 && (b.category !== "wall" || sinceHit(r, f, b.id) <= WALL_BAR_FRAMES)) {
       const [sx, sy] = iso(cx, cy, topZ(b));
       hpBar(sx, sy, b.category === "wall" ? U * 0.55 : U * b.size * 0.42, h);
+    }
+    if (b.category === "wall" && r._jumps.length && jumpedAt(r, f, b.id)) {
+      // Open to ground troops: a green glow and an arrow over it.
+      poly([iso(b.x, b.y), iso(b.x + 1, b.y), iso(b.x + 1, b.y + 1), iso(b.x, b.y + 1)], "rgba(110, 230, 90, .35)", "rgba(200, 255, 180, .8)");
+      continue;
+    }
+    if (b.category === "defense" && r._freezes.length && frozenAt(r, f, b)) {
+      // A frozen defense: an ice block over it.
+      const s = b.size, z = topZ(b);
+      c.globalAlpha = 0.42; box(b.x + 0.2, b.y + 0.2, s - 0.4, s - 0.4, 0, z * 0.8, ICE); c.globalAlpha = 1;
+      const [sx, sy] = iso(cx, cy, z * 0.8 + 0.3);
+      flakeGlyph(sx, sy, U * 0.22, "#ffffff");
+      continue;
+    }
+    if (chilled.has(b.id)) {
+      const [sx, sy] = iso(cx, cy, topZ(b) * 0.6);
+      c.strokeStyle = "rgba(140, 80, 220, .9)"; c.lineWidth = lw(0.08);
+      c.beginPath(); c.ellipse(sx, sy, U * b.size * 0.45, U * b.size * 0.2, 0, f * 0.2, f * 0.2 + Math.PI * 1.3); c.stroke();
     }
     if (r._stun.size && stunnedAt(r, f, b.id)) {
       poly([iso(b.x, b.y), iso(b.x + b.size, b.y), iso(b.x + b.size, b.y + b.size), iso(b.x, b.y + b.size)],
@@ -661,12 +997,11 @@ function draw() {
     if (it.v) {
       const x = r._trapX[f * T.length + it.v.trap.id], y = r._trapY[f * T.length + it.v.trap.id];
       groundEllipse(x, y, 0.25, "rgba(0,0,0,.2)", null);
-      airBombFlying(x, y, it.v.z);
-    } else {
-      const [px, py] = iso(it.t[2] + it.ox, it.t[3] + it.oy, flyLift(it.t[0]));
-      troopFigure(px, py, it.name, it.info, it.t[4]);
-    }
+      if (it.v.trap.min_housing > 0) airMineFlying(x, y, it.v.z); else airBombFlying(x, y, it.v.z);
+    } else if (it.def) drawDefender(it, FLY_Z + Math.sin(animFrame * 0.22 + it.d[0] * 2.3) * 0.12);
+    else drawUnit(r, it.t, it.name, it.ox, it.oy, it.info, flyLift(it.t[0]));
   }
+  drawSpellOverlays(r, f);
 
   if ($("t-targets").checked) {
     c.lineWidth = lw(0.04);
@@ -694,6 +1029,19 @@ function draw() {
 
 // ================================================================ data prep
 const flyZ = (r, t) => (isFlying(r, t) ? FLY_Z : 0);
+const ICE = pal("#bfe8ff");
+const WALL_BAR_FRAMES = 30;
+// One of the attacker's units at height z (its shadow is already down for a flyer).
+function drawUnit(r, t, name, ox, oy, info, z) {
+  const flags = t.length > 7 ? t[7] : 0;
+  if (!z) troopShadow(t[2] + ox, t[3] + oy, name, info, false);
+  const [px, py] = iso(t[2] + ox, t[3] + oy, z);
+  if (flags > 1) drawUnitAura(px, py, flags);
+  if (flags & FLAG_HIDDEN) c.globalAlpha = 0.35;
+  const top = troopFigure(px, py, name, info, t[4]);
+  c.globalAlpha = 1;
+  if (flags > 1) drawUnitState(px, py, top, flags & ~FLAG_SUMMONED, false);
+}
 
 // ================================================================ timeline
 // The curve and the event marks do not change while a replay plays: they are
@@ -752,35 +1100,65 @@ tl.addEventListener("pointermove", (e) => { if (e.buttons) scrubTo(e); });
 
 // ================================================================ panel
 const icon = (name, spell) => `<img class="uicon" alt="" src="${unitIcon(name, spell)}">`;
-const panel = { army: "", current: -2, clock: "" };
+const panel = { army: "", defense: "", current: -2, clock: "" };
+const plural = (n, name) => `${n} ${NICE(name)}${n === 1 ? "" : name.endsWith("s") ? "es" : "s"}`;
+// The units something brought in, as indented lines under it.
+const broughtRows = (brought) => Object.keys(brought).map((k) =>
+  `<span></span><span class="sub">${icon(k, false)}${NICE(k)}</span><b class="sub">${brought[k]} alive</b>`).join("");
 function updatePanel() {
   const r = st.r, fr = r.frames[st.frame], last = r.frames[r.frames.length - 1];
   const clock = `${fr.t.toFixed(1)}s / ${last.t.toFixed(1)}s`;
   if (clock !== panel.clock) $("clock").textContent = panel.clock = clock;
   const counts = armyAt(r, st.frame);
-  let anySpell = false;
+  let anySpell = false, extra = "";
   const html = Object.keys(counts).map((k) => {
     const n = counts[k];
+    if (!n.army && !n.deployed && !n.spell) {
+      // Not brought: summoned by something the panel does not list.
+      if (n.summoned) extra += `${icon(k, false)}<span>${NICE(k)}${n.by ? ` <span class="hint">(${NICE(n.by)})</span>` : ""}</span><b>${n.summoned} alive</b>`;
+      return "";
+    }
     anySpell = anySpell || n.spell;
-    return `${icon(k, n.spell)}<span>${NICE(k)}</span>` +
-      (n.spell ? `<b>${n.deployed} / ${n.army} cast</b>` : `<b>${n.alive} / ${n.deployed} / ${n.army}</b>`);
-  }).join("") + `<span></span><span class="hint">alive / deployed / army${anySpell ? " · spells: cast / army" : ""}</span><span></span>`;
+    const ability = n.hero && n.ability ? ` <span class="${n.ability === "ready" ? "ready" : "hint"}">· ability ${n.ability}</span>` : "";
+    const own = n.summoned ? ` <span class="hint">+${n.summoned} summoned</span>` : "";
+    return `${icon(k, n.spell)}<span>${NICE(k)}${ability}</span>` +
+      (n.spell ? `<b>${n.deployed} / ${n.army} cast</b>` : `<b>${n.alive} / ${n.deployed} / ${n.army}${own}</b>`) +
+      (n.brought ? broughtRows(n.brought) : "");
+  }).join("") + (extra ? `<span class="group">summoned</span>${extra}` : "") +
+    `<span></span><span class="hint">alive / deployed / army${anySpell ? " · spells: cast / army" : ""}</span><span></span>`;
   if (html !== panel.army) $("army").innerHTML = panel.army = html;
+  if (r._hasDefenders) {
+    const defs = defendersAt(r, st.frame);
+    const dhtml = Object.keys(defs).map((k) => {
+      const n = defs[k];
+      return `${icon(k, false)}<span>${NICE(k)}${n.hero ? ' <span class="hint">(hero)</span>' : ""}</span><b>${n.alive} / ${n.out} / ${n.total}</b>`;
+    }).join("") + `<span></span><span class="hint">on the field / came out / in all</span><span></span>`;
+    if (dhtml !== panel.defense) $("defense").innerHTML = panel.defense = dhtml;
+  }
   let current = -1;
-  r._groups.forEach((g, i) => { if (g.frame <= st.frame) current = i; });
+  r._log.forEach((g, i) => { if (g.frame <= st.frame) current = i; });
   if (current !== panel.current) {
     panel.current = current;
     [...$("log").children].forEach((li, i) => { li.classList.toggle("past", i <= current); li.classList.toggle("current", i === current); });
   }
 }
+// One line of the log: a drop, a spell, a hero's ability or the base's units coming out.
+function logLine(e) {
+  if (e.kind === "spell") return `cast ${NICE(e.troop)}`;
+  if (e.kind === "ability") return `${NICE(e.troop)}: ability${e.auto ? " (as he fell)" : ""}${e.summoned ? ` · ${plural(e.summoned, e.summons)}` : ""}`;
+  if (e.kind === "defender") return `${e.n}× ${NICE(e.troop)} came out`;
+  return `${e.n}× ${NICE(e.troop)}`;
+}
 function buildLog() {
   const r = st.r, res = r.result;
   $("agent").textContent = r.label;
   $("final").textContent = `${(res.destruction * 100).toFixed(0)}% · ${res.stars}★ · TH ${res.th_destroyed ? "taken" : "standing"}`;
-  $("log").innerHTML = r._groups.map((g) =>
-    `<li data-frame="${g.frame}">${icon(g.troop, g.spell)}` +
-    `<span>${g.t0.toFixed(1)}s</span><span>${g.spell ? "cast " : g.n + "× "}${NICE(g.troop)}</span>` +
-    `<span style="margin-left:auto">(${g.tx}, ${g.ty})</span></li>`).join("") || "<li>Nothing deployed</li>";
+  $("log").innerHTML = r._log.map((e) =>
+    `<li data-frame="${e.frame}" class="${e.kind}">${icon(e.troop, e.kind === "spell")}` +
+    `<span>${e.t.toFixed(1)}s</span><span>${logLine(e)}</span>` +
+    `<span style="margin-left:auto">(${e.x}, ${e.y})</span></li>`).join("") || "<li>Nothing deployed</li>";
+  $("defense-card").hidden = !r._hasDefenders;
+  panel.defense = "";
   [...$("log").children].forEach((li) => li.addEventListener("click", () => { if (li.dataset.frame !== undefined) { pause(); setFrame(+li.dataset.frame); } }));
   const nT = r._traps.length, went = new Set(r._trapEvents.map((e) => e.trap)).size;
   $("trap-count").textContent = nT ? `${went} of ${nT} set off` : "none in this replay";
@@ -838,6 +1216,9 @@ board.addEventListener("pointerup", () => { drag = null; board.classList.remove(
 board.addEventListener("dblclick", () => { autoView = true; fitView(); draw(); });
 const tip = $("tip");
 const TRAP_STATE_TEXT = ["armed (hidden from the attacker)", "set off", "spent"];
+const STATE_NAMES = [[FLAG_BOOSTED, "enraged"], [FLAG_HASTED, "hasted"], [FLAG_FROZEN, "frozen"], [FLAG_POISONED, "poisoned"],
+  [FLAG_HIDDEN, "invisible"], [FLAG_SLOWED, "slowed"], [FLAG_TANTRUM, "in a tantrum"]];
+const stateText = (flags) => STATE_NAMES.filter(([bit]) => flags & bit).map(([, name]) => ` · ${name}`).join("");
 board.addEventListener("pointermove", (e) => {
   if (drag && e.buttons) {
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
@@ -853,7 +1234,13 @@ board.addEventListener("pointermove", (e) => {
     if (Math.hypot(px - sx, py - 0.8 * U - sy) < U * 0.7) {
       const tg = r._byId[t[5]];
       const what = t[6] >= 0 ? "breaking a wall" : tg ? `→ ${NICE(tg.name)}` : "";
-      text = `${NICE(typeName(r, t))}${isFlying(r, t) ? " (flying)" : ""} · ${(t[4] * 100).toFixed(0)}% hp ${what}`; break;
+      text = `${NICE(typeName(r, t))}${isFlying(r, t) ? " (flying)" : ""} · ${(t[4] * 100).toFixed(0)}% hp ${what}${stateText(t.length > 7 ? t[7] : 0)}`; break;
+    }
+  }
+  if (!text) for (const d of fr.df || []) {
+    const [px, py] = iso(d[2], d[3], defenderFlies(r, d) ? FLY_Z : 0);
+    if (Math.hypot(px - sx, py - 0.8 * U - sy) < U * 0.7) {
+      text = `the base's ${NICE(typeName(r, d))} · ${(d[4] * 100).toFixed(0)}% hp${stateText(d.length > 6 ? d[6] : 0)}`; break;
     }
   }
   const [mx, my] = unIso(sx, sy);
@@ -864,7 +1251,7 @@ board.addEventListener("pointermove", (e) => {
       if (!v || v.flying) continue;
       const t = v.trap;
       if (mx >= t.x && mx < t.x + 1 && my >= t.y && my < t.y + 1) {
-        text = `${NICE(t.name)} (lvl ${t.level}) · ${TRAP_STATE_TEXT[v.state]} · trigger radius ${t.trigger_radius}` +
+        text = `${NICE(t.name)}${t.mode ? ` (${t.mode} mode)` : ""} (lvl ${t.level}) · ${TRAP_STATE_TEXT[v.state]} · trigger radius ${t.trigger_radius}` +
           (t.splash ? ` · blast radius ${t.splash}` : "") + ` · hits ${t.air && t.ground ? "ground and air" : t.air ? "air" : "ground"}`;
       }
     }
@@ -874,6 +1261,8 @@ board.addEventListener("pointermove", (e) => {
       const h = hpAt(r, st.frame, b.id);
       text = `${NICE(b.name)} (lvl ${b.level}) · ${h > 0 ? (h * 100).toFixed(0) + "% hp" : "destroyed"}`;
       if (b.category === "defense") text += ` · range ${b.range}${b.min_range ? ` (blind < ${b.min_range})` : ""}`;
+      if (b.mode) text += ` · ${b.mode === "ground_and_air" ? "ground and air" : "ground only"} mode`;
+      if (b.hidden && hiddenAt(r, st.frame, b.id)) text += " · hidden";
       if (h > 0 && stunnedAt(r, st.frame, b.id)) text += " · stunned";
       break;
     }
@@ -899,6 +1288,7 @@ function fitCanvases() {
 function load(i, frame = 0) {
   pause();
   st.ri = i; st.r = prepareReplay(REPLAYS[i]); N = st.r.static.map_size || 44;
+  if (!st.r._centerOf) st.r._centerOf = new Map(st.r._byId.map((b) => [`${b.x + b.size / 2},${b.y + b.size / 2}`, b.id]));
   if ($("pick").value !== String(i)) $("pick").value = String(i);
   buildLog();
   st.frame = Math.max(0, Math.min(st.r.frames.length - 1, frame));

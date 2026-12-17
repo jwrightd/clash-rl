@@ -9,6 +9,12 @@
 const TRAP_ARMED = 0, TRAP_TRIGGERED = 1, TRAP_SPENT = 2;
 const DEATH_EJECTED = 1, DEATH_EXPLODED = 2;
 const FLAG_FLYING = 1, FLAG_BOOSTED = 2, FLAG_SUMMONED = 4;
+// Town hall 8-9 states on a unit row (see clashrl/replay.py).
+const FLAG_HASTED = 8, FLAG_FROZEN = 16, FLAG_POISONED = 32, FLAG_HIDDEN = 64, FLAG_SLOWED = 128, FLAG_TANTRUM = 256;
+// What a unit that was not dropped from the army comes out of, for replays
+// whose "summons" do not say ("by"); the troop table's own links come first.
+const SUMMONED_BY = { golemite: "golem", lava_pup: "lava_hound", skeleton: "witch", spell_skeleton: "skeleton_spell",
+  henchman: "minion_prince", trap_skeleton: "skeleton_trap" };
 const HEAL_MOVING = 0, HEAL_ON = 1, HEAL_PULSE = 2;
 const HIT_DEFENDER = 0, HIT_TROOP = 1;
 // A stun shorter than this many frames would be invisible while playing.
@@ -26,6 +32,9 @@ function isFlying(r, t) {
 const isSpell = (r, name) => !!(r._spellInfo && r._spellInfo[name]);
 const isBoosted = (t) => t.length > 7 && (t[7] & FLAG_BOOSTED) !== 0;
 const isSummoned = (t) => t.length > 7 && (t[7] & FLAG_SUMMONED) !== 0;
+// A flag of a troop row ([.., flags] at 7) or a defender row (at 6).
+const troopFlag = (t, flag) => t.length > 7 && (t[7] & flag) !== 0;
+const defenderFlag = (d, flag) => d.length > 6 && (d[6] & flag) !== 0;
 // The same for a defender row [id, type, x, y, hp, troop id, flags].
 const defenderFlies = (r, d) => (d.length > 6 ? (d[6] & FLAG_FLYING) !== 0 : !!(troopInfo(r, d) || {}).flying);
 
@@ -101,9 +110,13 @@ function prepareReplay(r) {
   // so troops that were never "deployed" (spawned mid-battle) still resolve.
   r._kind = {};
   let n = 0;
+  // An older recorder listed the units a golem or lava hound broke into as
+  // deploys: anything that is not in the army is no deploy of the attacker.
+  const inArmy = Object.keys(S.army).length > 0;
   for (const d of r.deploys) {
     if (d.spell) continue;
     r._kind[d.id !== undefined ? d.id : n] = d.troop;
+    if (inArmy && !(d.troop in S.army)) d.summoned = true;
     n++;
   }
   for (const f of frames) for (const t of f.tr || []) if (!(t[0] in r._kind)) r._kind[t[0]] = typeName(r, t);
@@ -111,6 +124,23 @@ function prepareReplay(r) {
   // ---- heroes: abilities going off, and the troops they brought in.
   r._abilities = Array.isArray(r.abilities) ? r.abilities : [];
   r._summons = Array.isArray(r.summons) ? r.summons : [];
+  // Troop id -> what brought it in (a hero, a troop or a spell): "by" of its
+  // summons entry, or, for older replays, what the troop table says.
+  r._summonedBy = {};
+  // Without "by": what the tables say, else a hero whose ability went off in that frame.
+  const heroAt = (m) => {
+    let best = null, bd = Infinity;
+    for (const a of r._abilities) if (a.frame === m.frame) {
+      const d = (a.x - m.x) ** 2 + (a.y - m.y) ** 2;
+      if (d < bd) { best = a.hero; bd = d; }
+    }
+    return best;
+  };
+  for (const m of r._summons) {
+    const by = m.by || summonerOf(r, m.troop) || heroAt(m);
+    if (by) for (let k = 0; k < (m.n || 1); k++) r._summonedBy[m.id + k] = by;
+  }
+  for (const d of r.deploys) if (d.summoned && d.id !== undefined) r._summonedBy[d.id] = summonerOf(r, d.troop) || d.troop;
   r._abilityAt = bucket(r._abilities, (a) => a.frame, nF);
   r._summonAt = bucket(r._summons, (m) => m.frame, nF);
 
@@ -147,6 +177,9 @@ function prepareReplay(r) {
     f.fd = f.fd || []; f.ft = f.ft || []; f.sh = f.sh || []; f.tr = f.tr || [];
   });
   r._hp = hp; r._byId = B; r._destroyedAt = destroyedAt;
+  // The frames each building lost hit points on (a wall's bar shows only for a while after).
+  r._hitFrames = B.map(() => []);
+  frames.forEach((f, i) => { for (const [id] of f.b || []) if (i > 0 && r._hitFrames[id]) r._hitFrames[id].push(i); });
   // Hidden buildings: the frame each one showed itself (0 = never hidden, -1 = never showed).
   const revealAt = new Int32Array(nB);
   for (const b of B) if (b.hidden && b.id >= 0 && b.id < nB) revealAt[b.id] = -1;
@@ -171,6 +204,7 @@ function prepareReplay(r) {
   // ---- deploy groups (what the log and the deploy spots show).
   const groups = [];
   for (const d of r.deploys) {
+    if (d.summoned) continue;
     const g = groups[groups.length - 1], tx = Math.floor(d.x), ty = Math.floor(d.y);
     if (g && !d.spell && !g.spell && g.troop === d.troop && Math.abs(g.tx - tx) <= 1 && Math.abs(g.ty - ty) <= 1 && d.frame - g.lastFrame <= 3) {
       g.n++; g.lastFrame = d.frame;
@@ -295,8 +329,51 @@ function prepareReplay(r) {
   }
   r._impacts = impacts;
 
+  // ---- town hall 8-9: spells by kind, walls a jump spell opened, bomb tower blasts.
+  r._jumps = r._spells.filter((s) => s.effect === "jump" && Array.isArray(s.walls) && s.walls.length);
+  r._freezes = r._spells.filter((s) => s.effect === "freeze");
+  r._hasOrbs = frames.some((f) => f.ob);
+  r._blasts = [];
+  for (const b of B) if (b.death_radius > 0 && destroyedAt[b.id] >= 0)
+    r._blasts.push({ id: b.id, frame: destroyedAt[b.id] + Math.max(1, Math.round((b.death_delay || 0) / tick)),
+      x: b.x + b.size / 2, y: b.y + b.size / 2, radius: b.death_radius });
+
   r._prep = true;
   return r;
+}
+
+// What a summoned-only unit comes out of: the troop whose "splits_into" or
+// "summons" names it, else the table above ("" = not known).
+function summonerOf(r, name) {
+  for (const k of Object.keys(r._info || {})) {
+    const info = r._info[k];
+    if (info && (info.splits_into === name || info.summons === name)) return k;
+  }
+  return SUMMONED_BY[name] || "";
+}
+
+// Frames since building `id` last lost hit points, at frame f (Infinity: not yet).
+function sinceHit(r, f, id) {
+  const hits = r._hitFrames[id];
+  if (!hits || !hits.length || hits[0] > f) return Infinity;
+  let lo = 0, hi = hits.length - 1;
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (hits[mid] <= f) lo = mid; else hi = mid - 1; }
+  return f - hits[lo];
+}
+// Is wall `id` open to ground troops at frame f (a jump spell is on it)?
+function jumpedAt(r, f, id) {
+  for (const s of r._jumps) if (s.frame <= f && f <= s.until && s.walls.includes(id)) return true;
+  return false;
+}
+// Is building b frozen at frame f: stunned while a freeze spell that reaches it lasts?
+function frozenAt(r, f, b) {
+  if (!r._freezes.length || !stunnedAt(r, f, b.id)) return false;
+  for (const s of r._freezes) {
+    if (s.frame > f || f > s.until) continue;
+    const dx = Math.max(b.x - s.x, 0, s.x - (b.x + b.size)), dy = Math.max(b.y - s.y, 0, s.y - (b.y + b.size));
+    if (dx * dx + dy * dy <= s.radius * s.radius) return true;
+  }
+  return false;
 }
 
 // Sparse per-frame index: out[frame] = [items].
@@ -356,14 +433,26 @@ function lastingAt(r, f) {
 // hero's ability summoned are counted apart ("summoned": the ones alive), and
 // a hero says whether his ability is still to come ("ability": "ready" once
 // he is on the field, "used" after it went off).
+// Units that did not come from the army are counted under what brought them,
+// when that is known and in the army: `brought` = {unit name: alive}, so the
+// skeletons a witch raised show under the witch and a lava hound's pups under
+// it. Others (an older replay that does not say) keep their own row.
 function armyAt(r, f) {
   const out = {}, army = r.static.army;
   const row = (k) => (out[k] = out[k] || { alive: 0, deployed: 0, army: army[k] || 0, spell: isSpell(r, k) });
   for (const k of Object.keys(army)) row(k);
-  for (const d of r.deploys) if (d.frame <= f) row(d.troop).deployed++;
+  for (const d of r.deploys) if (d.frame <= f && !d.summoned) row(d.troop).deployed++;
   for (const t of r.frames[f].tr) {
-    const n = row(typeName(r, t));
-    if (isSummoned(t)) n.summoned = (n.summoned || 0) + 1; else n.alive++;
+    const k = typeName(r, t), by = r._summonedBy[t[0]];
+    if (by && by in army) {
+      const n = row(by);
+      n.brought = n.brought || {};
+      n.brought[k] = (n.brought[k] || 0) + 1;
+    } else if (isSummoned(t) || by) {
+      const n = row(k);
+      n.summoned = (n.summoned || 0) + 1;
+      if (by) n.by = by;
+    } else row(k).alive++;
   }
   for (const k of Object.keys(out)) if (r._info[k] && r._info[k].hero) {
     out[k].hero = true;
@@ -385,6 +474,8 @@ function defendersAt(r, f) {
 if (typeof module !== "undefined" && module.exports) {
   module.exports = { prepareReplay, unpackReplay, typeName, troopInfo, isFlying, isBoosted, isSummoned, isSpell, hpAt,
     trapStateAt, trapPosAt, stunnedAt, hiddenAt, lastingAt, trapEventAt, armyAt, defendersAt, shotProgress, shotOrigin,
+    troopFlag, defenderFlag, summonerOf, jumpedAt, frozenAt, sinceHit,
     TRAP_ARMED, TRAP_TRIGGERED, TRAP_SPENT, DEATH_EJECTED, DEATH_EXPLODED, FLAG_FLYING, FLAG_BOOSTED, FLAG_SUMMONED,
+    FLAG_HASTED, FLAG_FROZEN, FLAG_POISONED, FLAG_HIDDEN, FLAG_SLOWED, FLAG_TANTRUM,
     HEAL_MOVING, HEAL_ON, HEAL_PULSE, HIT_DEFENDER, HIT_TROOP };
 }

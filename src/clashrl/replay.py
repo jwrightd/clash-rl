@@ -12,7 +12,10 @@ replays of a sim without that feature, still load):
                 "ring": tiles of deploy ring around the map,                     optional
                 "troop_info": {name: {"flying", "range", "housing", "splash",
                                       "death_radius", "suicide",
-                                      "hero", "heal", "heal_radius", "jumps"}},  the last four optional
+                                      "hero", "heal", "heal_radius", "jumps",   from "hero" on optional:
+                                      "splits_into",     what it breaks into when it falls (golem)
+                                      "summons",         what it raises as it goes (witch)
+                                      "tantrum"}},       a baby dragon's radius: alone in it, it rages
                 "spell_info": {name: {"radius", "housing", "stun", "damage",     optional
                                       "effect", "duration", "interval"}},
                 "buildings": [{"id", "name", "category", "x", "y", "size",
@@ -26,28 +29,49 @@ replays of a sim without that feature, still load):
                                                         far it can turn in all and how wide one
                                                         gust is (degrees), how far it pushes
                                "garrison": [[troop, level]]   defending troops inside at the start
+                               "mode"                   an X-Bow's mode ("ground", "ground_and_air")
+                               "death_radius", "death_delay"   a bomb tower: it blows up this far
+                                                        around, this many seconds after it falls
+                               "slots"                  a hero hall: heroes it holds
                                }],
                 "traps": [{"id", "name", "x", "y", "level", "trigger_radius",   optional
                            "splash", "delay", "speed", "air", "ground",
-                           "size", "min_housing"}],                              the last two optional
+                           "size", "min_housing",                                the rest optional
+                           "spawned", "mode"}],   a skeleton trap: how many skeletons, and the
+                                                  layer it watches ("ground" or "air")
                 "projectiles": bool},      optional: the sim reported shots in flight
      "deploys": [{"frame", "t", "troop", "x", "y", "id"}          a troop (or hero), or
                  {"frame", "t", "troop", "x", "y", "spell": true, "level", "radius"}],
      "spells": [{"frame", "t", "name", "level", "x", "y", "radius",             optional
                  "stun", "stunned": [building id],
-                 "effect", "duration"}],             a lasting spell: seconds it keeps acting
+                 "effect", "duration",               a lasting spell: seconds it keeps acting
+                                                     (a jump: how long walls stay open; a freeze:
+                                                     how long things stay frozen; a skeleton
+                                                     spell: how long skeletons keep coming)
+                 "walls": [wall id]}],               a jump spell: the walls it opened
      "abilities": [{"frame", "t", "hero", "id", "x", "y", "auto"}],             optional: a hero's
                                                      ability went off (auto: as he fell)
-     "summons": [{"frame", "t", "troop", "x", "y", "id", "n"}],                 optional: troops an
-                                                     ability brought in (ids id .. id + n - 1)
+     "summons": [{"frame", "t", "troop", "x", "y", "id", "n",                   optional: troops that
+                  "by", "from"}],                    were not dropped from the army (ids id ..
+                                                     id + n - 1): a hero's ability brought them,
+                                                     a witch raised them, a golem or lava hound
+                                                     broke into them, a skeleton spell called
+                                                     them. "by" names that (a hero, troop or
+                                                     spell), "from" is its unit id (-1: a spell
+                                                     or not known); both optional
      "defenders": [{"frame", "t", "troop", "level", "id", "x", "y", "home",     optional: the base's
-                    "hero"}],                        own units, when each came out (home =
-                                                     building id of its castle or hero hall)
+                    "hero", "by", "from"}],          own units, when each came out (home =
+                                                     building id of its castle or hero hall;
+                                                     by / from as in "summons", for the ones
+                                                     another defending unit raised or broke into)
      "frames": [{"t", "d": destruction, "s": stars,
                  "b":  [[building id, hp fraction]]      only the ones that changed
                  "tr": [[id, type index, x, y, hp fraction, target id, wall id, flags]]
                                                          flags: 1 = flying, 2 = boosted (rage),
-                                                         4 = summoned by a hero
+                                                         4 = not from the army (see "summons"),
+                                                         8 = hasted, 16 = frozen, 32 = poisoned,
+                                                         64 = invisible, 128 = slowed by a dark
+                                                         orb, 256 = in a tantrum (baby dragon)
                  "sh": [[defense id, troop id]]          who each defense aims at
                  "fd": [[defense id, troop id, x, y]]    defense shots this tick
                  "ft": [[troop id, building id, x, y, exploded]]  troop hits this tick
@@ -79,14 +103,17 @@ replays of a sim without that feature, still load):
                                                          2 = a pulse landed this tick
                  "gu": [[air sweeper id, direction]]     gusts blown this tick (radians)
                  "rv": [building id]                     hidden buildings that showed themselves
+                 "bc": [building id]                     defenses a dark orb slowed
+                 "ob": [[x, y, dx, dy]]                  dark orbs in flight, and where they go
                 }]}
 
 A trap is hidden until something sets it off, so the viewer only shows the
 ones a frame has revealed unless asked to show all of them; a hidden building
 (the hidden tesla) is treated the same way. Spells never become troops: they
 are listed in "spells" and also in "deploys" (marked "spell"), in the order
-things were dropped. Troops a hero's ability summons are in "summons", not in
-"deploys".
+things were dropped. Troops that did not come from the army (summoned by a
+hero, raised by a witch, broken off a golem) are in "summons", not in
+"deploys". A freeze shows on defenses as a stun ("bs"), on units as a flag.
 
 The recorder only relies on the long-standing parts of the sim (World.buildings /
 troops / time / destruction / stars and the basic Building and Troop fields);
@@ -112,6 +139,7 @@ the page unpacks when it loads. A replay that is not packed is read as it is.
 
 from __future__ import annotations
 
+import functools
 from pathlib import Path
 
 from .web import embed_json, inline_shared
@@ -123,6 +151,7 @@ _FLYING_FLAGS = ("flying", "is_flying", "is_air", "air", "flies")
 
 # Unit row flags ("tr", "df") and death flags ("dd").
 FLAG_FLYING, FLAG_BOOSTED, FLAG_SUMMONED = 1, 2, 4
+FLAG_HASTED, FLAG_FROZEN, FLAG_POISONED, FLAG_HIDDEN, FLAG_SLOWED, FLAG_TANTRUM = 8, 16, 32, 64, 128, 256
 DEATH_EJECTED, DEATH_EXPLODED = 1, 2
 # Trap states as stored in "tp".
 TRAP_ARMED, TRAP_TRIGGERED, TRAP_SPENT = 0, 1, 2
@@ -177,13 +206,52 @@ def _troop_flies(t) -> bool:
     return bool(own) if own is not None else _flying(t.stats)
 
 
-def _unit_flags(t) -> int:
+def _unit_flags(t, tick: int | None = None) -> int:
+    """Row flags of a unit. `tick` is the last tick the sim played (for the
+    states it keeps as "until tick n": a freeze, invisibility)."""
     flags = FLAG_FLYING if _troop_flies(t) else 0
     if _num(t, "damage_mult", 1.0) > 1.0 or _num(t, "speed_add") > 0.0:
         flags |= FLAG_BOOSTED
     if getattr(t, "summoned", False):
         flags |= FLAG_SUMMONED
+    if _num(t, "haste_add") > 0.0:
+        flags |= FLAG_HASTED
+    if _num(t, "poison_dps") > 0.0:
+        flags |= FLAG_POISONED
+    if _num(t, "chill") > 0.0:
+        flags |= FLAG_SLOWED
+    if tick is not None:
+        if _num(t, "frozen") > tick:
+            flags |= FLAG_FROZEN
+        if _num(t, "cloak") > tick:
+            flags |= FLAG_HIDDEN
     return flags
+
+
+def _last_tick(w) -> int:
+    """The tick the sim played last (its own counter when it has one)."""
+    tick = getattr(w, "_tick", None)
+    if isinstance(tick, int) and not isinstance(tick, bool):
+        return tick - 1
+    return int(round(_num(w, "time") * 10)) - 1
+
+
+def _alone(u, flyers) -> bool:
+    """A baby dragon with no other flying unit of his side within his tantrum radius."""
+    r2 = _num(u.stats, "tantrum_radius") ** 2
+    return not any(o is not u and (o.x - u.x) ** 2 + (o.y - u.y) ** 2 <= r2 for o in flyers)
+
+
+def _orbs(w) -> list:
+    """Dark orbs in flight, [x, y, dx, dy]. The sim keeps them in a private
+    list of [x, y, dx, dy, tiles left, ability, hit]: read with care."""
+    out = []
+    for orb in getattr(w, "_orbs", None) or ():
+        try:
+            out.append([_r2(orb[0]), _r2(orb[1]), round(float(orb[2]), 3), round(float(orb[3]), 3)])
+        except (TypeError, ValueError, IndexError):
+            continue
+    return out
 
 
 def _hit_now(unit, w) -> bool:
@@ -288,6 +356,13 @@ def _static(w, troop_types: list[str] | None = None, troop_info: dict | None = N
                        gust_arc=_num(st, "gust_arc"), push=_num(st, "push"))
         if b.id in initial["garrison"]:
             row["garrison"] = initial["garrison"][b.id]
+        mode = getattr(st, "mode", "")
+        if isinstance(mode, str) and mode:
+            row["mode"] = mode
+        if _num(st, "death_damage") > 0 and _num(st, "death_radius") > 0:
+            row.update(death_radius=_num(st, "death_radius"), death_delay=_num(st, "death_delay"))
+        if _num(st, "slots") > 0:
+            row["slots"] = int(_num(st, "slots"))
         buildings.append(row)
     traps = []
     for i, trap in enumerate(_traps(w)):
@@ -303,6 +378,9 @@ def _static(w, troop_types: list[str] | None = None, troop_info: dict | None = N
             row["size"] = int(_num(st, "size", 1))
         if _num(st, "min_housing") > 0:
             row["min_housing"] = int(_num(st, "min_housing"))
+        if _num(st, "spawned") > 0:
+            row["spawned"] = int(_num(st, "spawned"))
+            row["mode"] = "air" if getattr(trap, "air", False) else "ground"
         traps.append(row)
     army = getattr(w, "army_total", None)
     if not isinstance(army, dict):
@@ -333,6 +411,14 @@ def _static(w, troop_types: list[str] | None = None, troop_info: dict | None = N
     return out
 
 
+def _footprint_d2(b, x: float, y: float) -> float:
+    """Squared distance from a point to a building's footprint (0 inside)."""
+    size = int(getattr(b.stats, "size", 1))
+    dx = max(b.x - x, 0.0, x - (b.x + size))
+    dy = max(b.y - y, 0.0, y - (b.y + size))
+    return dx * dx + dy * dy
+
+
 def _projectile_start(p) -> list[float]:
     """Where a shot was fired from, if the sim object says so ([] otherwise)."""
     src = getattr(p, "source", None)
@@ -342,6 +428,17 @@ def _projectile_start(p) -> list[float]:
         if hasattr(p, kx) and hasattr(p, ky):
             return [_r2(_num(p, kx)), _r2(_num(p, ky))]
     return []
+
+
+@functools.cache
+def _hero_summons(name: str) -> str:
+    """What a hero's ability brings in ("" when the stats cannot tell)."""
+    try:
+        from . import stats
+
+        return str(getattr(stats.hero_ability(name), "summons", "") or "")
+    except Exception:
+        return ""
 
 
 class Recorder:
@@ -366,6 +463,7 @@ class Recorder:
         self._n_defenders = 0
         self._n_gusts = 0
         self._exploded: set[int] = set()
+        self._spawned: set[int] = set()     # troops that came out of another (a golem's golemites)
         self._dead: set[int] = set()
         self._dead_defenders: set[int] = set()
         self._trap: dict[int, tuple] = {}
@@ -399,23 +497,80 @@ class Recorder:
                 info["heal_radius"] = _num(st, "splash_radius")
             if getattr(st, "jumps", False):
                 info["jumps"] = True
+            for key, attr in (("splits_into", "splits_into"), ("summons", "summons")):
+                value = getattr(st, attr, "")
+                if isinstance(value, str) and value:
+                    info[key] = value
+            if _num(st, "tantrum_radius") > 0:
+                info["tantrum"] = _num(st, "tantrum_radius")
             self.troop_info[name] = info
         return self.troop_types.index(name)
 
+    def _source(self, w, u, units, dead, heroes=()) -> tuple[str, int]:
+        """What brought unit `u` onto the field, as (name, unit id): the witch
+        whose wave it is, the hero whose ability fired this tick, the unit
+        that just fell and broke into it, or a skeleton spell (id -1).
+        ("", -1) when none of these can be told."""
+        name = u.stats.name
+        for o in units:
+            raised = getattr(o, "raised", None)
+            if raised and any(s is u for s in raised):
+                return str(o.stats.name), int(o.id)
+        mine = [h for h in heroes if _hero_summons(str(h.stats.name)) in ("", name)]
+        if mine and getattr(u, "summoned", False):
+            hero = min(mine, key=lambda h: (h.x - u.x) ** 2 + (h.y - u.y) ** 2)
+            return str(hero.stats.name), int(hero.id)
+        best, best_d = None, float("inf")
+        for o in units:
+            if not _alive(o) and o.id not in dead and getattr(o.stats, "splits_into", "") == name:
+                d = (o.x - u.x) ** 2 + (o.y - u.y) ** 2
+                if d < best_d:
+                    best, best_d = o, d
+        if best is not None:
+            return str(best.stats.name), int(best.id)
+        for sp in reversed(getattr(w, "spells_cast", None) or ()):
+            info = _spell_info(str(getattr(sp, "name", "")), int(_num(sp, "level", 1))) or {}
+            r = _num(sp, "radius") + 1.0
+            if info.get("effect") == "skeletons" and (_num(sp, "x") - u.x) ** 2 + (_num(sp, "y") - u.y) ** 2 <= r * r:
+                return str(sp.name), -1
+        try:
+            from . import stats
+
+            return str(stats.summoner(name) or ""), -1
+        except Exception:
+            return "", -1
+
     def _new_troops(self, w) -> None:
         """Troops that appeared since the last frame: dropped by the attacker
-        (deploy events) or brought in by a hero's ability (summons)."""
+        (deploy events), or not from the army at all (summons: brought in by
+        a hero's ability, raised by a witch, broken off a golem)."""
         frame = len(self.frames)
-        for t in w.troops[self._n_troops:]:
+        new = w.troops[self._n_troops:]
+        if not new:
+            return
+        army = getattr(w, "army_total", None)
+        army = army if isinstance(army, dict) else None
+        names = [str(item[0]) for item in (getattr(w, "abilities_used", None) or ())[self._n_abilities:]]
+        heroes = [t for t in w.troops if t.stats.name in names and not getattr(t, "summoned", False)]
+        for t in new:
             self._type_index(t)
             when = round(_num(t, "deployed_at", w.time), 1)
-            if getattr(t, "summoned", False):
+            summoned = bool(getattr(t, "summoned", False))
+            if not summoned and army is not None and t.stats.name not in army:
+                summoned = True                  # it came out of another unit
+                self._spawned.add(t.id)
+            if summoned:
+                by, src = self._source(w, t, w.troops, self._dead, heroes)
                 last = self.summons[-1] if self.summons else None
-                if last and last["frame"] == frame and last["troop"] == t.stats.name and last["id"] + last["n"] == t.id:
+                if (last and last["frame"] == frame and last["troop"] == t.stats.name and last["id"] + last["n"] == t.id
+                        and last.get("by", "") == by and last.get("from", -1) == src):
                     last["n"] += 1
                 else:
-                    self.summons.append({"frame": frame, "t": when, "troop": t.stats.name,
-                                         "x": _r2(t.x), "y": _r2(t.y), "id": int(t.id), "n": 1})
+                    entry = {"frame": frame, "t": when, "troop": t.stats.name,
+                             "x": _r2(t.x), "y": _r2(t.y), "id": int(t.id), "n": 1}
+                    if by:
+                        entry.update(by=by, **{"from": src})
+                    self.summons.append(entry)
                 continue
             self.deploys.append({
                 "frame": frame, "t": when, "troop": t.stats.name, "x": _r2(t.x), "y": _r2(t.y), "id": int(t.id),
@@ -470,6 +625,11 @@ class Recorder:
             duration = _num(sp, "duration", info.get("duration", 0.0))
             if duration > 0:
                 entry["duration"] = round(duration, 2)
+            if info.get("effect") == "jump":
+                walls = [int(b.id) for b in w.buildings if _num(b, "jumped") > 0 and _alive(b)
+                         and getattr(b.stats, "category", "") == "wall" and _footprint_d2(b, x, y) <= radius * radius]
+                if walls:
+                    entry["walls"] = walls
             self.spells.append(entry)
             self.deploys.append({
                 "frame": frame, "t": when, "troop": name, "x": _r2(x), "y": _r2(y),
@@ -525,14 +685,26 @@ class Recorder:
                      "home": _building_id(getattr(d, "home", None))}
             if getattr(d.stats, "hero", False):
                 entry["hero"] = True
+            if getattr(d.stats, "summoned_only", False) and frame > 0:
+                by, src = self._source(w, d, units, self._dead_defenders)
+                if src >= 0:
+                    entry.update(by=by, **{"from": src})
             self.defenders.append(entry)
         self._n_defenders = len(units)
         rows, died, hits = [], [], []
+        tick = _last_tick(w)
+        flyers = None
         for d in units:
             if _alive(d):
                 foe = getattr(d, "foe", None)
+                flags = _unit_flags(d, tick)
+                if _num(d.stats, "tantrum_radius") > 0:
+                    if flyers is None:
+                        flyers = [o for o in units if _alive(o) and _troop_flies(o)]
+                    if _alone(d, flyers):
+                        flags |= FLAG_TANTRUM
                 rows.append([int(d.id), self._type_index(d), _r2(d.x), _r2(d.y), _hp_fraction(d),
-                             _unit_id(foe), _unit_flags(d)])
+                             _unit_id(foe), flags])
                 if foe is not None and getattr(d, "foe_close", True) and _hit_now(d, w):
                     hits.append([HIT_TROOP, int(d.id), _unit_id(foe), _r2(d.x), _r2(d.y), _r2(foe.x), _r2(foe.y)])
             elif d.id not in self._dead_defenders:
@@ -548,6 +720,7 @@ class Recorder:
         # Buildings: only record HP that changed (the viewer accumulates).
         changed = []
         stunned = []
+        chilled = []
         for b in w.buildings:
             hp = _hp_fraction(b)
             if hp != self._hp.get(b.id):
@@ -556,6 +729,8 @@ class Recorder:
             stun = _num(b, "stun")
             if stun > 0 and hp > 0:
                 stunned.append([b.id, round(stun, 2)])
+            if hp > 0 and _num(b, "chill") > 0:
+                chilled.append(int(b.id))
         revealed = [i for i, b in self._still_hidden.items() if not getattr(b, "hidden", False)]
         for i in revealed:
             del self._still_hidden[i]
@@ -564,14 +739,24 @@ class Recorder:
         deaths = []
         foes = []
         healing = []
+        tick = _last_tick(w)
+        flyers = None
         for t in w.troops:
             if _alive(t):
+                flags = _unit_flags(t, tick)
+                if t.id in self._spawned:
+                    flags |= FLAG_SUMMONED
+                if _num(t.stats, "tantrum_radius") > 0:
+                    if flyers is None:
+                        flyers = [o for o in w.troops if _alive(o) and _troop_flies(o)]
+                    if _alone(t, flyers):
+                        flags |= FLAG_TANTRUM
                 troops.append([
                     t.id, self._type_index(t),
                     _r2(t.x), _r2(t.y), _hp_fraction(t),
                     _building_id(getattr(t, "target", None)),
                     _building_id(getattr(t, "blocking_wall", None)),
-                    _unit_flags(t),
+                    flags,
                 ])
                 foe = getattr(t, "foe", None)
                 if foe is not None and _alive(foe):
@@ -649,7 +834,7 @@ class Recorder:
         for key, rows in (("tp", self._trap_changes(w)), ("dd", deaths), ("bs", stunned),
                           ("pj", self._projectiles(w)), ("df", defenders), ("dk", defenders_died),
                           ("tf", foes), ("uh", unit_hits + defender_hits), ("hl", healing),
-                          ("gu", blown), ("rv", revealed)):
+                          ("gu", blown), ("rv", revealed), ("bc", chilled), ("ob", _orbs(w))):
             if rows:
                 frame[key] = rows
         self.frames.append(frame)
