@@ -70,6 +70,18 @@ _NEVER = 1 << 60     # a tick that never comes
 _LONG_AGO = -(1 << 60)
 
 
+_FRACTIONS: dict[float, float] = {}
+
+
+def _fraction(seconds: float) -> float:
+    """An attack period in ticks if it is not a whole number of ticks, else 0."""
+    p = _FRACTIONS.get(seconds)
+    if p is None:
+        p = round(seconds / TICK, 6)
+        p = _FRACTIONS[seconds] = p if abs(p - round(p)) > 1e-6 else 0.0
+    return p
+
+
 def _empty_path_grid() -> tuple[list[int], list[float]]:
     """(terrain, blank distance list) of a map with nothing on it: free
     inside, a blocked border around."""
@@ -140,6 +152,12 @@ class Building:
         self.jumped = 0                        # wall: jump spells over it right now (PATH-9)
         self.chill = 0.0                       # defense: a dark orb's slow ...
         self.chill_until = 0                   # ... until this tick
+        # Inferno tower (DEF-16): a beam instead of shots. `ramp_at` is when
+        # the single beam's heat started (-1: on its next hit); `beams` are a
+        # multi-mode tower's targets (`target` is the first of them).
+        self.beam = self.stats.ramp or self.stats.multi
+        self.ramp_at = -1.0
+        self.beams: tuple = ()
         # Its attack period is not a whole number of ticks (the X-Bow).
         per = self.stats.attack_speed / TICK
         self.carry = per > 0 and abs(per - round(per)) > 1e-6
@@ -257,6 +275,13 @@ class Troop:
     chill_until: int = 0
     summon_tick: int = -1
     raised: list | None = None
+    # An attack period that is not a whole number of ticks (the dragon's
+    # 1.25 s): the tick, with its fraction, the next hit is due on.
+    due: float = -1.0
+    # Town hall 10: a miner underground (no damage, no traps, no one targets
+    # it), and the tick a clone vanishes on (0: not a clone).
+    under: bool = False
+    clone_until: int = 0
 
     def _ticks_played(self) -> int:
         if self.hp <= 0:
@@ -391,7 +416,8 @@ class Placement:
                                  # every hero the base's town hall has, at his highest level
                                  # there; [] = none (asleep or being upgraded)
     mode: str | None = None      # skeleton trap: "ground" (None means the same) or "air";
-                                 # x-bow: "ground" (None means the same) or "ground_and_air"
+                                 # x-bow: "ground" (None means the same) or "ground_and_air";
+                                 # inferno tower: "single" (None means the same) or "multi"
 
 
 @dataclass
@@ -527,6 +553,9 @@ class World:
         self._chilled: list = []                   # units and defenses a dark orb slowed
         self._orbs: list[list] = []                # dark orbs in flight: [x, y, dx, dy, left, ability, hit]
         self._witches: list[Troop] = []            # units that raise skeletons (both sides)
+        self._clones: list[tuple] = []             # (tick it vanishes, unit): clone spell copies
+        self._clone_room: dict[int, int] = {}      # clone spell cast -> housing space it may still copy
+        self._clone_casts = 0
         self.army_left: dict[str, int] = dict(army)
         self.army_total: dict[str, int] = dict(army)
         self.troop_levels = troop_levels or {}
@@ -1105,6 +1134,10 @@ class World:
         that were after it let it go, and none picks it until it shows again.
         Shots already on the way still land; splash and traps still hurt it."""
         t.cloak = self._tick + int(round(seconds / TICK))
+        self._let_go(t)
+
+    def _let_go(self, t: Troop) -> None:
+        """Defenses and defending units that were after a unit drop it."""
         for b in self._defenses:
             if b.target is t:
                 b.target = None
@@ -1207,6 +1240,8 @@ class World:
             self._spawn_later(tick)
         if self._orbs:
             self._fly_orbs()
+        if self._clones and tick >= self._clones[0][0]:
+            self._expire_clones(tick)
         self._tick = tick + 1
         self.time = round(self.time + TICK, 6)
 
@@ -1218,6 +1253,21 @@ class World:
             tables = self._timers[key] = (_countdown(st.attack_speed, False),
                                           _countdown(st.windup, True))
         return tables
+
+    def _next_fire(self, u: Troop, tick: int) -> int:
+        """The tick of a unit's next hit, after one on this tick. A period
+        that is not a whole number of ticks (the dragon's 12.5) is kept on
+        its exact schedule: the part of a tick a hit had to wait past its
+        time counts toward the next one, so a dragon breathes 8 times in
+        10 s, not 7.7 times."""
+        table = u.cooldowns
+        p = _fraction(table[0])        # a cooldown table starts at the period
+        if not p:
+            return tick + len(table) - 1
+        due = u.due
+        base = due if tick - 1 + 1e-6 < due <= tick + 1e-6 else tick
+        u.due = base + p
+        return max(tick + 1, math.ceil(u.due - 1e-6))
 
     def _tick_at(self, when: float) -> int:
         """The first tick, from the current one on, whose time has reached `when`."""
@@ -1598,9 +1648,12 @@ class World:
                 t.engaged = victim
                 t.waypoint = None
                 t.arrive_tick = tick
+                if t.under:
+                    self._surface(t)
                 if st.windup > 0.0:
                     t.winding = True
                     fire = tick + len(t.windups) - 1
+                    t.due = tick + round(st.windup / TICK, 6)
                 else:
                     t.winding = False
                     fire = max(tick + 1, t.hit_tick + len(t.cooldowns) - 1)
@@ -1616,7 +1669,7 @@ class World:
             self._troop_attack(t, victim)
             t.winding = False
             t.hit_tick = tick
-            t.fire_tick = fire = tick + len(t.cooldowns) - 1
+            t.fire_tick = fire = self._next_fire(t, tick)
             if victim.hp > 0 and target.hp > 0:
                 t.wake = fire
             return
@@ -1637,10 +1690,12 @@ class World:
             self._step_toward(t, target.cx, target.cy, (st.speed + t.speed_add + t.haste_add) * TICK)
             grid = self._air_trap_grid
         else:
+            if st.burrows and not t.under:
+                self._burrow(t)
             self._walk(t, victim)
             grid = self._ground_trap_grid
         # Traps are only looked at where a troop has just moved to.
-        if grid is not None and st.triggers_traps:
+        if grid is not None and st.triggers_traps and not t.under:
             traps = grid[int(t.x + RING) * _TS + int(t.y + RING)]
             if traps is not None:
                 self._check_traps(t, traps)
@@ -1786,6 +1841,20 @@ class World:
                 # The blast is centered where the hit lands on the victim.
                 px, py = victim.nearest_point(t.x, t.y)
             self._splash_buildings(st, px, py, st.splash_radius, dmg)
+            if st.bounce:
+                # A bowler's boulder rolls on the way it was thrown and hits
+                # again further on, what is behind its target (not the target
+                # a second time).
+                dx, dy = px - t.x, py - t.y
+                d = math.hypot(dx, dy)
+                if d > _EPS:
+                    f = st.bounce / d
+                    for b in self._buildings_near(px + dx * f, py + dy * f, st.splash_radius):
+                        if b is not victim:
+                            self._damage_building(b, dmg)
+        elif st.resource_mult != 1.0:
+            # A bat does less to resource buildings.
+            self._damage_building(victim, dmg * st.resource_mult if victim.stats.resource_target else dmg)
         elif st.favorite_damage_mult != 1.0:
             self._damage_building(victim, dmg * self._favorite_mult(st, victim))
         else:
@@ -1901,16 +1970,17 @@ class World:
                     self._search_after(t, 0.0)
 
     def _damage_troop(self, t: Troop, dmg: float) -> None:
-        if t.hp <= 0:
+        if t.hp <= 0 or t.under:
             return
         t.hp -= dmg
         if t.hp <= 0:
             self._kill_troop(t)
 
-    def _kill_troop(self, t: Troop, death_damage: bool = True) -> None:
+    def _kill_troop(self, t: Troop, death_damage: bool = True, effects: bool = True) -> None:
         t.died_at = self._clock[0]
         t.hp = 0.0
-        self.troops_lost += 1
+        if effects:
+            self.troops_lost += 1       # a clone that runs out of time is not lost
         self._alive -= 1
         self._dirty = True
         st = t.stats
@@ -1925,6 +1995,8 @@ class World:
                 for d in tuple(self._out):
                     if d.hp > 0 and not d.stats.flying and (d.x - t.x) ** 2 + (d.y - t.y) ** 2 <= r2:
                         self._hurt(d, st.death_damage)
+        if not effects:
+            return                      # a clone that runs out of time: nothing happens
         if st.splits and not t.ejected:
             self._splits.append((t.x, t.y, st, None))
         if st.hero and not t.ability_used and not t.ejected and self.mechanics.hero_auto_ability:
@@ -1952,7 +2024,8 @@ class World:
             # CC-1: summoned skeletons do not bring them out.
             ground = any(t.hp > 0 and (t.x - cx) ** 2 + (t.y - cy) ** 2 <= r2 and t.stats.triggers_traps
                          for t in self._ground)
-            air = any(t.hp > 0 and (t.x - cx) ** 2 + (t.y - cy) ** 2 <= r2 for t in self._air)
+            air = any(t.hp > 0 and (t.x - cx) ** 2 + (t.y - cy) ** 2 <= r2 and t.stats.triggers_traps
+                      for t in self._air)
             if not (ground or air):
                 continue
             for k, st in enumerate(b.garrison):
@@ -2011,13 +2084,16 @@ class World:
                 self._strike(d, foe)
                 d.winding = False
                 d.hit_tick = tick
-                wait = len(d.cooldowns) - 1
-                if d.slow_attack:
-                    # Poisoned: a lower attack rate (SPELL-7).
-                    wait = int(round(wait / (1.0 - d.slow_attack)))
-                if d.chill:
-                    wait = int(round(wait / (1.0 - d.chill)))    # a dark orb's slow
-                d.fire_tick = tick + wait
+                if d.slow_attack or d.chill:
+                    wait = len(d.cooldowns) - 1
+                    if d.slow_attack:
+                        # Poisoned: a lower attack rate (SPELL-7).
+                        wait = int(round(wait / (1.0 - d.slow_attack)))
+                    if d.chill:
+                        wait = int(round(wait / (1.0 - d.chill)))    # a dark orb's slow
+                    d.fire_tick = tick + wait
+                else:
+                    d.fire_tick = self._next_fire(d, tick)
                 self._alert(foe)
             return
         d.foe_close = False
@@ -2037,6 +2113,7 @@ class World:
         if u.stats.windup > 0.0:
             u.winding = True
             u.fire_tick = tick + len(u.windups) - 1
+            u.due = tick + round(u.stats.windup / TICK, 6)
         else:
             u.winding = False
             u.fire_tick = max(tick + 1, u.hit_tick + len(u.cooldowns) - 1)
@@ -2166,12 +2243,14 @@ class World:
         r = st.range + self._unit_bonus
         if d2 <= r * r:
             if not t.foe_close:
+                if t.under:
+                    self._surface(t)
                 self._come_close(t, tick)
             elif tick >= t.fire_tick:
                 self._strike(t, foe)
                 t.winding = False
                 t.hit_tick = tick
-                t.fire_tick = tick + len(t.cooldowns) - 1
+                t.fire_tick = self._next_fire(t, tick)
             return
         t.foe_close = False
         if not self._can_fight(t, foe, d2):
@@ -2179,9 +2258,11 @@ class World:
             t.foe = None
             self._search_after(t, 0.0)
             return
+        if st.burrows and not t.under:
+            self._burrow(t)
         self._step_toward(t, foe.x, foe.y, t.speed * TICK)
         grid = self._air_trap_grid if st.flying else self._ground_trap_grid
-        if grid is not None and st.triggers_traps:
+        if grid is not None and st.triggers_traps and not t.under:
             traps = grid[int(t.x + RING) * _TS + int(t.y + RING)]
             if traps is not None:
                 self._check_traps(t, traps)
@@ -2189,6 +2270,9 @@ class World:
     # ------------------------------------------------------------ defenses
 
     def _update_defense(self, b: Building) -> None:
+        if b.beam:
+            self._update_inferno(b)
+            return
         raw = cd = b.cooldown - TICK
         if cd < _EPS:
             cd = 0.0
@@ -2258,6 +2342,98 @@ class World:
             # a slowed defense): the part of the last tick it had to wait past
             # its time counts toward the next shot, so the rate comes out right.
             period += max(raw, -TICK)
+        b.cooldown = period
+
+    def _update_inferno(self, b: Building) -> None:
+        """DEF-16: an inferno tower. Its beam hits every `attack_speed`
+        seconds with no shot in flight. Single mode: one target, the damage
+        per second steps up to `dps2` and `dps3` the longer the beam stays on
+        it; a new target, a lightning bolt or a freeze starts it over.
+        Multi mode: up to `max_targets` targets, each at `dps`. Targets are
+        taken nearest first (ties: the one deployed first) and kept while
+        they live and stay in range (DEF-2)."""
+        raw = cd = b.cooldown - TICK
+        if cd < _EPS:
+            cd = 0.0
+        b.cooldown = cd
+        if b.stun > 0.0:
+            b.stun = b.stun - TICK if b.stun - TICK > _EPS else 0.0
+            b.ramp_at = -1.0
+            return
+        st = b.stats
+        if self._alive == 0:
+            b.target = None
+            b.beams = ()
+            return
+        cx, cy, rmax = b.cx, b.cy, b.reach2
+        tick = self._tick
+        now = self.time
+        if st.multi:
+            beams = tuple(t for t in b.beams if t.hp > 0 and t.cloak <= tick
+                          and (t.x - cx) ** 2 + (t.y - cy) ** 2 <= rmax)
+            if len(beams) < st.max_targets and now + _EPS >= b.search_at:
+                b.search_at = now + self._search_interval
+                near = []
+                for pool in b.pools:
+                    for t in pool:
+                        if t.hp > 0 and t.cloak <= tick and t not in beams:
+                            d = (t.x - cx) ** 2 + (t.y - cy) ** 2
+                            if d <= rmax:
+                                near.append((d, t.id, t))
+                if near:
+                    near.sort(key=lambda e: (e[0], e[1]))
+                    if not beams:
+                        b.windup = st.windup
+                    beams += tuple(t for _, _, t in near[:st.max_targets - len(beams)])
+            b.beams = beams
+            b.target = tgt = beams[0] if beams else None
+            if tgt is None:
+                return
+        else:
+            tgt = b.target
+            if tgt is not None and (tgt.hp <= 0 or (tgt.x - cx) ** 2 + (tgt.y - cy) ** 2 > rmax):
+                tgt = b.target = None
+            if tgt is None:
+                if now + _EPS < b.search_at:
+                    return
+                b.search_at = now + self._search_interval
+                best = math.inf
+                for pool in b.pools:
+                    for t in pool:
+                        if t.hp > 0 and t.cloak <= tick:
+                            d = (t.x - cx) ** 2 + (t.y - cy) ** 2
+                            if d < best and d <= rmax:
+                                best, tgt = d, t
+                if tgt is None:
+                    return
+                b.target = tgt
+                b.windup = st.windup
+                b.ramp_at = -1.0
+                return
+        w = b.windup
+        wound = w > 0.0
+        if wound:
+            w -= TICK
+            if w > _EPS:
+                b.windup = w
+                return
+            b.windup = 0.0
+        elif cd > 0.0:
+            return
+        if st.multi:
+            dmg = st.dps * st.attack_speed
+            for t in beams:
+                self._damage_troop(t, dmg)
+        else:
+            if b.ramp_at < 0.0:
+                b.ramp_at = now
+            on = now - b.ramp_at + _EPS
+            t1, t2 = st.ramp_times
+            dps = st.dps3 if on >= t2 else st.dps2 if on >= t1 else st.dps
+            self._damage_troop(tgt, dps * st.attack_speed)
+        period = st.attack_speed / (1.0 - b.chill) if b.chill else st.attack_speed
+        if not wound and raw < 0.0:
+            period += max(raw, -TICK)      # 0.128 s is not a whole number of ticks
         b.cooldown = period
 
     def _update_sweeper(self, b: Building, cd: float) -> None:
@@ -2360,7 +2536,7 @@ class World:
                 self._heal_pulse(t, patient, tick)
                 t.winding = False
                 t.hit_tick = tick
-                t.fire_tick = tick + len(t.cooldowns) - 1
+                t.fire_tick = self._next_fire(t, tick)
             return
         t.foe_close = False
         self._step_toward(t, patient.x, patient.y, (st.speed + t.speed_add) * TICK)
@@ -2576,7 +2752,7 @@ class World:
         r2 = st.trigger_radius ** 2
         best, best_key = None, None
         for t in self._ground:
-            if t.hp > 0:
+            if t.hp > 0 and not t.under:      # a miner underground is out of its reach
                 d = (t.x - trap.cx) ** 2 + (t.y - trap.cy) ** 2
                 if d <= r2:
                     key = (-t.stats.trap_housing, d, t.id)
@@ -2634,7 +2810,9 @@ class World:
             self._spells = [spell for spell in self._spells if spell[4] > 0]
 
     def _spell_pulse(self, sp: SpellStats, px: float, py: float, cast: int = 0) -> None:
-        if sp.effect == "quake":
+        if sp.effect == "clone":
+            self._clone_pulse(sp, px, py, cast)
+        elif sp.effect == "quake":
             self._quake_pulse(sp, px, py, cast)
         elif sp.effect == "poison":
             self._poison_pulse(sp, px, py)
@@ -2698,6 +2876,10 @@ class World:
                 self._quakes += 1
                 self._quaking += 1
                 cast = self._quakes
+            elif sp.effect == "clone":
+                self._clone_casts += 1
+                cast = self._clone_casts
+                self._clone_room[cast] = sp.capacity
             self._spell_pulse(sp, px, py, cast)
             self._spells.append([sp, px, py, self._tick + max(1, int(round(sp.pulse_interval / TICK))),
                                  sp.pulses - 1, cast])
@@ -2918,7 +3100,7 @@ class World:
                 open_tiles.append((cx, cy))
         if not open_tiles:
             return
-        unit = stats.troop(sp.summons, 1)
+        unit = stats.troop(sp.summons, sp.summon_level)
         n = sp.count
         step = sp.spawn_time / n
         for k in range(n):
@@ -2928,6 +3110,46 @@ class World:
             x, y = min(open_tiles, key=lambda c: ((c[0] - gx) ** 2 + (c[1] - gy) ** 2, c))
             self._later.append((self._tick_at(self.time + k * step), x, y, unit))
         self._later.sort(key=lambda item: item[0])
+
+    def _clone_pulse(self, sp: SpellStats, px: float, py: float, cast: int) -> None:
+        """SPELL-6: every troop of the attacker inside (center within the
+        radius), the first deployed first, is copied where it stands while
+        the copy fits in the housing space the spell has left. Heroes are not
+        copied; copies are (wiki Clone_Spell). A copy has full health and
+        vanishes `lifespan` seconds later."""
+        room = self._clone_room[cast]
+        if room <= 0:
+            return
+        r2 = sp.radius * sp.radius
+        until = self._tick + int(round(sp.lifespan / TICK))
+        for t in tuple(self._live):
+            st = t.stats
+            if t.hp > 0 and not st.hero and 0 < st.housing <= room \
+                    and (t.x - px) ** 2 + (t.y - py) ** 2 <= r2:
+                room -= st.housing
+                c = self._spawn(st, t.x, t.y)
+                c.clone_until = until
+                self._clones.append((until, c))
+        self._clone_room[cast] = room
+
+    def _expire_clones(self, tick: int) -> None:
+        clones = self._clones
+        while clones and clones[0][0] <= tick:
+            _, c = clones.pop(0)
+            if c.hp > 0:
+                self._kill_troop(c, death_damage=False, effects=False)
+
+    def _burrow(self, t: Troop) -> None:
+        """A miner goes underground: nothing can target or hurt it there."""
+        t.under = True
+        t.cloak = _NEVER
+        self._let_go(t)
+
+    def _surface(self, t: Troop) -> None:
+        """A miner comes up at its target; traps around it can go off now."""
+        t.under = False
+        t.cloak = 0
+        self._trip_traps(t)
 
     def _spawn_later(self, tick: int) -> None:
         while self._later and self._later[0][0] <= tick:

@@ -40,6 +40,29 @@
     {"id": "wiki:Witch", "url": "https://clashofclans.fandom.com/wiki/Witch", "revision_id": 626716, "revision_timestamp": "2026-11-21T15:54:53Z"},
     {"id": "wiki:Witch/Skeleton", "url": "https://clashofclans.fandom.com/wiki/Witch/Skeleton", "revision_id": 624632, "revision_timestamp": "2026-07-18T15:19:16Z"},
     {"id": "wiki:Wizard", "url": "https://clashofclans.fandom.com/wiki/Wizard", "revision_id": 626287, "revision_timestamp": "2026-11-16T05:21:44Z"},
+    {"id": "wiki:Electro_Dragon", "url": "https://clashofclans.fandom.com/wiki/Electro_Dragon", "revision_id": 627079, "revision_timestamp": "2026-12-10T17:13:22Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Headhunter", "url": "https://clashofclans.fandom.com/wiki/Headhunter", "revision_id": 627146, "revision_timestamp": "2026-12-15T17:51:31Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Ice_Golem", "url": "https://clashofclans.fandom.com/wiki/Ice_Golem", "revision_id": 626687, "revision_timestamp": "2026-11-21T02:20:11Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Ice_Hound", "url": "https://clashofclans.fandom.com/wiki/Ice_Hound", "revision_id": 626689, "revision_timestamp": "2026-11-21T02:27:23Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Inferno_Dragon/Home_Village", "url": "https://clashofclans.fandom.com/wiki/Inferno_Dragon/Home_Village", "revision_id": 626659, "revision_timestamp": "2026-11-21T01:39:20Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Rocket_Balloon/Home_Village", "url": "https://clashofclans.fandom.com/wiki/Rocket_Balloon/Home_Village", "revision_id": 626660, "revision_timestamp": "2026-11-21T01:40:36Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Sneaky_Goblin", "url": "https://clashofclans.fandom.com/wiki/Sneaky_Goblin", "revision_id": 626274, "revision_timestamp": "2026-11-16T04:11:53Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Super_Archer", "url": "https://clashofclans.fandom.com/wiki/Super_Archer", "revision_id": 626658, "revision_timestamp": "2026-11-21T01:37:35Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Super_Barbarian/Home_Village", "url": "https://clashofclans.fandom.com/wiki/Super_Barbarian/Home_Village", "revision_id": 626661, "revision_timestamp": "2026-11-21T01:41:58Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Super_Bowler", "url": "https://clashofclans.fandom.com/wiki/Super_Bowler", "revision_id": 626663, "revision_timestamp": "2026-11-21T01:43:48Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Super_Dragon/Home_Village", "url": "https://clashofclans.fandom.com/wiki/Super_Dragon/Home_Village", "revision_id": 626665, "revision_timestamp": "2026-11-21T01:45:32Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Super_Giant/Home_Village", "url": "https://clashofclans.fandom.com/wiki/Super_Giant/Home_Village", "revision_id": 626273, "revision_timestamp": "2026-11-16T04:08:06Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Super_Hog_Rider", "url": "https://clashofclans.fandom.com/wiki/Super_Hog_Rider", "revision_id": 626682, "revision_timestamp": "2026-11-21T02:08:08Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Super_Miner/Home_Village", "url": "https://clashofclans.fandom.com/wiki/Super_Miner/Home_Village", "revision_id": 626706, "revision_timestamp": "2026-11-21T15:39:46Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Super_Minion", "url": "https://clashofclans.fandom.com/wiki/Super_Minion", "revision_id": 626709, "revision_timestamp": "2026-11-21T15:43:10Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Super_Troops", "url": "https://clashofclans.fandom.com/wiki/Super_Troops", "revision_id": 613574, "revision_timestamp": "2025-03-31T05:25:09Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Super_Valkyrie", "url": "https://clashofclans.fandom.com/wiki/Super_Valkyrie", "revision_id": 626713, "revision_timestamp": "2026-11-21T15:50:11Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Super_Wall_Breaker", "url": "https://clashofclans.fandom.com/wiki/Super_Wall_Breaker", "revision_id": 626715, "revision_timestamp": "2026-11-21T15:52:52Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Super_Witch", "url": "https://clashofclans.fandom.com/wiki/Super_Witch", "revision_id": 626717, "revision_timestamp": "2026-11-21T15:55:27Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Super_Wizard/Home_Village", "url": "https://clashofclans.fandom.com/wiki/Super_Wizard/Home_Village", "revision_id": 626718, "revision_timestamp": "2026-11-21T16:00:37Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Super_Yeti", "url": "https://clashofclans.fandom.com/wiki/Super_Yeti", "revision_id": 626724, "revision_timestamp": "2026-11-21T16:14:29Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Yeti", "url": "https://clashofclans.fandom.com/wiki/Yeti", "revision_id": 627046, "revision_timestamp": "2026-12-08T08:02:27Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Yeti/Yetimite", "url": "https://clashofclans.fandom.com/wiki/Yeti/Yetimite", "revision_id": 627030, "revision_timestamp": "2026-12-07T17:10:07Z", "retrieved": "2026-12-17"},
     {"id": "coc.py:static_data", "url": "https://raw.githubusercontent.com/mathsman5133/coc.py/master/coc/static/static_data.json", "commit_date": "2025-12-01", "note": "Game-file extract; used only for the fields named in field_sources."}
   ],
   "cross_check": {
@@ -1058,6 +1081,1022 @@
         {"level": 1, "dps": 25, "hp": 30, "armor_hp": 30}
       ],
       "notes": ["Spawned by the Skeleton Spell. armor_hp is a second health bar on top of hp.", "One stat line for all spell levels (the spell level only changes how many appear)."]
+    },
+    "electro_dragon": {
+      "name": "electro_dragon",
+      "display_name": "Electro Dragon",
+      "category": "troop",
+      "verified": true,
+      "sources": ["wiki:Electro_Dragon", "wiki:Troop_Movement_Speed", "wiki:Category:Air_Troops"],
+      "resource": "elixir",
+      "flying": true,
+      "housing": 30,
+      "speed": 13,
+      "conflicts": ["speed: the own page (13) and its history (2022-02-16: 1.5 -> 1.6 tiles/s, displayed 12 -> 13) disagree with the Troop Movement Speed page (12, internal 150); the game-file snapshot has internal 160, i.e. 13. speed 13 kept; speed_internal omitted."],
+      "attack_speed": 3.5,
+      "range": 3,
+      "favorite_target": "none",
+      "barracks_required": 13,
+      "unlock_town_hall": 11,
+      "damage_type": "chain",
+      "splash_radius": 0,
+      "hits_ground": true,
+      "hits_air": true,
+      "chain": {"max_targets": 5, "damage_decay_percent": 20, "chain_distance": 3},
+      "levels": [
+        {"level": 1, "dps": 260, "damage_per_hit": 910, "death_damage": 65, "death_strikes": 6, "hp": 3400, "town_hall_required": 11},
+        {"level": 2, "dps": 290, "damage_per_hit": 1015, "death_damage": 75, "death_strikes": 6, "hp": 3900, "laboratory_required": 9, "town_hall_required": 11},
+        {"level": 3, "dps": 320, "damage_per_hit": 1120, "death_damage": 85, "death_strikes": 6, "hp": 4400, "laboratory_required": 10, "town_hall_required": 12},
+        {"level": 4, "dps": 350, "damage_per_hit": 1225, "death_damage": 95, "death_strikes": 6, "hp": 4700, "laboratory_required": 11, "town_hall_required": 13},
+        {"level": 5, "dps": 380, "damage_per_hit": 1330, "death_damage": 105, "death_strikes": 6, "hp": 5000, "laboratory_required": 12, "town_hall_required": 14},
+        {"level": 6, "dps": 410, "damage_per_hit": 1435, "death_damage": 115, "death_strikes": 6, "hp": 5400, "laboratory_required": 13, "town_hall_required": 15},
+        {"level": 7, "dps": 440, "damage_per_hit": 1540, "death_damage": 125, "death_strikes": 6, "hp": 5700, "laboratory_required": 14, "town_hall_required": 16},
+        {"level": 8, "dps": 475, "damage_per_hit": 1662.5, "death_damage": 135, "death_strikes": 6, "hp": 6400, "laboratory_required": 15, "town_hall_required": 17},
+        {"level": 9, "dps": 510, "damage_per_hit": 1785, "death_damage": 145, "death_strikes": 6, "hp": 6900, "laboratory_required": 16, "town_hall_required": 18},
+        {"level": 10, "dps": 545, "damage_per_hit": 1907.5, "death_damage": 155, "death_strikes": 6, "hp": 8000, "laboratory_required": 17, "town_hall_required": 19}
+      ],
+      "notes": [
+        "Chain lightning: hits the primary target for damage_per_hit, then jumps to up to max_targets - 1 more targets, each the nearest not yet hit within chain_distance of the previous one (ties go to the one with more maximum hitpoints); each jump does damage_decay_percent less than the previous hit.",
+        "dps / damage_per_hit are for the primary target.",
+        "On death, death_strikes lightning bolts strike random spots nearby for death_damage each."
+      ],
+      "recent_changes": [
+        {"date": "2026-01-12", "summary": "hp and damage raised at all levels (level 1: hp 3200 -> 3400, dps 240 -> 260)."},
+        {"date": "2026-07-14", "summary": "levels 8-9: hp 6200 -> 6400 / 6700 -> 6900, dps 460 -> 475 / 500 -> 510."},
+        {"date": "2026-11-16", "summary": "level 10 added."}
+      ],
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {"field": "range", "reference": 3, "second_source": 2.5, "status": "unresolved", "note": "No wiki history entry explains this; the wiki and the game-file snapshot may measure range differently for this unit. Treat range as uncertain until checked in game."},
+          {"field": "hp", "level": 1, "reference": 3400, "second_source": 3200, "status": "explained", "note": "Changed on 2026-01-12, levels 8-9 again on 2026-07-14 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 2, "reference": 3900, "second_source": 3700, "status": "explained", "note": "Changed on 2026-01-12, levels 8-9 again on 2026-07-14 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 3, "reference": 4400, "second_source": 4200, "status": "explained", "note": "Changed on 2026-01-12, levels 8-9 again on 2026-07-14 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 4, "reference": 4700, "second_source": 4500, "status": "explained", "note": "Changed on 2026-01-12, levels 8-9 again on 2026-07-14 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 5, "reference": 5000, "second_source": 4800, "status": "explained", "note": "Changed on 2026-01-12, levels 8-9 again on 2026-07-14 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 6, "reference": 5400, "second_source": 5200, "status": "explained", "note": "Changed on 2026-01-12, levels 8-9 again on 2026-07-14 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 7, "reference": 5700, "second_source": 5500, "status": "explained", "note": "Changed on 2026-01-12, levels 8-9 again on 2026-07-14 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 8, "reference": 6400, "second_source": 6000, "status": "explained", "note": "Changed on 2026-01-12, levels 8-9 again on 2026-07-14 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 9, "reference": 6900, "second_source": 6500, "status": "explained", "note": "Changed on 2026-01-12, levels 8-9 again on 2026-07-14 (wiki history); the snapshot predates it."},
+          {"field": "dps", "level": 1, "reference": 260, "second_source": 240, "status": "explained", "note": "Changed on 2026-01-12, levels 8-9 again on 2026-07-14 (wiki history); the snapshot predates it."},
+          {"field": "dps", "level": 2, "reference": 290, "second_source": 270, "status": "explained", "note": "Changed on 2026-01-12, levels 8-9 again on 2026-07-14 (wiki history); the snapshot predates it."},
+          {"field": "dps", "level": 3, "reference": 320, "second_source": 300, "status": "explained", "note": "Changed on 2026-01-12, levels 8-9 again on 2026-07-14 (wiki history); the snapshot predates it."},
+          {"field": "dps", "level": 4, "reference": 350, "second_source": 330, "status": "explained", "note": "Changed on 2026-01-12, levels 8-9 again on 2026-07-14 (wiki history); the snapshot predates it."},
+          {"field": "dps", "level": 5, "reference": 380, "second_source": 360, "status": "explained", "note": "Changed on 2026-01-12, levels 8-9 again on 2026-07-14 (wiki history); the snapshot predates it."},
+          {"field": "dps", "level": 6, "reference": 410, "second_source": 390, "status": "explained", "note": "Changed on 2026-01-12, levels 8-9 again on 2026-07-14 (wiki history); the snapshot predates it."},
+          {"field": "dps", "level": 7, "reference": 440, "second_source": 420, "status": "explained", "note": "Changed on 2026-01-12, levels 8-9 again on 2026-07-14 (wiki history); the snapshot predates it."},
+          {"field": "dps", "level": 8, "reference": 475, "second_source": 450, "status": "explained", "note": "Changed on 2026-01-12, levels 8-9 again on 2026-07-14 (wiki history); the snapshot predates it."},
+          {"field": "dps", "level": 9, "reference": 510, "second_source": 490, "status": "explained", "note": "Changed on 2026-01-12, levels 8-9 again on 2026-07-14 (wiki history); the snapshot predates it."}
+        ]
+      }
+    },
+    "yeti": {
+      "name": "yeti",
+      "display_name": "Yeti",
+      "category": "troop",
+      "verified": true,
+      "sources": ["wiki:Yeti", "wiki:Troop_Movement_Speed", "wiki:Category:Ground_Troops"],
+      "resource": "elixir",
+      "flying": false,
+      "housing": 18,
+      "speed": 12,
+      "speed_internal": 150,
+      "speed_tiles_per_second": 1.5,
+      "attack_speed": 1,
+      "range": 0.8,
+      "favorite_target": "none",
+      "barracks_required": 14,
+      "unlock_town_hall": 12,
+      "damage_type": "single",
+      "splash_radius": 0,
+      "hits_ground": true,
+      "hits_air": false,
+      "abilities": {
+        "spawns_yetimites": {"first_after_damage_taken": 1200, "then_every_damage_taken": 600, "rest_on_death": true}
+      },
+      "levels": [
+        {"level": 1, "dps": 230, "damage_per_hit": 230, "hp": 2900, "yetimites": 8, "town_hall_required": 12},
+        {"level": 2, "dps": 250, "damage_per_hit": 250, "hp": 3200, "yetimites": 9, "laboratory_required": 10, "town_hall_required": 12},
+        {"level": 3, "dps": 270, "damage_per_hit": 270, "hp": 3500, "yetimites": 10, "laboratory_required": 11, "town_hall_required": 13},
+        {"level": 4, "dps": 290, "damage_per_hit": 290, "hp": 3700, "yetimites": 11, "laboratory_required": 12, "town_hall_required": 14},
+        {"level": 5, "dps": 310, "damage_per_hit": 310, "hp": 3900, "yetimites": 12, "laboratory_required": 13, "town_hall_required": 15},
+        {"level": 6, "dps": 330, "damage_per_hit": 330, "hp": 4100, "yetimites": 13, "laboratory_required": 14, "town_hall_required": 16},
+        {"level": 7, "dps": 350, "damage_per_hit": 350, "hp": 4300, "yetimites": 13, "laboratory_required": 15, "town_hall_required": 17},
+        {"level": 8, "dps": 380, "damage_per_hit": 380, "hp": 4650, "yetimites": 14, "laboratory_required": 16, "town_hall_required": 18},
+        {"level": 9, "dps": 410, "damage_per_hit": 410, "hp": 5300, "yetimites": 15, "laboratory_required": 17, "town_hall_required": 19}
+      ],
+      "notes": ["Carries `yetimites` Yetimites (same level as the Yeti): one is released after he has taken 1,200 damage and another every 600 damage after that; the rest come out when he dies."],
+      "recent_changes": [
+        {"date": "2026-11-16", "summary": "Damage needed before the first Yetimite raised from 600 to 1,200; level 9 added."}
+      ]
+    },
+    "yetimite": {
+      "name": "yetimite",
+      "display_name": "Yetimite",
+      "category": "troop",
+      "verified": true,
+      "sources": ["wiki:Yeti/Yetimite", "wiki:Troop_Movement_Speed", "wiki:Category:Ground_Troops"],
+      "resource": "elixir",
+      "summoned_by": "yeti",
+      "flying": false,
+      "housing": 2,
+      "speed": 24,
+      "speed_internal": 300,
+      "speed_tiles_per_second": 3,
+      "range": 2,
+      "favorite_target": "defenses",
+      "favorite_target_damage_mult": 4,
+      "damage_type": "splash",
+      "splash_radius": 0.8,
+      "hits_ground": true,
+      "hits_air": true,
+      "suicide": true,
+      "abilities": {"jumps_walls": true},
+      "levels": [
+        {"level": 1, "damage": 56, "damage_vs_defenses": 224, "damage_vs_resources": 28, "damage_vs_town_hall": 112, "hp": 300},
+        {"level": 2, "damage": 64, "damage_vs_defenses": 256, "damage_vs_resources": 32, "damage_vs_town_hall": 128, "hp": 350},
+        {"level": 3, "damage": 72, "damage_vs_defenses": 288, "damage_vs_resources": 36, "damage_vs_town_hall": 144, "hp": 400},
+        {"level": 4, "damage": 78, "damage_vs_defenses": 312, "damage_vs_resources": 39, "damage_vs_town_hall": 156, "hp": 450},
+        {"level": 5, "damage": 84, "damage_vs_defenses": 336, "damage_vs_resources": 42, "damage_vs_town_hall": 168, "hp": 500},
+        {"level": 6, "damage": 88, "damage_vs_defenses": 352, "damage_vs_resources": 44, "damage_vs_town_hall": 176, "hp": 550},
+        {"level": 7, "damage": 90, "damage_vs_defenses": 360, "damage_vs_resources": 45, "damage_vs_town_hall": 180, "hp": 575},
+        {"level": 8, "damage": 92, "damage_vs_defenses": 368, "damage_vs_resources": 46, "damage_vs_town_hall": 184, "hp": 590},
+        {"level": 9, "damage": 94, "damage_vs_defenses": 376, "damage_vs_resources": 47, "damage_vs_town_hall": 188, "hp": 600}
+      ],
+      "notes": [
+        "Released by the Yeti; its level is the Yeti's. Jumps over walls, then jumps into its target building (untargetable during the jump), dealing `damage` once in splash_radius and dying.",
+        "Deals 4x damage to defenses and half to resource buildings (damage_vs_* columns); a weaponized Town Hall counts as both.",
+        "No attack speed: it attacks once. housing is the value used for Spring Traps, Clone and Recall Spells."
+      ],
+      "recent_changes": [
+        {"date": "2025-04-14", "summary": "housing space 1 -> 2 (it had been lowered from 3 to 1 on 2025-03-24)."}
+      ]
+    },
+    "ice_golem": {
+      "name": "ice_golem",
+      "display_name": "Ice Golem",
+      "category": "troop",
+      "verified": true,
+      "sources": ["wiki:Ice_Golem", "wiki:Troop_Movement_Speed", "wiki:Category:Ground_Troops"],
+      "resource": "dark_elixir",
+      "flying": false,
+      "housing": 15,
+      "speed": 12,
+      "speed_internal": 150,
+      "speed_tiles_per_second": 1.5,
+      "attack_speed": 2,
+      "range": 1,
+      "favorite_target": "defenses",
+      "dark_barracks_required": 8,
+      "unlock_town_hall": 11,
+      "damage_type": "single",
+      "splash_radius": 0,
+      "hits_ground": true,
+      "hits_air": false,
+      "death_freeze_radius_offense": 7.5,
+      "death_freeze_radius_defense": 5.5,
+      "abilities": {
+        "slow_on_hit": {"attack_rate_decrease_percent": 50, "duration": 2}
+      },
+      "levels": [
+        {"level": 1, "dps": 24, "damage_per_hit": 48, "death_freeze_time_offense": 4, "death_freeze_time_defense": 2, "hp": 2600, "town_hall_required": 11},
+        {"level": 2, "dps": 28, "damage_per_hit": 56, "death_freeze_time_offense": 4.75, "death_freeze_time_defense": 2.25, "hp": 2800, "laboratory_required": 9, "town_hall_required": 11},
+        {"level": 3, "dps": 32, "damage_per_hit": 64, "death_freeze_time_offense": 5.5, "death_freeze_time_defense": 2.5, "hp": 3000, "laboratory_required": 9, "town_hall_required": 11},
+        {"level": 4, "dps": 36, "damage_per_hit": 72, "death_freeze_time_offense": 6.25, "death_freeze_time_defense": 2.75, "hp": 3200, "laboratory_required": 10, "town_hall_required": 12},
+        {"level": 5, "dps": 40, "damage_per_hit": 80, "death_freeze_time_offense": 7, "death_freeze_time_defense": 3, "hp": 3400, "laboratory_required": 10, "town_hall_required": 12},
+        {"level": 6, "dps": 44, "damage_per_hit": 88, "death_freeze_time_offense": 7.5, "death_freeze_time_defense": 3.25, "hp": 3600, "laboratory_required": 12, "town_hall_required": 14},
+        {"level": 7, "dps": 48, "damage_per_hit": 96, "death_freeze_time_offense": 8, "death_freeze_time_defense": 3.5, "hp": 3900, "laboratory_required": 13, "town_hall_required": 15},
+        {"level": 8, "dps": 52, "damage_per_hit": 104, "death_freeze_time_offense": 8.5, "death_freeze_time_defense": 3.5, "hp": 4200, "laboratory_required": 14, "town_hall_required": 16},
+        {"level": 9, "dps": 56, "damage_per_hit": 112, "death_freeze_time_offense": 9, "death_freeze_time_defense": 3.5, "hp": 4350, "laboratory_required": 15, "town_hall_required": 17}
+      ],
+      "notes": [
+        "Each hit slows the target's attack rate by 50% for 2 seconds.",
+        "On death freezes every defense and enemy unit within the freeze radius for the freeze time (no damage); radius and time are smaller when he defends from a Clan Castle.",
+        "The death freeze does not stop traps."
+      ]
+    },
+    "headhunter": {
+      "name": "headhunter",
+      "display_name": "Headhunter",
+      "category": "troop",
+      "verified": true,
+      "sources": ["wiki:Headhunter", "wiki:Troop_Movement_Speed", "wiki:Category:Ground_Troops"],
+      "resource": "dark_elixir",
+      "flying": false,
+      "housing": 6,
+      "speed": 32,
+      "conflicts": [
+        "speed: the own page says 32 (and that she moves as fast as Goblins, Sneaky Goblins, Minions and Miners); the Troop Movement Speed page says 24 (internal 300), and so does the game-file snapshot (internal 300). The own page's value is kept; treat speed as uncertain. speed_internal omitted."
+      ],
+      "attack_speed": 0.6,
+      "range": 3,
+      "favorite_target": "heroes",
+      "favorite_target_damage_mult": 4,
+      "dark_barracks_required": 9,
+      "unlock_town_hall": 12,
+      "damage_type": "single",
+      "splash_radius": 0,
+      "hits_ground": true,
+      "hits_air": true,
+      "field_sources": {"hits_ground": "coc.py:static_data", "hits_air": "coc.py:static_data"},
+      "abilities": {"jumps_walls": true, "poison_on_hit": true},
+      "levels": [
+        {"level": 1, "dps": 105, "damage_per_hit": 63, "dps_vs_heroes": 420, "poison_max_dps": 220, "poison_speed_decrease_percent": 40, "poison_attack_rate_decrease_percent": 55, "hp": 360, "town_hall_required": 12},
+        {"level": 2, "dps": 115, "damage_per_hit": 69, "dps_vs_heroes": 460, "poison_max_dps": 260, "poison_speed_decrease_percent": 42, "poison_attack_rate_decrease_percent": 60, "hp": 400, "laboratory_required": 10, "town_hall_required": 12},
+        {"level": 3, "dps": 125, "damage_per_hit": 75, "dps_vs_heroes": 500, "poison_max_dps": 280, "poison_speed_decrease_percent": 44, "poison_attack_rate_decrease_percent": 65, "hp": 440, "laboratory_required": 11, "town_hall_required": 13},
+        {"level": 4, "dps": 135, "damage_per_hit": 81, "dps_vs_heroes": 540, "poison_max_dps": 300, "poison_speed_decrease_percent": 46, "poison_attack_rate_decrease_percent": 68, "hp": 500, "laboratory_required": 16, "town_hall_required": 18},
+        {"level": 5, "dps": 145, "damage_per_hit": 87, "dps_vs_heroes": 580, "poison_max_dps": 320, "poison_speed_decrease_percent": 48, "poison_attack_rate_decrease_percent": 70, "hp": 560, "laboratory_required": 17, "town_hall_required": 19}
+      ],
+      "notes": [
+        "Goes for enemy heroes first (ignoring everything else while any is up) and deals favorite_target_damage_mult times damage to them (dps_vs_heroes); after that she attacks the nearest building or unit.",
+        "Her hits poison units (not buildings): they move and attack slower; the poison damage only matters when several Headhunters stack it.",
+        "Bypasses walls. The wiki table does not state ground/air targeting; hits_ground/hits_air come from the game-file snapshot."
+      ],
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {
+            "field": "speed (in-game x12.5)",
+            "reference": 400.0,
+            "second_source": 300,
+            "status": "unresolved",
+            "note": "Her own page says 32 (and that she moves as fast as Goblins and Minions); the wiki's Troop Movement Speed page says 24 (internal 300), as does the snapshot. No history entry records a speed change."
+          }
+        ]
+      }
+    }
+  },
+  "super_troop_rules": {
+    "unlock_town_hall": 11,
+    "max_active": 2,
+    "boost": "temporary, paid with Dark Elixir or a Super Potion",
+    "level": "a super troop has its base troop's level; it can be boosted once the base troop has reached base_level_required",
+    "source": "wiki:Super_Troops",
+    "notes": [
+      "Super troops can also be received earlier as Clan Castle donations.",
+      "levels lists only the normally reachable levels; `level` is the base troop's level (not 1, 2, 3 ...). Rows the wiki marks as event-only are left out.",
+      "earliest_town_hall = the first Town Hall (11 or higher) at which the base troop can reach base_level_required.",
+      "Ability numbers that the wiki gives only in prose, and the stats of units super troops spawn, are not recorded (see SOURCES.md, Missing)."
+    ]
+  },
+  "super_troops": {
+    "super_barbarian": {
+      "name": "super_barbarian",
+      "display_name": "Super Barbarian",
+      "verified": true,
+      "sources": ["wiki:Super_Barbarian/Home_Village", "wiki:Troop_Movement_Speed", "wiki:Category:Ground_Troops"],
+      "base_troop": "barbarian",
+      "base_level_required": 8,
+      "flying": false,
+      "housing": 5,
+      "speed": 20,
+      "speed_internal": 250,
+      "speed_tiles_per_second": 2.5,
+      "attack_speed": 0.8,
+      "range": 0.6,
+      "favorite_target": "none",
+      "attack_type_text": "Melee (Ground Only)",
+      "special_ability": "Rage",
+      "levels": [
+        {"level": 8, "dps": 180, "damage_per_hit": 144, "hp": 1000},
+        {"level": 9, "dps": 200, "damage_per_hit": 160, "hp": 1100},
+        {"level": 10, "dps": 220, "damage_per_hit": 176, "hp": 1200},
+        {"level": 11, "dps": 240, "damage_per_hit": 192, "hp": 1300},
+        {"level": 12, "dps": 250, "damage_per_hit": 200, "hp": 1350},
+        {"level": 13, "dps": 270, "damage_per_hit": 216, "hp": 1450},
+        {"level": 14, "dps": 290, "damage_per_hit": 232, "hp": 1550}
+      ],
+      "earliest_town_hall": 11,
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {
+            "field": "base_level_required",
+            "reference": 8,
+            "second_source": 7,
+            "status": "unresolved",
+            "note": "Not a balance change: for every super troop the snapshot's super_troop.original_min_level is one lower than the base-troop level the wiki gives for boosting; the snapshot probably uses a different convention."
+          }
+        ]
+      }
+    },
+    "super_archer": {
+      "name": "super_archer",
+      "display_name": "Super Archer",
+      "verified": true,
+      "sources": ["wiki:Super_Archer", "wiki:Troop_Movement_Speed", "wiki:Category:Ground_Troops"],
+      "base_troop": "archer",
+      "base_level_required": 8,
+      "flying": false,
+      "housing": 12,
+      "speed": 24,
+      "speed_internal": 300,
+      "speed_tiles_per_second": 3,
+      "attack_speed": 1.5,
+      "favorite_target": "none",
+      "attack_type_text": "Ranged (Ground & Air)",
+      "special_ability": "Sharp Shot",
+      "levels": [
+        {"level": 8, "dps": 120, "damage_per_hit": 180, "hp": 450},
+        {"level": 9, "dps": 132, "damage_per_hit": 198, "hp": 510},
+        {"level": 10, "dps": 144, "damage_per_hit": 216, "hp": 565},
+        {"level": 11, "dps": 156, "damage_per_hit": 234, "hp": 605},
+        {"level": 12, "dps": 162, "damage_per_hit": 243, "hp": 645},
+        {"level": 13, "dps": 166, "damage_per_hit": 249, "hp": 685},
+        {"level": 14, "dps": 170, "damage_per_hit": 255, "hp": 725},
+        {"level": 15, "dps": 174, "damage_per_hit": 261, "hp": 765}
+      ],
+      "earliest_town_hall": 11,
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {
+            "field": "base_level_required",
+            "reference": 8,
+            "second_source": 7,
+            "status": "unresolved",
+            "note": "Not a balance change: for every super troop the snapshot's super_troop.original_min_level is one lower than the base-troop level the wiki gives for boosting; the snapshot probably uses a different convention."
+          },
+          {"field": "hp", "level": 10, "reference": 565, "second_source": 550, "status": "explained", "note": "Changed on 2026-01-28 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 11, "reference": 605, "second_source": 575, "status": "explained", "note": "Changed on 2026-01-28 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 12, "reference": 645, "second_source": 600, "status": "explained", "note": "Changed on 2026-01-28 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 13, "reference": 685, "second_source": 625, "status": "explained", "note": "Changed on 2026-01-28 (wiki history); the snapshot predates it."}
+        ]
+      }
+    },
+    "super_giant": {
+      "name": "super_giant",
+      "display_name": "Super Giant",
+      "verified": true,
+      "sources": ["wiki:Super_Giant/Home_Village", "wiki:Troop_Movement_Speed", "wiki:Category:Ground_Troops"],
+      "base_troop": "giant",
+      "base_level_required": 9,
+      "flying": false,
+      "housing": 10,
+      "speed": 12,
+      "speed_internal": 150,
+      "speed_tiles_per_second": 1.5,
+      "attack_speed": 2,
+      "range": 1,
+      "favorite_target": "defenses",
+      "attack_type_text": "Melee (Ground Only)",
+      "special_ability": "Wall Buster",
+      "levels": [
+        {"level": 9, "dps": 130, "damage_per_hit": 260, "damage_vs_walls": 1300, "hp": 4000},
+        {"level": 10, "dps": 140, "damage_per_hit": 280, "damage_vs_walls": 1400, "hp": 4200},
+        {"level": 11, "dps": 150, "damage_per_hit": 300, "damage_vs_walls": 1500, "hp": 4400},
+        {"level": 12, "dps": 160, "damage_per_hit": 320, "damage_vs_walls": 1600, "hp": 4600},
+        {"level": 13, "dps": 175, "damage_per_hit": 350, "damage_vs_walls": 1750, "hp": 4900},
+        {"level": 14, "dps": 205, "damage_per_hit": 410, "damage_vs_walls": 2050, "hp": 5600},
+        {"level": 15, "dps": 235, "damage_per_hit": 470, "damage_vs_walls": 2350, "hp": 6300}
+      ],
+      "earliest_town_hall": 12,
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {
+            "field": "base_level_required",
+            "reference": 9,
+            "second_source": 8,
+            "status": "unresolved",
+            "note": "Not a balance change: for every super troop the snapshot's super_troop.original_min_level is one lower than the base-troop level the wiki gives for boosting; the snapshot probably uses a different convention."
+          },
+          {"field": "hp", "level": 14, "reference": 5600, "second_source": 5300, "status": "explained", "note": "Changed on 2026-01-12 (wiki history); the snapshot predates it."},
+          {"field": "dps", "level": 14, "reference": 205, "second_source": 190, "status": "explained", "note": "Changed on 2026-01-12 (wiki history); the snapshot predates it."}
+        ]
+      }
+    },
+    "sneaky_goblin": {
+      "name": "sneaky_goblin",
+      "display_name": "Sneaky Goblin",
+      "verified": true,
+      "sources": ["wiki:Sneaky_Goblin", "wiki:Troop_Movement_Speed", "wiki:Category:Ground_Troops"],
+      "base_troop": "goblin",
+      "base_level_required": 7,
+      "flying": false,
+      "housing": 3,
+      "speed": 32,
+      "speed_internal": 400,
+      "speed_tiles_per_second": 4,
+      "attack_speed": 1,
+      "range": 0.4,
+      "favorite_target": "resources",
+      "favorite_target_damage_mult": 2,
+      "attack_type_text": "Melee (Ground Only)",
+      "special_ability": "Cloak",
+      "levels": [
+        {"level": 7, "dps": 155, "damage_per_hit": 155, "dps_on_resource_buildings": 310, "hp": 270},
+        {"level": 8, "dps": 170, "damage_per_hit": 170, "dps_on_resource_buildings": 340, "hp": 320},
+        {"level": 9, "dps": 180, "damage_per_hit": 180, "dps_on_resource_buildings": 360, "hp": 350},
+        {"level": 10, "dps": 190, "damage_per_hit": 190, "dps_on_resource_buildings": 380, "hp": 380},
+        {"level": 11, "dps": 200, "damage_per_hit": 200, "dps_on_resource_buildings": 400, "hp": 410}
+      ],
+      "earliest_town_hall": 11,
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {
+            "field": "base_level_required",
+            "reference": 7,
+            "second_source": 6,
+            "status": "unresolved",
+            "note": "Not a balance change: for every super troop the snapshot's super_troop.original_min_level is one lower than the base-troop level the wiki gives for boosting; the snapshot probably uses a different convention."
+          }
+        ]
+      }
+    },
+    "super_wall_breaker": {
+      "name": "super_wall_breaker",
+      "display_name": "Super Wall Breaker",
+      "verified": true,
+      "sources": ["wiki:Super_Wall_Breaker", "wiki:Troop_Movement_Speed", "wiki:Category:Ground_Troops"],
+      "base_troop": "wall_breaker",
+      "base_level_required": 7,
+      "flying": false,
+      "housing": 8,
+      "speed": 28,
+      "speed_internal": 350,
+      "speed_tiles_per_second": 3.5,
+      "range": 0.6,
+      "favorite_target": "walls",
+      "favorite_target_damage_mult": 40,
+      "attack_type_text": "Melee (Ground Only) Splash (1.6 tiles)",
+      "special_ability": "Mega Bomb",
+      "levels": [
+        {"level": 7, "damage": 78, "damage_when_destroyed": 175, "damage_to_walls": 3120, "damage_when_destroyed_to_walls": 7000, "hp": 350},
+        {"level": 8, "damage": 100, "damage_when_destroyed": 225, "damage_to_walls": 4000, "damage_when_destroyed_to_walls": 9000, "hp": 400},
+        {"level": 9, "damage": 120, "damage_when_destroyed": 275, "damage_to_walls": 4800, "damage_when_destroyed_to_walls": 11000, "hp": 450},
+        {"level": 10, "damage": 130, "damage_when_destroyed": 313, "damage_to_walls": 5200, "damage_when_destroyed_to_walls": 12520, "hp": 475},
+        {"level": 11, "damage": 140, "damage_when_destroyed": 338, "damage_to_walls": 5600, "damage_when_destroyed_to_walls": 13520, "hp": 500},
+        {"level": 12, "damage": 150, "damage_when_destroyed": 363, "damage_to_walls": 6000, "damage_when_destroyed_to_walls": 14520, "hp": 525},
+        {"level": 13, "damage": 160, "damage_when_destroyed": 388, "damage_to_walls": 6400, "damage_when_destroyed_to_walls": 15520, "hp": 550},
+        {"level": 14, "damage": 170, "damage_when_destroyed": 413, "damage_to_walls": 6800, "damage_when_destroyed_to_walls": 16520, "hp": 575},
+        {"level": 15, "damage": 180, "damage_when_destroyed": 438, "damage_to_walls": 7200, "damage_when_destroyed_to_walls": 17520, "hp": 600}
+      ],
+      "earliest_town_hall": 11,
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {
+            "field": "base_level_required",
+            "reference": 7,
+            "second_source": 6,
+            "status": "unresolved",
+            "note": "Not a balance change: for every super troop the snapshot's super_troop.original_min_level is one lower than the base-troop level the wiki gives for boosting; the snapshot probably uses a different convention."
+          }
+        ]
+      }
+    },
+    "rocket_balloon": {
+      "name": "rocket_balloon",
+      "display_name": "Rocket Balloon",
+      "verified": true,
+      "sources": ["wiki:Rocket_Balloon/Home_Village", "wiki:Troop_Movement_Speed", "wiki:Category:Air_Troops"],
+      "base_troop": "balloon",
+      "base_level_required": 8,
+      "flying": true,
+      "housing": 8,
+      "speed": 12,
+      "speed_internal": 150,
+      "speed_tiles_per_second": 1.5,
+      "attack_speed": 3,
+      "range": 0.5,
+      "favorite_target": "defenses",
+      "attack_type_text": "Area Splash",
+      "special_ability": "Boosters",
+      "levels": [
+        {"level": 8, "dps": 270, "damage_per_hit": 810, "damage_upon_death": 580, "hp": 840, "town_hall_required": 12},
+        {"level": 9, "dps": 280, "damage_per_hit": 840, "damage_upon_death": 620, "hp": 940, "town_hall_required": 13},
+        {"level": 10, "dps": 285, "damage_per_hit": 855, "damage_upon_death": 650, "hp": 1040, "town_hall_required": 14},
+        {"level": 11, "dps": 290, "damage_per_hit": 870, "damage_upon_death": 700, "hp": 1140, "town_hall_required": 16},
+        {"level": 12, "dps": 304, "damage_per_hit": 912, "damage_upon_death": 730, "hp": 1240, "town_hall_required": 17},
+        {"level": 13, "dps": 326, "damage_per_hit": 978, "damage_upon_death": 760, "hp": 1360, "town_hall_required": 18},
+        {"level": 14, "dps": 350, "damage_per_hit": 1050, "damage_upon_death": 790, "hp": 1500, "town_hall_required": 19}
+      ],
+      "earliest_town_hall": 12,
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {"field": "range", "reference": 0.5, "second_source": 0.0, "status": "unresolved", "note": "No wiki history entry explains this; the wiki and the game-file snapshot may measure range differently for this unit. Treat range as uncertain until checked in game."},
+          {
+            "field": "base_level_required",
+            "reference": 8,
+            "second_source": 7,
+            "status": "unresolved",
+            "note": "Not a balance change: for every super troop the snapshot's super_troop.original_min_level is one lower than the base-troop level the wiki gives for boosting; the snapshot probably uses a different convention."
+          }
+        ]
+      }
+    },
+    "super_wizard": {
+      "name": "super_wizard",
+      "display_name": "Super Wizard",
+      "verified": true,
+      "sources": ["wiki:Super_Wizard/Home_Village", "wiki:Troop_Movement_Speed", "wiki:Category:Ground_Troops"],
+      "base_troop": "wizard",
+      "base_level_required": 9,
+      "flying": false,
+      "housing": 10,
+      "speed": 20,
+      "speed_internal": 250,
+      "speed_tiles_per_second": 2.5,
+      "attack_speed": 2,
+      "range": 3,
+      "favorite_target": "none",
+      "attack_type_text": "Single Target",
+      "special_ability": "Chain Magic",
+      "levels": [
+        {"level": 9, "dps": 220, "damage_per_hit_primary": 440, "damage_per_hit_secondary": 176, "hp": 545},
+        {"level": 10, "dps": 240, "damage_per_hit_primary": 480, "damage_per_hit_secondary": 192, "hp": 705},
+        {"level": 11, "dps": 265, "damage_per_hit_primary": 530, "damage_per_hit_secondary": 212, "hp": 760},
+        {"level": 12, "dps": 285, "damage_per_hit_primary": 570, "damage_per_hit_secondary": 228, "hp": 815},
+        {"level": 13, "dps": 305, "damage_per_hit_primary": 610, "damage_per_hit_secondary": 244, "hp": 870},
+        {"level": 14, "dps": 335, "damage_per_hit_primary": 670, "damage_per_hit_secondary": 268, "hp": 925},
+        {"level": 15, "dps": 365, "damage_per_hit_primary": 730, "damage_per_hit_secondary": 292, "hp": 980}
+      ],
+      "earliest_town_hall": 12,
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {"field": "range", "reference": 3, "second_source": 3.5, "status": "unresolved", "note": "No wiki history entry explains this; the wiki and the game-file snapshot may measure range differently for this unit. Treat range as uncertain until checked in game."},
+          {
+            "field": "base_level_required",
+            "reference": 9,
+            "second_source": 8,
+            "status": "unresolved",
+            "note": "Not a balance change: for every super troop the snapshot's super_troop.original_min_level is one lower than the base-troop level the wiki gives for boosting; the snapshot probably uses a different convention."
+          },
+          {"field": "hp", "level": 9, "reference": 545, "second_source": 450, "status": "explained", "note": "Changed on 2026-01-28 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 10, "reference": 705, "second_source": 500, "status": "explained", "note": "Changed on 2026-01-28 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 11, "reference": 760, "second_source": 540, "status": "explained", "note": "Changed on 2026-01-28 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 12, "reference": 815, "second_source": 580, "status": "explained", "note": "Changed on 2026-01-28 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 13, "reference": 870, "second_source": 620, "status": "explained", "note": "Changed on 2026-01-28 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 14, "reference": 925, "second_source": 700, "status": "explained", "note": "Changed on 2026-01-28 (wiki history); the snapshot predates it."}
+        ]
+      }
+    },
+    "super_dragon": {
+      "name": "super_dragon",
+      "display_name": "Super Dragon",
+      "verified": true,
+      "sources": ["wiki:Super_Dragon/Home_Village", "wiki:Troop_Movement_Speed", "wiki:Category:Air_Troops"],
+      "base_troop": "dragon",
+      "base_level_required": 7,
+      "flying": true,
+      "housing": 40,
+      "speed": 14,
+      "speed_internal": 175,
+      "speed_tiles_per_second": 1.75,
+      "range": 3,
+      "favorite_target": "none",
+      "attack_type_text": "Area Splash",
+      "special_ability": "Roast",
+      "levels": [
+        {"level": 7, "dps": 401, "damage_per_hit": 144.07, "hp": 6100, "town_hall_required": 12},
+        {"level": 8, "dps": 426, "damage_per_hit": 153.03, "hp": 6400, "town_hall_required": 13},
+        {"level": 9, "dps": 451, "damage_per_hit": 161.99, "hp": 6700, "town_hall_required": 14},
+        {"level": 10, "dps": 476, "damage_per_hit": 170.95, "hp": 7200, "town_hall_required": 15},
+        {"level": 11, "dps": 496, "damage_per_hit": 178.12, "hp": 7600, "town_hall_required": 16},
+        {"level": 12, "dps": 516, "damage_per_hit": 185.29, "hp": 8000, "town_hall_required": 17},
+        {"level": 13, "dps": 536, "damage_per_hit": 192.46, "hp": 8400, "town_hall_required": 18},
+        {"level": 14, "dps": 556, "damage_per_hit": 199.63, "hp": 8800, "town_hall_required": 19}
+      ],
+      "earliest_town_hall": 12,
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {
+            "field": "base_level_required",
+            "reference": 7,
+            "second_source": 6,
+            "status": "unresolved",
+            "note": "Not a balance change: for every super troop the snapshot's super_troop.original_min_level is one lower than the base-troop level the wiki gives for boosting; the snapshot probably uses a different convention."
+          },
+          {
+            "field": "dps",
+            "level": 7,
+            "reference": 401,
+            "second_source": 80,
+            "status": "unresolved",
+            "note": "Not a balance change: the snapshot value is about a fifth of the wiki's dps at every level; the wiki's damage_per_hit is per fire pulse, so the two probably count different things."
+          },
+          {
+            "field": "dps",
+            "level": 8,
+            "reference": 426,
+            "second_source": 85,
+            "status": "unresolved",
+            "note": "Not a balance change: the snapshot value is about a fifth of the wiki's dps at every level; the wiki's damage_per_hit is per fire pulse, so the two probably count different things."
+          },
+          {
+            "field": "dps",
+            "level": 9,
+            "reference": 451,
+            "second_source": 90,
+            "status": "unresolved",
+            "note": "Not a balance change: the snapshot value is about a fifth of the wiki's dps at every level; the wiki's damage_per_hit is per fire pulse, so the two probably count different things."
+          },
+          {
+            "field": "dps",
+            "level": 10,
+            "reference": 476,
+            "second_source": 95,
+            "status": "unresolved",
+            "note": "Not a balance change: the snapshot value is about a fifth of the wiki's dps at every level; the wiki's damage_per_hit is per fire pulse, so the two probably count different things."
+          },
+          {
+            "field": "dps",
+            "level": 11,
+            "reference": 496,
+            "second_source": 99,
+            "status": "unresolved",
+            "note": "Not a balance change: the snapshot value is about a fifth of the wiki's dps at every level; the wiki's damage_per_hit is per fire pulse, so the two probably count different things."
+          },
+          {
+            "field": "dps",
+            "level": 12,
+            "reference": 516,
+            "second_source": 103,
+            "status": "unresolved",
+            "note": "Not a balance change: the snapshot value is about a fifth of the wiki's dps at every level; the wiki's damage_per_hit is per fire pulse, so the two probably count different things."
+          }
+        ]
+      }
+    },
+    "inferno_dragon": {
+      "name": "inferno_dragon",
+      "display_name": "Inferno Dragon",
+      "verified": true,
+      "sources": ["wiki:Inferno_Dragon/Home_Village", "wiki:Troop_Movement_Speed", "wiki:Category:Air_Troops"],
+      "base_troop": "baby_dragon",
+      "base_level_required": 6,
+      "flying": true,
+      "housing": 15,
+      "speed": 18,
+      "conflicts": ["speed: own page says 18, the Troop Movement Speed page says 20 (internal 250). The own page's value is kept; speed_internal omitted."],
+      "attack_speed": 0.128,
+      "range": 4,
+      "favorite_target": "none",
+      "attack_type_text": "Single Target",
+      "special_ability": "Inferno Beam",
+      "levels": [
+        {"level": 6, "damage_per_second_initial": 75, "damage_per_second_after_1_7s": 150, "damage_per_second_after_3_2s": 1500, "hp": 1900},
+        {"level": 7, "damage_per_second_initial": 79, "damage_per_second_after_1_7s": 158, "damage_per_second_after_3_2s": 1580, "hp": 2050},
+        {"level": 8, "damage_per_second_initial": 83, "damage_per_second_after_1_7s": 166, "damage_per_second_after_3_2s": 1660, "hp": 2200},
+        {"level": 9, "damage_per_second_initial": 85, "damage_per_second_after_1_7s": 170, "damage_per_second_after_3_2s": 1700, "hp": 2300},
+        {"level": 10, "damage_per_second_initial": 86, "damage_per_second_after_1_7s": 174, "damage_per_second_after_3_2s": 1740, "hp": 2400},
+        {"level": 11, "damage_per_second_initial": 88, "damage_per_second_after_1_7s": 178, "damage_per_second_after_3_2s": 1780, "hp": 2500},
+        {"level": 12, "damage_per_second_initial": 90, "damage_per_second_after_1_7s": 182, "damage_per_second_after_3_2s": 1820, "hp": 2700},
+        {"level": 13, "damage_per_second_initial": 92, "damage_per_second_after_1_7s": 186, "damage_per_second_after_3_2s": 1860, "hp": 2900}
+      ],
+      "earliest_town_hall": 12,
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {"field": "range", "reference": 4, "second_source": 3.5, "status": "unresolved", "note": "No wiki history entry explains this; the wiki and the game-file snapshot may measure range differently for this unit. Treat range as uncertain until checked in game."},
+          {
+            "field": "base_level_required",
+            "reference": 6,
+            "second_source": 5,
+            "status": "unresolved",
+            "note": "Not a balance change: for every super troop the snapshot's super_troop.original_min_level is one lower than the base-troop level the wiki gives for boosting; the snapshot probably uses a different convention."
+          }
+        ]
+      }
+    },
+    "super_miner": {
+      "name": "super_miner",
+      "display_name": "Super Miner",
+      "verified": true,
+      "sources": ["wiki:Super_Miner/Home_Village", "wiki:Troop_Movement_Speed", "wiki:Category:Ground_Troops"],
+      "base_troop": "miner",
+      "base_level_required": 7,
+      "flying": false,
+      "housing": 24,
+      "speed": 32,
+      "speed_internal": 400,
+      "speed_tiles_per_second": 4,
+      "attack_speed": 0.25,
+      "range": 0.6,
+      "favorite_target": "none",
+      "attack_type_text": "Single Target",
+      "special_ability": "Last Blast",
+      "levels": [
+        {"level": 7, "damage_per_second_initial": 170, "damage_per_second_after_1_5s": 340, "damage_per_second_after_3s": 520, "damage_when_destroyed": 1400, "hp": 3000},
+        {"level": 8, "damage_per_second_initial": 185, "damage_per_second_after_1_5s": 370, "damage_per_second_after_3s": 560, "damage_when_destroyed": 1600, "hp": 3300},
+        {"level": 9, "damage_per_second_initial": 205, "damage_per_second_after_1_5s": 405, "damage_per_second_after_3s": 605, "damage_when_destroyed": 1800, "hp": 3600},
+        {"level": 10, "damage_per_second_initial": 225, "damage_per_second_after_1_5s": 440, "damage_per_second_after_3s": 650, "damage_when_destroyed": 2000, "hp": 4000},
+        {"level": 11, "damage_per_second_initial": 245, "damage_per_second_after_1_5s": 475, "damage_per_second_after_3s": 695, "damage_when_destroyed": 2200, "hp": 4650},
+        {"level": 12, "damage_per_second_initial": 265, "damage_per_second_after_1_5s": 510, "damage_per_second_after_3s": 740, "damage_when_destroyed": 2400, "hp": 5150},
+        {"level": 13, "damage_per_second_initial": 285, "damage_per_second_after_1_5s": 545, "damage_per_second_after_3s": 785, "damage_when_destroyed": 2600, "hp": 5600}
+      ],
+      "earliest_town_hall": 13,
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {
+            "field": "base_level_required",
+            "reference": 7,
+            "second_source": 6,
+            "status": "unresolved",
+            "note": "Not a balance change: for every super troop the snapshot's super_troop.original_min_level is one lower than the base-troop level the wiki gives for boosting; the snapshot probably uses a different convention."
+          },
+          {"field": "hp", "level": 11, "reference": 4650, "second_source": 4400, "status": "explained", "note": "Changed on 2026-10-20 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 12, "reference": 5150, "second_source": 5000, "status": "explained", "note": "Changed on 2026-10-20 (wiki history); the snapshot predates it."}
+        ]
+      }
+    },
+    "super_yeti": {
+      "name": "super_yeti",
+      "display_name": "Super Yeti",
+      "verified": true,
+      "sources": ["wiki:Super_Yeti", "wiki:Troop_Movement_Speed", "wiki:Category:Ground_Troops"],
+      "base_troop": "yeti",
+      "base_level_required": 3,
+      "flying": false,
+      "housing": 35,
+      "speed": 12,
+      "speed_internal": 150,
+      "speed_tiles_per_second": 1.5,
+      "attack_speed": 1,
+      "range": 0.8,
+      "favorite_target": "none",
+      "attack_type_text": "Melee (Ground Only)",
+      "special_ability": "Shock and Awe",
+      "levels": [
+        {"level": 3, "dps": 415, "damage_per_hit": 415, "hp": 5400, "electromites_spawned": 9},
+        {"level": 4, "dps": 440, "damage_per_hit": 440, "hp": 5800, "electromites_spawned": 10},
+        {"level": 5, "dps": 465, "damage_per_hit": 465, "hp": 6200, "electromites_spawned": 11},
+        {"level": 6, "dps": 495, "damage_per_hit": 495, "hp": 6600, "electromites_spawned": 12},
+        {"level": 7, "dps": 525, "damage_per_hit": 525, "hp": 7000, "electromites_spawned": 13},
+        {"level": 8, "dps": 550, "damage_per_hit": 550, "hp": 7400, "electromites_spawned": 14},
+        {"level": 9, "dps": 560, "damage_per_hit": 560, "hp": 7600, "electromites_spawned": 14}
+      ],
+      "earliest_town_hall": 13,
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {
+            "field": "base_level_required",
+            "reference": 3,
+            "second_source": 2,
+            "status": "unresolved",
+            "note": "Not a balance change: for every super troop the snapshot's super_troop.original_min_level is one lower than the base-troop level the wiki gives for boosting; the snapshot probably uses a different convention."
+          }
+        ]
+      }
+    },
+    "super_minion": {
+      "name": "super_minion",
+      "display_name": "Super Minion",
+      "verified": true,
+      "sources": ["wiki:Super_Minion", "wiki:Troop_Movement_Speed", "wiki:Category:Air_Troops"],
+      "base_troop": "minion",
+      "base_level_required": 8,
+      "flying": true,
+      "housing": 12,
+      "speed": 16,
+      "speed_internal": 200,
+      "speed_tiles_per_second": 2,
+      "attack_speed": 1,
+      "favorite_target": "none",
+      "attack_type_text": "Single Target",
+      "special_ability": "Long Shot",
+      "levels": [
+        {"level": 8, "dps": 300, "damage_per_shot": 300, "hp": 1500, "town_hall_required": 12},
+        {"level": 9, "dps": 325, "damage_per_shot": 325, "hp": 1600, "town_hall_required": 13},
+        {"level": 10, "dps": 350, "damage_per_shot": 350, "hp": 1700, "town_hall_required": 14},
+        {"level": 11, "dps": 360, "damage_per_shot": 360, "hp": 1800, "town_hall_required": 15},
+        {"level": 12, "dps": 370, "damage_per_shot": 370, "hp": 1900, "town_hall_required": 16},
+        {"level": 13, "dps": 385, "damage_per_shot": 385, "hp": 2100, "town_hall_required": 17},
+        {"level": 14, "dps": 400, "damage_per_shot": 400, "hp": 2300, "town_hall_required": 18},
+        {"level": 15, "dps": 415, "damage_per_shot": 415, "hp": 2500, "town_hall_required": 19}
+      ],
+      "earliest_town_hall": 12,
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {
+            "field": "base_level_required",
+            "reference": 8,
+            "second_source": 7,
+            "status": "unresolved",
+            "note": "Not a balance change: for every super troop the snapshot's super_troop.original_min_level is one lower than the base-troop level the wiki gives for boosting; the snapshot probably uses a different convention."
+          }
+        ]
+      }
+    },
+    "super_hog_rider": {
+      "name": "super_hog_rider",
+      "display_name": "Super Hog Rider",
+      "verified": true,
+      "sources": ["wiki:Super_Hog_Rider", "wiki:Troop_Movement_Speed", "wiki:Category:Ground_Troops"],
+      "base_troop": "hog_rider",
+      "base_level_required": 10,
+      "flying": false,
+      "housing": 12,
+      "speed": 24,
+      "attack_speed": 1,
+      "range": 0.6,
+      "favorite_target": "defenses",
+      "attack_type_text": "Single Target (Ground Only)",
+      "special_ability": "Divide and Conquer",
+      "levels": [
+        {"level": 10, "dps": 180, "damage_per_hit": 180, "hp": 1600},
+        {"level": 11, "dps": 200, "damage_per_hit": 200, "hp": 1700},
+        {"level": 12, "dps": 230, "damage_per_hit": 230, "hp": 1900},
+        {"level": 13, "dps": 250, "damage_per_hit": 250, "hp": 2050},
+        {"level": 14, "dps": 270, "damage_per_hit": 270, "hp": 2250},
+        {"level": 15, "dps": 300, "damage_per_hit": 300, "hp": 2500},
+        {"level": 16, "dps": 330, "damage_per_hit": 330, "hp": 2750}
+      ],
+      "earliest_town_hall": 13,
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {
+            "field": "base_level_required",
+            "reference": 10,
+            "second_source": 9,
+            "status": "unresolved",
+            "note": "Not a balance change: for every super troop the snapshot's super_troop.original_min_level is one lower than the base-troop level the wiki gives for boosting; the snapshot probably uses a different convention."
+          },
+          {"field": "hp", "level": 10, "reference": 1600, "second_source": 1500, "status": "explained", "note": "Changed on 2026-10-20 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 11, "reference": 1700, "second_source": 1600, "status": "explained", "note": "Changed on 2026-10-20 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 12, "reference": 1900, "second_source": 1750, "status": "explained", "note": "Changed on 2026-10-20 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 13, "reference": 2050, "second_source": 1900, "status": "explained", "note": "Changed on 2026-10-20 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 14, "reference": 2250, "second_source": 2100, "status": "explained", "note": "Changed on 2026-10-20 (wiki history); the snapshot predates it."},
+          {"field": "dps", "level": 10, "reference": 180, "second_source": 190, "status": "unresolved", "note": "No wiki history entry explains this (the wiki is 10 lower at levels 10-11)."},
+          {"field": "dps", "level": 11, "reference": 200, "second_source": 210, "status": "unresolved", "note": "No wiki history entry explains this (the wiki is 10 lower at levels 10-11)."}
+        ]
+      }
+    },
+    "super_valkyrie": {
+      "name": "super_valkyrie",
+      "display_name": "Super Valkyrie",
+      "verified": true,
+      "sources": ["wiki:Super_Valkyrie", "wiki:Troop_Movement_Speed", "wiki:Category:Ground_Troops"],
+      "base_troop": "valkyrie",
+      "base_level_required": 7,
+      "flying": false,
+      "housing": 20,
+      "speed": 24,
+      "conflicts": ["speed: own page says 24, the Troop Movement Speed page says 20 (internal 250). The own page's value is kept; speed_internal omitted."],
+      "attack_speed": 1.1,
+      "range": 0.6,
+      "favorite_target": "none",
+      "attack_type_text": "Area Splash (Ground Only)",
+      "special_ability": "Farewell Gift",
+      "levels": [
+        {"level": 7, "dps": 250, "damage_per_hit": 275, "hp": 2400},
+        {"level": 8, "dps": 300, "damage_per_hit": 330, "hp": 2700},
+        {"level": 9, "dps": 325, "damage_per_hit": 357.5, "hp": 2900},
+        {"level": 10, "dps": 350, "damage_per_hit": 385, "hp": 3400},
+        {"level": 11, "dps": 375, "damage_per_hit": 412.5, "hp": 3900},
+        {"level": 12, "dps": 405, "damage_per_hit": 445.5, "hp": 4500},
+        {"level": 13, "dps": 435, "damage_per_hit": 478.5, "hp": 5100}
+      ],
+      "earliest_town_hall": 12,
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {"field": "range", "reference": 0.6, "second_source": 0.5, "status": "unresolved", "note": "No wiki history entry explains this; the wiki and the game-file snapshot may measure range differently for this unit. Treat range as uncertain until checked in game."},
+          {
+            "field": "base_level_required",
+            "reference": 7,
+            "second_source": 6,
+            "status": "unresolved",
+            "note": "Not a balance change: for every super troop the snapshot's super_troop.original_min_level is one lower than the base-troop level the wiki gives for boosting; the snapshot probably uses a different convention."
+          }
+        ]
+      }
+    },
+    "super_witch": {
+      "name": "super_witch",
+      "display_name": "Super Witch",
+      "verified": true,
+      "sources": ["wiki:Super_Witch", "wiki:Troop_Movement_Speed", "wiki:Category:Ground_Troops"],
+      "base_troop": "witch",
+      "base_level_required": 5,
+      "flying": false,
+      "housing": 40,
+      "speed": 12,
+      "speed_internal": 150,
+      "speed_tiles_per_second": 1.5,
+      "attack_speed": 0.7,
+      "range": 4,
+      "favorite_target": "none",
+      "attack_type_text": "Area Splash",
+      "special_ability": "Big Boy",
+      "levels": [
+        {"level": 5, "dps": 360, "damage_per_hit": 252, "hp": 3200},
+        {"level": 6, "dps": 390, "damage_per_hit": 273, "hp": 3400},
+        {"level": 7, "dps": 430, "damage_per_hit": 301, "hp": 3750},
+        {"level": 8, "dps": 470, "damage_per_hit": 329, "hp": 4100},
+        {"level": 9, "dps": 510, "damage_per_hit": 357, "hp": 4450}
+      ],
+      "earliest_town_hall": 12,
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {
+            "field": "base_level_required",
+            "reference": 5,
+            "second_source": 4,
+            "status": "unresolved",
+            "note": "Not a balance change: for every super troop the snapshot's super_troop.original_min_level is one lower than the base-troop level the wiki gives for boosting; the snapshot probably uses a different convention."
+          },
+          {"field": "hp", "level": 7, "reference": 3750, "second_source": 3600, "status": "explained", "note": "Changed on 2026-01-12 (wiki history); the snapshot predates it."},
+          {"field": "dps", "level": 7, "reference": 430, "second_source": 420, "status": "explained", "note": "Changed on 2026-01-12 (wiki history); the snapshot predates it."}
+        ]
+      }
+    },
+    "ice_hound": {
+      "name": "ice_hound",
+      "display_name": "Ice Hound",
+      "verified": true,
+      "sources": ["wiki:Ice_Hound", "wiki:Troop_Movement_Speed", "wiki:Category:Air_Troops"],
+      "base_troop": "lava_hound",
+      "base_level_required": 5,
+      "flying": true,
+      "housing": 40,
+      "speed": 20,
+      "speed_internal": 250,
+      "speed_tiles_per_second": 2.5,
+      "attack_speed": 2,
+      "range": 0.75,
+      "favorite_target": "air_defense",
+      "attack_type_text": "Melee (Ground Only)",
+      "special_ability": "Dish Served Cold",
+      "levels": [
+        {"level": 5, "dps": 10, "damage_per_hit": 20, "freeze_time_when_destroyed": 3.75, "ice_pups_spawned_on_offense": 10, "ice_pups_spawned_on_defense": 10, "hp": 9500, "town_hall_required": 12},
+        {"level": 6, "dps": 15, "damage_per_hit": 30, "freeze_time_when_destroyed": 4.25, "ice_pups_spawned_on_offense": 12, "ice_pups_spawned_on_defense": 11, "hp": 10000, "town_hall_required": 13},
+        {"level": 7, "dps": 20, "damage_per_hit": 40, "freeze_time_when_destroyed": 4.75, "ice_pups_spawned_on_offense": 14, "ice_pups_spawned_on_defense": 12, "hp": 10500, "town_hall_required": 16},
+        {"level": 8, "dps": 25, "damage_per_hit": 50, "freeze_time_when_destroyed": 5.25, "ice_pups_spawned_on_offense": 16, "ice_pups_spawned_on_defense": 13, "hp": 11500, "town_hall_required": 18},
+        {"level": 9, "dps": 30, "damage_per_hit": 60, "freeze_time_when_destroyed": 5.75, "ice_pups_spawned_on_offense": 18, "ice_pups_spawned_on_defense": 14, "hp": 12500, "town_hall_required": 19}
+      ],
+      "earliest_town_hall": 12,
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {
+            "field": "range",
+            "reference": 0.75,
+            "second_source": 0.25,
+            "status": "unresolved",
+            "note": "No wiki history entry explains this; the wiki and the game-file snapshot may measure range differently for this unit. Treat range as uncertain until checked in game."
+          },
+          {
+            "field": "base_level_required",
+            "reference": 5,
+            "second_source": 4,
+            "status": "unresolved",
+            "note": "Not a balance change: for every super troop the snapshot's super_troop.original_min_level is one lower than the base-troop level the wiki gives for boosting; the snapshot probably uses a different convention."
+          }
+        ]
+      }
+    },
+    "super_bowler": {
+      "name": "super_bowler",
+      "display_name": "Super Bowler",
+      "verified": true,
+      "sources": ["wiki:Super_Bowler", "wiki:Troop_Movement_Speed", "wiki:Category:Ground_Troops"],
+      "base_troop": "bowler",
+      "base_level_required": 4,
+      "flying": false,
+      "housing": 30,
+      "speed": 14,
+      "speed_internal": 175,
+      "speed_tiles_per_second": 1.75,
+      "attack_speed": 2.2,
+      "favorite_target": "none",
+      "attack_type_text": "Area Splash 0.6 Tile Radius (Ground Only)",
+      "special_ability": "Triple Strike",
+      "levels": [
+        {"level": 4, "dps": 170, "damage_per_hit": 374, "hp": 1600},
+        {"level": 5, "dps": 185, "damage_per_hit": 407, "hp": 1800},
+        {"level": 6, "dps": 200, "damage_per_hit": 440, "hp": 2000},
+        {"level": 7, "dps": 220, "damage_per_hit": 484, "hp": 2300},
+        {"level": 8, "dps": 240, "damage_per_hit": 528, "hp": 2600},
+        {"level": 9, "dps": 270, "damage_per_hit": 594, "hp": 3000},
+        {"level": 10, "dps": 310, "damage_per_hit": 682, "hp": 3700},
+        {"level": 11, "dps": 330, "damage_per_hit": 726, "hp": 4000}
+      ],
+      "earliest_town_hall": 12,
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {
+            "field": "base_level_required",
+            "reference": 4,
+            "second_source": 3,
+            "status": "unresolved",
+            "note": "Not a balance change: for every super troop the snapshot's super_troop.original_min_level is one lower than the base-troop level the wiki gives for boosting; the snapshot probably uses a different convention."
+          },
+          {"field": "hp", "level": 10, "reference": 3700, "second_source": 3600, "status": "explained", "note": "Changed on 2026-04-27 (wiki history); the snapshot predates it."},
+          {"field": "dps", "level": 10, "reference": 310, "second_source": 300, "status": "explained", "note": "Changed on 2026-04-27 (wiki history); the snapshot predates it."}
+        ]
+      }
     }
   }
 }

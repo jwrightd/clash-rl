@@ -670,6 +670,9 @@ class _Canvas:
         elif name == "x_bow":
             # Every second X-Bow hits air too.
             p.mode = "ground_and_air" if sum(q.name == name for q in self.out) % 2 else "ground"
+        elif name == "inferno_tower":
+            # Every second inferno tower is set to multi mode (DEF-16).
+            p.mode = "multi" if sum(q.name == name for q in self.out) % 2 else "single"
         self.out.append(p)
         self.centers.setdefault(name, []).append((x + s / 2, y + s / 2))
 
@@ -1261,7 +1264,7 @@ def make_base(th: int, style: str, rng: np.random.Generator | None = None) -> li
 
 # --------------------------------------------------------------------- files
 
-FIXTURE_THS = (1, 2, 3, 4, 5, 6, 7, 8, 9)
+FIXTURE_THS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10)
 # Styles that need walls say nothing new at TH1 (which has none).
 _NEEDS_WALLS = ("compartment", "funnel")
 BASES_DIR = Path(__file__).resolve().parents[2] / "bases"
@@ -1287,7 +1290,7 @@ def to_json(layout: Iterable[Placement]) -> str:
         if getattr(p, "troops", None):
             row["troops"] = p.troops             # clan castle
         if getattr(p, "mode", None) is not None:
-            row["mode"] = p.mode                 # skeleton trap, x-bow
+            row["mode"] = p.mode                 # skeleton trap, x-bow, inferno tower
         rows.append(json.dumps(row))
     return "[\n " + ",\n ".join(rows) + "\n]\n"
 
@@ -1331,7 +1334,10 @@ def export(out_dir: str | Path = BASES_DIR, ths: Iterable[int] = FIXTURE_THS) ->
         "skeletons out for; the bases here set every second one to air. An X-Bow (town",
         "hall 9 on) has `\"mode\"`: `\"ground\"` (range 14, ground only) or",
         "`\"ground_and_air\"` (range 11.5); the bases here set every second one to",
-        "ground and air.",
+        "ground and air. An inferno tower (town hall 10 on) has `\"mode\"`: `\"single\"`",
+        "(range 9, one target, the damage climbs the longer it stays on it) or `\"multi\"`",
+        "(range 10, several targets at a low steady damage); the bases here set every",
+        "second one to multi.",
         "",
         "| File | TH | Style | Buildings | Walls | Design idea |",
         "|---|---|---|---|---|---|",

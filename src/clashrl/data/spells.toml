@@ -36,6 +36,7 @@ levels = [
   { damage = 240, lab = 3 },
   { damage = 270, lab = 6 },
   { damage = 320, lab = 7 },
+  { damage = 400, lab = 8 },
 ]
 
 
@@ -54,6 +55,7 @@ levels = [
   { heal = 30, lab = 5 },
   { heal = 35, lab = 6 },
   { heal = 40, lab = 7 },
+  { heal = 45, lab = 8 },
 ]
 
 [rage_spell]
@@ -97,6 +99,7 @@ levels = [
   { max_dps = 90, speed_decrease = 26, attack_rate_decrease = 35, lab = 0 },
   { max_dps = 115, speed_decrease = 30, attack_rate_decrease = 40, lab = 6 },
   { max_dps = 145, speed_decrease = 34, attack_rate_decrease = 45, lab = 7 },
+  { max_dps = 180, speed_decrease = 38, attack_rate_decrease = 50, lab = 8 },
 ]
 
 # SPELL-8 [likely]. Town hall 8, dark spell. Five pulses 0.4 s apart; together
@@ -117,6 +120,7 @@ levels = [
   { damage_percent = 14.5, radius = 3.5, lab = 0 },
   { damage_percent = 17, radius = 3.8, lab = 6 },
   { damage_percent = 21, radius = 4.1, lab = 7 },
+  { damage_percent = 25, radius = 4.4, lab = 8 },
 ]
 
 # Town hall 9 (SPELL-4, PATH-9). While it lasts, ground troops cross the wall
@@ -129,6 +133,7 @@ radius = 3.5
 levels = [
   { duration = 20, lab = 0 },
   { duration = 40, lab = 5 },
+  { duration = 60, lab = 8 },
 ]
 
 # Town hall 9 (SPELL-5). Defenses and the base's units inside it when it is
@@ -142,6 +147,9 @@ radius = 3.5
 levels = [
   { freeze = 2.5, lab = 0 },
   { freeze = 3.0, lab = 7 },
+  { freeze = 3.5, lab = 8 },
+  { freeze = 4.0, lab = 8 },
+  { freeze = 4.5, lab = 8 },
 ]
 
 # Town hall 9 (SPELL-9). Like rage without the damage: pulses refresh a speed
@@ -159,6 +167,8 @@ hero_percent = 50
 levels = [
   { speed_increase = 28, duration = 10, lab = 0 },
   { speed_increase = 34, duration = 15, lab = 7 },
+  { speed_increase = 40, duration = 20, lab = 8 },
+  { speed_increase = 46, duration = 25, lab = 8 },
 ]
 
 # Town hall 9 (SPELL-10). `count` skeletons (spell_skeleton in troops.toml) come
@@ -173,4 +183,43 @@ summons = "spell_skeleton"
 spawn_time = 12.0
 levels = [
   { count = 12, lab = 0 },
+  { count = 13, lab = 8 },
+  { count = 14, lab = 8 },
+]
+
+# Town hall 10 (spell factory level 5, SPELL-6). For `duration` seconds every
+# troop of the attacker that is inside (center within the radius) is copied,
+# in the order they were deployed, while the copies fit the level's
+# `capacity` (housing space); heroes are never copied. A copy has full
+# health and vanishes after `lifespan` seconds without any effect on death
+# (wiki Clone_Spell, revision 626423). It looks every `pulse_interval`
+# seconds (UNVERIFIED: rage's 0.3 s).
+[clone_spell]
+housing = 3
+spell_factory = 5
+effect = "clone"
+radius = 3.5
+pulses = 61
+pulse_interval = 0.3
+lifespan = 30.0
+levels = [
+  { capacity = 22, lab = 0 },
+  { capacity = 24, lab = 8 },
+  { capacity = 26, lab = 8 },
+]
+
+# Town hall 10 (dark spell factory level 5, SPELL-10): like the skeleton spell,
+# `count` bats of `summon_level`, one after another over `spawn_time` seconds
+# (SPELL-10: 4 s), on open spots inside the radius.
+[bat_spell]
+housing = 1
+dark_spell_factory = 5
+effect = "skeletons"
+radius = 3.5
+summons = "bat"
+spawn_time = 4.0
+levels = [
+  { count = 7, summon_level = 1, lab = 0 },
+  { count = 9, summon_level = 1, lab = 8 },
+  { count = 11, summon_level = 1, lab = 8 },
 ]

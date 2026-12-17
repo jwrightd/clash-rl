@@ -69,6 +69,9 @@ class TroopStats:
     summon_max: int = 0           # ... at most this many of hers alive ...
     summon_level: int = 1         # ... of this level ...
     summon_interval: float = 0.0  # ... every this many seconds
+    burrows: bool = False         # miner: underground between targets (no damage, no traps)
+    bounce: float = 0.0           # bowler: tiles his boulder rolls on to a second splash
+    resource_mult: float = 1.0    # bat: share of its damage it does to resource buildings
 
     @property
     def is_spell(self) -> bool:
@@ -127,6 +130,9 @@ class SpellStats:
     summons: str = ""            # skeleton spell: the unit it brings ...
     count: int = 0               # ... how many ...
     spawn_time: float = 0.0      # ... one after another over this many seconds
+    summon_level: int = 1        # bat spell: level of the bats
+    capacity: int = 0            # clone: housing space it copies in all ...
+    lifespan: float = 0.0        # ... and seconds a copy lasts
 
     @property
     def is_spell(self) -> bool:
@@ -185,6 +191,15 @@ class BuildingStats:
     slots: int = 0               # hero hall: heroes that may attack, and that defend
     modes: tuple = ()            # x-bow: the modes a layout may name ...
     mode: str = ""               # ... and the one this is (its range and hits_air)
+    # Inferno tower (DEF-16). Single mode: the damage per second steps up to
+    # dps2 after ramp_times[0] and dps3 after ramp_times[1] seconds on one
+    # target. Multi mode: up to max_targets targets at dps.
+    ramp: bool = False
+    dps2: float = 0.0
+    dps3: float = 0.0
+    ramp_times: tuple = ()
+    multi: bool = False
+    max_targets: int = 0
 
     @property
     def is_defense(self) -> bool:
@@ -565,6 +580,9 @@ def troop(name: str, level: int = 1) -> TroopStats:
         summon_max=int(lv.get("summon_max", 0)),
         summon_level=int(lv.get("summon_level", 1)),
         summon_interval=float(raw.get("summon_interval", 0.0)),
+        burrows=bool(raw.get("burrows", False)),
+        bounce=float(raw.get("bounce", 0.0)),
+        resource_mult=float(raw.get("resource_damage_mult", 1.0)),
     )
 
 
@@ -619,6 +637,9 @@ def spell(name: str, level: int = 1) -> SpellStats:
         summons=str(raw.get("summons", "")),
         count=int(lv.get("count", 0)),
         spawn_time=float(raw.get("spawn_time", 0.0)),
+        summon_level=int(lv.get("summon_level", 1)),
+        capacity=int(lv.get("capacity", 0)),
+        lifespan=float(raw.get("lifespan", 0.0)),
     )
 
 
@@ -690,6 +711,12 @@ def building(name: str, level: int = 1, mode: str | None = None) -> BuildingStat
         slots=int(lv.get("slots", 0)),
         modes=tuple(modes),
         mode=mode or "",
+        ramp=bool(raw.get("ramp", False)),
+        dps2=float(lv.get("dps2", 0.0)),
+        dps3=float(lv.get("dps3", 0.0)),
+        ramp_times=tuple(float(v) for v in raw.get("ramp_times", ())) if raw.get("ramp") else (),
+        multi=bool(raw.get("multi", False)),
+        max_targets=int(lv.get("max_targets", 0)) if raw.get("multi") else 0,
     )
 
 

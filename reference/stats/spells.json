@@ -23,7 +23,9 @@
     {"id": "wiki:Poison_Spell", "url": "https://clashofclans.fandom.com/wiki/Poison_Spell", "revision_id": 626766, "revision_timestamp": "2026-11-25T13:54:24Z"},
     {"id": "wiki:Rage_Spell/Home_Village", "url": "https://clashofclans.fandom.com/wiki/Rage_Spell/Home_Village", "revision_id": 626432, "revision_timestamp": "2026-11-17T07:15:11Z"},
     {"id": "wiki:Skeleton_Spell", "url": "https://clashofclans.fandom.com/wiki/Skeleton_Spell", "revision_id": 626767, "revision_timestamp": "2026-11-25T13:57:40Z"},
-    {"id": "wiki:Spell_Factory", "url": "https://clashofclans.fandom.com/wiki/Spell_Factory", "revision_id": 626592, "revision_timestamp": "2026-11-19T15:04:50Z"}
+    {"id": "wiki:Spell_Factory", "url": "https://clashofclans.fandom.com/wiki/Spell_Factory", "revision_id": 626592, "revision_timestamp": "2026-11-19T15:04:50Z"},
+    {"id": "wiki:Invisibility_Spell", "url": "https://clashofclans.fandom.com/wiki/Invisibility_Spell", "revision_id": 626507, "revision_timestamp": "2026-11-18T20:14:48Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Overgrowth_Spell", "url": "https://clashofclans.fandom.com/wiki/Overgrowth_Spell", "revision_id": 626765, "revision_timestamp": "2026-11-25T13:53:32Z", "retrieved": "2026-12-17"}
   ],
   "cross_check": {
     "second_source": {"id": "coc.py:static_data", "url": "https://github.com/mathsman5133/coc.py/blob/master/coc/static/static_data.json", "commit_date": "2025-12-01", "note": "Game-file extract shipped with the coc.py library; about one year older than the wiki data."},
@@ -190,6 +192,28 @@
       "clone_lifespan": 30,
       "notes": ["Copies friendly troops entering the circle, up to clone_capacity housing space; copies vanish after clone_lifespan seconds."]
     },
+    "invisibility_spell": {
+      "name": "invisibility_spell",
+      "display_name": "Invisibility Spell",
+      "category": "spell",
+      "verified": true,
+      "sources": ["wiki:Invisibility_Spell"],
+      "resource": "elixir",
+      "housing": 1,
+      "spell_factory_required": 6,
+      "unlock_town_hall": 11,
+      "levels": [
+        {"level": 1, "duration": 3.5, "town_hall_required": 11},
+        {"level": 2, "duration": 3.75, "laboratory_required": 9, "town_hall_required": 11},
+        {"level": 3, "duration": 4, "laboratory_required": 10, "town_hall_required": 12},
+        {"level": 4, "duration": 4.25, "laboratory_required": 11, "town_hall_required": 13}
+      ],
+      "radius": 4,
+      "notes": ["Units and buildings in the radius (not walls or siege machines) become invisible and cannot be targeted until they leave the radius or the duration ends; splash and spells still hit them.", "Attackers whose target turns invisible pick a new target."],
+      "recent_changes": [
+        {"date": "2025-02-10", "summary": "duration lowered by 0.25 s at all levels."}
+      ]
+    },
     "poison_spell": {
       "name": "poison_spell",
       "display_name": "Poison Spell",
@@ -331,6 +355,29 @@
           {"field": "radius", "reference": 3.5, "second_source": 2.2, "status": "unresolved", "note": "No wiki history entry explains this; the snapshot's radius may describe something else (e.g. spawn spread). Unresolved.", "levels": "all compared levels"}
         ]
       }
+    },
+    "overgrowth_spell": {
+      "name": "overgrowth_spell",
+      "display_name": "Overgrowth Spell",
+      "category": "spell",
+      "verified": true,
+      "sources": ["wiki:Overgrowth_Spell"],
+      "resource": "dark_elixir",
+      "housing": 2,
+      "dark_spell_factory_required": 6,
+      "unlock_town_hall": 12,
+      "levels": [
+        {"level": 1, "duration": 22, "town_hall_required": 12},
+        {"level": 2, "duration": 23, "laboratory_required": 10, "town_hall_required": 12},
+        {"level": 3, "duration": 24, "laboratory_required": 12, "town_hall_required": 14},
+        {"level": 4, "duration": 25, "laboratory_required": 14, "town_hall_required": 16},
+        {"level": 5, "duration": 26, "laboratory_required": 16, "town_hall_required": 18}
+      ],
+      "radius": 6,
+      "notes": [
+        "Buildings in the radius cannot be targeted or damaged for the duration and defenses among them stop working; walls, traps, defending troops and heroes are unaffected (a covered Clan Castle still releases its troops).",
+        "Attacking units are not hidden by it."
+      ]
     }
   }
 }

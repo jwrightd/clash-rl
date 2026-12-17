@@ -15,7 +15,8 @@
     {"id": "wiki:Giant_Bomb", "url": "https://clashofclans.fandom.com/wiki/Giant_Bomb", "revision_id": 626616, "revision_timestamp": "2026-11-19T15:35:58Z"},
     {"id": "wiki:Seeking_Air_Mine", "url": "https://clashofclans.fandom.com/wiki/Seeking_Air_Mine", "revision_id": 626618, "revision_timestamp": "2026-11-19T15:37:13Z"},
     {"id": "wiki:Skeleton_Trap", "url": "https://clashofclans.fandom.com/wiki/Skeleton_Trap", "revision_id": 626915, "revision_timestamp": "2026-11-28T06:59:47Z"},
-    {"id": "wiki:Spring_Trap/Home_Village", "url": "https://clashofclans.fandom.com/wiki/Spring_Trap/Home_Village", "revision_id": 626914, "revision_timestamp": "2026-11-28T06:46:42Z"}
+    {"id": "wiki:Spring_Trap/Home_Village", "url": "https://clashofclans.fandom.com/wiki/Spring_Trap/Home_Village", "revision_id": 626914, "revision_timestamp": "2026-11-28T06:46:42Z"},
+    {"id": "wiki:Tornado_Trap", "url": "https://clashofclans.fandom.com/wiki/Tornado_Trap", "revision_id": 619079, "revision_timestamp": "2025-11-23T18:55:31Z", "retrieved": "2026-12-17"}
   ],
   "cross_check": {
     "second_source": {"id": "coc.py:static_data", "url": "https://github.com/mathsman5133/coc.py/blob/master/coc/static/static_data.json", "commit_date": "2025-12-01", "note": "Game-file extract shipped with the coc.py library; about one year older than the wiki data."},
@@ -223,6 +224,40 @@
       },
       "notes": ["Releases spawned_units skeletons of skeleton_level when triggered.", "The defender sets it to ground or air mode; skeletons then only attack that unit type."],
       "unlock_town_hall": 8
+    },
+    "tornado_trap": {
+      "name": "tornado_trap",
+      "display_name": "Tornado Trap",
+      "category": "trap",
+      "verified": true,
+      "sources": ["wiki:Tornado_Trap"],
+      "size": 1,
+      "trigger_radius": 3,
+      "damage_radius": 3,
+      "damage_type": "splash",
+      "dps": 8,
+      "hits_ground": true,
+      "hits_air": true,
+      "favorite_target": "none",
+      "levels": [
+        {"level": 1, "duration": 5, "total_damage": 39, "town_hall_required": 11},
+        {"level": 2, "duration": 6, "total_damage": 47, "town_hall_required": 11},
+        {"level": 3, "duration": 7, "total_damage": 55, "town_hall_required": 12}
+      ],
+      "unlock_town_hall": 11,
+      "pull_weight": {
+        "rule": "ceil(housing / 3), at most 5",
+        "heroes": 5,
+        "pets": 5,
+        "siege_machines": 1,
+        "not_pulled": ["miner", "super_miner", "battle_drill", "diggy"]
+      },
+      "notes": [
+        "When triggered it pulls attacking units toward its centre for `duration` seconds and deals dps to every unit inside damage_radius.",
+        "How hard a unit is pulled depends on its pull weight (1 = pulled most, 5 = least): ceil(housing / 3) capped at 5; heroes and pets count 5, siege machines 1. Air units with the same weight are pulled more than ground units.",
+        "Miners, Super Miners, the Battle Drill and Diggy are not pulled but still take the damage.",
+        "Units inside can still attack anything in their range. Skeletons and bats do not trigger it but are hit."
+      ]
     }
   }
 }

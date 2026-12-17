@@ -1396,3 +1396,460 @@ args = {}
 expect = 180.0
 tolerance = 0.01
 status = "check"
+
+# ---------------------------------------------------------------------------
+# The air attack (mass dragons with lightning spells), Town Hall 7-10.
+# Pages read through the wiki's API on 2026-12-17: Dragon (revision 626977),
+# Air_Defense/Home_Village (626597), Lightning_Spell/Home_Village (626764),
+# Seeking_Air_Mine (626618), Air_Bomb (626946), Air_Sweeper (626043),
+# Baby_Dragon/Home_Village (627078), Lava_Hound (627062).
+
+[[fact]]
+id = "air_defense_5_kills_dragon_2"
+th = 7
+claim = "A level 5 air defense (190 a shot) needs 12 shots for a level 2 dragon (2100 hit points)."
+source = "reference/stats/defenses.json air_defense.levels[4] (dps 190, one shot a second); troops.json dragon.levels[1].hp; wiki Air_Defense/Home_Village (revision 626597): it shoots one air troop at a time"
+scenario = "hits_to_kill"
+args = { defense = "air_defense", troop = "dragon", defense_level = 5, troop_level = 2 }
+expect = 12
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "air_defense_6_kills_dragon_3"
+th = 8
+claim = "A level 6 air defense (230 a shot) needs 10 shots for a level 3 dragon (2300)."
+source = "reference/stats/defenses.json air_defense.levels[5]; troops.json dragon.levels[2].hp"
+scenario = "hits_to_kill"
+args = { defense = "air_defense", troop = "dragon", defense_level = 6, troop_level = 3 }
+expect = 10
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "air_defense_7_kills_dragon_4"
+th = 9
+claim = "A level 7 air defense (280 a shot) needs 10 shots for a level 4 dragon (2700)."
+source = "reference/stats/defenses.json air_defense.levels[6]; troops.json dragon.levels[3].hp"
+scenario = "hits_to_kill"
+args = { defense = "air_defense", troop = "dragon", defense_level = 7, troop_level = 4 }
+expect = 10
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "dragon_2_kills_air_defense_5"
+th = 7
+claim = "A level 2 dragon breathes 200 every 1.25 s, the first breath 1.25 s after it is in range: a 1000 hit point level 5 air defense falls to the 5th, 6.25 s (the 0.1 s tick puts it on 6.3, and the scenario counts the tick it falls on)."
+source = "reference/stats/troops.json dragon (attack_speed 1.25, levels[1].damage_per_hit 200); defenses.json air_defense.levels[4].hp; reference/mechanics.md U-8"
+scenario = "kill_time"
+args = { troop = "dragon", building = "air_defense", level = 2, building_level = 5 }
+expect = 6.25
+tolerance = 0.2
+status = "check"
+
+[[fact]]
+id = "dragon_4_kills_air_defense_7"
+th = 9
+claim = "A level 4 dragon (262.5 a breath) needs 5 breaths for a level 7 air defense (1100): 6.25 s."
+source = "reference/stats/troops.json dragon.levels[3]; defenses.json air_defense.levels[6].hp; reference/mechanics.md U-8"
+scenario = "kill_time"
+args = { troop = "dragon", building = "air_defense", level = 4, building_level = 7 }
+expect = 6.25
+tolerance = 0.2
+status = "check"
+
+[[fact]]
+id = "dragon_flies_2_tiles_a_second"
+th = 7
+claim = "A dragon (speed 16, 200 in the game files) flies 2 tiles a second: 10 tiles take 5 s."
+source = "reference/stats/troops.json dragon.speed_internal 200, speed_tiles_per_second 2; wiki Troop_Movement_Speed"
+scenario = "flight_seconds"
+args = { troop = "dragon" }
+expect = 5.0
+tolerance = 0.11
+status = "check"
+
+[[fact]]
+id = "dragon_range_3"
+th = 7
+claim = "A dragon attacks from 3 tiles (measured to the building's center for an air troop)."
+source = "reference/stats/troops.json dragon.range 3; wiki Dragon (revision 626977) table Range 3 tiles; reference/mechanics.md AIR-3 says 2.5 in the game data (3.0 in 2017), U-7"
+scenario = "stops_at"
+args = { troop = "dragon" }
+expect = 3.0
+tolerance = 0.25
+status = "info"
+note = "The stat tables and the game data disagree (3 against 2.5 tiles); the simulator uses 3 (data/SOURCES.md, UNVERIFIED)."
+
+[[fact]]
+id = "four_lightnings_5_for_air_defense_6"
+th = 8
+claim = "At Town Hall 8 a level 6 air defense (1050) can be destroyed with 4 level 5 lightning spells (4 x 270 = 1080)."
+source = "wiki Lightning_Spell/Home_Village (revision 626764): 'a level 6 Air Defense can be destroyed with 4 level 5 Lightning Spells if done properly'; reference/stats/spells.json lightning_spell.levels[4]; defenses.json air_defense.levels[5].hp"
+scenario = "spells_to_destroy"
+args = { building = "air_defense", spell_level = 5, building_level = 6 }
+expect = 4
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "four_lightnings_4_and_a_quake_for_air_defense_6"
+th = 8
+claim = "Four level 4 lightning spells (960) and an earthquake (14.5 % of 1050 = 152) also destroy a level 6 air defense."
+source = "wiki Lightning_Spell/Home_Village (revision 626764): 'four level 4 Lightning Spells and ... an Earthquake Spell ... will also destroy a level 6 Air Defense'; reference/stats/spells.json earthquake_spell.levels[0]"
+scenario = "zapquake"
+args = { building = "air_defense", building_level = 6, lightning_level = 4, lightnings = 4, quake_level = 1, quakes = 1 }
+expect = 1
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "four_lightnings_4_alone_leave_air_defense_6"
+th = 8
+claim = "Without the earthquake the same four lightning spells (960) leave a level 6 air defense (1050) standing."
+source = "reference/stats/spells.json lightning_spell.levels[3].damage 240; defenses.json air_defense.levels[5].hp 1050"
+scenario = "zapquake"
+args = { building = "air_defense", building_level = 6, lightning_level = 4, lightnings = 4 }
+expect = 0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "five_lightnings_4_for_air_defense_5"
+th = 7
+claim = "At Town Hall 7 (lightning level 4, 240) a level 5 air defense (1000) needs 5 lightning spells."
+source = "reference/stats/spells.json lightning_spell.levels[3]; defenses.json air_defense.levels[4].hp; town_halls.json (TH7: lightning 4, air defense 5)"
+scenario = "spells_to_destroy"
+args = { building = "air_defense", spell_level = 4, building_level = 5 }
+expect = 5
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "four_lightnings_6_for_air_defense_7"
+th = 9
+claim = "At Town Hall 9 (lightning level 6, 320) a level 7 air defense (1100) needs 4 lightning spells: three do 960."
+source = "reference/stats/spells.json lightning_spell.levels[5]; defenses.json air_defense.levels[6].hp; town_halls.json (TH9: lightning 6, air defense 7)"
+scenario = "spells_to_destroy"
+args = { building = "air_defense", spell_level = 6, building_level = 7 }
+expect = 4
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "seeking_air_mine_2_on_dragon_4"
+th = 9
+claim = "A level 2 seeking air mine (1800) leaves a level 4 dragon (2700) with 900."
+source = "reference/stats/traps.json seeking_air_mine.levels[1].damage; troops.json dragon.levels[3].hp; wiki Seeking_Air_Mine (revision 626618): it is best used on Dragons"
+scenario = "trap_hp_left"
+args = { trap = "seeking_air_mine", troop = "dragon", trap_level = 2, troop_level = 4 }
+expect = 900
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "two_seeking_air_mines_kill_dragon_4"
+th = 9
+claim = "Two level 2 seeking air mines (3600) kill a level 4 dragon (2700)."
+source = "reference/stats/traps.json seeking_air_mine.levels[1]; troops.json dragon.levels[3].hp"
+scenario = "trap_hp_left"
+args = { trap = "seeking_air_mine", troop = "dragon", trap_level = 2, troop_level = 4, count = 2 }
+expect = 0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "air_bomb_4_barely_hurts_dragon_4"
+th = 9
+claim = "A level 4 air bomb does 173 to a level 4 dragon (2700 left 2527): dragons can usually ignore air bombs."
+source = "reference/stats/traps.json air_bomb.levels[3].damage; troops.json dragon.levels[3].hp; wiki Air_Bomb (revision 626946): Dragons 'can usually ignore the Air Bomb as its damage is negligible'"
+scenario = "trap_hp_left"
+args = { trap = "air_bomb", troop = "dragon", trap_level = 4, troop_level = 4 }
+expect = 2527
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "air_sweeper_5_pushes_dragon"
+th = 9
+claim = "A level 5 air sweeper pushes a dragon 3.2 tiles, like any air troop (the push strength is per sweeper level, not per troop)."
+source = "wiki Air_Sweeper (revision 626043) table Push Strength 3.2 tiles at level 5; reference/stats/defenses.json air_sweeper.levels[4]; wiki Dragon (revision 626977): 'The Air Sweeper can stall Dragons up for a very long time'"
+scenario = "sweeper_push"
+args = { distance = 5.0, level = 5, troop = "dragon" }
+expect = 3.2
+tolerance = 0.001
+status = "check"
+
+[[fact]]
+id = "air_sweeper_gust_takes_a_group"
+th = 7
+claim = "Three dragons side by side 1.5 tiles apart, 8 tiles in front of an air sweeper, are all caught by one gust (a 30 degree blast reaches 2.1 tiles to either side there)."
+source = "wiki Air_Sweeper (revision 626043): 'it can only fire blasts of air that cover a 30-degree angle'; its trivia: 'a sector-shaped area of effect with an angle of 60 degrees, a maximum width of 5 tiles'"
+scenario = "sweeper_group_pushed"
+args = { troop = "dragon", count = 3, spacing = 1.5, distance = 8.0 }
+expect = 3
+tolerance = 0.0
+status = "info"
+note = "The same wiki page also says the puffs 'cover about a 10-degree arc', which the reference table and the simulator use (UNVERIFIED in data/SOURCES.md); with it only the middle dragon is pushed. DEF-11 is [unsure]."
+
+[[fact]]
+id = "baby_dragon_tantrum_alone"
+th = 9
+claim = "A level 2 baby dragon with no other air troop of his within 4.5 tiles throws a tantrum: 170 a hit instead of 85."
+source = "wiki Baby_Dragon/Home_Village (revision 627078): 'When no allied aerial units are within 4.5 tiles from the Baby Dragon, his Tantrum ability becomes active'; reference/stats/troops.json baby_dragon.levels[1].enraged_damage_per_hit"
+scenario = "tantrum_hit"
+args = {}
+expect = 170
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "baby_dragon_no_tantrum_near_lava_hound"
+th = 9
+claim = "A lava hound 3 tiles from a level 2 baby dragon stops his tantrum: 85 a hit."
+source = "wiki Lava_Hound (revision 627062): 'it is not a good idea to use Baby Dragons with them as they cannot activate their Tantrum ability while near other aerial allies'; reference/stats/troops.json baby_dragon.levels[1].damage_per_hit"
+scenario = "tantrum_hit"
+args = { other = "lava_hound", distance = 3.0 }
+expect = 85
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "baby_dragon_tantrum_hound_5_tiles_away"
+th = 9
+claim = "A lava hound 5 tiles away is outside the 4.5 tiles: the tantrum goes on (170)."
+source = "wiki Baby_Dragon/Home_Village (revision 627078): 4.5 tiles; reference/stats/troops.json baby_dragon.abilities.tantrum.no_friendly_air_within_tiles"
+scenario = "tantrum_hit"
+args = { other = "lava_hound", distance = 5.0 }
+expect = 170
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "lava_hound_goes_for_air_defense"
+th = 9
+claim = "A lava hound flies past a nearer building to an air defense: it targets air defenses first."
+source = "wiki Lava_Hound (revision 627062): PreferredTarget Air Defense; wiki Air_Defense/Home_Village (revision 626597): 'Lava Hounds target this building first'; reference/stats/troops.json lava_hound.favorite_target"
+scenario = "hound_first_target"
+args = {}
+expect = 1
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "lava_hound_2_breaks_into_10_pups"
+th = 9
+claim = "A level 2 lava hound that dies on attack breaks into 10 lava pups."
+source = "reference/stats/troops.json lava_hound.levels[1].lava_pups_offense; wiki Lava_Hound (revision 627062)"
+scenario = "pups_from"
+args = { level = 2 }
+expect = 10
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "dragon_splash_reaches_adjacent_wall"
+th = 7
+claim = "A dragon's splash also hurts walls next to what it hits: his attacks 'deal splash damage, observed when he attacks enemy troops that overlap or over walls'."
+source = "wiki Dragon (revision 626977), summary and trivia ('their splash damage enables them to hit walls unintentionally')"
+scenario = "splash_hits_wall"
+args = { troop = "dragon" }
+expect = 1
+tolerance = 0.0
+status = "info"
+note = "The wiki describes walls hit when a dragon attacks a ground unit near them; for a building the simulator centers the 0.3 tile splash on the point of the footprint nearest the dragon (an assumption in data/SOURCES.md), which reaches a wall piece touching that side."
+
+# ---------------------------------------------------------------------------
+# Town Hall 10. Pages read through the wiki's API on 2026-12-17:
+# Inferno_Tower/Home_Village (revision 626612), Miner (627132), Bowler
+# (627015), Clone_Spell (626423), Bat_Spell (626888), plus the air pages above.
+# Expected values are the stat tables' numbers; where the simulator measures
+# them over a window of 0.1 s ticks the tolerance covers one 0.128 s beam hit.
+
+[[fact]]
+id = "air_defense_8_kills_dragon_5"
+th = 10
+claim = "A level 8 air defense (320 a shot) needs 10 shots for a level 5 dragon (3100)."
+source = "reference/stats/defenses.json air_defense.levels[7]; troops.json dragon.levels[4].hp"
+scenario = "hits_to_kill"
+args = { defense = "air_defense", troop = "dragon", defense_level = 8, troop_level = 5 }
+expect = 10
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "dragon_5_kills_air_defense_8"
+th = 10
+claim = "A level 5 dragon (300 a breath) needs 5 breaths for a level 8 air defense (1210): 6.25 s."
+source = "reference/stats/troops.json dragon.levels[4]; defenses.json air_defense.levels[7].hp; reference/mechanics.md U-8"
+scenario = "kill_time"
+args = { troop = "dragon", building = "air_defense", level = 5, building_level = 8 }
+expect = 6.25
+tolerance = 0.2
+status = "check"
+
+[[fact]]
+id = "three_lightnings_7_for_air_defense_7"
+th = 10
+claim = "Three level 7 lightning spells (400 each) destroy a level 7 air defense (1100)."
+source = "reference/stats/spells.json lightning_spell.levels[6]; defenses.json air_defense.levels[6].hp; wiki Lightning_Spell/Home_Village (revision 626764)"
+scenario = "spells_to_destroy"
+args = { building = "air_defense", spell_level = 7, building_level = 7 }
+expect = 3
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "four_lightnings_7_for_air_defense_8"
+th = 10
+claim = "A level 8 air defense (1210) needs four level 7 lightning spells: three do 1200."
+source = "reference/stats/spells.json lightning_spell.levels[6]; defenses.json air_defense.levels[7].hp"
+scenario = "spells_to_destroy"
+args = { building = "air_defense", spell_level = 7, building_level = 8 }
+expect = 4
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "inferno_3_single_starts_at_40"
+th = 10
+claim = "A level 3 inferno tower in single mode does 40 damage a second for the first 1.5 s on a target."
+source = "wiki Inferno_Tower/Home_Village (revision 626612) statistics table; reference/stats/defenses.json inferno_tower.modes.single.levels[2]"
+scenario = "beam_dps"
+args = { level = 3, start = 0.0, end = 1.4 }
+expect = 40
+tolerance = 5.2
+status = "check"
+
+[[fact]]
+id = "inferno_3_single_120_after_1_5_s"
+th = 10
+claim = "After 1.5 s on the same target a level 3 single inferno does 120 a second."
+source = "wiki Inferno_Tower/Home_Village (revision 626612); reference/stats/defenses.json inferno_tower.modes.single (ramp_times 0, 1.5, 5.25)"
+scenario = "beam_dps"
+args = { level = 3, start = 2.0, end = 5.0 }
+expect = 120
+tolerance = 6
+status = "check"
+
+[[fact]]
+id = "inferno_3_single_1200_after_5_25_s"
+th = 10
+claim = "After 5.25 s on the same target a level 3 single inferno does 1200 a second."
+source = "wiki Inferno_Tower/Home_Village (revision 626612); reference/stats/defenses.json inferno_tower.modes.single.levels[2].dps_after_5_25s"
+scenario = "beam_dps"
+args = { level = 3, start = 6.0, end = 9.0 }
+expect = 1200
+tolerance = 60
+status = "check"
+
+[[fact]]
+id = "inferno_3_multi_stays_at_40"
+th = 10
+claim = "In multi mode a level 3 inferno tower does a steady 40 a second to each target; it does not heat up."
+source = "wiki Inferno_Tower/Home_Village (revision 626612); reference/stats/defenses.json inferno_tower.modes.multi.levels[2]"
+scenario = "beam_dps"
+args = { level = 3, start = 0.0, end = 9.0, mode = "multi" }
+expect = 40
+tolerance = 2
+status = "check"
+
+[[fact]]
+id = "inferno_multi_takes_five_targets"
+th = 10
+claim = "A multi-mode inferno tower (levels 1-7) hits up to 5 targets at once: of 7 giants in range, 5 are hurt."
+source = "wiki Inferno_Tower/Home_Village (revision 626612); reference/stats/defenses.json inferno_tower.modes.multi.levels[0].max_targets; reference/mechanics.md DEF-16"
+scenario = "beam_targets"
+args = { count = 7, level = 3 }
+expect = 5
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "lightning_resets_the_inferno"
+th = 10
+claim = "A lightning spell stops an inferno for a moment, which resets it: right after, it is back to 40 a second."
+source = "reference/mechanics.md SPELL-1 ('Stops defenses for 0.1 s, which resets an Inferno'); wiki Inferno_Tower/Home_Village (revision 626612)"
+scenario = "beam_dps"
+args = { level = 3, start = 6.6, end = 7.6, spell = "lightning_spell", spell_level = 7, spell_at = 6.0 }
+expect = 40
+tolerance = 5.2
+status = "check"
+
+[[fact]]
+id = "freeze_resets_the_inferno"
+th = 10
+claim = "A freeze spell resets an inferno: once the freeze (4.5 s at level 5) ends it starts at 40 a second again."
+source = "wiki Inferno_Tower/Home_Village (revision 626612): freeze and lightning reset its damage; reference/stats/spells.json freeze_spell.levels[4].freeze_time"
+scenario = "beam_dps"
+args = { level = 3, start = 10.8, end = 11.8, spell = "freeze_spell", spell_level = 5, spell_at = 6.0 }
+expect = 40
+tolerance = 5.2
+status = "check"
+
+[[fact]]
+id = "miner_goes_under_walls"
+th = 10
+claim = "A miner passes beneath walls: he takes down a walled-in cannon without breaking a wall piece."
+source = "wiki Miner (revision 627132); game-file text of the reference's second source ('burrow underground, pass beneath Walls'); reference/mechanics.md PATH-10"
+scenario = "hog_walls_destroyed"
+args = { troop = "miner", level = 3 }
+expect = 0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "clone_3_copies_five_balloons"
+th = 10
+claim = "A level 3 clone spell (26 housing) copies one balloon (5 housing) five times: a single troop is enough to fill it."
+source = "wiki Clone_Spell (revision 626423): 'A single troop is sufficient to generate copies of itself for the housing space of the spell level'; reference/stats/spells.json clone_spell.levels[2].clone_capacity"
+scenario = "clone_copies"
+args = { troop = "balloon", count = 1, spell_level = 3, troop_level = 6 }
+expect = 5
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "clone_3_copies_one_of_two_dragons"
+th = 10
+claim = "A level 3 clone spell (26 housing) copies only one of two dragons (20 housing each)."
+source = "wiki Clone_Spell (revision 626423): copies up to the housing space of the spell level, the troop that came first first; reference/stats/spells.json clone_spell.levels[2]"
+scenario = "clone_copies"
+args = { troop = "dragon", count = 2, spell_level = 3, troop_level = 5 }
+expect = 1
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "clone_does_not_copy_heroes"
+th = 10
+claim = "Heroes cannot be cloned."
+source = "wiki Clone_Spell (revision 626423): 'Heroes, Pets and Siege Machines cannot be cloned'"
+scenario = "clone_copies"
+args = { troop = "barbarian_king", count = 1, spell_level = 3, troop_level = 40 }
+expect = 0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "bat_spell_3_brings_11_bats"
+th = 10
+claim = "A level 3 bat spell brings 11 bats (7 at level 1)."
+source = "reference/stats/spells.json bat_spell.levels[2].bats; wiki Bat_Spell (revision 626888)"
+scenario = "spell_summons"
+args = { spell = "bat_spell", spell_level = 3, seconds = 5.0 }
+expect = 11
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "bats_do_40_percent_to_resources"
+th = 10
+claim = "Bats do 40% of their damage to resource buildings (level 1: 24 instead of 60 a hit)."
+source = "reference/stats/troops.json bat.resource_damage_mult and levels[0].damage_per_hit_vs_resources; wiki Bat_Spell (revision 626888)"
+scenario = "bat_resource_factor"
+args = { spell_level = 1 }
+expect = 0.4
+tolerance = 0.0
+status = "check"

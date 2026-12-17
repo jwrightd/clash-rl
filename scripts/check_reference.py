@@ -36,12 +36,13 @@ FILES = {
     "troops.json": "troops",
     "spells.json": "spells",
     "heroes.json": "heroes",
+    "siege_machines.json": "siege_machines",
     "town_halls.json": "town_halls",
     "constants.json": "constants",
 }
 BUILDING_CATEGORIES = {"town_hall", "wall", "resource", "other"}
-DAMAGE_TYPES = {"single", "splash", "multi_target", "none", "heal_splash"}
-FAVORITE_TARGETS = {"none", "defenses", "walls", "resources", "air_defense", "highest_housing_space"}
+DAMAGE_TYPES = {"single", "splash", "multi_target", "none", "heal_splash", "chain"}
+FAVORITE_TARGETS = {"none", "defenses", "walls", "resources", "air_defense", "highest_housing_space", "heroes", "town_hall"}
 NUM = (int, float)
 
 
@@ -117,8 +118,14 @@ def check_levels(c: Checker, levels, where: str, start: int = 1, require=(), mon
 
 
 def check_hit_consistency(c: Checker, entry: dict, where: str) -> None:
-    """damage_per_hit should equal dps * attack_speed (catches shifted columns)."""
+    """damage_per_hit should equal dps * attack_speed (catches shifted columns).
+
+    A defense that fires in bursts (time_between_bursts, shots_per_burst) states
+    dps averaged over the burst cycle: dps * time_between_bursts / shots_per_burst.
+    """
     speed = entry.get("attack_speed")
+    if is_num(entry.get("time_between_bursts")) and is_num(entry.get("shots_per_burst")):
+        speed = entry["time_between_bursts"] / entry["shots_per_burst"]
     if not is_num(speed):
         return
     for lv in entry.get("levels", []):
@@ -169,6 +176,10 @@ def check_defense(c: Checker, e: dict, w: str) -> None:
     check_levels(c, e.get("levels"), w, require=("hp", "town_hall_required"), monotone=("hp", "town_hall_required", "dps"))
     modes = e.get("modes", {})
     c.ok(isinstance(modes, dict), f"{w}: 'modes' must be an object")
+    if e.get("crafted_defense_host") is True:
+        # hosts a seasonal crafted defense whose stats are not recorded: no attack fields of its own
+        c.ok("range" not in e and not modes, f"{w}: a crafted_defense_host has no attack fields")
+        return
     full_modes = [m for m in modes.values() if isinstance(m, dict) and "range" in m and "hits_ground" in m]
     if "range" in e:
         check_attack_fields(c, e, w)
@@ -210,7 +221,7 @@ def check_troop(c: Checker, e: dict, w: str) -> None:
     c.ok(e.get("category") == "troop", f"{w}: category must be 'troop'")
     c.ok(e.get("resource") in ("elixir", "dark_elixir"), f"{w}: bad resource")
     c.need(e, "flying", bool, w)
-    for key in ("speed", "attack_speed", "range"):
+    for key in ("speed", "range") if e.get("suicide") is True else ("speed", "attack_speed", "range"):
         c.need(e, key, NUM, w)
     for key in ("hits_ground", "hits_air"):
         c.need(e, key, bool, w)
@@ -228,6 +239,46 @@ def check_troop(c: Checker, e: dict, w: str) -> None:
              f"{w}: speed_tiles_per_second must be speed_internal / 100")
         c.ok(abs(e["speed_internal"] / 12.5 - e["speed"]) <= 0.5, f"{w}: speed_internal / 12.5 should round to speed")
     check_hit_consistency(c, e, w)
+
+
+def check_siege_machine(c: Checker, e: dict, w: str) -> None:
+    c.ok(e.get("category") == "siege_machine", f"{w}: category must be 'siege_machine'")
+    c.ok(e.get("resource") == "elixir", f"{w}: bad resource")
+    c.need(e, "flying", bool, w)
+    for key in ("speed", "attack_speed", "range"):
+        c.need(e, key, NUM, w)
+    for key in ("hits_ground", "hits_air"):
+        c.need(e, key, bool, w)
+    if c.need(e, "damage_type", str, w):
+        c.ok(e["damage_type"] in DAMAGE_TYPES, f"{w}: unknown damage_type")
+    c.need(e, "favorite_target", str, w)
+    c.need(e, "housing", int, w)
+    c.need(e, "workshop_required", int, w)
+    c.need(e, "unlock_town_hall", int, w)
+    check_levels(c, e.get("levels"), w, require=("hp", "dps", "town_hall_required"), monotone=("hp", "dps", "town_hall_required"))
+    if "speed_internal" in e:
+        c.ok(abs(e["speed_internal"] / 100 - e.get("speed_tiles_per_second", -1)) < 1e-9,
+             f"{w}: speed_tiles_per_second must be speed_internal / 100")
+        c.ok(abs(e["speed_internal"] / 12.5 - e["speed"]) <= 0.5, f"{w}: speed_internal / 12.5 should round to speed")
+    check_hit_consistency(c, e, w)
+
+
+def check_super_troops(c: Checker, doc: dict, source_ids: set[str]) -> None:
+    """troops.json 'super_troops': level numbers are the base troop's, starting at base_level_required."""
+    troops = doc.get("entries", {})
+    for key, e in doc.get("super_troops", {}).items():
+        w = f"troops.json:super_troops.{key}"
+        check_entry_common(c, key, e, w, source_ids)
+        c.ok(e.get("base_troop") in troops, f"{w}: unknown base_troop {e.get('base_troop')!r}")
+        if not c.need(e, "base_level_required", int, w):
+            continue
+        c.need(e, "housing", int, w)
+        c.need(e, "speed", NUM, w)
+        base = troops.get(e.get("base_troop"), {})
+        levels = e.get("levels", [])
+        check_levels(c, levels, w, start=e["base_level_required"], require=("hp",), monotone=("hp",))
+        if levels and base.get("levels"):
+            c.ok(levels[-1]["level"] <= len(base["levels"]), f"{w}: levels run past the base troop's top level")
 
 
 def check_spell(c: Checker, e: dict, w: str) -> None:
@@ -267,12 +318,13 @@ def check_town_halls(c: Checker, doc: dict, docs: dict) -> None:
     keys = list(entries)
     c.ok(keys == [str(i) for i in range(1, len(keys) + 1)], "town_halls: keys must be '1'..'N' in order")
     known = {}
-    for fn in ("defenses.json", "buildings.json", "traps.json", "troops.json", "spells.json", "heroes.json"):
+    for fn in ("defenses.json", "buildings.json", "traps.json", "troops.json", "spells.json", "heroes.json", "siege_machines.json"):
         if fn in docs:
             known[fn] = docs[fn]["entries"]
     structures = {**known.get("defenses.json", {}), **known.get("buildings.json", {})}
     groups = {"buildings": structures, "traps": known.get("traps.json", {}), "troops": known.get("troops.json", {}),
-              "spells": known.get("spells.json", {}), "heroes": known.get("heroes.json", {})}
+              "spells": known.get("spells.json", {}), "heroes": known.get("heroes.json", {}),
+              "siege_machines": known.get("siege_machines.json", {})}
     prev = None
     for k in keys:
         e = entries[k]
@@ -363,6 +415,11 @@ def validate() -> tuple[Checker, dict]:
                 check_spell(c, e, w)
             elif category == "heroes":
                 check_hero(c, e, w, doc.get("equipment", {}))
+            elif category == "siege_machines":
+                check_siege_machine(c, e, w)
+        if category == "troops":
+            check_numbers(c, doc.get("super_troops", {}), f"{fn}:super_troops")
+            check_super_troops(c, doc, source_ids)
         if category == "heroes":
             for key, e in doc.get("equipment", {}).items():
                 w = f"{fn}:equipment.{key}"
@@ -479,6 +536,27 @@ def compare_buildings(docs: dict, rep: Report) -> list[str]:
                 for key in ("range", "hits_air"):
                     if key in ms:
                         rep.add("building", name, f"mode {mode} {key}", ms[key], rm.get(key))
+                # Inferno tower (DEF-16): single mode's damage steps, multi mode's targets.
+                ref_ml = rm.get("levels", [])
+                if ms.get("ramp"):
+                    ref_times = rm.get("ramp_times")
+                    rep.add("building", name, f"mode {mode} ramp_times", list(s.get("ramp_times", [])),
+                            None if ref_times is None else list(ref_times[1:]), "ref starts with the 0 of the first step")
+                for i, lv in enumerate(s.get("levels", []), start=1):
+                    rl = ref_ml[i - 1] if i <= len(ref_ml) else None
+                    if not ref_ml:
+                        continue
+                    if ms.get("ramp"):
+                        for key, ref_key in (("dps", "dps_initial"), ("dps2", "dps_after_1_5s"),
+                                             ("dps3", "dps_after_5_25s")):
+                            if key in lv:
+                                rep.add("building", name, f"mode {mode} L{i} {key}", lv[key],
+                                        None if rl is None else rl.get(ref_key))
+                    if ms.get("multi"):
+                        rep.add("building", name, f"mode {mode} L{i} dps", lv.get("dps"),
+                                None if rl is None else rl.get("dps"))
+                        rep.add("building", name, f"mode {mode} L{i} max_targets", lv.get("max_targets"),
+                                None if rl is None else rl.get("max_targets"))
             # Air sweeper: the reference gives the turn to either side, the simulator the whole cone.
             if "cone" in s:
                 each = r.get("rotation_each_side_degrees")
@@ -513,8 +591,10 @@ def compare_buildings(docs: dict, rep: Report) -> list[str]:
             rep.add("building", name, "air_speed", s["air_speed"],
                     r.get("modes", {}).get("air", {}).get("skeleton_speed"))
         ref_levels = r["levels"]
-        # The simulator's key -> the reference's key for a per-level value.
-        level_keys = {"hp": ("hp",), "dps": ("dps",), "damage": ("damage",), "push": ("push_strength",),
+        # The simulator's key -> the reference's key for a per-level value
+        # (a defense whose damage is per mode, the inferno tower, is above).
+        dps_keys = ("dps",) if not any("levels" in m for m in r.get("modes", {}).values()) else ()
+        level_keys = {"hp": ("hp",), "dps": dps_keys, "damage": ("damage",), "push": ("push_strength",),
                       "radius": ("damage_radius",), "death_damage": ("death_damage",),
                       "spawned": ("spawned_units",), "skeleton_level": ("skeleton_level",),
                       "slots": ("hero_slots",),
@@ -522,7 +602,7 @@ def compare_buildings(docs: dict, rep: Report) -> list[str]:
         for i, lv in enumerate(s.get("levels", []), start=1):
             rl = ref_levels[i - 1] if i <= len(ref_levels) else None
             for key, ref_keys in level_keys.items():
-                if key in lv:
+                if key in lv and ref_keys:
                     ref_v = None if rl is None else next((rl[k] for k in ref_keys if k in rl), None)
                     rep.add("building", name, f"L{i} {key}", lv[key], ref_v)
             if "th" in lv and name != "town_hall":
@@ -704,7 +784,17 @@ def compare_troops(docs: dict, rep: Report) -> list[str]:
         if "dark_barracks" in s:
             rep.add("troop", name, "dark_barracks", s["dark_barracks"], r.get("dark_barracks_required"))
         if "jumps_walls" in s:
-            rep.add("troop", name, "jumps_walls", s["jumps_walls"], r.get("abilities", {}).get("jumps_walls"))
+            # A miner passes under walls: the reference says so under its burrow ability.
+            ab = r.get("abilities", {})
+            rep.add("troop", name, "jumps_walls", s["jumps_walls"],
+                    ab.get("jumps_walls", ab.get("burrow", {}).get("bypasses_walls")))
+        if "burrows" in s:
+            rep.add("troop", name, "burrows", s["burrows"],
+                    r.get("abilities", {}).get("burrow", {}).get("untargetable_while_moving"))
+        if "resource_damage_mult" in s:
+            rep.add("troop", name, "resource_damage_mult", s["resource_damage_mult"], r.get("resource_damage_mult"))
+        if "triggers_traps" in s and "summoned_by" in r and r["summoned_by"].endswith("_spell"):
+            rep.add("troop", name, "summoned_by", s.get("summoned_by"), r.get("summoned_by"))
         rep.add("troop", name, "speed", s.get("speed"), r.get("speed"), "in-game speed number")
         if "speed_internal" in s and "speed_tiles_per_second" in r:
             rep.add("troop", name, "speed tiles/s", round(s["speed_internal"] / 100, 4), r["speed_tiles_per_second"],
@@ -809,14 +899,17 @@ def compare_spells(docs: dict, rep: Report) -> list[str]:
         if "boost_time" in s:
             rep.add("spell", name, "boost_time", s["boost_time"], r.get("boost_time"))
         if "summons" in s:
-            rep.add("spell", name, "summons", s["summons"], r.get("summons"))
+            rep.add("spell", name, "summons", s["summons"], r.get("summons", "spell_skeleton" if "skeleton" in name else None))
+        if "lifespan" in s:
+            rep.add("spell", name, "lifespan", s["lifespan"], r.get("clone_lifespan"))
         ref_levels = r["levels"]
         for i, lv in enumerate(s.get("levels", []), start=1):
             rl = ref_levels[i - 1] if i <= len(ref_levels) else None
             if "radius" in s and rl is not None and "radius" in rl and "radius" not in lv:
                 rep.add("spell", name, f"L{i} radius", s["radius"], rl["radius"])
             for key, ref_keys in (("damage", ("damage",)), ("heal", ("heal", "heal_per_pulse")), ("duration", ("duration",)),
-                                  ("freeze", ("freeze_time",)), ("count", ("skeletons",)),
+                                  ("freeze", ("freeze_time",)), ("count", ("skeletons", "bats")),
+                                  ("summon_level", ("bat_level",)), ("capacity", ("clone_capacity",)),
                                   ("damage_percent", ("damage_percent", "building_damage_percent")),
                                   ("speed_increase", ("speed_increase",)), ("radius", ("radius",)),
                                   ("max_dps", ("max_dps",)), ("speed_decrease", ("speed_decrease_percent",)),
@@ -845,6 +938,7 @@ def compare(docs: dict, show_all: bool) -> None:
     missing_t = compare_troops(docs, rep)
     missing_s = compare_spells(docs, rep)
     missing_h = compare_heroes(docs, rep)
+    missing_m = sorted(docs.get("siege_machines.json", {}).get("entries", {}))
     compare_town_halls(docs, rep)
     rep.print()
     n_ok, n_bad, n_noref, n_known = rep.count("ok"), rep.count("MISMATCH"), rep.count("NO-REF"), rep.count("KNOWN")
@@ -870,6 +964,7 @@ def compare(docs: dict, show_all: bool) -> None:
     print("    troops: " + (", ".join(missing_t) or "none"))
     print("    spells: " + (", ".join(missing_s) or "none"))
     print("    heroes: " + (", ".join(missing_h) or "none"))
+    print("    siege machines: " + (", ".join(missing_m) or "none"))
     # levels the reference has within the early Town Halls that the simulator lacks
     sim_b = tomllib.loads((SIM_DATA / "buildings.toml").read_text())
     sim_t = tomllib.loads((SIM_DATA / "troops.toml").read_text())
