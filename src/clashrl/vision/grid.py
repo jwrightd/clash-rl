@@ -391,6 +391,41 @@ def _whole_field(rgb: np.ndarray, aspect: float) -> tuple[float, float, float, f
 
 # --------------------------------------------------------------- top level
 
+LATTICE_RANGE = (0.84, 1.04)   # tile size relative to the outline's, searched by `_lattice_fold`
+LATTICE_MIN = 0.06       # fold strength the lattice needs at another size to override the outline
+LATTICE_GAIN = 2.5       # ... and how much sharper than at the outline's size it must fold there
+LATTICE_DIFF = 0.03      # relative size difference below which the outline's size is kept
+
+
+def _lattice_fold(gray: np.ndarray, centre: np.ndarray, a: float, aspect: float):
+    """The tile size that makes all strong edges of the picture (walls,
+    buildings, patches) fold sharpest, searched within `LATTICE_RANGE` of the
+    half tile width `a` with the grid scaled about the field's centre pixel
+    `centre`. Returns (relative size, its fold strength, the strength at the
+    size `a`, the fold's phase along tile x and y at the best size)."""
+    gy, gx = np.gradient(gray)
+    mag = np.hypot(gx, gy)
+    ys, xs = np.nonzero(mag > np.quantile(mag, 0.95))
+    w = mag[ys, xs]
+    w = w / w.sum()
+    px, py = xs - centre[0], ys - centre[1]
+
+    def fold(k: float):
+        aa, bb = a * k, a * k * aspect
+        u, v = (px / aa + py / bb) / 2, (-px / aa + py / bb) / 2
+        return (w * np.exp(2j * np.pi * u)).sum(), (w * np.exp(2j * np.pi * v)).sum()
+
+    def strength(k: float) -> float:
+        zu, zv = fold(k)
+        return min(abs(zu), abs(zv))
+
+    ks = np.arange(LATTICE_RANGE[0], LATTICE_RANGE[1] + 1e-9, 0.01)
+    k = max(ks, key=strength)
+    k = max(np.arange(k - 0.01, k + 0.0101, 0.002), key=strength)
+    zu, zv = fold(k)
+    return float(k), strength(k), strength(1.0), (float(np.angle(zu) / (2 * np.pi)), float(np.angle(zv) / (2 * np.pi)))
+
+
 def detect_grid(image: Image.Image, aspect: float = 0.75) -> GridEstimate:
     """Locate the 44x44 map in `image`. See the module docstring.
 
@@ -463,10 +498,29 @@ def detect_grid(image: Image.Image, aspect: float = 0.75) -> GridEstimate:
         ox, score_x, how_x = _field_span(*sx, near=int(round(wu - cx)))
         oy, score_y, how_y = _field_span(*sy, near=int(round(wv - cy)))
         info["whole_field"]["used"] = True
+    ux, uy = ox + cx, oy + cy
+    if whole:
+        # In some pictures the bright ground runs a few tiles beyond the
+        # buildable 44x44 field, so the outline overstates the tile. The
+        # lattice of all the base's edges (walls above all) then folds much
+        # more sharply at a smaller size. The field is taken as centred in the
+        # outline and the fold's phase puts the tile lines in place.
+        wb = wa * aspect
+        centre = np.array([wa * (wu - wv), wb * (wu + wv) + N * wb])
+        gray = np.asarray(work.convert("L").filter(ImageFilter.GaussianBlur(1.0)), dtype=np.float32)
+        k, sharp_k, sharp_1, (pu, pv) = _lattice_fold(gray, centre, wa, aspect)
+        info["whole_field"]["lattice"] = (k, sharp_k, sharp_1)
+        if abs(k - 1.0) > LATTICE_DIFF and sharp_k >= LATTICE_MIN and sharp_k >= LATTICE_GAIN * sharp_1:
+            a = wa * k
+            b = a * aspect
+            pc = centre + pu * np.array([a, b]) + pv * np.array([-a, b])
+            org = pc - np.array([0.0, N * b])
+            ux, uy = (org[0] / a + org[1] / b) / 2, (-org[0] / a + org[1] / b) / 2
+            zx = zy = complex(sharp_k)
+            info["whole_field"]["lattice_used"] = True
     b = a * aspect
 
     # Tile (x, y) -> work pixel: p = origin + x*(a, b) + y*(-a, b).
-    ux, uy = ox + cx, oy + cy
     origin = np.array([a * (ux - uy), b * (ux + uy)])
     ex, ey = np.array([a, b]), np.array([-a, b])
     corners = np.array([origin + t[0] * ex + t[1] * ey for t in TILE_CORNERS]) / sc
