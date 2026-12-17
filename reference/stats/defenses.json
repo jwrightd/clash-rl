@@ -22,6 +22,7 @@
     {"id": "wiki:X-Bow/Home_Village", "url": "https://clashofclans.fandom.com/wiki/X-Bow/Home_Village", "revision_id": 626604, "revision_timestamp": "2026-11-19T15:25:21Z"},
     {"id": "wiki:Crafting_Station", "url": "https://clashofclans.fandom.com/wiki/Crafting_Station", "revision_id": 627173, "revision_timestamp": "2026-12-16T15:33:46Z", "retrieved": "2026-12-17"},
     {"id": "wiki:Eagle_Artillery", "url": "https://clashofclans.fandom.com/wiki/Eagle_Artillery", "revision_id": 626348, "revision_timestamp": "2026-11-16T16:33:25Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Scattershot", "url": "https://clashofclans.fandom.com/wiki/Scattershot", "revision_id": 627042, "revision_timestamp": "2026-12-08T07:12:16Z", "retrieved": "2026-12-17"},
     {"id": "coc.py:static_data", "url": "https://raw.githubusercontent.com/mathsman5133/coc.py/master/coc/static/static_data.json", "commit_date": "2025-12-01", "note": "Game-file extract; used only for the fields named in field_sources."}
   ],
   "cross_check": {
@@ -651,6 +652,47 @@
           }
         ]
       }
+    },
+    "scattershot": {
+      "name": "scattershot",
+      "display_name": "Scattershot",
+      "category": "defense",
+      "verified": true,
+      "sources": ["wiki:Scattershot"],
+      "size": 3,
+      "min_range": 3,
+      "range": 10,
+      "attack_speed": 3.2,
+      "damage_type": "splash",
+      "hits_ground": true,
+      "hits_air": true,
+      "favorite_target": "none",
+      "rounds": 90,
+      "splash_radius": 5,
+      "splash_shape": {"cone_degrees": 90, "direction": "behind the initial target", "inner_hitbox_tiles": 1, "outer_hitbox_tiles": 5},
+      "damages_one_layer_per_shot": true,
+      "levels": [
+        {"level": 1, "dps": 125, "damage_per_hit": 400, "inner_splash_damage_min": 300, "outer_splash_damage_min": 100, "outer_splash_damage_max": 300, "hp": 3600, "town_hall_required": 13},
+        {"level": 2, "dps": 150, "damage_per_hit": 480, "inner_splash_damage_min": 360, "outer_splash_damage_min": 120, "outer_splash_damage_max": 360, "hp": 4200, "town_hall_required": 13},
+        {"level": 3, "dps": 170, "damage_per_hit": 544, "inner_splash_damage_min": 380, "outer_splash_damage_min": 130, "outer_splash_damage_max": 380, "hp": 4800, "town_hall_required": 14},
+        {"level": 4, "dps": 175, "damage_per_hit": 560, "inner_splash_damage_min": 400, "outer_splash_damage_min": 140, "outer_splash_damage_max": 400, "hp": 5100, "town_hall_required": 15},
+        {"level": 5, "dps": 180, "damage_per_hit": 576, "inner_splash_damage_min": 420, "outer_splash_damage_min": 150, "outer_splash_damage_max": 420, "hp": 5410, "town_hall_required": 16},
+        {"level": 6, "dps": 185, "damage_per_hit": 592, "inner_splash_damage_min": 440, "outer_splash_damage_min": 155, "outer_splash_damage_max": 440, "hp": 5600, "town_hall_required": 17},
+        {"level": 7, "dps": 190, "damage_per_hit": 608, "inner_splash_damage_min": 450, "outer_splash_damage_min": 160, "outer_splash_damage_max": 450, "hp": 5800, "town_hall_required": 18}
+      ],
+      "unlock_town_hall": 13,
+      "notes": [
+        "Lobs a rock at the nearest unit (ground or air). The rock hits only the layer of its target (ground or air), never both.",
+        "Splash is a 90-degree cone behind the initial target, not a ring: units next to or in front of the target are not hit.",
+        "Inner hitbox: damage_per_hit on the initial target, falling to inner_splash_damage_min 1 tile behind it. Outer hitbox: outer_splash_damage_max 1 tile behind, falling to outer_splash_damage_min 5 tiles behind. damage_per_hit = dps x attack_speed.",
+        "Cannot hit units within min_range. rounds: shots before it must be reloaded between battles.",
+        "Its supercharges were removed on 2026-12-08 (it can be merged into the Firecracker Tower at Town Hall 19)."
+      ],
+      "recent_changes": [
+        {"date": "2025-02-10", "summary": "level 6 added; attack speed 3.228 s -> 3.2 s (dps unchanged)."},
+        {"date": "2025-06-30", "summary": "dps lowered at levels 3-6 (level 3: 175 -> 170) and outer splash damage lowered at levels 3-6."},
+        {"date": "2026-04-27", "summary": "level 7 added."}
+      ]
     },
     "crafting_station": {
       "name": "crafting_station",

@@ -37,6 +37,7 @@ FILES = {
     "spells.json": "spells",
     "heroes.json": "heroes",
     "siege_machines.json": "siege_machines",
+    "pets.json": "pets",
     "town_halls.json": "town_halls",
     "constants.json": "constants",
 }
@@ -123,6 +124,11 @@ def check_hit_consistency(c: Checker, entry: dict, where: str) -> None:
     A defense that fires in bursts (time_between_bursts, shots_per_burst) states
     dps averaged over the burst cycle: dps * time_between_bursts / shots_per_burst.
     """
+    if entry.get("damage_per_hit_matches_dps") is False:
+        # the source's own dps and damage per hit disagree; allowed only when the entry says so in 'conflicts'
+        c.ok(any("damage_per_hit" in x for x in entry.get("conflicts", [])),
+             f"{where}: damage_per_hit_matches_dps is false but no 'conflicts' entry explains it")
+        return
     speed = entry.get("attack_speed")
     if is_num(entry.get("time_between_bursts")) and is_num(entry.get("shots_per_burst")):
         speed = entry["time_between_bursts"] / entry["shots_per_burst"]
@@ -245,6 +251,35 @@ def check_siege_machine(c: Checker, e: dict, w: str) -> None:
     c.ok(e.get("category") == "siege_machine", f"{w}: category must be 'siege_machine'")
     c.ok(e.get("resource") == "elixir", f"{w}: bad resource")
     c.need(e, "flying", bool, w)
+    no_attack = e.get("damage_type") == "none"
+    bursts = is_num(e.get("time_between_bursts")) and is_num(e.get("shots_per_burst"))
+    # a machine without an attack (Siege Barracks) needs no attack fields; a burst-firing one
+    # (Flame Flinger) gives time_between_bursts / shots_per_burst instead of attack_speed
+    keys = ("speed",) if no_attack else ("speed", "range") if bursts else ("speed", "attack_speed", "range")
+    for key in keys:
+        c.need(e, key, NUM, w)
+    for key in ("hits_ground", "hits_air"):
+        c.need(e, key, bool, w)
+    if no_attack:
+        c.ok(e.get("hits_ground") is False and e.get("hits_air") is False, f"{w}: a machine with damage_type 'none' hits nothing")
+    if c.need(e, "damage_type", str, w):
+        c.ok(e["damage_type"] in DAMAGE_TYPES, f"{w}: unknown damage_type")
+    c.need(e, "favorite_target", str, w)
+    c.need(e, "housing", int, w)
+    c.need(e, "workshop_required", int, w)
+    c.need(e, "unlock_town_hall", int, w)
+    need = ("hp", "town_hall_required") if no_attack else ("hp", "dps", "town_hall_required")
+    check_levels(c, e.get("levels"), w, require=need, monotone=("hp", "dps", "town_hall_required"))
+    if "speed_internal" in e:
+        c.ok(abs(e["speed_internal"] / 100 - e.get("speed_tiles_per_second", -1)) < 1e-9,
+             f"{w}: speed_tiles_per_second must be speed_internal / 100")
+        c.ok(abs(e["speed_internal"] / 12.5 - e["speed"]) <= 0.5, f"{w}: speed_internal / 12.5 should round to speed")
+    check_hit_consistency(c, e, w)
+
+
+def check_pet(c: Checker, e: dict, w: str) -> None:
+    c.ok(e.get("category") == "pet", f"{w}: category must be 'pet'")
+    c.need(e, "flying", bool, w)
     for key in ("speed", "attack_speed", "range"):
         c.need(e, key, NUM, w)
     for key in ("hits_ground", "hits_air"):
@@ -252,15 +287,60 @@ def check_siege_machine(c: Checker, e: dict, w: str) -> None:
     if c.need(e, "damage_type", str, w):
         c.ok(e["damage_type"] in DAMAGE_TYPES, f"{w}: unknown damage_type")
     c.need(e, "favorite_target", str, w)
-    c.need(e, "housing", int, w)
-    c.need(e, "workshop_required", int, w)
+    c.need(e, "pet_house_required", int, w)
     c.need(e, "unlock_town_hall", int, w)
-    check_levels(c, e.get("levels"), w, require=("hp", "dps", "town_hall_required"), monotone=("hp", "dps", "town_hall_required"))
+    check_levels(c, e.get("levels"), w, require=("hp", "pet_house_required", "town_hall_required"),
+                 monotone=("hp", "dps", "heal_per_second", "pet_house_required", "town_hall_required"))
+    levels = e.get("levels") or [{}]
+    c.ok(levels[0].get("pet_house_required") == e.get("pet_house_required"),
+         f"{w}: level 1 must need the pet's own pet_house_required")
+    c.ok(levels[0].get("town_hall_required") == e.get("unlock_town_hall"), f"{w}: level 1 must need unlock_town_hall")
+    if e.get("damage_type") != "none":
+        c.ok(all(is_num(lv.get("dps")) for lv in e.get("levels", [])), f"{w}: an attacking pet needs dps at every level")
     if "speed_internal" in e:
         c.ok(abs(e["speed_internal"] / 100 - e.get("speed_tiles_per_second", -1)) < 1e-9,
              f"{w}: speed_tiles_per_second must be speed_internal / 100")
         c.ok(abs(e["speed_internal"] / 12.5 - e["speed"]) <= 0.5, f"{w}: speed_internal / 12.5 should round to speed")
     check_hit_consistency(c, e, w)
+
+
+def check_pet_caps(c: Checker, pets: dict, buildings: dict) -> None:
+    """Each Pet House level's pet_level_caps must match the pets' own pet_house_required columns."""
+    house = buildings.get("pet_house")
+    if not house:
+        c.ok(not pets, "pets.json: pets need a pet_house in buildings.json")
+        return
+    for lv in house.get("levels", []):
+        caps = lv.get("pet_level_caps", {})
+        for name, e in pets.items():
+            own = max([x["level"] for x in e.get("levels", []) if x.get("pet_house_required", 99) <= lv["level"]] or [0])
+            if own or name in caps:
+                c.ok(caps.get(name) == own,
+                     f"buildings.json:pet_house level {lv['level']}: cap of {name} is {caps.get(name)!r}, the pet's levels give {own}")
+
+
+def check_town_hall_weapons(c: Checker, th: dict) -> None:
+    """buildings.json town_hall.weapon: one stat line per Town Hall level that has a weapon."""
+    weapon = th.get("weapon", {})
+    for name, wd in weapon.items():
+        if not isinstance(wd, dict):
+            continue
+        w = f"buildings.json:town_hall.weapon.{name}"
+        c.need(wd, "town_hall_level", int, w)
+        for key in ("range", "min_range", "attack_speed", "dps", "damage_per_hit", "hp", "max_targets"):
+            c.need(wd, key, NUM, w)
+        for key in ("hits_ground", "hits_air"):
+            c.need(wd, key, bool, w)
+        if c.need(wd, "damage_type", str, w):
+            c.ok(wd["damage_type"] in DAMAGE_TYPES, f"{w}: unknown damage_type")
+        if all(is_num(wd.get(k)) for k in ("dps", "attack_speed", "damage_per_hit")):
+            want = wd["dps"] * wd["attack_speed"]
+            c.ok(abs(want - wd["damage_per_hit"]) <= max(0.06, 0.01 * want),
+                 f"{w}: damage_per_hit {wd['damage_per_hit']} != dps x attack_speed")
+        lvl = wd.get("town_hall_level")
+        rows = [lv for lv in th.get("levels", []) if lv.get("level") == lvl]
+        if rows and is_num(wd.get("hp")):
+            c.ok(rows[0].get("hp") == wd["hp"], f"{w}: hp must be the Town Hall's hp at level {lvl}")
 
 
 def check_super_troops(c: Checker, doc: dict, source_ids: set[str]) -> None:
@@ -318,13 +398,15 @@ def check_town_halls(c: Checker, doc: dict, docs: dict) -> None:
     keys = list(entries)
     c.ok(keys == [str(i) for i in range(1, len(keys) + 1)], "town_halls: keys must be '1'..'N' in order")
     known = {}
-    for fn in ("defenses.json", "buildings.json", "traps.json", "troops.json", "spells.json", "heroes.json", "siege_machines.json"):
+    for fn in ("defenses.json", "buildings.json", "traps.json", "troops.json", "spells.json", "heroes.json", "siege_machines.json",
+               "pets.json"):
         if fn in docs:
             known[fn] = docs[fn]["entries"]
     structures = {**known.get("defenses.json", {}), **known.get("buildings.json", {})}
     groups = {"buildings": structures, "traps": known.get("traps.json", {}), "troops": known.get("troops.json", {}),
               "spells": known.get("spells.json", {}), "heroes": known.get("heroes.json", {}),
-              "siege_machines": known.get("siege_machines.json", {})}
+              "siege_machines": known.get("siege_machines.json", {}), "pets": known.get("pets.json", {})}
+    weapons = known.get("buildings.json", {}).get("town_hall", {}).get("weapon", {})
     prev = None
     for k in keys:
         e = entries[k]
@@ -351,6 +433,13 @@ def check_town_halls(c: Checker, doc: dict, docs: dict) -> None:
             c.ok(isinstance(e.get(key), int), f"{w}: '{key}' must be an integer")
         cc = e.get("clan_castle_capacity", {})
         c.ok(all(isinstance(cc.get(x), int) for x in ("troops", "spells", "siege_machines")), f"{w}: bad clan_castle_capacity")
+        if "town_hall_weapon" in e:
+            tw = e["town_hall_weapon"]
+            wd = weapons.get(tw.get("name"))
+            c.ok(isinstance(wd, dict) and wd.get("town_hall_level") == int(k),
+                 f"{w}: town_hall_weapon {tw.get('name')!r} is not a weapon of Town Hall {k} in buildings.json")
+        c.ok(bool(levels.get("pets")) == ("pet_house" in counts.get("buildings", {})),
+             f"{w}: max_levels.pets must be present exactly when there is a Pet House")
         if prev is not None:
             pw = f"town_halls[{k}] vs [{int(k) - 1}]"
             for part in ("buildings", "traps"):
@@ -417,6 +506,8 @@ def validate() -> tuple[Checker, dict]:
                 check_hero(c, e, w, doc.get("equipment", {}))
             elif category == "siege_machines":
                 check_siege_machine(c, e, w)
+            elif category == "pets":
+                check_pet(c, e, w)
         if category == "troops":
             check_numbers(c, doc.get("super_troops", {}), f"{fn}:super_troops")
             check_super_troops(c, doc, source_ids)
@@ -425,11 +516,22 @@ def validate() -> tuple[Checker, dict]:
                 w = f"{fn}:equipment.{key}"
                 check_entry_common(c, key, e, w, source_ids)
                 check_equipment(c, key, e, w, doc["entries"])
+    if "buildings.json" in docs:
+        bents = docs["buildings.json"]["entries"]
+        check_town_hall_weapons(c, bents.get("town_hall", {}))
+        if "pets.json" in docs:
+            check_pet_caps(c, docs["pets.json"]["entries"], bents)
     if "town_halls.json" in docs:
         check_town_halls(c, docs["town_halls.json"], docs)
     # entity names must be unique across the structure files
     seen: dict[str, str] = {}
     for fn in ("defenses.json", "traps.json", "buildings.json"):
+        for key in docs.get(fn, {}).get("entries", {}):
+            c.ok(key not in seen, f"{fn}:{key}: name already used in {seen.get(key)}")
+            seen[key] = fn
+    # and across the unit files
+    seen = {}
+    for fn in ("troops.json", "spells.json", "heroes.json", "siege_machines.json", "pets.json"):
         for key in docs.get(fn, {}).get("entries", {}):
             c.ok(key not in seen, f"{fn}:{key}: name already used in {seen.get(key)}")
             seen[key] = fn

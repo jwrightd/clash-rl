@@ -1,0 +1,268 @@
+{
+  "schema_version": 1,
+  "category": "pets",
+  "retrieved": "2026-12-17",
+  "game_update": {
+    "stated_by_source": true,
+    "version": "Version 19",
+    "update_date": "2026-11-16",
+    "note": "Newest entry of the wiki's Version History page when retrieved (Town Hall 19 update). Individual stat pages do not state a game version; their last-edit timestamps are in `sources`.",
+    "source": "https://clashofclans.fandom.com/wiki/Version_History"
+  },
+  "sources": [
+    {"id": "wiki:Category:Air_Troops", "url": "https://clashofclans.fandom.com/wiki/Category:Air_Troops"},
+    {"id": "wiki:Category:Ground_Troops", "url": "https://clashofclans.fandom.com/wiki/Category:Ground_Troops"},
+    {"id": "wiki:Electro_Owl", "url": "https://clashofclans.fandom.com/wiki/Electro_Owl", "revision_id": 626768, "revision_timestamp": "2026-11-25T14:04:52Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:L.A.S.S.I", "url": "https://clashofclans.fandom.com/wiki/L.A.S.S.I", "revision_id": 622251, "revision_timestamp": "2026-03-13T06:21:46Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Mighty_Yak", "url": "https://clashofclans.fandom.com/wiki/Mighty_Yak", "revision_id": 627039, "revision_timestamp": "2026-12-07T20:04:47Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Pet_House", "url": "https://clashofclans.fandom.com/wiki/Pet_House", "revision_id": 626628, "revision_timestamp": "2026-11-19T15:51:52Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Troop_Movement_Speed", "url": "https://clashofclans.fandom.com/wiki/Troop_Movement_Speed", "revision_id": 625858, "revision_timestamp": "2026-11-07T17:30:10Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Unicorn", "url": "https://clashofclans.fandom.com/wiki/Unicorn", "revision_id": 626773, "revision_timestamp": "2026-11-25T14:07:15Z", "retrieved": "2026-12-17"},
+    {"id": "coc.py:static_data", "url": "https://github.com/mathsman5133/coc.py/blob/master/coc/static/static_data.json"}
+  ],
+  "cross_check": {
+    "second_source": {"id": "coc.py:static_data", "url": "https://github.com/mathsman5133/coc.py/blob/master/coc/static/static_data.json", "commit_date": "2025-12-01", "note": "Game-file extract shipped with the coc.py library; about one year older than the wiki data."},
+    "note": "Entries carry a cross_check block only where a compared value differs."
+  },
+  "pet_rules": {
+    "unlock_town_hall": 14,
+    "building": "pet_house",
+    "notes": [
+      "A pet is assigned to one hero before the battle and is deployed with that hero. Pets help on attack only; they do not defend.",
+      "Pets are not upgraded in the Laboratory: each level needs a Pet House level (pet_house_required); town_hall_required is the Town Hall that Pet House level needs.",
+      "Only the pets available at Town Hall 14 (Pet House levels 1-4) are recorded."
+    ],
+    "source": "wiki:Pet_House"
+  },
+  "entries": {
+    "lassi": {
+      "name": "lassi",
+      "display_name": "L.A.S.S.I",
+      "category": "pet",
+      "verified": true,
+      "sources": ["wiki:L.A.S.S.I", "wiki:Troop_Movement_Speed", "wiki:Pet_House", "wiki:Category:Ground_Troops"],
+      "flying": false,
+      "speed": 32,
+      "speed_internal": 400,
+      "speed_tiles_per_second": 4,
+      "pet_house_required": 1,
+      "unlock_town_hall": 14,
+      "attack_speed": 0.9,
+      "range": 0.6,
+      "damage_type": "single",
+      "splash_radius": 0,
+      "hits_ground": true,
+      "hits_air": false,
+      "favorite_target": "none",
+      "target_rule": {"targets_within_tiles_of_hero": 2.5},
+      "abilities": {"jumps_walls": true},
+      "levels": [
+        {"level": 1, "dps": 160, "damage_per_hit": 144, "hp": 2800, "pet_house_required": 1, "town_hall_required": 14},
+        {"level": 2, "dps": 170, "damage_per_hit": 153, "hp": 2900, "pet_house_required": 1, "town_hall_required": 14},
+        {"level": 3, "dps": 180, "damage_per_hit": 162, "hp": 3000, "pet_house_required": 1, "town_hall_required": 14},
+        {"level": 4, "dps": 190, "damage_per_hit": 171, "hp": 3100, "pet_house_required": 1, "town_hall_required": 14},
+        {"level": 5, "dps": 200, "damage_per_hit": 180, "hp": 3200, "pet_house_required": 1, "town_hall_required": 14},
+        {"level": 6, "dps": 210, "damage_per_hit": 189, "hp": 3300, "pet_house_required": 1, "town_hall_required": 14},
+        {"level": 7, "dps": 220, "damage_per_hit": 198, "hp": 3400, "pet_house_required": 1, "town_hall_required": 14},
+        {"level": 8, "dps": 230, "damage_per_hit": 207, "hp": 3500, "pet_house_required": 1, "town_hall_required": 14},
+        {"level": 9, "dps": 240, "damage_per_hit": 216, "hp": 3600, "pet_house_required": 1, "town_hall_required": 14},
+        {"level": 10, "dps": 260, "damage_per_hit": 234, "hp": 3700, "pet_house_required": 1, "town_hall_required": 14},
+        {"level": 11, "dps": 290, "damage_per_hit": 261, "hp": 3850, "pet_house_required": 5, "town_hall_required": 15},
+        {"level": 12, "dps": 310, "damage_per_hit": 279, "hp": 3950, "pet_house_required": 5, "town_hall_required": 15},
+        {"level": 13, "dps": 330, "damage_per_hit": 297, "hp": 4100, "pet_house_required": 5, "town_hall_required": 15},
+        {"level": 14, "dps": 360, "damage_per_hit": 324, "hp": 4300, "pet_house_required": 5, "town_hall_required": 15},
+        {"level": 15, "dps": 400, "damage_per_hit": 360, "hp": 4500, "pet_house_required": 5, "town_hall_required": 15}
+      ],
+      "notes": ["Follows its hero and attacks targets within 2.5 tiles of the hero (ground only). Jumps over walls."],
+      "recent_changes": [
+        {"date": "2026-01-12", "summary": "damage and hitpoints raised at all levels (level 1: dps 150 -> 160, hp 2700 -> 2800)."}
+      ],
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {"field": "hp", "level": 1, "reference": 2800, "second_source": 2700, "status": "explained", "note": "Changed on 2026-01-12 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 2, "reference": 2900, "second_source": 2800, "status": "explained", "note": "Changed on 2026-01-12 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 3, "reference": 3000, "second_source": 2900, "status": "explained", "note": "Changed on 2026-01-12 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 4, "reference": 3100, "second_source": 3000, "status": "explained", "note": "Changed on 2026-01-12 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 5, "reference": 3200, "second_source": 3100, "status": "explained", "note": "Changed on 2026-01-12 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 6, "reference": 3300, "second_source": 3200, "status": "explained", "note": "Changed on 2026-01-12 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 7, "reference": 3400, "second_source": 3300, "status": "explained", "note": "Changed on 2026-01-12 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 8, "reference": 3500, "second_source": 3400, "status": "explained", "note": "Changed on 2026-01-12 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 9, "reference": 3600, "second_source": 3500, "status": "explained", "note": "Changed on 2026-01-12 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 10, "reference": 3700, "second_source": 3600, "status": "explained", "note": "Changed on 2026-01-12 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 11, "reference": 3850, "second_source": 3700, "status": "explained", "note": "Changed on 2026-01-12 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 12, "reference": 3950, "second_source": 3800, "status": "explained", "note": "Changed on 2026-01-12 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 13, "reference": 4100, "second_source": 3900, "status": "explained", "note": "Changed on 2026-01-12 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 14, "reference": 4300, "second_source": 4000, "status": "explained", "note": "Changed on 2026-01-12 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 15, "reference": 4500, "second_source": 4100, "status": "explained", "note": "Changed on 2026-01-12 (wiki history); the snapshot predates it."},
+          {"field": "dps", "level": 1, "reference": 160, "second_source": 150, "status": "explained", "note": "Changed on 2026-01-12 (wiki history); the snapshot predates it."},
+          {"field": "dps", "level": 2, "reference": 170, "second_source": 160, "status": "explained", "note": "Changed on 2026-01-12 (wiki history); the snapshot predates it."},
+          {"field": "dps", "level": 3, "reference": 180, "second_source": 170, "status": "explained", "note": "Changed on 2026-01-12 (wiki history); the snapshot predates it."},
+          {"field": "dps", "level": 4, "reference": 190, "second_source": 180, "status": "explained", "note": "Changed on 2026-01-12 (wiki history); the snapshot predates it."},
+          {"field": "dps", "level": 5, "reference": 200, "second_source": 190, "status": "explained", "note": "Changed on 2026-01-12 (wiki history); the snapshot predates it."},
+          {"field": "dps", "level": 6, "reference": 210, "second_source": 200, "status": "explained", "note": "Changed on 2026-01-12 (wiki history); the snapshot predates it."},
+          {"field": "dps", "level": 7, "reference": 220, "second_source": 210, "status": "explained", "note": "Changed on 2026-01-12 (wiki history); the snapshot predates it."},
+          {"field": "dps", "level": 8, "reference": 230, "second_source": 220, "status": "explained", "note": "Changed on 2026-01-12 (wiki history); the snapshot predates it."},
+          {"field": "dps", "level": 9, "reference": 240, "second_source": 230, "status": "explained", "note": "Changed on 2026-01-12 (wiki history); the snapshot predates it."},
+          {"field": "dps", "level": 10, "reference": 260, "second_source": 240, "status": "explained", "note": "Changed on 2026-01-12 (wiki history); the snapshot predates it."},
+          {"field": "dps", "level": 11, "reference": 290, "second_source": 250, "status": "explained", "note": "Changed on 2026-01-12 (wiki history); the snapshot predates it."},
+          {"field": "dps", "level": 12, "reference": 310, "second_source": 260, "status": "explained", "note": "Changed on 2026-01-12 (wiki history); the snapshot predates it."},
+          {"field": "dps", "level": 13, "reference": 330, "second_source": 270, "status": "explained", "note": "Changed on 2026-01-12 (wiki history); the snapshot predates it."},
+          {"field": "dps", "level": 14, "reference": 360, "second_source": 280, "status": "explained", "note": "Changed on 2026-01-12 (wiki history); the snapshot predates it."},
+          {"field": "dps", "level": 15, "reference": 400, "second_source": 290, "status": "explained", "note": "Changed on 2026-01-12 (wiki history); the snapshot predates it."}
+        ]
+      }
+    },
+    "electro_owl": {
+      "name": "electro_owl",
+      "display_name": "Electro Owl",
+      "category": "pet",
+      "verified": true,
+      "sources": ["wiki:Electro_Owl", "wiki:Troop_Movement_Speed", "wiki:Pet_House", "wiki:Category:Air_Troops"],
+      "flying": true,
+      "speed": 20,
+      "speed_internal": 250,
+      "speed_tiles_per_second": 2.5,
+      "pet_house_required": 2,
+      "unlock_town_hall": 14,
+      "attack_speed": 1.4,
+      "range": 6,
+      "damage_type": "chain",
+      "splash_radius": 0,
+      "hits_ground": true,
+      "hits_air": true,
+      "favorite_target": "none",
+      "chain": {"max_targets": 2, "damage_decay_percent": 20},
+      "target_rule": {"attacks_hero_target": true},
+      "abilities": {"triggers_traps": false},
+      "levels": [
+        {"level": 1, "dps": 100, "damage_per_hit": 140, "hp": 1600, "pet_house_required": 2, "town_hall_required": 14},
+        {"level": 2, "dps": 105, "damage_per_hit": 147, "hp": 1700, "pet_house_required": 2, "town_hall_required": 14},
+        {"level": 3, "dps": 110, "damage_per_hit": 154, "hp": 1800, "pet_house_required": 2, "town_hall_required": 14},
+        {"level": 4, "dps": 115, "damage_per_hit": 161, "hp": 1900, "pet_house_required": 2, "town_hall_required": 14},
+        {"level": 5, "dps": 120, "damage_per_hit": 168, "hp": 2000, "pet_house_required": 2, "town_hall_required": 14},
+        {"level": 6, "dps": 125, "damage_per_hit": 175, "hp": 2100, "pet_house_required": 2, "town_hall_required": 14},
+        {"level": 7, "dps": 130, "damage_per_hit": 182, "hp": 2200, "pet_house_required": 2, "town_hall_required": 14},
+        {"level": 8, "dps": 135, "damage_per_hit": 189, "hp": 2300, "pet_house_required": 2, "town_hall_required": 14},
+        {"level": 9, "dps": 140, "damage_per_hit": 196, "hp": 2400, "pet_house_required": 2, "town_hall_required": 14},
+        {"level": 10, "dps": 145, "damage_per_hit": 203, "hp": 2500, "pet_house_required": 2, "town_hall_required": 14},
+        {"level": 11, "dps": 150, "damage_per_hit": 210, "hp": 2600, "pet_house_required": 9, "town_hall_required": 16},
+        {"level": 12, "dps": 155, "damage_per_hit": 217, "hp": 2700, "pet_house_required": 9, "town_hall_required": 16},
+        {"level": 13, "dps": 160, "damage_per_hit": 224, "hp": 2800, "pet_house_required": 9, "town_hall_required": 16},
+        {"level": 14, "dps": 165, "damage_per_hit": 231, "hp": 2900, "pet_house_required": 9, "town_hall_required": 16},
+        {"level": 15, "dps": 170, "damage_per_hit": 238, "hp": 3000, "pet_house_required": 9, "town_hall_required": 16}
+      ],
+      "notes": [
+        "Flies with its hero and attacks the hero's target with chain lightning: the second target takes 80% of the primary hit (chain.damage_decay_percent 20). dps / damage_per_hit are for the primary target.",
+        "Does not trigger traps itself but is hit by traps others trigger."
+      ],
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {"field": "range", "reference": 6, "second_source": 5.5, "status": "unresolved", "note": "No wiki history entry explains this; the wiki and the game-file snapshot may measure range differently for this unit. Treat range as uncertain until checked in game."}
+        ]
+      }
+    },
+    "mighty_yak": {
+      "name": "mighty_yak",
+      "display_name": "Mighty Yak",
+      "category": "pet",
+      "verified": true,
+      "sources": ["wiki:Mighty_Yak", "wiki:Troop_Movement_Speed", "wiki:Pet_House", "wiki:Category:Ground_Troops"],
+      "flying": false,
+      "speed": 20,
+      "speed_internal": 250,
+      "speed_tiles_per_second": 2.5,
+      "pet_house_required": 3,
+      "unlock_town_hall": 14,
+      "attack_speed": 2.1,
+      "attack_speed_first": 0.5,
+      "attack_speed_second": 1.6,
+      "range": 1.2,
+      "damage_type": "single",
+      "splash_radius": 0,
+      "hits_ground": true,
+      "hits_air": false,
+      "favorite_target": "none",
+      "walls_damage_mult": 20,
+      "target_rule": {"targets_within_tiles_of_hero": 7},
+      "rage_when_hero_down": {"duration": 8, "speed_increase": 16, "damage_increase_percent": 70},
+      "levels": [
+        {"level": 1, "dps": 60, "damage_per_hit": 126, "damage_vs_walls": 2520, "hp": 3750, "pet_house_required": 3, "town_hall_required": 14},
+        {"level": 2, "dps": 64, "damage_per_hit": 134.4, "damage_vs_walls": 2688, "hp": 4000, "pet_house_required": 3, "town_hall_required": 14},
+        {"level": 3, "dps": 68, "damage_per_hit": 142.8, "damage_vs_walls": 2856, "hp": 4250, "pet_house_required": 3, "town_hall_required": 14},
+        {"level": 4, "dps": 72, "damage_per_hit": 151.2, "damage_vs_walls": 3024, "hp": 4500, "pet_house_required": 3, "town_hall_required": 14},
+        {"level": 5, "dps": 76, "damage_per_hit": 159.6, "damage_vs_walls": 3192, "hp": 4750, "pet_house_required": 3, "town_hall_required": 14},
+        {"level": 6, "dps": 80, "damage_per_hit": 168, "damage_vs_walls": 3360, "hp": 4950, "pet_house_required": 3, "town_hall_required": 14},
+        {"level": 7, "dps": 84, "damage_per_hit": 176.4, "damage_vs_walls": 3528, "hp": 5100, "pet_house_required": 3, "town_hall_required": 14},
+        {"level": 8, "dps": 88, "damage_per_hit": 184.8, "damage_vs_walls": 3696, "hp": 5250, "pet_house_required": 3, "town_hall_required": 14},
+        {"level": 9, "dps": 92, "damage_per_hit": 193.2, "damage_vs_walls": 3864, "hp": 5400, "pet_house_required": 3, "town_hall_required": 14},
+        {"level": 10, "dps": 96, "damage_per_hit": 201.6, "damage_vs_walls": 4032, "hp": 5550, "pet_house_required": 3, "town_hall_required": 14},
+        {"level": 11, "dps": 100, "damage_per_hit": 210, "damage_vs_walls": 4200, "hp": 5700, "pet_house_required": 7, "town_hall_required": 15},
+        {"level": 12, "dps": 104, "damage_per_hit": 218.4, "damage_vs_walls": 4368, "hp": 5850, "pet_house_required": 7, "town_hall_required": 15},
+        {"level": 13, "dps": 108, "damage_per_hit": 226.8, "damage_vs_walls": 4536, "hp": 6000, "pet_house_required": 7, "town_hall_required": 15},
+        {"level": 14, "dps": 112, "damage_per_hit": 235.2, "damage_vs_walls": 4704, "hp": 6150, "pet_house_required": 7, "town_hall_required": 15},
+        {"level": 15, "dps": 116, "damage_per_hit": 243.6, "damage_vs_walls": 4872, "hp": 6300, "pet_house_required": 7, "town_hall_required": 15}
+      ],
+      "notes": [
+        "Stays within 7 tiles of its hero and breaks walls (20x damage to walls, damage_vs_walls).",
+        "attack_speed is the normal rate (2.1 s): after it stops at a target the first hit comes after 0.5 s and the second 1.6 s later (wiki footnote). damage_per_hit = dps x 2.1.",
+        "When its hero is knocked out it rages for rage_when_hero_down.duration seconds (faster and stronger)."
+      ],
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {
+            "field": "speed_internal",
+            "reference": 250,
+            "second_source": 300,
+            "status": "unresolved",
+            "note": "The pet's own page and the wiki's Troop Movement Speed page both say speed 20 (internal 250); the snapshot has internal 300 (speed 24). No history entry records a speed change."
+          }
+        ]
+      }
+    },
+    "unicorn": {
+      "name": "unicorn",
+      "display_name": "Unicorn",
+      "category": "pet",
+      "verified": true,
+      "sources": ["wiki:Unicorn", "wiki:Troop_Movement_Speed", "wiki:Pet_House", "wiki:Category:Ground_Troops"],
+      "flying": false,
+      "speed": 16,
+      "speed_internal": 200,
+      "speed_tiles_per_second": 2,
+      "pet_house_required": 4,
+      "unlock_town_hall": 14,
+      "attack_speed": 1,
+      "range": 2.5,
+      "damage_type": "none",
+      "splash_radius": 0,
+      "hits_ground": true,
+      "hits_air": true,
+      "favorite_target": "none",
+      "target_rule": {"heals_own_hero": true},
+      "levels": [
+        {"level": 1, "heal_per_second": 50, "heal_per_pulse": 50, "hp": 1400, "pet_house_required": 4, "town_hall_required": 14},
+        {"level": 2, "heal_per_second": 53, "heal_per_pulse": 53, "hp": 1450, "pet_house_required": 4, "town_hall_required": 14},
+        {"level": 3, "heal_per_second": 56, "heal_per_pulse": 56, "hp": 1500, "pet_house_required": 4, "town_hall_required": 14},
+        {"level": 4, "heal_per_second": 58, "heal_per_pulse": 58, "hp": 1550, "pet_house_required": 4, "town_hall_required": 14},
+        {"level": 5, "heal_per_second": 60, "heal_per_pulse": 60, "hp": 1600, "pet_house_required": 4, "town_hall_required": 14},
+        {"level": 6, "heal_per_second": 62, "heal_per_pulse": 62, "hp": 1675, "pet_house_required": 4, "town_hall_required": 14},
+        {"level": 7, "heal_per_second": 64, "heal_per_pulse": 64, "hp": 1725, "pet_house_required": 4, "town_hall_required": 14},
+        {"level": 8, "heal_per_second": 66, "heal_per_pulse": 66, "hp": 1800, "pet_house_required": 4, "town_hall_required": 14},
+        {"level": 9, "heal_per_second": 68, "heal_per_pulse": 68, "hp": 1875, "pet_house_required": 4, "town_hall_required": 14},
+        {"level": 10, "heal_per_second": 70, "heal_per_pulse": 70, "hp": 1950, "pet_house_required": 4, "town_hall_required": 14},
+        {"level": 11, "heal_per_second": 71, "heal_per_pulse": 71, "hp": 2025, "pet_house_required": 11, "town_hall_required": 17},
+        {"level": 12, "heal_per_second": 72, "heal_per_pulse": 72, "hp": 2100, "pet_house_required": 11, "town_hall_required": 17},
+        {"level": 13, "heal_per_second": 73, "heal_per_pulse": 73, "hp": 2175, "pet_house_required": 11, "town_hall_required": 17},
+        {"level": 14, "heal_per_second": 74, "heal_per_pulse": 74, "hp": 2250, "pet_house_required": 11, "town_hall_required": 17},
+        {"level": 15, "heal_per_second": 75, "heal_per_pulse": 75, "hp": 2325, "pet_house_required": 11, "town_hall_required": 17}
+      ],
+      "notes": ["Does no damage: follows and heals its hero (ground or air) at heal_per_second, one pulse every attack_speed seconds. hits_ground/hits_air describe whom it can heal.", "Heals heroes and other units at the same rate."],
+      "recent_changes": [
+        {"date": "2025-03-24", "summary": "levels 11-15 added."}
+      ]
+    }
+  }
+}

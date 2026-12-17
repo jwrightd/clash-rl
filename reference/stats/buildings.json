@@ -32,7 +32,10 @@
     {"id": "wiki:Town_Hall", "url": "https://clashofclans.fandom.com/wiki/Town_Hall", "revision_id": 626898, "revision_timestamp": "2026-11-28T00:16:52Z"},
     {"id": "wiki:Wall/Home_Village", "url": "https://clashofclans.fandom.com/wiki/Wall/Home_Village", "revision_id": 626630, "revision_timestamp": "2026-11-19T15:53:28Z"},
     {"id": "wiki:Town_Hall/Giga_Tesla", "url": "https://clashofclans.fandom.com/wiki/Town_Hall/Giga_Tesla", "revision_id": 626909, "revision_timestamp": "2026-11-28T00:22:25Z", "retrieved": "2026-12-17"},
-    {"id": "wiki:Workshop", "url": "https://clashofclans.fandom.com/wiki/Workshop", "revision_id": 626632, "revision_timestamp": "2026-11-19T15:55:20Z", "retrieved": "2026-12-17"}
+    {"id": "wiki:Workshop", "url": "https://clashofclans.fandom.com/wiki/Workshop", "revision_id": 626632, "revision_timestamp": "2026-11-19T15:55:20Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Pet_House", "url": "https://clashofclans.fandom.com/wiki/Pet_House", "revision_id": 626628, "revision_timestamp": "2026-11-19T15:51:52Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Town_Hall/Giga_Inferno_(TH13)", "url": "https://clashofclans.fandom.com/wiki/Town_Hall/Giga_Inferno_(TH13)", "revision_id": 626901, "revision_timestamp": "2026-11-28T00:19:08Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Town_Hall/Giga_Inferno_(TH14)", "url": "https://clashofclans.fandom.com/wiki/Town_Hall/Giga_Inferno_(TH14)", "revision_id": 626902, "revision_timestamp": "2026-11-28T00:19:09Z", "retrieved": "2026-12-17"}
   ],
   "cross_check": {
     "second_source": {"id": "coc.py:static_data", "url": "https://github.com/mathsman5133/coc.py/blob/master/coc/static/static_data.json", "commit_date": "2025-12-01", "note": "Game-file extract shipped with the coc.py library; about one year older than the wiki data."},
@@ -44,7 +47,7 @@
       "display_name": "Town Hall",
       "category": "town_hall",
       "verified": true,
-      "sources": ["wiki:Town_Hall", "wiki:Town_Hall/Giga_Tesla"],
+      "sources": ["wiki:Town_Hall", "wiki:Town_Hall/Giga_Tesla", "wiki:Town_Hall/Giga_Inferno_(TH13)", "wiki:Town_Hall/Giga_Inferno_(TH14)"],
       "size": 4,
       "counts_toward_destruction": true,
       "levels": [
@@ -94,11 +97,63 @@
             "dps is per target, up to max_targets at once. When the Town Hall is destroyed it explodes for death_damage within death_damage_radius.",
             "Single stat line: its own levels were removed on 2025-10-06. hp is the Town Hall's (level 12)."
           ]
+        },
+        "giga_inferno_th13": {
+          "display_name": "Giga Inferno (Town Hall 13)",
+          "town_hall_level": 13,
+          "source": "wiki:Town_Hall/Giga_Inferno_(TH13)",
+          "range": 10,
+          "min_range": 0,
+          "attack_speed": 0.128,
+          "damage_type": "multi_target",
+          "splash_radius": 0,
+          "hits_ground": true,
+          "hits_air": true,
+          "max_targets": 4,
+          "dps": 220,
+          "damage_per_hit": 28.16,
+          "death_damage": 700,
+          "death_damage_radius": 4,
+          "hp": 8200,
+          "activates_when": {"town_hall_damaged": true, "destruction_percent": 51},
+          "death_effect": {"speed_decrease_percent": 50, "attack_rate_decrease_percent": 50, "duration": 8},
+          "notes": [
+            "Hidden until the Town Hall takes damage or 51% of the base is destroyed; until then the Town Hall is not a defense for defense-targeting troops.",
+            "Inferno beams at up to max_targets units at once; dps is per target. The wiki gives no damage ramp for it.",
+            "When the Town Hall is destroyed it explodes for death_damage within death_damage_radius and slows attacking units (movement and attack rate) within death_damage_radius for death_effect.duration seconds.",
+            "Single stat line: its own levels were removed on 2025-10-06. hp is the Town Hall's (level 13)."
+          ]
+        },
+        "giga_inferno_th14": {
+          "display_name": "Giga Inferno (Town Hall 14)",
+          "town_hall_level": 14,
+          "source": "wiki:Town_Hall/Giga_Inferno_(TH14)",
+          "range": 10,
+          "min_range": 0,
+          "attack_speed": 0.128,
+          "damage_type": "multi_target",
+          "splash_radius": 0,
+          "hits_ground": true,
+          "hits_air": true,
+          "max_targets": 4,
+          "dps": 280,
+          "damage_per_hit": 35.84,
+          "death_damage": 900,
+          "death_damage_radius": 4,
+          "hp": 8900,
+          "activates_when": {"town_hall_damaged": true, "destruction_percent": 51},
+          "death_effect": {"speed_decrease_percent": 50, "attack_rate_decrease_percent": 50, "duration": 12, "poison_max_dps": 180},
+          "notes": [
+            "Hidden until the Town Hall takes damage or 51% of the base is destroyed; until then the Town Hall is not a defense for defense-targeting troops.",
+            "Inferno beams at up to max_targets units at once; dps is per target. The wiki gives no damage ramp for it.",
+            "When the Town Hall is destroyed it explodes for death_damage within death_damage_radius and poisons attacking units within death_damage_radius like a Poison Spell (slower movement and attack, poison damage up to poison_max_dps) for death_effect.duration seconds.",
+            "Single stat line: its own levels were removed on 2025-10-06. hp is the Town Hall's (level 14)."
+          ]
         }
       },
       "notes": [
         "No weapon below level 12: it is a plain building with hitpoints only (weaponized at levels 12 to 17).",
-        "weapon.giga_tesla is the level 12 weapon; the weapons of levels 13-17 are not recorded (above Town Hall 12).",
+        "weapon.giga_tesla is the level 12 weapon; weapon.giga_inferno_th13 and weapon.giga_inferno_th14 are the Giga Inferno as fitted at levels 13 and 14 (one stat line each). The weapons of levels 15-17 are not recorded (above Town Hall 14).",
         "Also acts as a resource storage; like other storages it takes no damage from Lightning Spells.",
         "town_hall_required for level N is N-1 (you upgrade the Town Hall itself)."
       ],
@@ -827,14 +882,14 @@
           "hero_slots": 4,
           "hp": 4200,
           "town_hall_required": 13,
-          "hero_level_caps": {"barbarian_king": 75, "archer_queen": 75, "minion_prince": 50, "grand_warden": 50}
+          "hero_level_caps": {"barbarian_king": 75, "archer_queen": 75, "minion_prince": 50, "grand_warden": 50, "royal_champion": 25}
         },
         {
           "level": 8,
           "hero_slots": 4,
           "hp": 4600,
           "town_hall_required": 14,
-          "hero_level_caps": {"barbarian_king": 85, "archer_queen": 85, "minion_prince": 60, "grand_warden": 60}
+          "hero_level_caps": {"barbarian_king": 85, "archer_queen": 85, "minion_prince": 60, "grand_warden": 60, "royal_champion": 30}
         },
         {
           "level": 9,
@@ -842,39 +897,39 @@
           "hero_slots": 4,
           "hp": 5000,
           "town_hall_required": 15,
-          "hero_level_caps": {"barbarian_king": 90, "archer_queen": 90, "minion_prince": 70, "grand_warden": 65}
+          "hero_level_caps": {"barbarian_king": 90, "archer_queen": 90, "minion_prince": 70, "grand_warden": 65, "royal_champion": 40}
         },
         {
           "level": 10,
           "hero_slots": 4,
           "hp": 5400,
           "town_hall_required": 16,
-          "hero_level_caps": {"barbarian_king": 95, "archer_queen": 95, "minion_prince": 80, "grand_warden": 70}
+          "hero_level_caps": {"barbarian_king": 95, "archer_queen": 95, "minion_prince": 80, "grand_warden": 70, "royal_champion": 45}
         },
         {
           "level": 11,
           "hero_slots": 4,
           "hp": 5800,
           "town_hall_required": 17,
-          "hero_level_caps": {"barbarian_king": 100, "archer_queen": 100, "minion_prince": 90, "grand_warden": 75}
+          "hero_level_caps": {"barbarian_king": 100, "archer_queen": 100, "minion_prince": 90, "grand_warden": 75, "royal_champion": 50}
         },
         {
           "level": 12,
           "hero_slots": 4,
           "hp": 6000,
           "town_hall_required": 18,
-          "hero_level_caps": {"barbarian_king": 110, "archer_queen": 110, "minion_prince": 95, "grand_warden": 85}
+          "hero_level_caps": {"barbarian_king": 110, "archer_queen": 110, "minion_prince": 95, "grand_warden": 85, "royal_champion": 55}
         },
         {
           "level": 13,
           "hero_slots": 4,
           "hp": 6200,
           "town_hall_required": 19,
-          "hero_level_caps": {"barbarian_king": 115, "archer_queen": 115, "minion_prince": 100, "grand_warden": 90}
+          "hero_level_caps": {"barbarian_king": 115, "archer_queen": 115, "minion_prince": 100, "grand_warden": 90, "royal_champion": 60}
         }
       ],
       "unlock_town_hall": 4,
-      "notes": ["Replaces the old hero altars: heroes are unlocked and upgraded here.", "hero_level_caps is the highest hero level each Hero Hall level allows (heroes first available above Town Hall 12 are not listed)."],
+      "notes": ["Replaces the old hero altars: heroes are unlocked and upgraded here.", "hero_level_caps is the highest hero level each Hero Hall level allows (heroes first available above Town Hall 14 are not listed)."],
       "recent_changes": [
         {"date": "2026-05-26", "summary": "Unlock moved from Town Hall 7 to Town Hall 4; hp lowered at levels 1-3 (2000 -> 800, 2400 -> 1600, 2800 -> 2400)."}
       ],
@@ -1149,6 +1204,107 @@
       ],
       "unlock_town_hall": 12,
       "notes": ["Builds siege machines (instantly, for free) and stores up to siege_machine_storage of them. One siege machine per battle.", "Siege machines carry the attacker's Clan Castle troops; their stats are in siege_machines.json."]
+    },
+    "pet_house": {
+      "name": "pet_house",
+      "display_name": "Pet House",
+      "category": "other",
+      "verified": true,
+      "sources": ["wiki:Pet_House"],
+      "size": 3,
+      "role": "army",
+      "counts_toward_destruction": true,
+      "levels": [
+        {
+          "level": 1,
+          "unlocks": ["lassi"],
+          "hp": 700,
+          "town_hall_required": 14,
+          "pet_level_caps": {"lassi": 10}
+        },
+        {
+          "level": 2,
+          "unlocks": ["electro_owl"],
+          "hp": 800,
+          "town_hall_required": 14,
+          "pet_level_caps": {"lassi": 10, "electro_owl": 10}
+        },
+        {
+          "level": 3,
+          "unlocks": ["mighty_yak"],
+          "hp": 900,
+          "town_hall_required": 14,
+          "pet_level_caps": {"lassi": 10, "electro_owl": 10, "mighty_yak": 10}
+        },
+        {
+          "level": 4,
+          "unlocks": ["unicorn"],
+          "hp": 1000,
+          "town_hall_required": 14,
+          "pet_level_caps": {"lassi": 10, "electro_owl": 10, "mighty_yak": 10, "unicorn": 10}
+        },
+        {
+          "level": 5,
+          "unlocks": ["frosty"],
+          "hp": 1050,
+          "town_hall_required": 15,
+          "pet_level_caps": {"lassi": 15, "electro_owl": 10, "mighty_yak": 10, "unicorn": 10, "frosty": 10}
+        },
+        {
+          "level": 6,
+          "unlocks": ["diggy"],
+          "hp": 1100,
+          "town_hall_required": 15,
+          "pet_level_caps": {"lassi": 15, "electro_owl": 10, "mighty_yak": 10, "unicorn": 10, "frosty": 10, "diggy": 10}
+        },
+        {
+          "level": 7,
+          "unlocks": ["poison_lizard"],
+          "hp": 1150,
+          "town_hall_required": 15,
+          "pet_level_caps": {"lassi": 15, "electro_owl": 10, "mighty_yak": 15, "unicorn": 10, "frosty": 10, "diggy": 10, "poison_lizard": 10}
+        },
+        {
+          "level": 8,
+          "unlocks": ["phoenix"],
+          "hp": 1200,
+          "town_hall_required": 15,
+          "pet_level_caps": {"lassi": 15, "electro_owl": 10, "mighty_yak": 15, "unicorn": 10, "frosty": 10, "diggy": 10, "poison_lizard": 10, "phoenix": 10}
+        },
+        {
+          "level": 9,
+          "unlocks": ["spirit_fox"],
+          "hp": 1250,
+          "town_hall_required": 16,
+          "pet_level_caps": {"lassi": 15, "electro_owl": 15, "mighty_yak": 15, "unicorn": 10, "frosty": 10, "diggy": 10, "poison_lizard": 10, "phoenix": 10, "spirit_fox": 10}
+        },
+        {
+          "level": 10,
+          "unlocks": ["angry_jelly"],
+          "hp": 1300,
+          "town_hall_required": 16,
+          "pet_level_caps": {"lassi": 15, "electro_owl": 15, "mighty_yak": 15, "unicorn": 10, "frosty": 10, "diggy": 10, "poison_lizard": 10, "phoenix": 10, "spirit_fox": 10, "angry_jelly": 10}
+        },
+        {
+          "level": 11,
+          "unlocks": ["sneezy"],
+          "hp": 1350,
+          "town_hall_required": 17,
+          "pet_level_caps": {"lassi": 15, "electro_owl": 15, "mighty_yak": 15, "unicorn": 15, "frosty": 15, "diggy": 10, "poison_lizard": 15, "phoenix": 10, "spirit_fox": 10, "angry_jelly": 10, "sneezy": 10}
+        },
+        {
+          "level": 12,
+          "unlocks": ["greedy_raven"],
+          "hp": 1400,
+          "town_hall_required": 18,
+          "pet_level_caps": {"lassi": 15, "electro_owl": 15, "mighty_yak": 15, "unicorn": 15, "frosty": 15, "diggy": 15, "poison_lizard": 15, "phoenix": 10, "spirit_fox": 10, "angry_jelly": 15, "sneezy": 10, "greedy_raven": 10}
+        }
+      ],
+      "unlock_town_hall": 14,
+      "notes": [
+        "Unlocks and upgrades pets. A pet is paired with a hero before the battle and is deployed with that hero (attack only; pets do not defend).",
+        "pet_level_caps: highest level of each pet that the Pet House level allows (pets first available above Town Hall 14 are listed too, as the wiki gives them). Pet stats are in pets.json."
+      ]
     },
     "clan_castle": {
       "name": "clan_castle",
