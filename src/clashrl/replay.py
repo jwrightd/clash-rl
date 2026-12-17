@@ -286,6 +286,8 @@ def _unit_flags(t, tick: int | None = None) -> int:
     if _num(t, "shield") > 0.0:
         flags |= FLAG_SHIELDED
     if tick is not None:
+        # "Until tick n" states; 0 = never set (the first frame is recorded at tick -1).
+        tick = max(tick, 0)
         if _num(t, "frozen") > tick:
             flags |= FLAG_FROZEN
         if _num(t, "cloak") > tick and not under:
