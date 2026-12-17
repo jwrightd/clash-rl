@@ -17,6 +17,10 @@
     {"id": "wiki:Troop_Movement_Speed", "url": "https://clashofclans.fandom.com/wiki/Troop_Movement_Speed", "revision_id": 625858, "revision_timestamp": "2026-11-07T17:30:10Z"},
     {"id": "wiki:Wall_Wrecker", "url": "https://clashofclans.fandom.com/wiki/Wall_Wrecker", "revision_id": 626732, "revision_timestamp": "2026-11-21T16:36:20Z"},
     {"id": "wiki:Workshop", "url": "https://clashofclans.fandom.com/wiki/Workshop", "revision_id": 626632, "revision_timestamp": "2026-11-19T15:55:20Z"},
+    {"id": "wiki:Category:Ground_Troops", "url": "https://clashofclans.fandom.com/wiki/Category:Ground_Troops"},
+    {"id": "wiki:Flame_Flinger", "url": "https://clashofclans.fandom.com/wiki/Flame_Flinger", "revision_id": 626727, "revision_timestamp": "2026-11-21T16:25:33Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Log_Launcher", "url": "https://clashofclans.fandom.com/wiki/Log_Launcher", "revision_id": 626729, "revision_timestamp": "2026-11-21T16:31:14Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Siege_Barracks", "url": "https://clashofclans.fandom.com/wiki/Siege_Barracks", "revision_id": 626728, "revision_timestamp": "2026-11-21T16:28:52Z", "retrieved": "2026-12-17"},
     {"id": "coc.py:static_data", "url": "https://github.com/mathsman5133/coc.py/blob/master/coc/static/static_data.json"}
   ],
   "cross_check": {
@@ -144,6 +148,181 @@
       ],
       "favorite_target": "defenses",
       "secondary_walls_damage_mult": 25
+    },
+    "siege_barracks": {
+      "name": "siege_barracks",
+      "display_name": "Siege Barracks",
+      "category": "siege_machine",
+      "verified": true,
+      "sources": ["wiki:Siege_Barracks", "wiki:Troop_Movement_Speed", "wiki:Workshop", "wiki:Category:Ground_Troops"],
+      "resource": "elixir",
+      "flying": false,
+      "housing": 1,
+      "speed": 0,
+      "speed_internal": 0,
+      "speed_tiles_per_second": 0,
+      "damage_type": "none",
+      "hits_ground": false,
+      "hits_air": false,
+      "favorite_target": "none",
+      "lifetime": 30,
+      "workshop_required": 4,
+      "unlock_town_hall": 13,
+      "levels": [
+        {"level": 1, "hp": 3300, "spawned_pekkas": 1, "spawned_wizards": 6, "town_hall_required": 13},
+        {"level": 2, "hp": 3700, "spawned_pekkas": 1, "spawned_wizards": 8, "laboratory_required": 10, "town_hall_required": 13},
+        {"level": 3, "hp": 4100, "spawned_pekkas": 1, "spawned_wizards": 10, "laboratory_required": 10, "town_hall_required": 13},
+        {"level": 4, "hp": 4500, "spawned_pekkas": 1, "spawned_wizards": 11, "laboratory_required": 11, "town_hall_required": 13},
+        {"level": 5, "hp": 4800, "spawned_pekkas": 2, "spawned_wizards": 11, "laboratory_required": 14, "town_hall_required": 16},
+        {"level": 6, "hp": 5100, "spawned_pekkas": 2, "spawned_wizards": 12, "laboratory_required": 16, "town_hall_required": 18}
+      ],
+      "notes": [
+        "Parachutes down where deployed, does not move or attack, and spawns spawned_pekkas P.E.K.K.As and then spawned_wizards Wizards over its lifetime (at the levels researched in the Laboratory; level 1 if not unlocked). It loses hitpoints over time; when destroyed (or the lifetime ends) it releases the Clan Castle troops.",
+        "damage_type none and hits_ground/hits_air false: it has no attack of its own."
+      ],
+      "recent_changes": [
+        {"date": "2026-04-27", "summary": "level 6 added."}
+      ]
+    },
+    "log_launcher": {
+      "name": "log_launcher",
+      "display_name": "Log Launcher",
+      "category": "siege_machine",
+      "verified": true,
+      "sources": ["wiki:Log_Launcher", "wiki:Troop_Movement_Speed", "wiki:Workshop", "wiki:Category:Ground_Troops"],
+      "resource": "elixir",
+      "flying": false,
+      "housing": 1,
+      "speed": 5,
+      "conflicts": [
+        "speed: the Troop Movement Speed page's row (speed 5, internal 70, 0.7 tiles/s) does not follow its own conversions (internal / 12.5 = speed, internal / 100 = tiles per second); the game-file snapshot has internal 70. speed 5 (own page) kept; speed_internal and speed_tiles_per_second omitted.",
+        "favorite_target: the page's stat table says 'Walls (Damage x4)', its summary says it heads for the Town Hall; recorded as town_hall with walls_damage_mult 4."
+      ],
+      "attack_speed": 3,
+      "range": 1,
+      "field_sources": {"range": "coc.py:static_data"},
+      "damage_type": "splash",
+      "hits_ground": true,
+      "hits_air": false,
+      "favorite_target": "town_hall",
+      "walls_damage_mult": 4,
+      "hp_decay_per_second": 156,
+      "workshop_required": 5,
+      "log": {"max_distance": 20, "max_buildings_hit": 4},
+      "point_blank_radius": 1,
+      "unlock_town_hall": 13,
+      "levels": [
+        {"level": 1, "dps": 140, "damage_per_hit": 420, "damage_vs_walls": 1680, "point_blank_damage": 2900, "lifetime": 25.64, "hp": 4000, "town_hall_required": 13},
+        {"level": 2, "dps": 160, "damage_per_hit": 480, "damage_vs_walls": 1920, "point_blank_damage": 3000, "lifetime": 28.2, "hp": 4400, "laboratory_required": 10, "town_hall_required": 13},
+        {"level": 3, "dps": 180, "damage_per_hit": 540, "damage_vs_walls": 2160, "point_blank_damage": 3100, "lifetime": 30.76, "hp": 4800, "laboratory_required": 10, "town_hall_required": 13},
+        {"level": 4, "dps": 200, "damage_per_hit": 600, "damage_vs_walls": 2400, "point_blank_damage": 3200, "lifetime": 33.33, "hp": 5200, "laboratory_required": 11, "town_hall_required": 13},
+        {"level": 5, "dps": 220, "damage_per_hit": 660, "damage_vs_walls": 2640, "point_blank_damage": 3400, "lifetime": 35.25, "hp": 5500, "laboratory_required": 14, "town_hall_required": 16},
+        {"level": 6, "dps": 230, "damage_per_hit": 690, "damage_vs_walls": 2760, "point_blank_damage": 3600, "lifetime": 37.17, "hp": 5800, "laboratory_required": 16, "town_hall_required": 18}
+      ],
+      "notes": [
+        "Rolls toward the Town Hall, launching a log every attack_speed seconds. A log rolls on for up to 20 tiles or until it has hit 4 buildings, dealing damage_per_hit (damage_vs_walls to walls).",
+        "With each log it also hits everything within point_blank_radius for point_blank_damage (4x to walls).",
+        "Loses hp_decay_per_second hitpoints every second from deployment (not stopped by the Eternal Tome); lifetime is how long that takes. Releases the Clan Castle troops when destroyed.",
+        "The wiki gives no range or log splash radius; range comes from the game-file snapshot, the splash radius is missing."
+      ],
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {
+            "field": "speed (in-game x12.5)",
+            "reference": 62.5,
+            "second_source": 70,
+            "status": "unresolved",
+            "note": "The wiki shows speed 5 (own page and Troop Movement Speed page); the snapshot's internal 70 is speed 5.6. The Troop Movement Speed page also gives internal 70, so the wiki's displayed speed and internal speed disagree with each other (see conflicts); no history entry records a change."
+          }
+        ]
+      }
+    },
+    "flame_flinger": {
+      "name": "flame_flinger",
+      "display_name": "Flame Flinger",
+      "category": "siege_machine",
+      "verified": true,
+      "sources": ["wiki:Flame_Flinger", "wiki:Troop_Movement_Speed", "wiki:Workshop", "wiki:Category:Ground_Troops"],
+      "resource": "elixir",
+      "flying": false,
+      "housing": 1,
+      "speed": 6,
+      "conflicts": [
+        "speed: the Troop Movement Speed page's row (speed 6, internal 80, 0.9 tiles/s) does not follow its own conversions (internal / 12.5 = speed, internal / 100 = tiles per second); the game-file snapshot has internal 80. speed 6 (own page) kept; speed_internal and speed_tiles_per_second omitted.",
+        "damage_per_hit vs dps: the wiki's table gives dps 126 and damage_per_hit 225 at level 1, but 3 shots every 5 s at that damage would be 135 per second (levels 1, 2, 3, 4, 5, 6). The page does not explain it; both numbers are recorded as given."
+      ],
+      "range": 11,
+      "time_between_bursts": 5,
+      "shots_per_burst": 3,
+      "damage_type": "splash",
+      "hits_ground": true,
+      "hits_air": false,
+      "favorite_target": "defenses",
+      "hp_decay_per_second": 17,
+      "workshop_required": 6,
+      "fire_area_duration": 22,
+      "unlock_town_hall": 14,
+      "levels": [
+        {"level": 1, "dps": 126, "damage_per_hit": 225, "flame_max_dps": 80, "lifetime": 100, "hp": 1700, "town_hall_required": 14},
+        {"level": 2, "dps": 140, "damage_per_hit": 250, "flame_max_dps": 95, "lifetime": 105.88, "hp": 1800, "laboratory_required": 10, "town_hall_required": 14},
+        {"level": 3, "dps": 154, "damage_per_hit": 275, "flame_max_dps": 105, "lifetime": 111.76, "hp": 1900, "laboratory_required": 10, "town_hall_required": 14},
+        {"level": 4, "dps": 168, "damage_per_hit": 300, "flame_max_dps": 120, "lifetime": 117.64, "hp": 2000, "laboratory_required": 11, "town_hall_required": 14},
+        {"level": 5, "dps": 183, "damage_per_hit": 325, "flame_max_dps": 130, "lifetime": 123.52, "hp": 2100, "laboratory_required": 14, "town_hall_required": 16},
+        {"level": 6, "dps": 210, "damage_per_hit": 375, "flame_max_dps": 145, "lifetime": 129.41, "hp": 2200, "laboratory_required": 17, "town_hall_required": 19}
+      ],
+      "damage_per_hit_matches_dps": false,
+      "notes": [
+        "Stays back and lobs bursts of shots_per_burst Fire Spirits every time_between_bursts seconds at defenses up to `range` tiles away. Each hit deals damage_per_hit in a splash and sets the ground on fire for fire_area_duration seconds; ground units and buildings in it take damage over time up to flame_max_dps (more to walls).",
+        "Loses hp_decay_per_second hitpoints every second; lifetime is how long that takes. Releases the Clan Castle troops when destroyed.",
+        "The wiki gives no splash or fire-area radius (see SOURCES.md, Missing)."
+      ],
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {"field": "range", "reference": 11, "second_source": 10.05, "status": "unresolved", "note": "No wiki history entry explains this; the wiki and the game-file snapshot may measure range differently for this unit. Treat range as uncertain until checked in game."},
+          {
+            "field": "dps",
+            "level": 1,
+            "reference": 126,
+            "second_source": 45,
+            "status": "unresolved",
+            "note": "Not a balance change: the snapshot's value (45 at level 1) is about a third of the wiki's dps at every level; the two probably count different things (the wiki's own dps and damage per hit do not agree either, see conflicts)."
+          },
+          {
+            "field": "dps",
+            "level": 2,
+            "reference": 140,
+            "second_source": 50,
+            "status": "unresolved",
+            "note": "Not a balance change: the snapshot's value (45 at level 1) is about a third of the wiki's dps at every level; the two probably count different things (the wiki's own dps and damage per hit do not agree either, see conflicts)."
+          },
+          {
+            "field": "dps",
+            "level": 3,
+            "reference": 154,
+            "second_source": 55,
+            "status": "unresolved",
+            "note": "Not a balance change: the snapshot's value (45 at level 1) is about a third of the wiki's dps at every level; the two probably count different things (the wiki's own dps and damage per hit do not agree either, see conflicts)."
+          },
+          {
+            "field": "dps",
+            "level": 4,
+            "reference": 168,
+            "second_source": 60,
+            "status": "unresolved",
+            "note": "Not a balance change: the snapshot's value (45 at level 1) is about a third of the wiki's dps at every level; the two probably count different things (the wiki's own dps and damage per hit do not agree either, see conflicts)."
+          },
+          {
+            "field": "dps",
+            "level": 5,
+            "reference": 183,
+            "second_source": 65,
+            "status": "unresolved",
+            "note": "Not a balance change: the snapshot's value (45 at level 1) is about a third of the wiki's dps at every level; the two probably count different things (the wiki's own dps and damage per hit do not agree either, see conflicts)."
+          }
+        ]
+      }
     }
   }
 }

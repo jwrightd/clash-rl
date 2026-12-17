@@ -47,7 +47,12 @@ counts and levels) was added on 2026-12-17 from the reference table. Hero
 banners are not in it: their caps (wiki Hero_Banner, revision 626643) are
 only in the tables below.
 
-Not covered: anything first available above TH11, obstacles and
+Town hall 12 (the workshop, a fifth hidden tesla, a third inferno tower and
+the higher counts and levels) was added on 2026-12-17 from the reference
+table; three hero banners, as at TH11 (wiki Hero_Banner, revision 626643:
+TH11=3, TH13=4).
+
+Not covered: anything first available above TH12, obstacles and
 decorations. The game changes these numbers with updates (the hero hall moved
 to TH4 in May 2026, barracks were merged into one long ago), so re-read the
 sources before trusting this table for a different date.
@@ -67,104 +72,106 @@ import numpy as np
 from . import stats
 from .world import MAP_SIZE, Placement
 
-MIN_TH, MAX_TH = 1, 11
+MIN_TH, MAX_TH = 1, 12
 
 # --------------------------------------------------------------------- data
 
-# name -> maximum count at TH1..TH11.
+# name -> maximum count at TH1..TH12.
 _CAPS: dict[str, tuple[int, ...]] = {
-    "town_hall":           (1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
+    "town_hall":           (1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
     # Defenses.
-    "cannon":              (1, 2, 2, 2, 3, 3, 5, 5, 5, 6, 7),
-    "archer_tower":        (0, 1, 1, 2, 3, 3, 4, 5, 6, 7, 8),
-    "mortar":              (0, 0, 1, 1, 1, 2, 3, 4, 4, 4, 4),
-    "air_defense":         (0, 0, 0, 1, 1, 2, 3, 3, 4, 4, 4),
-    "wizard_tower":        (0, 0, 0, 0, 1, 2, 2, 3, 4, 4, 5),
-    "air_sweeper":         (0, 0, 0, 0, 0, 1, 1, 1, 2, 2, 2),
-    "hidden_tesla":        (0, 0, 0, 0, 0, 0, 2, 3, 4, 4, 4),
-    "bomb_tower":          (0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 2),
-    "x_bow":               (0, 0, 0, 0, 0, 0, 0, 0, 2, 3, 4),
-    "inferno_tower":       (0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2),
-    "eagle_artillery":     (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1),
-    "crafting_station":    (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1),
-    "wall":                (0, 25, 50, 75, 100, 125, 175, 225, 250, 275, 300),
+    "cannon":              (1, 2, 2, 2, 3, 3, 5, 5, 5, 6, 7, 7),
+    "archer_tower":        (0, 1, 1, 2, 3, 3, 4, 5, 6, 7, 8, 8),
+    "mortar":              (0, 0, 1, 1, 1, 2, 3, 4, 4, 4, 4, 4),
+    "air_defense":         (0, 0, 0, 1, 1, 2, 3, 3, 4, 4, 4, 4),
+    "wizard_tower":        (0, 0, 0, 0, 1, 2, 2, 3, 4, 4, 5, 5),
+    "air_sweeper":         (0, 0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 2),
+    "hidden_tesla":        (0, 0, 0, 0, 0, 0, 2, 3, 4, 4, 4, 5),
+    "bomb_tower":          (0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 2),
+    "x_bow":               (0, 0, 0, 0, 0, 0, 0, 0, 2, 3, 4, 4),
+    "inferno_tower":       (0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 3),
+    "eagle_artillery":     (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1),
+    "crafting_station":    (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1),
+    "workshop":            (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1),
+    "wall":                (0, 25, 50, 75, 100, 125, 175, 225, 250, 275, 300, 300),
     # Traps.
-    "bomb":                (0, 0, 2, 2, 4, 4, 6, 6, 6, 6, 6),
-    "spring_trap":         (0, 0, 0, 2, 2, 4, 4, 6, 6, 6, 6),
-    "air_bomb":            (0, 0, 0, 0, 2, 2, 2, 4, 4, 5, 5),
-    "giant_bomb":          (0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 5),
-    "seeking_air_mine":    (0, 0, 0, 0, 0, 0, 1, 2, 4, 5, 5),
-    "skeleton_trap":       (0, 0, 0, 0, 0, 0, 0, 2, 2, 3, 3),
-    "tornado_trap":        (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1),
+    "bomb":                (0, 0, 2, 2, 4, 4, 6, 6, 6, 6, 6, 6),
+    "spring_trap":         (0, 0, 0, 2, 2, 4, 4, 6, 6, 6, 6, 8),
+    "air_bomb":            (0, 0, 0, 0, 2, 2, 2, 4, 4, 5, 5, 6),
+    "giant_bomb":          (0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 5, 6),
+    "seeking_air_mine":    (0, 0, 0, 0, 0, 0, 1, 2, 4, 5, 5, 6),
+    "skeleton_trap":       (0, 0, 0, 0, 0, 0, 0, 2, 2, 3, 3, 3),
+    "tornado_trap":        (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1),
     # Resources.
-    "gold_mine":           (1, 2, 3, 4, 5, 6, 6, 6, 7, 7, 7),
-    "elixir_collector":    (1, 2, 3, 4, 5, 6, 6, 6, 7, 7, 7),
-    "dark_elixir_drill":   (0, 0, 0, 0, 0, 0, 1, 2, 3, 3, 3),
-    "gold_storage":        (1, 1, 2, 2, 2, 2, 2, 3, 4, 4, 4),
-    "elixir_storage":      (1, 1, 2, 2, 2, 2, 2, 3, 4, 4, 4),
-    "dark_elixir_storage": (0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1),
+    "gold_mine":           (1, 2, 3, 4, 5, 6, 6, 6, 7, 7, 7, 7),
+    "elixir_collector":    (1, 2, 3, 4, 5, 6, 6, 6, 7, 7, 7, 7),
+    "dark_elixir_drill":   (0, 0, 0, 0, 0, 0, 1, 2, 3, 3, 3, 3),
+    "gold_storage":        (1, 1, 2, 2, 2, 2, 2, 3, 4, 4, 4, 4),
+    "elixir_storage":      (1, 1, 2, 2, 2, 2, 2, 3, 4, 4, 4, 4),
+    "dark_elixir_storage": (0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1),
     # Army and everything else.
-    "clan_castle":         (0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1),   # see _RUIN
-    "army_camp":           (1, 1, 2, 2, 3, 3, 4, 4, 4, 4, 4),
-    "barracks":            (1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-    "laboratory":          (0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1),
-    "spell_factory":       (0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1),
-    "hero_hall":           (0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1),
-    "dark_barracks":       (0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1),
-    "dark_spell_factory":  (0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1),
-    "squad_barracks":      (0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1),
-    "blacksmith":          (0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1),
-    "helper_hut":          (0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1),
-    "builder_hut":         (5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5),
-    "bob_hut":             (0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1),
+    "clan_castle":         (0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),   # see _RUIN
+    "army_camp":           (1, 1, 2, 2, 3, 3, 4, 4, 4, 4, 4, 4),
+    "barracks":            (1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
+    "laboratory":          (0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
+    "spell_factory":       (0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1),
+    "hero_hall":           (0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1),
+    "dark_barracks":       (0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1),
+    "dark_spell_factory":  (0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1),
+    "squad_barracks":      (0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1),
+    "blacksmith":          (0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1),
+    "helper_hut":          (0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1),
+    "builder_hut":         (5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5),
+    "bob_hut":             (0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1),
     # Not in the reference table (not a building there): wiki Hero_Banner,
-    # revision 626643, NumberAvailable TH7=1, TH9=2, TH11=3. See _BANNERS.
-    "hero_banner":         (0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 3),
+    # revision 626643, NumberAvailable TH7=1, TH9=2, TH11=3, TH13=4. See _BANNERS.
+    "hero_banner":         (0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 3, 3),
 }
 
-# name -> highest level the building can have at TH1..TH11 (0 = not available).
+# name -> highest level the building can have at TH1..TH12 (0 = not available).
 _MAX_LEVELS: dict[str, tuple[int, ...]] = {
-    "town_hall":           (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11),
-    "cannon":              (2, 3, 4, 5, 6, 7, 8, 10, 11, 13, 15),
-    "archer_tower":        (0, 2, 3, 4, 6, 7, 8, 10, 11, 13, 15),
-    "mortar":              (0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 10),
-    "air_defense":         (0, 0, 0, 2, 3, 4, 5, 6, 7, 8, 9),
-    "wizard_tower":        (0, 0, 0, 0, 2, 3, 4, 6, 7, 9, 10),
-    "air_sweeper":         (0, 0, 0, 0, 0, 2, 3, 4, 5, 6, 7),
-    "hidden_tesla":        (0, 0, 0, 0, 0, 0, 3, 6, 7, 8, 9),
-    "bomb_tower":          (0, 0, 0, 0, 0, 0, 0, 2, 3, 4, 6),
-    "x_bow":               (0, 0, 0, 0, 0, 0, 0, 0, 3, 4, 5),
-    "inferno_tower":       (0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 5),
-    "eagle_artillery":     (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2),
-    "crafting_station":    (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1),
-    "wall":                (0, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12),
-    "bomb":                (0, 0, 2, 2, 3, 3, 4, 5, 6, 7, 8),
-    "spring_trap":         (0, 0, 0, 1, 1, 1, 2, 3, 4, 5, 6),
-    "air_bomb":            (0, 0, 0, 0, 2, 2, 3, 3, 4, 4, 5),
-    "giant_bomb":          (0, 0, 0, 0, 0, 2, 2, 3, 3, 4, 5),
-    "seeking_air_mine":    (0, 0, 0, 0, 0, 0, 1, 1, 2, 3, 3),
-    "skeleton_trap":       (0, 0, 0, 0, 0, 0, 0, 2, 3, 4, 4),
-    "tornado_trap":        (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2),
-    "gold_mine":           (2, 4, 6, 8, 10, 10, 11, 12, 12, 13, 14),
-    "elixir_collector":    (2, 4, 6, 8, 10, 10, 11, 12, 12, 13, 14),
-    "dark_elixir_drill":   (0, 0, 0, 0, 0, 0, 3, 3, 6, 7, 8),
-    "gold_storage":        (1, 3, 6, 8, 9, 10, 11, 11, 11, 11, 12),
-    "elixir_storage":      (1, 3, 6, 8, 9, 10, 11, 11, 11, 11, 12),
-    "dark_elixir_storage": (0, 0, 0, 0, 0, 0, 2, 4, 6, 6, 6),
-    "clan_castle":         (0, 0, 1, 2, 2, 3, 3, 4, 5, 6, 7),   # see _RUIN
-    "army_camp":           (1, 2, 3, 4, 5, 6, 6, 6, 7, 8, 9),
-    "barracks":            (3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13),
-    "laboratory":          (0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9),
-    "spell_factory":       (0, 0, 0, 0, 1, 2, 3, 3, 4, 5, 6),
-    "hero_hall":           (0, 0, 0, 1, 1, 1, 1, 2, 3, 4, 5),
-    "dark_barracks":       (0, 0, 0, 0, 0, 0, 2, 4, 6, 7, 8),
-    "dark_spell_factory":  (0, 0, 0, 0, 0, 0, 0, 2, 4, 5, 5),
-    "squad_barracks":      (0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4),
-    "blacksmith":          (0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4),
-    "helper_hut":          (0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1),   # has no levels
-    "builder_hut":         (1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),   # unarmed below TH14
-    "bob_hut":             (0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1),
-    "hero_banner":         (0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1),   # has no levels
+    "town_hall":           (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12),
+    "cannon":              (2, 3, 4, 5, 6, 7, 8, 10, 11, 13, 15, 17),
+    "archer_tower":        (0, 2, 3, 4, 6, 7, 8, 10, 11, 13, 15, 17),
+    "mortar":              (0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 12),
+    "air_defense":         (0, 0, 0, 2, 3, 4, 5, 6, 7, 8, 9, 10),
+    "wizard_tower":        (0, 0, 0, 0, 2, 3, 4, 6, 7, 9, 10, 11),
+    "air_sweeper":         (0, 0, 0, 0, 0, 2, 3, 4, 5, 6, 7, 7),
+    "hidden_tesla":        (0, 0, 0, 0, 0, 0, 3, 6, 7, 8, 9, 10),
+    "bomb_tower":          (0, 0, 0, 0, 0, 0, 0, 2, 3, 4, 6, 7),
+    "x_bow":               (0, 0, 0, 0, 0, 0, 0, 0, 3, 4, 5, 6),
+    "inferno_tower":       (0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 5, 6),
+    "eagle_artillery":     (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3),
+    "crafting_station":    (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1),
+    "workshop":            (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3),
+    "wall":                (0, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13),
+    "bomb":                (0, 0, 2, 2, 3, 3, 4, 5, 6, 7, 8, 8),
+    "spring_trap":         (0, 0, 0, 1, 1, 1, 2, 3, 4, 5, 6, 7),
+    "air_bomb":            (0, 0, 0, 0, 2, 2, 3, 3, 4, 4, 5, 6),
+    "giant_bomb":          (0, 0, 0, 0, 0, 2, 2, 3, 3, 4, 5, 5),
+    "seeking_air_mine":    (0, 0, 0, 0, 0, 0, 1, 1, 2, 3, 3, 3),
+    "skeleton_trap":       (0, 0, 0, 0, 0, 0, 0, 2, 3, 4, 4, 4),
+    "tornado_trap":        (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3),
+    "gold_mine":           (2, 4, 6, 8, 10, 10, 11, 12, 12, 13, 14, 15),
+    "elixir_collector":    (2, 4, 6, 8, 10, 10, 11, 12, 12, 13, 14, 15),
+    "dark_elixir_drill":   (0, 0, 0, 0, 0, 0, 3, 3, 6, 7, 8, 9),
+    "gold_storage":        (1, 3, 6, 8, 9, 10, 11, 11, 11, 11, 12, 13),
+    "elixir_storage":      (1, 3, 6, 8, 9, 10, 11, 11, 11, 11, 12, 13),
+    "dark_elixir_storage": (0, 0, 0, 0, 0, 0, 2, 4, 6, 6, 6, 7),
+    "clan_castle":         (0, 0, 1, 2, 2, 3, 3, 4, 5, 6, 7, 8),   # see _RUIN
+    "army_camp":           (1, 2, 3, 4, 5, 6, 6, 6, 7, 8, 9, 10),
+    "barracks":            (3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14),
+    "laboratory":          (0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10),
+    "spell_factory":       (0, 0, 0, 0, 1, 2, 3, 3, 4, 5, 6, 6),
+    "hero_hall":           (0, 0, 0, 1, 1, 1, 1, 2, 3, 4, 5, 6),
+    "dark_barracks":       (0, 0, 0, 0, 0, 0, 2, 4, 6, 7, 8, 9),
+    "dark_spell_factory":  (0, 0, 0, 0, 0, 0, 0, 2, 4, 5, 5, 6),
+    "squad_barracks":      (0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5),
+    "blacksmith":          (0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5),
+    "helper_hut":          (0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1),   # has no levels
+    "builder_hut":         (1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),   # unarmed below TH14
+    "bob_hut":             (0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1),
+    "hero_banner":         (0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1),   # has no levels
 }
 
 # Footprint (tiles per side) of every building above. Used to check bounds
@@ -180,7 +187,7 @@ _REAL_SIZES: dict[str, int] = {
     "spell_factory": 3, "hero_hall": 4, "dark_barracks": 3,
     "dark_spell_factory": 3, "squad_barracks": 3, "blacksmith": 3,
     "helper_hut": 3, "builder_hut": 2, "bob_hut": 2, "hero_banner": 2,
-    "eagle_artillery": 4, "crafting_station": 3, "tornado_trap": 1,
+    "eagle_artillery": 4, "crafting_station": 3, "tornado_trap": 1, "workshop": 4,
 }
 
 _TRAPS = frozenset({"bomb", "spring_trap", "air_bomb", "giant_bomb",
@@ -188,16 +195,19 @@ _TRAPS = frozenset({"bomb", "spring_trap", "air_bomb", "giant_bomb",
 
 # What generated bases own instead of the cap (see the module docstring).
 _TYPICAL: dict[str, tuple[int, ...]] = {
-    "builder_hut": (2, 2, 3, 4, 5, 5, 5, 5, 5, 5, 5),
-    "bob_hut":     (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+    "builder_hut": (2, 2, 3, 4, 5, 5, 5, 5, 5, 5, 5, 5),
+    "bob_hut":     (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
 }
 _HUTS = frozenset(_TYPICAL)
 
-# Hero banners (the posts of the defending heroes) are allowed in a layout but
-# the generators leave them out: without one a defending hero stands at the
-# hero hall, as he did before banners were modeled. They block nothing, so
-# lint_layout does not count them as solid.
+# Hero banners (the posts of the defending heroes). Below BANNERS_FROM_TH the
+# generators leave them out (a defending hero then stands at the hero hall, as
+# he did before banners were modeled, and those bases stay as they were); from
+# it they place every banner the town hall allows next to the hero hall, the
+# way real bases do (`_add_banners`). They block nothing, so lint_layout does
+# not count them as solid.
 _BANNERS = frozenset({"hero_banner"})
+BANNERS_FROM_TH = 11
 
 # The clan castle stands on the map as a ruin before it can be rebuilt (TH3):
 # name -> (count, level) used wherever the tables say 0.
@@ -210,7 +220,7 @@ _tables_cache: dict[tuple, tuple[dict, dict, str]] = {}
 
 
 def _tables() -> tuple[dict[str, tuple[int, ...]], dict[str, tuple[int, ...]], str]:
-    """(caps, max levels, where they came from), each name -> TH1..TH11."""
+    """(caps, max levels, where they came from), each name -> TH1..TH12."""
     try:
         key = (str(REFERENCE_FILE), REFERENCE_FILE.stat().st_mtime_ns)
     except OSError:
@@ -272,7 +282,7 @@ def building_caps(th: int) -> dict[str, int]:
     """Real maximum count of every building, wall and trap at a town hall level.
 
     Every known name is present, with 0 for things not unlocked yet, so
-    `building_caps(th)[name]` never fails for a real TH1-11 building. Names
+    `building_caps(th)[name]` never fails for a real TH1-12 building. Names
     are the wiki's in snake_case; they include buildings the simulator does
     not model yet.
     """
@@ -330,7 +340,7 @@ def _is_trap(name: str) -> bool:
 
 
 def supported_ths() -> list[int]:
-    """Town hall levels the generators can build for: 1..11, limited by the
+    """Town hall levels the generators can build for: 1..12, limited by the
     town hall levels the simulator has data for."""
     top = min(MAX_TH, _sim_levels("town_hall"))
     return list(range(MIN_TH, top + 1))
@@ -1281,6 +1291,8 @@ def make_base(th: int, style: str, rng: np.random.Generator | None = None) -> li
     for _ in range(20):
         try:
             layout = _build(th, style, rng)
+            if th >= BANNERS_FROM_TH:
+                layout = _add_banners(layout, th)
         except RuntimeError as e:
             # From town hall 11 a wide style now and then leaves no room for
             # the last big building: draw again (same generator, so the result
@@ -1293,9 +1305,45 @@ def make_base(th: int, style: str, rng: np.random.Generator | None = None) -> li
     raise RuntimeError(f"could not build a valid TH{th} {style} base: {last[:3]}")
 
 
+def _add_banners(layout: list[Placement], th: int) -> list[Placement]:
+    """`layout` with the town hall's hero banners added beside its hero hall:
+    each on the free 2x2 spot closest to the hall (touching it if there is
+    room; ties: nearer centers, then lower x, then lower y), on no building,
+    wall, trap or other banner. Uses no randomness."""
+    n = building_caps(th).get("hero_banner", 0)
+    hall = next((p for p in layout if p.name == "hero_hall"), None)
+    if n <= 0 or hall is None:
+        return layout
+    taken = np.zeros((MAP_SIZE, MAP_SIZE), dtype=bool)
+    for p in layout:
+        size = _sim_size(p.name) or _REAL_SIZES.get(p.name, 1)
+        taken[max(p.x, 0):p.x + size, max(p.y, 0):p.y + size] = True
+    hs = _sim_size("hero_hall") or 4
+    bs = _sim_size("hero_banner") or 2
+    hx, hy = hall.x + hs / 2, hall.y + hs / 2
+    spots = []
+    for x in range(MAP_SIZE - bs + 1):
+        for y in range(MAP_SIZE - bs + 1):
+            gap = max(hall.x - (x + bs), x - (hall.x + hs), hall.y - (y + bs), y - (hall.y + hs), 0)
+            spots.append((gap, (x + bs / 2 - hx) ** 2 + (y + bs / 2 - hy) ** 2, x, y))
+    spots.sort()
+    out = list(layout)
+    for _, _, x, y in spots:
+        if n == 0:
+            break
+        if taken[x:x + bs, y:y + bs].any():
+            continue
+        taken[x:x + bs, y:y + bs] = True
+        out.append(Placement("hero_banner", x, y, 1))
+        n -= 1
+    if n:
+        raise RuntimeError(f"no room for {n} more hero banner(s)")
+    return out
+
+
 # --------------------------------------------------------------------- files
 
-FIXTURE_THS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11)
+FIXTURE_THS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)
 # Styles that need walls say nothing new at TH1 (which has none).
 _NEEDS_WALLS = ("compartment", "funnel")
 BASES_DIR = Path(__file__).resolve().parents[2] / "bases"
@@ -1373,8 +1421,13 @@ def export(out_dir: str | Path = BASES_DIR, ths: Iterable[int] = FIXTURE_THS) ->
         "Town hall 11 adds the eagle artillery (4x4), the crafting station (3x3, a",
         "defense that does not shoot here) and the tornado trap. A layout may also",
         "have hero banners (`\"hero_banner\"`, 2x2, one from town hall 7, two from 9,",
-        "three from 11): each defending hero stands at one; the bases here have none,",
-        "so their heroes stand at the hero hall.",
+        "three from 11): each defending hero stands at one. The town hall 11 and 12",
+        "bases here have all three, on the free spots closest to the hero hall; the",
+        "bases below town hall 11 have none, so their heroes stand at the hero hall.",
+        "",
+        "Town hall 12 adds the workshop (4x4, a plain building in battle) and the",
+        "Giga Tesla inside the town hall: it wakes when the town hall is hit or half",
+        "the base is down, then shoots like a multi-mode inferno tower.",
         "",
         "| File | TH | Style | Buildings | Walls | Design idea |",
         "|---|---|---|---|---|---|",

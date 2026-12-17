@@ -92,6 +92,22 @@ class TroopStats:
     pierce: float = 0.0           # super archer: tiles her arrow flies, through buildings
     support: bool = False         # grand warden (HERO-4): follows the other troops
     aura_radius: float = 0.0      # grand warden: reach of his aura
+    # Town hall 12.
+    siege: bool = False           # a siege machine: no camp space, carries the clan castle troops
+    workshop: int = 0             # siege machine: workshop level that makes it
+    mites: int = 0                # yeti: yetimites he carries ...
+    mite_first: float = 0.0       # ... the first jumps out after this much damage taken ...
+    mite_every: float = 0.0       # ... and one more every this much after that
+    town_hall_mult: float = 1.0   # yetimite: damage multiplier against the town hall
+    poison_dps: float = 0.0       # headhunter: her hits poison: damage per second ...
+    poison_slow: float = 0.0      # ... share of speed lost ...
+    poison_attack: float = 0.0    # ... share of attack rate lost ...
+    poison_time: float = 0.0      # ... for this many seconds after the last hit
+    slam_radius: float = 0.0      # stone slammer: reach of the second blow ...
+    slam_full: float = 0.0        # ... at full strength out to here ...
+    slam_max: float = 0.0         # ... its damage there ...
+    slam_min: float = 0.0         # ... and at the edge ...
+    slam_wall_mult: float = 1.0   # ... and the multiplier on walls
 
     @property
     def is_spell(self) -> bool:
@@ -159,6 +175,7 @@ class SpellStats:
     capacity: int = 0            # clone: housing space it copies in all ...
     lifespan: float = 0.0        # ... and seconds a copy lasts
     cloak_time: float = 0.0      # invisibility: seconds one pulse hides a unit for
+    grow_time: float = 0.0       # overgrowth: seconds the buildings stay tangled
 
     @property
     def is_spell(self) -> bool:
@@ -188,6 +205,7 @@ class BuildingStats:
     resource_target: bool = False    # goblins' favorite target
     lightning_immune: bool = False
     capacity: int = 0                # army camp / spell factory / spring trap
+    capacity_siege: int = 0          # clan castle: siege machines it holds for an attack
     th: int = 1                      # town hall level that allows this level
     # Trap-only fields.
     trigger_radius: float = 0.0
@@ -210,6 +228,8 @@ class BuildingStats:
     death_damage: float = 0.0    # bomb tower: damage to attacking ground units ...
     death_radius: float = 0.0    # ... within this many tiles of its center ...
     death_delay: float = 0.0     # ... this long after it is destroyed (DEF-14)
+    death_air: bool = False      # the blast hits air units too (the Giga Tesla's)
+    wake_at: int = 0             # town hall weapon: wakes at this destruction percent (or when hit)
     spawned: int = 0             # skeleton trap: how many skeletons it lets out ...
     spawn_level: int = 1         # ... of this level ...
     spawn_interval: float = 0.0  # ... one every this many seconds
@@ -607,7 +627,7 @@ def troop(name: str, level: int = 1) -> TroopStats:
         attack_speed=attack_speed,
         targets=targets,
         splash_radius=splash_radius,
-        wall_damage_mult=fav if targets == "walls" else 1.0,
+        wall_damage_mult=fav if targets == "walls" else float(raw.get("wall_damage_mult", 1.0)),
         suicide=suicide,
         damage_per_hit=dps if suicide else dps * attack_speed,
         flying=bool(raw.get("flying", False)),
@@ -664,6 +684,21 @@ def troop(name: str, level: int = 1) -> TroopStats:
         pierce=float(raw.get("pierce", 0.0)),
         support=bool(raw.get("support", False)),
         aura_radius=float(raw.get("aura_radius", 0.0)),
+        siege=bool(raw.get("siege", False)),
+        workshop=int(raw.get("workshop", 0)),
+        mites=int(lv.get("mites", 0)),
+        mite_first=float(raw.get("mite_first", 0.0)),
+        mite_every=float(raw.get("mite_every", 0.0)),
+        town_hall_mult=float(raw.get("town_hall_damage_mult", 1.0)),
+        poison_dps=float(lv.get("poison_dps", 0.0)),
+        poison_slow=float(lv.get("poison_slow", 0.0)) / 100.0,
+        poison_attack=float(lv.get("poison_attack", 0.0)) / 100.0,
+        poison_time=float(raw.get("poison_time", 0.0)),
+        slam_radius=float(raw.get("slam_radius", 0.0)),
+        slam_full=float(raw.get("slam_full", 0.0)),
+        slam_max=float(lv.get("slam_max", 0.0)),
+        slam_min=float(lv.get("slam_min", 0.0)),
+        slam_wall_mult=float(raw.get("slam_wall_mult", 1.0)),
     )
 
 
@@ -722,6 +757,7 @@ def spell(name: str, level: int = 1) -> SpellStats:
         capacity=int(lv.get("capacity", 0)),
         lifespan=float(raw.get("lifespan", 0.0)),
         cloak_time=float(raw.get("cloak_time", 0.0)),
+        grow_time=float(lv.get("duration", 0.0)) if raw["effect"] == "overgrowth" else 0.0,
     )
 
 
@@ -744,6 +780,9 @@ def building(name: str, level: int = 1, mode: str | None = None) -> BuildingStat
         raise ValueError(f"a {name} has no mode")
     level = max(1, min(level, len(raw["levels"])))
     lv = raw["levels"][level - 1]
+    weapon = raw.get("weapon")
+    if weapon is not None and level >= weapon["from_level"]:
+        raw = {**raw, **weapon}     # the town hall's weapon (DEF-22: the Giga Tesla)
     dps = float(lv.get("dps", 0.0))
     attack_speed = float(raw.get("attack_speed", 0.0))
     shot_speed, shot_homing = mechanics().projectile(name)
@@ -768,6 +807,7 @@ def building(name: str, level: int = 1, mode: str | None = None) -> BuildingStat
         resource_target=bool(raw.get("resource_target", False)),
         lightning_immune=bool(raw.get("lightning_immune", False)),
         capacity=int(lv.get("capacity", 0)),
+        capacity_siege=int(lv.get("siege", 0)),
         th=int(lv.get("th", 1)),
         trigger_radius=float(raw.get("trigger_radius", 0.0)),
         delay=float(raw.get("delay", 0.0)),
@@ -786,6 +826,8 @@ def building(name: str, level: int = 1, mode: str | None = None) -> BuildingStat
         death_damage=float(lv.get("death_damage", 0.0)),
         death_radius=float(raw.get("death_radius", 0.0)),
         death_delay=float(raw.get("death_delay", 0.0)),
+        death_air=bool(raw.get("death_air", False)),
+        wake_at=int(raw.get("wake_at", 0)),
         spawned=int(lv.get("spawned", 0)),
         spawn_level=int(lv.get("skeleton_level", 1)),
         spawn_interval=float(raw.get("spawn_interval", 0.0)),
@@ -857,6 +899,12 @@ def troop_level_at_th(name: str, th: int) -> int:
             base = troop_level_at_th(raw["super_of"], th) if th >= SUPER_TROOP_TH else 0
             first = int(raw.get("first_level", 1))
             return min(base, first + len(raw["levels"]) - 1) if base >= first else 0
+        if raw.get("siege"):
+            # A siege machine is made in the workshop (town hall 12).
+            if building_level_at_th("workshop", th) < raw.get("workshop", 1):
+                return 0
+            lab = building_level_at_th("laboratory", th)
+            return sum(1 for lv in raw["levels"] if lv.get("lab", 0) <= lab)
         if raw.get("hero"):
             # A hero needs his hero hall; his levels are capped by the town hall.
             if building_level_at_th("hero_hall", th) < raw.get("hero_hall", 1):
@@ -924,9 +972,34 @@ def spell_capacity(th: int) -> int:
     return total
 
 
+def is_siege(name: str) -> bool:
+    """Is this a siege machine (made in the workshop, no army camp space)?"""
+    return bool(_load("troops.toml").get(name, {}).get("siege", False))
+
+
+def siege_names() -> list[str]:
+    return [n for n in troop_names() if is_siege(n)]
+
+
+def siege_capacity(th: int) -> int:
+    """Siege machines an attacker of this town hall may bring: the slots of
+    his clan castle, once he has a workshop to make them."""
+    if not building_counts(th).get("workshop", 0):
+        return 0
+    level = building_level_at_th("clan_castle", th)
+    return building("clan_castle", level).capacity_siege if level else 0
+
+
+def castle_capacity(th: int) -> int:
+    """Housing space of the attacker's clan castle troops."""
+    level = building_level_at_th("clan_castle", th)
+    return building("clan_castle", level).capacity if level else 0
+
+
 def army_housing(army: dict[str, int]) -> tuple[int, int]:
-    """(troop housing, spell housing) an army uses."""
-    troops = sum(n * troop(k).housing for k, n in army.items() if not is_spell(k))
+    """(troop housing, spell housing) an army uses. Siege machines take
+    none (they come from the workshop)."""
+    troops = sum(n * troop(k).housing for k, n in army.items() if not is_spell(k) and not is_siege(k))
     spells = sum(n * spell(k).housing for k, n in army.items() if is_spell(k))
     return troops, spells
 
@@ -946,6 +1019,9 @@ def army_problems(army: dict[str, int], th: int) -> list[str]:
     supers = sorted(name for name, n in army.items() if n > 0 and is_super_troop(name))
     if len(supers) > MAX_SUPER_TROOPS:
         out.append(f"{len(supers)} kinds of super troop ({', '.join(supers)}), at most {MAX_SUPER_TROOPS} can be boosted")
+    sieges = sum(n for name, n in army.items() if n > 0 and is_siege(name))
+    if sieges > siege_capacity(th):
+        out.append(f"{sieges} siege machines, the clan castle holds {siege_capacity(th)}")
     troops, spells = army_housing(army)
     if troops > camp_capacity(th):
         out.append(f"troops need {troops} housing space, camps hold {camp_capacity(th)}")

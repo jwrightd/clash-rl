@@ -38,6 +38,7 @@ levels = [
   { damage = 320, lab = 7 },
   { damage = 400, lab = 8 },
   { damage = 480, lab = 9 },
+  { damage = 560, lab = 10 },
 ]
 
 
@@ -74,6 +75,7 @@ levels = [
   { damage_percent = 150, speed_increase = 24, lab = 4 },
   { damage_percent = 160, speed_increase = 26, lab = 5 },
   { damage_percent = 170, speed_increase = 28, lab = 6 },
+  { damage_percent = 180, speed_increase = 30, lab = 10 },
 ]
 
 # SPELL-7 [likely]. Town hall 8, dark spell. Only defending units (clan castle
@@ -102,6 +104,7 @@ levels = [
   { max_dps = 145, speed_decrease = 34, attack_rate_decrease = 45, lab = 7 },
   { max_dps = 180, speed_decrease = 38, attack_rate_decrease = 50, lab = 8 },
   { max_dps = 220, speed_decrease = 40, attack_rate_decrease = 55, lab = 9 },
+  { max_dps = 260, speed_decrease = 42, attack_rate_decrease = 60, lab = 10 },
 ]
 
 # SPELL-8 [likely]. Town hall 8, dark spell. Five pulses 0.4 s apart; together
@@ -154,6 +157,7 @@ levels = [
   { freeze = 4.0, lab = 8 },
   { freeze = 4.5, lab = 8 },
   { freeze = 5, lab = 9 },
+  { freeze = 5.5, lab = 10 },
 ]
 
 # Town hall 9 (SPELL-9). Like rage without the damage: pulses refresh a speed
@@ -191,6 +195,8 @@ levels = [
   { count = 13, lab = 8 },
   { count = 14, lab = 8 },
   { count = 15, lab = 9 },
+  { count = 16, lab = 10 },
+  { count = 17, lab = 10 },
 ]
 
 # Town hall 10 (spell factory level 5, SPELL-6). For `duration` seconds every
@@ -231,6 +237,7 @@ levels = [
   { count = 9, summon_level = 1, lab = 8 },
   { count = 11, summon_level = 1, lab = 8 },
   { count = 16, summon_level = 1, lab = 9 },
+  { count = 21, summon_level = 1, lab = 10 },
 ]
 
 # Town hall 11 (spell factory level 6, SPELL-13, wiki Invisibility_Spell,
@@ -252,4 +259,23 @@ cloak_time = 0.25
 levels = [
   { duration = 3.5, lab = 0 },
   { duration = 3.75, lab = 9 },
+  { duration = 4, lab = 10 },
+]
+
+# Town hall 12 (dark spell factory level 6, wiki Overgrowth_Spell, revision
+# 626765). For `duration` seconds the buildings within `radius` tiles (any
+# part of the footprint) are tangled in roots: no troop targets them, nothing
+# damages them and a defense among them does not shoot. Walls, traps and the
+# base's units are not affected; a clan castle inside still lets its troops
+# out. A hidden tesla that has not shown itself is left as it is. Simplified:
+# an electro dragon's chain skips a tangled building instead of passing
+# through it (the wiki: it absorbs the chain and takes no damage).
+[overgrowth_spell]
+housing = 2
+dark_spell_factory = 6
+effect = "overgrowth"
+radius = 6.0
+levels = [
+  { duration = 22, lab = 0 },
+  { duration = 23, lab = 10 },
 ]

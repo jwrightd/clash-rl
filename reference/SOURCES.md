@@ -1,7 +1,8 @@
 # Sources for `reference/stats/`
 
 Retrieved: 2026-12-15 (Town Hall 1-10); 2026-12-17 (extension to Town Hall
-11-12, see "Town Hall 11-12 extension" below).
+11-12, see "Town Hall 11-12 extension" below, and to Town Hall 13-14, see
+"Town Hall 13-14 extension").
 
 Game update at retrieval: on both dates the newest entry of the wiki's Version
 History page was "Version 19", the Town Hall 19 update of 2026-11-16. Stat pages do not
@@ -284,14 +285,14 @@ Stated only by the second source (recorded, marked with `field_sources`):
 Left out on purpose:
 
 - Costs, build and research times, experience.
-- Anything first available above Town Hall 12 (Scattershot, Pet House and
-  pets, Royal Champion, Siege Barracks and later siege machines, later troops,
-  spells and Town Hall weapons). Town Hall 11-12 entities are now included.
+- Anything first available above Town Hall 14 (Town Hall 15 alone brings new
+  troops, spells, pets, a siege machine and defenses such as the Spell Tower
+  and Monolith). Town Hall 11-14 entities are now included.
 - Squads (the Squad Barracks itself is recorded as a building).
 - Epic (event) hero equipment; only the common pieces obtainable by Town Hall
-  12 are recorded.
+  14 are recorded.
 - Defending Clan Castle troops and loot amounts.
-- Per-Town-Hall tables above Town Hall 12. (Per-level stats of in-scope
+- Per-Town-Hall tables above Town Hall 14. (Per-level stats of in-scope
   entities do run to their top level.)
 - Stats of the crafted defenses the Crafting Station hosts (they change with
   every crafting phase; phase 4 ends 2026-12-31).
@@ -455,7 +456,157 @@ Not found in any fetched source, left out:
   Rider's split); damage type and ground/air targeting, which are kept only as
   the wiki's text (`attack_type_text`). Event-only levels (marked * on the
   wiki) are left out.
-- **Town Hall weapons above Town Hall 12** (Giga Inferno and later).
+- **Town Hall weapons above Town Hall 12** (Giga Inferno and later). The
+  Town Hall 13 and 14 Giga Inferno were added later, see the Town Hall 13-14
+  extension.
+
+## Town Hall 13-14 extension, 2026-12-17
+
+Same method as above: page source through `api.php?action=query&prop=revisions`
+(one request at a time, at least 1.5 s apart, about 45 requests), tables
+converted by script. Game update at retrieval: Version 19 (2026-11-16),
+`Version_History` revision 622035. Town Hall 15 was not added: it brings many
+new units and buildings at once (see "Left out on purpose").
+
+Pages read (revision, last edit). The hub pages of the Town Hall 11-12
+extension (`Town_Hall`, `Hero_Hall`, `Laboratory`, `Blacksmith`, `Barracks`,
+`Dark_Barracks`, `Spell_Factory`, `Dark_Spell_Factory`, `Workshop`,
+`Clan_Castle`, `Army_Camp/Home_Village`, `Troop_Movement_Speed`,
+`Crafting_Station`, `Siege_Machines`, `Hero_Equipment`) were fetched again and
+had the same revisions as listed there; they were read again for their Town
+Hall 13-14 rows.
+
+| Page | Revision | Last edited | Used in |
+| --- | --- | --- | --- |
+| `Scattershot` | 627042 | 2026-12-08 | defenses |
+| `Pet_House` | 626628 | 2026-11-19 | buildings, pets, town_halls |
+| `Town_Hall/Giga_Inferno_(TH13)` | 626901 | 2026-11-28 | buildings (`town_hall.weapon.giga_inferno_th13`), town_halls |
+| `Town_Hall/Giga_Inferno_(TH14)` | 626902 | 2026-11-28 | buildings (`town_hall.weapon.giga_inferno_th14`), town_halls |
+| `Wall/Home_Village` | 626630 | 2026-11-19 | town_halls (Town Hall 13 wall count; fetched 2026-12-15, see "Wiki text read for behavior") |
+| `Dragon_Rider` | 627029 | 2026-12-07 | troops |
+| `Electro_Titan` | 627177 | 2026-12-17 | troops |
+| `Apprentice_Warden` | 626782 | 2026-11-26 | troops |
+| `Druid` | 627121 | 2026-12-12 | troops |
+| `Druid/Bear` | 626999 | 2026-12-03 | troops (`bear`) |
+| `Recall_Spell` | 626424 | 2026-11-17 | spells |
+| `Ice_Block_Spell` | 626763 | 2026-11-25 | spells |
+| `Royal_Champion` | 626494 | 2026-11-18 | heroes |
+| `Royal_Gem` | 621038 | 2026-02-07 | heroes |
+| `Seeking_Shield` | 625869 | 2026-11-09 | heroes |
+| `Hog_Rider_Puppet` | 625848 | 2026-11-05 | heroes |
+| `Healing_Tome` | 621304 | 2026-02-13 | heroes |
+| `Siege_Barracks` | 626728 | 2026-11-21 | siege_machines |
+| `Log_Launcher` | 626729 | 2026-11-21 | siege_machines |
+| `Flame_Flinger` | 626727 | 2026-11-21 | siege_machines |
+| `L.A.S.S.I` | 622251 | 2026-03-13 | pets |
+| `Electro_Owl` | 626768 | 2026-11-25 | pets |
+| `Mighty_Yak` | 627039 | 2026-12-07 | pets |
+| `Unicorn` | 626773 | 2026-11-25 | pets |
+| `Pets` | 621456 | 2026-02-20 | read only (which pets exist, by Pet House level) |
+| `Town_Hall/Giga_Inferno` (asked for as `Giga_Inferno`, a redirect) | 616218 | 2025-07-31 | read only (a disambiguation page) |
+| `Category:Air_Troops`, `Category:Ground_Troops` | - | - | `flying` of the new units (member lists) |
+
+Unlock levels were read from the building pages, not assumed: Dragon Rider
+Barracks 15 (Town Hall 13), Electro Titan Barracks 16 (14), Apprentice Warden
+Dark Barracks 10 (13), Druid Dark Barracks 11 (14), Recall Spell Factory 7 (13),
+Ice Block Dark Spell Factory 7 (14), Siege Barracks Workshop 4 and Log Launcher
+Workshop 5 (13), Flame Flinger Workshop 6 (14), Royal Champion Hero Hall 7 (13),
+Healing Tome Blacksmith 6 (13), Hog Rider Puppet Blacksmith 7 (14; Royal Gem
+and Seeking Shield come with the Royal Champion), Pet House Town Hall 14 with
+L.A.S.S.I, Electro Owl, Mighty Yak and Unicorn at Pet House 1-4, Scattershot
+Town Hall 13, Laboratory 11 / 12 at Town Hall 13 / 14. A pet level's Town Hall
+is that of the Pet House level it needs (Pet House 1-4: Town Hall 14, 5-8: 15,
+9-10: 16, 11: 17); the pets' own Pet House columns were checked against the Pet
+House's level-cap table.
+
+Town Hall 1-12 entries of `town_halls.json` were rebuilt by the same script and
+came out identical.
+
+### Cross-check against the extract (Town Hall 13-14 additions)
+
+Compared as above, for the new entities, the Giga Inferno lines and the new
+Town Hall 13-14 counts: 856 values agree, 84 differences (74 explained, 10
+unresolved; listed on the entries' `cross_check` blocks), 18 groups of values
+not compared (levels added after the extract: Scattershot 7, Pet House 12,
+Dragon Rider 7, Electro Titan 5-6, Druid 6-7, Siege Barracks / Log Launcher /
+Flame Flinger 6, Recall Spell 7, Ice Block Spell 6, Royal Champion 56-60; the
+Bear, which the extract lacks). The extract has no Town Hall 13-14 count that
+disagrees with the reference.
+
+Explained (dated change in the wiki's history, after the extract):
+
+| Entity | Change | Date |
+| --- | --- | --- |
+| `dragon_rider` | level 6 hp and dps lowered (extract 6200 hp / 520 dps, wiki now 5900 / 490; changed twice) | 2026-05-26, 2026-07-14 |
+| `electro_titan` | level 4 hp raised (8400 -> 8700) | 2026-01-28 |
+| `druid` | heal per second raised at all levels (level 1: 65 -> 80), level 5 again | 2026-01-12, 2026-07-14 |
+| `lassi` | hp and dps raised at all levels (level 1: 2700 -> 2800, 150 -> 160) | 2026-01-12 |
+| `hog_rider_puppet` | one more Hog Rider, one level higher, at every level | 2026-01-12 |
+
+Unresolved (the reference keeps the wiki value):
+
+| Entity | Field | Wiki | Extract |
+| --- | --- | --- | --- |
+| `dragon_rider` | range | 4 | 3.5 |
+| `electro_owl` | range | 6 | 5.5 |
+| `flame_flinger` | range | 11 | 10.05 |
+| `flame_flinger` | dps (levels 1-5) | 126 ... 183 | 45 ... 65 (about a third at every level; probably counts something else) |
+| `log_launcher` | speed | 5 | internal 70 (5.6) |
+| `mighty_yak` | speed | 20 (internal 250, own page and Troop Movement Speed page) | internal 300 (24) |
+
+### Conflicts inside the wiki (Town Hall 13-14)
+
+- **Building totals at Town Hall 13-14**: the Town Hall page states 95 / 96;
+  its per-building table sums to 96 / 97. As at Town Hall 11-12, the stated
+  totals' hidden breakdown ("+2 Scattershots", "+1 Pet House") does not count
+  the Crafting Station. Both numbers are in `totals`. Trap totals (39 / 44)
+  match.
+- **Town Hall 13 wall count**: the Town Hall page's table has one row for Town
+  Hall 13-15 with 325 Walls. The Wall page's header gives 300 up to Town Hall
+  13 and 325 from Town Hall 14, and its history says 25 Walls were added with
+  Town Hall 14; the extract also has 300. The reference uses 300 (noted on the
+  Town Hall 13 entry).
+- **Town Hall 13 Builder's Hut**: the cell is written `|1` in the page source
+  (a stray `|`); read as 1 (`source_markup_notes`).
+- **Druid transform time**: the Druid page's table says 30 s (its history: 25
+  -> 30 s on 2026-01-12); the Bear page's summary still says 25 s. 30 is
+  recorded.
+- **Log Launcher target**: the stat table says "Walls (Damage x4)", the summary
+  says it heads for the Town Hall. Recorded as `town_hall` with
+  `walls_damage_mult` 4.
+- **Log Launcher and Flame Flinger speed**: the Troop Movement Speed page's
+  rows (5 / internal 70, 6 / internal 80) do not follow the page's own
+  conversion (internal / 12.5). The own pages' speeds are kept, the converted
+  speeds left out.
+- **Flame Flinger damage**: the table gives dps 126 and 225 damage per hit at
+  level 1 with 3 shots every 5 s, which would be 135 per second; the same gap
+  at every level. Both are recorded as given
+  (`damage_per_hit_matches_dps: false`).
+
+### Spot check (Town Hall 13-14)
+
+The rendered HTML of 10 pages (`api.php?action=parse`, 10 more requests, same
+revisions as above) was read with a separate, simple table reader and 30 random
+values were compared with the files: Scattershot, Royal Champion, Electro
+Titan, Mighty Yak, Log Launcher, Recall Spell, Druid, Pet House, Hog Rider
+Puppet (3 each) and the Town Hall 14 Giga Inferno (3). All 30 agree.
+
+### Missing (Town Hall 13-14)
+
+Not found in any fetched source, left out or taken from the extract:
+
+- **Log Launcher** range (from the extract, `field_sources`) and the log's
+  splash width; **Flame Flinger** splash and fire-area radius.
+- **Healing Tome** radius (prose only).
+- **Apprentice Warden** converted speed: not on the Troop Movement Speed page.
+- **Dragon Rider** ground/air targeting (`hits_ground` / `hits_air`) and
+  **Royal Champion** `flying`: the wiki pages do not state them; taken from
+  the extract (`field_sources`).
+- **Giga Inferno**: no damage ramp is given (dps is one value per target).
+- **Town Hall weapons above Town Hall 14** (Town Hall 15 Giga Inferno and
+  later), the Royal Champion's epic equipment, and pets above Pet House 4.
+  Levels of in-scope pets above Pet House 4 are recorded (each with its Town
+  Hall), as for other entities.
 
 ## Wiki text read for behavior, 2026-12-17
 

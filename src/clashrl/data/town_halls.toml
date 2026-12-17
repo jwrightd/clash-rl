@@ -330,3 +330,51 @@ giant_bomb = 5
 seeking_air_mine = 5
 skeleton_trap = 3
 tornado_trap = 1
+
+# Town hall 12 (reference/stats/town_halls.json): the workshop, a fifth hidden
+# tesla, a third inferno tower, two more spring traps and one more air bomb,
+# giant bomb and seeking air mine.
+[th12.buildings]
+town_hall = 1
+cannon = 7
+archer_tower = 8
+mortar = 4
+air_defense = 4
+wizard_tower = 5
+air_sweeper = 2
+hidden_tesla = 5
+bomb_tower = 2
+x_bow = 4
+inferno_tower = 3
+eagle_artillery = 1
+crafting_station = 1
+gold_mine = 7
+elixir_collector = 7
+dark_elixir_drill = 3
+gold_storage = 4
+elixir_storage = 4
+dark_elixir_storage = 1
+army_camp = 4
+barracks = 1
+dark_barracks = 1
+laboratory = 1
+spell_factory = 1
+dark_spell_factory = 1
+squad_barracks = 1
+blacksmith = 1
+workshop = 1
+helper_hut = 1
+bob_hut = 1
+clan_castle = 1
+hero_hall = 1
+builder_hut = 5
+wall = 300
+
+[th12.traps]
+bomb = 6
+spring_trap = 8
+air_bomb = 6
+giant_bomb = 6
+seeking_air_mine = 6
+skeleton_trap = 3
+tornado_trap = 1

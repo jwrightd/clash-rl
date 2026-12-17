@@ -102,6 +102,12 @@ FULL_ARMIES = {
          "sneaky_goblin": 4, "super_wall_breaker": 2, "barbarian_king": 1, "archer_queen": 1, "grand_warden": 1,
          "rage_spell": 2, "freeze_spell": 1, "invisibility_spell": 1, "poison_spell": 1, "earthquake_spell": 1,
          "clone_spell": 1},
+    # Town hall 12: 280 camp space, 11 spell space and one siege machine
+    # (it carries the clan castle troops, if the env is given any).
+    12: {"archer": 5, "wizard": 6, "healer": 2, "bowler": 8, "electro_dragon": 2, "ice_golem": 1, "yeti": 4,
+         "headhunter": 2, "super_wall_breaker": 2, "wall_wrecker": 1, "barbarian_king": 1, "archer_queen": 1,
+         "grand_warden": 1, "rage_spell": 2, "freeze_spell": 2, "poison_spell": 1, "earthquake_spell": 1,
+         "invisibility_spell": 1, "overgrowth_spell": 1},
 }
 # Deliberately under-strength so that *how* you attack matters: with a full
 # army even random deployment does well. Only TH3 is tuned so far.
@@ -124,6 +130,9 @@ CHALLENGE_ARMIES = {
          "miner": 4, "rage_spell": 1, "freeze_spell": 1, "clone_spell": 1},
     11: {"archer": 10, "wizard": 6, "healer": 1, "witch": 2, "bowler": 6, "electro_dragon": 2, "ice_golem": 1,
          "super_wall_breaker": 1, "rage_spell": 1, "freeze_spell": 1, "invisibility_spell": 1},
+    12: {"archer": 10, "wizard": 4, "healer": 1, "bowler": 6, "electro_dragon": 2, "ice_golem": 1, "yeti": 3,
+         "headhunter": 1, "super_wall_breaker": 1, "wall_wrecker": 1, "rage_spell": 1, "freeze_spell": 1,
+         "invisibility_spell": 1, "overgrowth_spell": 1},
 }
 
 
@@ -142,7 +151,11 @@ class ClashAttackEnv(gym.Env):
         base_pool: int | None = None,
         render_mode: str | None = None,
         deploy_ring: bool = False,
+        castle_troops: list | None = None,
     ):
+        """`castle_troops`: the attacker's clan castle troops (see World); a
+        siege machine of the army carries them, else the "clan_castle"
+        action is not offered and they stay home (none by default)."""
         super().__init__()
         assert MAP_SIZE % deploy_grid == 0
         self.th_level = th_level
@@ -173,6 +186,7 @@ class ClashAttackEnv(gym.Env):
         self.tap_scatter = stats.mechanics().env_tap_scatter
         self.star_bonus = star_bonus
         self.fixed_layout = fixed_layout
+        self.castle_troops = list(castle_troops or [])
         # Train on a finite set of bases: layouts from seeds 0..base_pool-1.
         # (Evaluation uses seeds 10000+, so these never overlap.)
         self.base_pool = base_pool
@@ -203,7 +217,7 @@ class ClashAttackEnv(gym.Env):
         else:
             layout = generate_base(self.th_level, self.np_random)
         self.world = w = World(layout, self.army, self.troop_levels, seed=self._world_seed(),
-                               attacker_th=self.th_level)
+                               attacker_th=self.th_level, castle_troops=self.castle_troops)
         # The building layers of the observation are drawn once and then kept
         # up to date from the world's list of buildings that lost hit points.
         w.damaged = []
@@ -342,7 +356,7 @@ class ClashAttackEnv(gym.Env):
     def _threat_maps(self) -> tuple[np.ndarray, np.ndarray]:
         """(ground, air) threat layers. Cached: they only change when a defense dies."""
         w = self.world
-        alive = (w.defenses_alive, w.reveals)
+        alive = (w.defenses_alive, w.reveals, w.overgrowths)
         if self._threat is not None and self._threat[0] == alive:
             return self._threat[1]
         xs = np.arange(self.size) + 0.5 - self.ring
@@ -350,7 +364,7 @@ class ClashAttackEnv(gym.Env):
         ground = np.zeros((self.size, self.size), np.float32)
         air = np.zeros((self.size, self.size), np.float32)
         for b in w.buildings:
-            if b.alive and b.stats.is_defense and not b.hidden:
+            if b.alive and (b.stats.is_defense or b.awake) and not b.hidden:
                 cx, cy = b.center
                 d = np.hypot(gx - cx, gy - cy)
                 st = b.stats
@@ -386,7 +400,7 @@ class ClashAttackEnv(gym.Env):
                 base[_building_channel(b.stats), b.x + r:b.x1 + r, b.y + r:b.y1 + r] = b.hp / b.stats.hp
             del w.damaged[:]
         # Traps are deliberately absent: the attacker cannot see them.
-        key = (w.destroyed_scored, w.walls_destroyed, w.reveals)
+        key = (w.destroyed_scored, w.walls_destroyed, w.reveals, w.overgrowths, w.defenses_alive)
         if self._base_key != key:
             self._base_key = key
             base[ch["deployable"]] = self._tile_mask()

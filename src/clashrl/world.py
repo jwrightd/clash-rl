@@ -51,6 +51,10 @@ _TS = LEVEL_SIZE                          # stride of the trap grids (no border)
 _STEP, _DIAG = pathing.STEP, pathing.DIAG
 _INF = math.inf
 
+# What the attacker deploys to put down his clan castle troops when no siege
+# machine carries them (World.deploy("clan_castle", x, y)).
+CASTLE = "clan_castle"
+
 # Trap states.
 ARMED, TRIGGERED, SPENT = "armed", "triggered", "spent"
 
@@ -162,6 +166,12 @@ class Building:
         self.eagle = self.stats.burst > 0
         self.shells = 0
         self.aim: tuple | None = None
+        # Town hall 12: a town hall with a weapon (DEF-22, the Giga Tesla) is
+        # not a defense until it wakes; an overgrowth spell tangles a building
+        # until a tick (SPELL-14).
+        self.weapon = self.stats.category == "town_hall" and self.stats.multi
+        self.awake = False
+        self.grown_until = 0
         # Its attack period is not a whole number of ticks (the X-Bow).
         per = self.stats.attack_speed / TICK
         self.carry = per > 0 and abs(per - round(per)) > 1e-6
@@ -292,6 +302,9 @@ class Troop:
     immune: int = 0
     shield: float = 0.0
     gem: Troop | None = None
+    # Town hall 12: damage a yeti has taken and the yetimites he let out.
+    taken: float = 0.0
+    mites_out: int = 0
 
     def _ticks_played(self) -> int:
         if self.hp <= 0:
@@ -516,12 +529,18 @@ class World:
         mechanics: Mechanics | None = None,
         attacker_th: int | None = None,
         hero_modes: dict[str, str] | None = None,
+        castle_troops: list | None = None,
     ):
         """`attacker_th` is the attacker's own town hall level; it decides how
         strong a hero is (weaker at town halls 4 and 5). Left out, the attacker
         is taken to be of the same town hall as the base. `hero_modes` sets a
         hero's mode on attack: {"grand_warden": "air"} makes the Warden fly
-        (left out: ground)."""
+        (left out: ground). `castle_troops` are the attacker's own clan
+        castle troops (names or [name, level] pairs; a missing level is
+        `troop_levels`' or, failing that, the highest at the attacker's town
+        hall): the first siege machine dropped carries them (CC-6), and
+        without one in the army `deploy("clan_castle", x, y)` puts them all
+        down at once."""
         self.rng = np.random.default_rng(seed)
         # Random choices the rules call for (wall cost noise, pauses). Separate
         # from `rng` so they do not depend on how many troops were deployed.
@@ -586,6 +605,18 @@ class World:
         self._gemmed: list[Troop] = []             # units with life gem hit points
         self._tomes: list[tuple] = []              # (end tick, warden, linger ticks): eternal tomes running
         self._tornadoes = 0
+        # For observers (the recorder): every electro dragon hit, as (tick,
+        # dragon id, ids of the buildings its bolt went through, in order),
+        # and every bolt a dying electro dragon let loose, as (tick, dragon
+        # id, x, y) where it landed. `tick` is the step it happened in (the
+        # value of `time` before that step, in ticks).
+        self.chain_hits: list[tuple[int, int, list[int]]] = []
+        self.death_bolts: list[tuple[int, int, float, float]] = []
+        # Town hall 12.
+        self._cargo: list[tuple] = []              # (x, y, [stats]): units coming out of something, at the end of the tick
+        self._carrier: Troop | None = None         # the siege machine with the clan castle troops inside
+        self._grown: list[Building] = []           # buildings an overgrowth spell tangled
+        self.overgrowths = 0                       # times buildings were tangled or let go (for observers)
         self.army_left: dict[str, int] = dict(army)
         self.army_total: dict[str, int] = dict(army)
         self.troop_levels = troop_levels or {}
@@ -655,9 +686,16 @@ class World:
         # half). `_cost_class` maps a troop name to the index of its list.
         # A unit that jumps walls (PATH-10) pays nothing for them and has a
         # class of its own, because its plans never stop at a wall.
+        self.castle_troops = self._read_castle_troops(castle_troops or [])
+        self._castle_left = list(self.castle_troops)
+        if self._castle_left and not any(n > 0 and stats.is_siege(k) for k, n in army.items()):
+            self._hand += 1                 # one drop puts them all down (MAP-13)
+        walkers = list(army) + [st.name for st in self.castle_troops]
+        if any(stats.troop(k).mites for k in walkers if not stats.is_spell(k)):
+            walkers.append("yetimite")      # comes out of a yeti, jumps walls
         classes = [(1.0, False)]
         self._cost_class: dict[str, int] = {}
-        for name in army:
+        for name in walkers:
             if not stats.is_spell(name):
                 unit = stats.troop(name, self.troop_levels.get(name, 1))
                 cls = (0.0, True) if unit.jumps or self.hero_modes.get(name) == "air" \
@@ -697,7 +735,10 @@ class World:
         self._resources = [b for b in self._scored if b.stats.resource_target]
         self._air_defenses = [b for b in self._defenses if b.stats.name == "air_defense"]
         self._eagles = [b for b in self._defenses if b.eagle]
-        for b in self._defenses + self._hidden:
+        # DEF-22: the town hall with a weapon; it joins the defenses when it wakes.
+        self._hall = next((b for b in self.buildings if b.stats.category == "town_hall"), None)
+        self._tesla = self._hall if self._hall is not None and self._hall.weapon else None
+        for b in self._defenses + self._hidden + ([self._tesla] if self._tesla else []):
             b.pools = ((self._ground,) if b.stats.hits_ground else ()) + \
                       ((self._air,) if b.stats.hits_air else ())
             # DEF-1: reach, center to center, squared.
@@ -814,9 +855,24 @@ class World:
             raise ValueError(f"{p.name} at ({p.x}, {p.y}) is off the map")
         if (self.occupant[p.x:p.x + s, p.y:p.y + s] != -1).any():
             raise ValueError(f"{p.name} at ({p.x}, {p.y}) overlaps a building")
+        if self._on_banner(p.x, p.y, s):
+            raise ValueError(f"{p.name} at ({p.x}, {p.y}) overlaps another hero banner")
         b = Building(id=-1 - len(self.banners), stats=st, x=p.x, y=p.y, hp=1.0)
         self.banners.append(b)
         self._red_zone(b, +1)
+
+    @property
+    def deployed_weight(self) -> int:
+        """What the eagle artillery counts toward waking up (DEF-19): housing
+        space deployed, a spell's 5 times, a hero 25. Read-only."""
+        return self._deployed_weight
+
+    def _on_banner(self, x: int, y: int, s: int) -> bool:
+        """Does an s x s footprint at (x, y) cover a tile of a hero banner?
+        Banners take tiles like any building, though they are kept out of
+        the occupant grid (nothing walks into or targets them)."""
+        return any(b.x < x + s and x < b.x + b.stats.size and b.y < y + s and y < b.y + b.stats.size
+                   for b in self.banners)
 
     def _add_building(self, p: Placement) -> None:
         st = stats.building(p.name, p.level)
@@ -829,7 +885,7 @@ class World:
         s = st.size
         if p.x < 0 or p.y < 0 or p.x + s > MAP_SIZE or p.y + s > MAP_SIZE:
             raise ValueError(f"{p.name} at ({p.x}, {p.y}) is off the map")
-        if (self.occupant[p.x:p.x + s, p.y:p.y + s] != -1).any():
+        if (self.occupant[p.x:p.x + s, p.y:p.y + s] != -1).any() or self._on_banner(p.x, p.y, s):
             raise ValueError(f"{p.name} at ({p.x}, {p.y}) overlaps another building")
         b = Building(id=len(self.buildings), stats=st, x=p.x, y=p.y, hp=st.hp)
         self.buildings.append(b)
@@ -933,7 +989,7 @@ class World:
         s = st.size
         if p.x < 0 or p.y < 0 or p.x + s > MAP_SIZE or p.y + s > MAP_SIZE:
             raise ValueError(f"{p.name} at ({p.x}, {p.y}) is off the map")
-        if (self.occupant[p.x:p.x + s, p.y:p.y + s] != -1).any():
+        if (self.occupant[p.x:p.x + s, p.y:p.y + s] != -1).any() or self._on_banner(p.x, p.y, s):
             raise ValueError(f"{p.name} at ({p.x}, {p.y}) overlaps a building")
         if any(t.x < p.x + s and p.x < t.x + t.stats.size and t.y < p.y + s and p.y < t.y + t.stats.size
                for t in self.traps):
@@ -1030,7 +1086,7 @@ class World:
         # Unused spells keep the battle going even with every troop dead, and
         # so does an earthquake that is still shaking.
         if self._hand == 0 and self._fighters == 0 and not self._summons and not self._splits \
-                and not self._quaking and not self._later:
+                and not self._quaking and not self._later and not self._cargo:
             return True
         return False
 
@@ -1051,7 +1107,10 @@ class World:
     def can_deploy(self, name: str, x: float, y: float) -> bool:
         """May `name` be dropped at (x, y)? A whole number means that tile;
         any other number is the exact point."""
-        if self.army_left.get(name, 0) <= 0:
+        if name == CASTLE:
+            if not self._castle_left or self._carried():
+                return False
+        elif self.army_left.get(name, 0) <= 0:
             return self.ability_ready(name)    # a hero on the field: use his ability
         if not (-RING <= x < MAP_SIZE + RING and -RING <= y < MAP_SIZE + RING):
             return False
@@ -1080,6 +1139,8 @@ class World:
         (MAP-9: no snapping and no random offset)."""
         if not self.can_deploy(name, x, y):
             return False
+        if name == CASTLE:
+            return self._drop_castle(x, y)
         if self.army_left.get(name, 0) <= 0:
             # A hero is dropped once; "dropping" him again uses his ability,
             # like the second tap on his button in the game.
@@ -1113,6 +1174,8 @@ class World:
             t = self._spawn(st, x, y)
             if st.deploy_cloak > 0.0:
                 self._hide(t, st.deploy_cloak)          # a sneaky goblin
+            if st.siege and self._castle_left and self._carrier is None:
+                self._carrier = t                       # CC-6: the clan castle troops ride inside
         return True
 
     def _spawn(self, st: TroopStats, x: float, y: float) -> Troop:
@@ -1307,6 +1370,12 @@ class World:
             waiting, self._splits = self._splits, []
             for item in waiting:
                 self._split(*item)
+        if self._cargo:
+            waiting, self._cargo = self._cargo, []
+            for item in waiting:
+                self._unpack(*item)
+        if self._grown:
+            self._ungrow(tick)
         if self._later and tick >= self._later[0][0]:
             self._spawn_later(tick)
         if self._orbs:
@@ -1385,6 +1454,10 @@ class World:
             return
         if st.support and self._follow(t):
             return
+        if pref == "heroes":
+            if self._out and self._hunt(t):
+                return
+            pref = "any"                   # no hero left: like a troop with no favorite
         if self._out and pref == "any" and self._pick_foe(t):
             return
         pool = None
@@ -1663,6 +1736,9 @@ class World:
         if t.foe is not None:
             self._fight(t, tick)
             return
+        if st.siege and st.targets == "town_hall":
+            self._update_siege(t, tick)
+            return
         if st.heal:
             self._update_healer(t, tick)
             return
@@ -1683,7 +1759,7 @@ class World:
         else:
             target = t.target
             wall = t.blocking_wall
-            if target.hp <= 0 or (wall is not None and wall.hp <= 0):
+            if target.hp <= 0 or (wall is not None and wall.hp <= 0) or target.hidden:
                 # PATH-7: a wall breaker's real target is its wall piece. It
                 # carries on when the building behind is destroyed and only
                 # looks again when the piece itself is gone.
@@ -1874,7 +1950,15 @@ class World:
         if pref == "resources":
             return st.favorite_damage_mult if b.stats.resource_target else 1.0
         if pref == "defenses":
-            return st.favorite_damage_mult if b.stats.is_defense else 1.0
+            if b.stats.is_defense or b.awake:
+                return st.favorite_damage_mult
+            if st.town_hall_mult != 1.0 or st.resource_mult != 1.0:
+                # A yetimite: twice the damage to the town hall, half to resources.
+                if b.stats.category == "town_hall":
+                    return st.town_hall_mult
+                if b.stats.resource_target:
+                    return st.resource_mult
+            return 1.0
         return 1.0
 
     def _buildings_near(self, px: float, py: float, r: float) -> list[Building]:
@@ -1903,7 +1987,7 @@ class World:
         if t.cloak_bonus and t.cloak > self._tick:
             dmg += t.cloak_bonus         # the invisibility vial's stronger shots
         if st.chain_targets:
-            self._chain(st, victim, dmg)
+            self._chain(st, victim, dmg, t)
         elif st.pierce:
             self._pierce(t, victim, dmg)
         elif st.splash_around:
@@ -1939,7 +2023,9 @@ class World:
             self._damage_building(victim, dmg * self._favorite_mult(st, victim))
         else:
             self._damage_building(victim, dmg)
-        if st.slow and victim.hp > 0 and victim.stats.is_defense:
+        if st.slam_radius:
+            self._slam(t, victim)
+        if st.slow and victim.hp > 0 and (victim.stats.is_defense or victim.awake):
             self._slow_defense(victim, st.slow, st.slow_time)
         if st.suicide:
             # A super wall breaker blows up a second time (its death damage).
@@ -1959,6 +2045,8 @@ class World:
         if b.hp <= 0:
             b.hp = 0.0
             self._destroy(b)
+        elif b.weapon and not b.awake:
+            self._wake_tesla(b)          # DEF-22: hit, the Giga Tesla comes out
         elif b.is_wall and b.cost_frac - b.hp / b.stats.hp >= self._wall_refresh:
             # A weakened piece is cheaper to go through: paths may change.
             self._set_wall_cost(b)
@@ -2000,7 +2088,7 @@ class World:
             self._box_cache.clear()
             self.destroyed_scored += 1
             self._scored.remove(b)
-            if b.stats.is_defense:
+            if b.stats.is_defense or b.awake:
                 self._defenses.remove(b)
             if b.stats.resource_target:
                 self._resources.remove(b)
@@ -2012,7 +2100,11 @@ class World:
                 # DEF-14: a bomb tower blows up a moment after it falls.
                 st = b.stats
                 self._blasts.append((self._tick_at(self.time + st.death_delay), b.cx, b.cy,
-                                     st.death_radius ** 2, st.death_damage))
+                                     st.death_radius ** 2, st.death_damage, st.death_air))
+            tesla = self._tesla
+            if tesla is not None and not tesla.awake and tesla.hp > 0 \
+                    and self.destruction_percent >= tesla.stats.wake_at:
+                self._wake_tesla(tesla)    # DEF-22: half the base is down
             if self._hidden:
                 m = self.mechanics
                 share = m.reveal_at_destruction
@@ -2035,7 +2127,7 @@ class World:
         self._hidden.remove(b)
         self.reveals += 1
         # Back among the targets, in the order of building (ties go to the older).
-        for pool, belongs in ((self._scored, True), (self._defenses, b.stats.is_defense),
+        for pool, belongs in ((self._scored, True), (self._defenses, b.stats.is_defense or b.awake),
                               (self._resources, b.stats.resource_target)):
             if belongs:
                 pool.append(b)
@@ -2066,13 +2158,16 @@ class World:
                 if dmg <= 0.0:
                     return
         t.hp -= dmg
+        if t.stats.mites:
+            self._yeti_hurt(t, dmg)
         if t.hp <= 0:
             self._kill_troop(t)
 
-    def _kill_troop(self, t: Troop, death_damage: bool = True, effects: bool = True) -> None:
+    def _kill_troop(self, t: Troop, death_damage: bool = True, effects: bool = True,
+                    lost: bool = True) -> None:
         t.died_at = self._clock[0]
         t.hp = 0.0
-        if effects:
+        if effects and lost:
             self.troops_lost += 1       # a clone that runs out of time is not lost
         self._alive -= 1
         self._dirty = True
@@ -2096,6 +2191,12 @@ class World:
             self._death_freeze(t.x, t.y, st.freeze_radius, st.freeze)
         if st.splits and not t.ejected:
             self._splits.append((t.x, t.y, st, None))
+        if st.mites and t.mites_out < st.mites and not t.ejected:
+            # MISC-6: the yetimites he still carries come out as he falls.
+            self._cargo.append((t.x, t.y, [stats.troop("yetimite", st.level)] * (st.mites - t.mites_out)))
+            t.mites_out = st.mites
+        if t is self._carrier:
+            self._unload(t)
         if st.hero and not t.ability_used and not t.ejected and self.mechanics.hero_auto_ability:
             # An ability that was never used goes off as the hero falls: the
             # part that outlives him (the summoned troops) still happens.
@@ -2106,11 +2207,14 @@ class World:
 
     # ------------------------------------------------------- town hall 11
 
-    def _chain(self, st: TroopStats, victim: Building, dmg: float) -> None:
+    def _chain(self, st: TroopStats, victim: Building, dmg: float, t: Troop | None = None) -> None:
         """AIR-8: an electro dragon's bolt goes on from its target to the
         nearest building not hit yet, up to `chain_targets` in all, each
-        jump weaker. Walls are left out (UNVERIFIED)."""
+        jump weaker. Walls are left out (UNVERIFIED). The buildings it went
+        through are recorded in `chain_hits`."""
         hit = {victim.id}
+        order = [victim.id]
+        self.chain_hits.append((self._tick, t.id if t is not None else -1, order))
         prev = victim
         self._damage_building(victim, dmg)
         for _ in range(st.chain_targets - 1):
@@ -2125,6 +2229,7 @@ class World:
             if best is None:
                 return
             hit.add(best.id)
+            order.append(best.id)
             self._damage_building(best, dmg)
             prev = best
 
@@ -2167,7 +2272,7 @@ class World:
         like a freeze spell, and does no damage."""
         n = int(round(seconds / TICK))
         for b in self._buildings_near(px, py, r):
-            if b.stats.is_defense and not b.hidden:
+            if (b.stats.is_defense or b.awake) and not b.hidden:
                 b.stun = max(b.stun, seconds)
         r2 = r * r
         until = self._tick + n
@@ -2183,7 +2288,9 @@ class World:
         for _ in range(st.strikes):
             a = rnd.uniform(0.0, 2.0 * math.pi)
             r = st.strike_radius * math.sqrt(rnd.random())
-            for b in self._buildings_near(t.x + r * math.cos(a), t.y + r * math.sin(a), st.strike_area):
+            bx, by = t.x + r * math.cos(a), t.y + r * math.sin(a)
+            self.death_bolts.append((self._tick, t.id, bx, by))
+            for b in self._buildings_near(bx, by, st.strike_area):
                 if not b.is_wall:
                     self._damage_building(b, st.strike_damage)
 
@@ -2372,6 +2479,11 @@ class World:
         dmg = (self._tantrum(u) if st.tantrum_radius else st.damage_per_hit) * u.damage_mult
         if u.cloak_bonus and u.cloak > self._tick:
             dmg += u.cloak_bonus
+        if st.poison_time and victim.defender:
+            # TGT-11: a headhunter: more damage to a hero, and her poison.
+            if victim.stats.hero:
+                dmg *= st.favorite_damage_mult
+            self._venom(u, victim)
         if st.splash_radius > 0:
             if victim.defender:
                 pool = self._out
@@ -2423,6 +2535,8 @@ class World:
         st = t.stats
         if d.stats.flying and not st.hits_air:
             return False
+        if st.targets == "heroes" and d.stats.hero:
+            return True                    # a headhunter goes over walls for a hero
         r = st.range + self._unit_bonus
         if st.flying or d2 <= r * r:
             return True
@@ -2869,7 +2983,7 @@ class World:
         if self._heal_areas[0] != self._tick:
             areas: dict = {}
             for u in self._ground:
-                if 0 < u.hp < u.stats.hp:
+                if 0 < u.hp < u.stats.hp and not u.stats.siege:
                     key = (int((u.x + RING) / size), int((u.y + RING) / size))
                     area = areas.get(key)
                     if area is None:
@@ -2885,7 +2999,7 @@ class World:
                 return current
             best, best_d = None, _INF
             for u in self._ground:
-                if u.hp > 0:
+                if u.hp > 0 and not u.stats.siege:
                     d = (u.x - t.x) ** 2 + (u.y - t.y) ** 2
                     if d < best_d:
                         best, best_d = u, d
@@ -2925,7 +3039,7 @@ class World:
                 rank = list(marks).index(hid)
                 share = stack[rank] if rank < len(stack) else stack[-1]
                 full = u.stats.hp
-                if u.hp < full and share > 0.0:
+                if u.hp < full and share > 0.0 and not u.stats.siege:
                     # An enraged healer heals that much more (SPELL-3).
                     gain = (st.heal_hero if u.stats.hero else st.heal) * share * healer.damage_mult
                     u.hp = min(u.hp + gain, full)
@@ -3061,7 +3175,7 @@ class World:
                 self._damage_troop(t, dmg)
                 if t.hp <= 0 or d2 < _EPS:
                     continue
-                weight = min(5, max(1, math.ceil(t.stats.trap_housing / 3)))
+                weight = 1 if t.stats.siege else min(5, max(1, math.ceil(t.stats.trap_housing / 3)))
                 step = st.pull / weight * (st.air_pull if air else 1.0) * TICK
                 d = math.sqrt(d2)
                 f = step / d if step < d else 1.0
@@ -3126,12 +3240,13 @@ class World:
             trap.target = None
             return
         trap.target = best
-        if best.stats.trap_housing <= st.capacity:
+        if best.stats.trap_housing <= st.capacity and not best.stats.siege:
             best.ejected = True
             self._kill_troop(best, death_damage=best.stats.mega_bomb)
         else:
-            # Too big to throw: it takes the trap's damage, a hero half (TRAP-4).
-            self._damage_troop(best, st.damage * 0.5 if best.stats.hero else st.damage)
+            # Too big to throw: it takes the trap's damage, a hero or a siege
+            # machine half (TRAP-4).
+            self._damage_troop(best, st.damage * 0.5 if best.stats.hero or best.stats.siege else st.damage)
         trap.state = SPENT
 
     def _fly_air_bomb(self, trap: Trap) -> None:
@@ -3184,7 +3299,7 @@ class World:
             r2 = sp.radius * sp.radius
             for pool in (self._ground, self._air):
                 for u in pool:
-                    if 0 < u.hp < u.stats.hp and (u.x - px) ** 2 + (u.y - py) ** 2 <= r2:
+                    if 0 < u.hp < u.stats.hp and (u.x - px) ** 2 + (u.y - py) ** 2 <= r2 and not u.stats.siege:
                         gain = sp.heal * sp.hero_factor if u.stats.hero else sp.heal
                         u.hp = min(u.hp + gain, u.stats.hp)
         elif sp.effect == "rage":
@@ -3196,7 +3311,7 @@ class World:
             share = sp.hero_factor
             for pool in (self._ground, self._air):
                 for u in pool:
-                    if u.hp > 0 and (u.x - px) ** 2 + (u.y - py) ** 2 <= r2:
+                    if u.hp > 0 and (u.x - px) ** 2 + (u.y - py) ** 2 <= r2 and not u.stats.siege:
                         st = u.stats
                         if st.hero:
                             # A hero gets a share of both boosts.
@@ -3213,7 +3328,8 @@ class World:
             until = tick + max(1, math.ceil(sp.cloak_time / TICK - 1e-9))
             for pool in (self._ground, self._air):
                 for u in pool:
-                    if u.hp > 0 and u.cloak < until and (u.x - px) ** 2 + (u.y - py) ** 2 <= r2:
+                    if u.hp > 0 and u.cloak < until and (u.x - px) ** 2 + (u.y - py) ** 2 <= r2 \
+                            and not u.stats.siege:
                         seen = u.cloak <= tick
                         u.cloak = until
                         if seen:
@@ -3226,7 +3342,7 @@ class World:
             until = self._tick + int(round(sp.boost_time / TICK))
             for pool in (self._ground, self._air):
                 for u in pool:
-                    if u.hp > 0 and (u.x - px) ** 2 + (u.y - py) ** 2 <= r2:
+                    if u.hp > 0 and (u.x - px) ** 2 + (u.y - py) ** 2 <= r2 and not u.stats.siege:
                         st = u.stats
                         add = sp.speed_add * (sp.hero_factor if st.hero else
                                               1.0 if st.targets == "any" else self.mechanics.rage_favorite_speed)
@@ -3239,9 +3355,11 @@ class World:
 
     def _cast(self, sp: SpellStats, px: float, py: float) -> None:
         self.spells_cast.append(SpellCast(sp.name, sp.level, px, py, self.time, sp.radius,
-                                          sp.duration or sp.jump_time or sp.freeze or sp.spawn_time))
-        if sp.effect in ("jump", "freeze", "skeletons"):
-            {"jump": self._jump, "freeze": self._freeze, "skeletons": self._skeleton_spell}[sp.effect](sp, px, py)
+                                          sp.duration or sp.jump_time or sp.freeze or sp.spawn_time
+                                          or sp.grow_time))
+        if sp.effect in ("jump", "freeze", "skeletons", "overgrowth"):
+            {"jump": self._jump, "freeze": self._freeze, "skeletons": self._skeleton_spell,
+             "overgrowth": self._overgrow}[sp.effect](sp, px, py)
             return
         if sp.pulses > 1:
             # A lasting spell: the first pulse at once (like lightning, it
@@ -3265,7 +3383,7 @@ class World:
                 if b.stats.lightning_immune or b.hidden:
                     continue
                 self._damage_building(b, sp.damage)
-                if b.hp > 0 and b.stats.is_defense:
+                if b.hp > 0 and (b.stats.is_defense or b.awake):
                     b.stun = sp.stun
                     b.target = None
                     b.search_at = 0.0   # it looks for a target as soon as the stun ends
@@ -3340,10 +3458,11 @@ class World:
             if item[0] > tick:
                 keep.append(item)
                 continue
-            _, bx, by, r2, dmg = item
-            for t in tuple(self._ground):
-                if t.hp > 0 and (t.x - bx) ** 2 + (t.y - by) ** 2 <= r2:
-                    self._damage_troop(t, dmg)
+            _, bx, by, r2, dmg, air = item
+            for pool in (self._ground, self._air) if air else (self._ground,):
+                for t in tuple(pool):
+                    if t.hp > 0 and (t.x - bx) ** 2 + (t.y - by) ** 2 <= r2:
+                        self._damage_troop(t, dmg)
         self._blasts = keep
 
     def _split(self, x: float, y: float, st: TroopStats, parent: Troop | None) -> None:
@@ -3368,6 +3487,265 @@ class World:
                 self.defenders.append(d)
                 self._out.append(d)
 
+
+    # ------------------------------------------------------ town hall 12
+
+    def _read_castle_troops(self, items) -> list[TroopStats]:
+        """The attacker's clan castle troops (CC-6), from names or
+        [name, level] pairs."""
+        out = []
+        th = self.attacker_th
+        for item in items:
+            if isinstance(item, str):
+                name, level = item, None
+            elif isinstance(item, dict):
+                name, level = item["name"], item.get("level")
+            else:
+                name, level = item
+            if name not in stats.troop_names() or stats.is_hero(name) or stats.is_siege(name):
+                raise ValueError(f"{name!r} is not a troop a clan castle can hold")
+            if level is None:
+                level = self.troop_levels.get(name) or (max(1, stats.troop_level_at_th(name, th)) if th else 1)
+            out.append(stats.troop(name, int(level)))
+        if out and th:
+            room = stats.castle_capacity(th)
+            need = sum(st.housing for st in out)
+            if need > room:
+                raise ValueError(f"the clan castle of town hall {th} holds {room} housing space, not {need}")
+        return out
+
+    def _carried(self) -> bool:
+        """Do the clan castle troops wait for a siege machine of the army?"""
+        return any(n > 0 and stats.is_siege(k) for k, n in self.army_total.items())
+
+    def _drop_castle(self, x: float, y: float) -> bool:
+        """Put down the attacker's clan castle troops, all at that spot."""
+        if isinstance(x, (int, np.integer)):
+            x = x + 0.5
+        if isinstance(y, (int, np.integer)):
+            y = y + 0.5
+        units, self._castle_left = self._castle_left, []
+        self._hand -= 1
+        for st in units:
+            self._spawn(st, float(x), float(y))     # DEF-19: they add nothing to the eagle's count
+        return True
+
+    def _unload(self, t: Troop) -> None:
+        """A siege machine broke: its clan castle troops come out at the end
+        of the tick where it was."""
+        if self._castle_left:
+            self._cargo.append((t.x, t.y, self._castle_left))
+            self._castle_left = []
+
+    def _unpack(self, x: float, y: float, units: list) -> None:
+        """Units coming out of something (a siege machine's clan castle
+        troops, a yeti's yetimites) on a small circle around the spot
+        (UNVERIFIED placement, like a golem's golemites)."""
+        n = len(units)
+        r = 0.5 if n > 1 else 0.0
+        for k, st in enumerate(units):
+            a = 2.0 * math.pi * k / n
+            cx, cy = x + r * math.cos(a), y + r * math.sin(a)
+            if not self._open_cell(cx, cy):
+                cx, cy = x, y
+            self._spawn(st, cx, cy)
+
+    def release_castle(self) -> bool:
+        """The attacker breaks the siege machine that carries his clan castle
+        troops open now (the game's button). False if there is none on the
+        field."""
+        t = self._carrier
+        if t is None or t.hp <= 0 or not self._castle_left:
+            return False
+        self._break_apart(t)
+        return True
+
+    def _break_apart(self, t: Troop) -> None:
+        """A siege machine reached its goal or was opened: it is gone (not
+        lost) and lets its clan castle troops out."""
+        self._kill_troop(t, lost=False)
+
+    def _update_siege(self, t: Troop, tick: int) -> None:
+        """MISC-5: a wall wrecker or battle blimp heads straight for the town
+        hall (or where it stood) and breaks apart when it gets there. The
+        wrecker hits whatever building or wall piece is in its way; the blimp
+        drops a bomb every `attack_speed` seconds on the buildings under it."""
+        st = t.stats
+        hall = self._hall
+        if hall is None:
+            self._break_apart(t)            # no town hall to go to
+            return
+        if st.flying:
+            dx, dy = hall.cx - t.x, hall.cy - t.y
+            r = st.range + self._air_bonus
+            reached = dx * dx + dy * dy <= r * r
+        else:
+            reached = hall.core_dist(t.x, t.y) < st.range
+        if reached:
+            self._break_apart(t)
+            return
+        if st.flying:
+            if tick >= t.fire_tick:
+                if t.fire_tick == 0:
+                    t.fire_tick = tick + len(t.windups) - 1     # the first bomb one wind-up after the drop
+                else:
+                    for b in self._buildings_near(t.x, t.y, st.splash_radius):
+                        self._damage_building(b, st.damage_per_hit)
+                    t.hit_tick = tick
+                    t.fire_tick = tick + len(t.cooldowns) - 1
+            self._step_toward(t, hall.cx, hall.cy, t.speed * TICK)
+            grid = self._air_trap_grid
+        else:
+            d = math.hypot(hall.cx - t.x, hall.cy - t.y)
+            blocker = None
+            if d > _EPS:
+                # What is half a tile ahead (UNVERIFIED reach of its ram).
+                ax, ay = t.x + (hall.cx - t.x) / d * 0.5, t.y + (hall.cy - t.y) / d * 0.5
+                if 0.0 <= ax < MAP_SIZE and 0.0 <= ay < MAP_SIZE:
+                    bid = self._occ[(int(ax) + 1) * _S + int(ay) + 1]
+                    if bid >= 0 and self.buildings[bid].hp > 0 and self.buildings[bid] is not hall:
+                        blocker = self.buildings[bid]
+            if blocker is not None:
+                if t.engaged is not blocker:
+                    t.engaged = blocker
+                    t.arrive_tick = tick
+                    t.fire_tick = max(tick + len(t.windups) - 1, t.hit_tick + len(t.cooldowns) - 1)
+                elif tick >= t.fire_tick:
+                    mult = st.wall_damage_mult if blocker.is_wall else 1.0
+                    self._damage_building(blocker, st.damage_per_hit * mult)
+                    t.hit_tick = tick
+                    t.fire_tick = tick + len(t.cooldowns) - 1
+                return
+            t.engaged = None
+            self._step_toward(t, hall.cx, hall.cy, t.speed * TICK)
+            grid = self._ground_trap_grid
+        if grid is not None and t.hp > 0:
+            traps = grid[int(t.x + RING) * _TS + int(t.y + RING)] if -RING <= t.x < MAP_SIZE + RING \
+                and -RING <= t.y < MAP_SIZE + RING else None
+            if traps is not None:
+                self._check_traps(t, traps)
+
+    def _slam(self, t: Troop, victim: Building) -> None:
+        """MISC-5: a stone slammer's second blow: `slam_max` to everything
+        within `slam_full` tiles of where the boulder lands, falling off to
+        `slam_min` at `slam_radius`; walls take `slam_wall_mult` times that."""
+        st = t.stats
+        px, py = victim.nearest_point(t.x, t.y)
+        span = st.slam_radius - st.slam_full
+        for b in self._buildings_near(px, py, st.slam_radius):
+            d = b.dist_to(px, py)
+            if d <= st.slam_full or span <= 0.0:
+                dmg = st.slam_max
+            else:
+                dmg = st.slam_max + (st.slam_min - st.slam_max) * min(1.0, (d - st.slam_full) / span)
+            self._damage_building(b, dmg * (st.slam_wall_mult if b.is_wall else 1.0))
+
+    def _yeti_hurt(self, t: Troop, dmg: float) -> None:
+        """MISC-6: a yeti lets out a yetimite after `mite_first` damage taken
+        and one more every `mite_every` after that, while he has any."""
+        st = t.stats
+        t.taken += dmg
+        if t.taken < st.mite_first or t.hp <= 0:
+            return
+        due = min(st.mites, 1 + int((t.taken - st.mite_first) // st.mite_every))
+        if due > t.mites_out:
+            self._cargo.append((t.x, t.y, [stats.troop("yetimite", st.level)] * (due - t.mites_out)))
+            t.mites_out = due
+
+    def _hunt(self, t: Troop) -> bool:
+        """TGT-11: a headhunter goes for the nearest of the base's heroes."""
+        best, best_d = None, _INF
+        for d in self._out:
+            if d.hp > 0 and d.stats.hero:
+                dd = (d.x - t.x) ** 2 + (d.y - t.y) ** 2
+                if dd < best_d:
+                    best, best_d = d, dd
+        if best is None:
+            return False
+        self._engage(t, best)
+        return True
+
+    def _venom(self, u: Troop, victim: Troop) -> None:
+        """TGT-11: a headhunter's hit poisons a defending unit for a moment:
+        slower, attacking less often, losing hit points."""
+        st = u.stats
+        tick = self._tick
+        if victim.poison_until <= tick:
+            victim.poison_t = 0.0
+            victim.poison_max = 0.0
+            self._poisoned.append(victim)
+        victim.poison_dps = max(victim.poison_dps, st.poison_dps)
+        victim.poison_until = max(victim.poison_until, tick + int(round(st.poison_time / TICK)))
+        victim.speed_add = min(victim.speed_add, -victim.stats.speed * st.poison_slow)
+        victim.slow_attack = max(victim.slow_attack, st.poison_attack)
+
+    def _wake_tesla(self, b: Building) -> None:
+        """DEF-22: the Giga Tesla comes out of the town hall and from now on
+        is a defense (troops that go for defenses take it too)."""
+        b.awake = True
+        if b.hidden:
+            return                          # tangled: it joins when it is let go
+        self._defenses.append(b)
+        self._defenses.sort(key=_BUILDING_ID)
+        self._box_cache.clear()
+        b.search_at = self.time
+
+    def _overgrow(self, sp: SpellStats, px: float, py: float) -> None:
+        """SPELL-14: buildings within the radius are tangled for a while: no
+        troop targets them, nothing damages them, a defense among them stops."""
+        tick = self._tick
+        until = tick + int(round(sp.grow_time / TICK))
+        for b in self._buildings_near(px, py, sp.radius):
+            if b.is_wall:
+                continue
+            if b.grown_until > tick:
+                b.grown_until = max(b.grown_until, until)
+                continue
+            if b.hidden:
+                continue                    # a hidden tesla still underground
+            b.hidden = True
+            b.grown_until = until
+            self._grown.append(b)
+            self.overgrowths += 1
+            for pool in (self._scored, self._defenses, self._resources, self._air_defenses):
+                if b in pool:
+                    pool.remove(b)
+            b.target = None
+            b.beams = ()
+            for t in b.watchers:
+                t.wake = 0
+            b.watchers = []
+            if self.damaged is not None:
+                self.damaged.append(b)
+            for t in self._live:
+                if t.hp > 0 and t.target is b and t.stats.targets != "walls" and not t.stats.siege:
+                    self._search_after(t, 0.0)
+        self._box_cache.clear()
+
+    def _ungrow(self, tick: int) -> None:
+        """SPELL-14: tangled buildings whose time is up are back."""
+        keep = []
+        back = False
+        for b in self._grown:
+            if b.grown_until > tick:
+                keep.append(b)
+                continue
+            b.hidden = False
+            b.grown_until = 0
+            back = True
+            self.overgrowths += 1
+            for pool, belongs in ((self._scored, True), (self._defenses, b.stats.is_defense or b.awake),
+                                  (self._resources, b.stats.resource_target),
+                                  (self._air_defenses, b.stats.name == "air_defense")):
+                if belongs:
+                    pool.append(b)
+                    pool.sort(key=_BUILDING_ID)
+            b.search_at = self.time
+            if self.damaged is not None:
+                self.damaged.append(b)
+        if back:
+            self._box_cache.clear()
+        self._grown = keep
 
     # ------------------------------------------------------- town hall 9
 
@@ -3445,7 +3823,7 @@ class World:
         shown itself is not frozen. The time to a defense's next shot runs on."""
         n = int(round(sp.freeze / TICK))
         for b in self._buildings_near(px, py, sp.radius):
-            if b.stats.is_defense and not b.hidden:
+            if (b.stats.is_defense or b.awake) and not b.hidden:
                 b.stun = max(b.stun, sp.freeze)
         r2 = sp.radius * sp.radius
         until = self._tick + n
@@ -3499,7 +3877,7 @@ class World:
         until = self._tick + int(round(sp.lifespan / TICK))
         for t in tuple(self._live):
             st = t.stats
-            if t.hp > 0 and not st.hero and 0 < st.housing <= room \
+            if t.hp > 0 and not st.hero and not st.siege and 0 < st.housing <= room \
                     and (t.x - px) ** 2 + (t.y - py) ** 2 <= r2:
                 room -= st.housing
                 c = self._spawn(st, t.x, t.y)
@@ -3625,7 +4003,7 @@ class World:
                 continue
             hit.add(b.id)
             self._damage_building(b, ab.orb_damage)
-            if b.hp > 0 and b.stats.is_defense:
+            if b.hp > 0 and (b.stats.is_defense or b.awake):
                 if b.chill_until <= self._tick:
                     self._chilled.append(b)
                 b.chill = max(b.chill, ab.orb_slow)

@@ -344,6 +344,12 @@ Source keys used below:
   directly, which describes the same behavior in another game mode. R17 also
   contains a wall line-of-sight test for troops lacking an `AttackOverWalls`
   flag, but no data table read has that column, so it is not specified here.
+- **TGT-11 [likely]** Headhunter (Town Hall 12): goes for the base's heroes
+  above everything while any is left, even under attack, jumping walls, and
+  does 4 times her damage to them; with no hero left she is a troop with no
+  favourite target. Her hits poison the unit hit: slower, attacking less
+  often, a little damage that wears off quickly. Source: wiki `Headhunter`
+  (revision 627146).
 
 ## 5. Walls and pathfinding
 
@@ -525,6 +531,13 @@ Facts that apply to every defense first, then one line per defense.
   splashes and sends out a weaker shockwave (3 tiles). Source: wiki
   `Eagle_Artillery` (revision 626348).
 - **DEF-20** (free).
+- **DEF-22 [likely]** Giga Tesla (Town Hall 12): inside the Town Hall, not a
+  defense until the Town Hall takes damage or 51 % of the base is destroyed.
+  Then range 10, ground and air, up to 4 targets at once at 140 damage per
+  second each (a hit every 0.5 s). When the Town Hall falls it explodes after
+  a short delay: 500 to units within 4 tiles, air included (miners
+  underground escape it). Source: wiki `Town_Hall/Giga_Tesla` (revision
+  626909).
 - **DEF-21 [likely]** Ice Golem (Town Hall 11): its hits slow the defense or
   unit it attacks to half the fire rate for 2 s; when it dies it freezes the
   defenses and units in a large radius (7.5 tiles attacking, smaller and
@@ -669,6 +682,12 @@ Unlock levels in this table are from memory and belong to the stats tables.
 - **SPELL-13 [likely]** Invisibility (Town Hall 11): radius 4; attacking
   units inside cannot be targeted while they stay in it and for a moment
   after. Source: wiki `Invisibility_Spell` (revision 626507).
+- **SPELL-14 [likely]** Overgrowth (Town Hall 12, dark, 2 housing): radius 6,
+  22 s at level 1. Buildings inside cannot be targeted or damaged and defenses
+  among them stop; walls, traps and the base's units are unaffected and a
+  Clan Castle inside still releases its troops. Chain lightning passes
+  through tangled buildings without damaging them; a Wall Wrecker stuck on
+  one stays stuck. Source: wiki `Overgrowth_Spell` (revision 626765).
 
 ## 10. Clan castle and heroes
 
@@ -690,6 +709,11 @@ Unlock levels in this table are from memory and belong to the stats tables.
   favourite target never do.
 - **CC-5 [likely]** The contents of a defending Clan Castle cannot be seen
   before attacking.
+- **CC-6 [likely]** The attacker's own clan castle troops (Town Hall 12 on
+  here): with a siege machine in the army they ride inside it and come out
+  where it breaks (destroyed, reaching its goal, or opened by the attacker);
+  without one they are deployed by hand. Sources: wiki `Siege_Machines`
+  (revision 623486), `Template:PreferredTarget` (revision 626985).
 - **HERO-1 [likely]** Barbarian King: ground melee, 2 tiles/s, range 1.0, one
   hit per 1.2 s, no favourite. Archer Queen: ground, ranged 5.0, 3 tiles/s, one
   shot per 0.75 s, hits air. (Unlock levels, Town Hall 7 and 8 from memory,
@@ -726,6 +750,24 @@ Unlock levels in this table are from memory and belong to the stats tables.
 - **MISC-4 [unsure]** Splash and troops next to walls: D26 has an
   `AreaDamageIgnoresWalls` column for troops, which suggests troop splash can
   be blocked by walls in some cases. Not investigated.
+- **MISC-5 [likely]** Siege machines (Town Hall 12, workshop). The Wall
+  Wrecker (ground) and the Battle Blimp (air) head for the Town Hall, or where
+  it stood, and break apart on reaching it; the Wrecker fights through the
+  buildings and walls in its way (10 times the damage to walls), the Blimp
+  drops bombs on the way. The Stone Slammer flies to defenses like a balloon,
+  each drop hitting twice (a 1 tile blow, and a 3 tile one at 25 times the
+  damage to walls) and does not break apart on its own. They take no army
+  camp space (one per attack, the clan castle's siege slot), are immune to the
+  attacker's spells and healers, and a Spring Trap does half its damage to
+  them instead of launching them. Sources: wiki `Wall_Wrecker` (626732),
+  `Battle_Blimp` (626725), `Stone_Slammer` (626731), `Siege_Machines`
+  (623486), `Spring_Trap/Home_Village` (626914).
+- **MISC-6 [likely]** Yeti (Town Hall 12): carries yetimites (8 at level 1);
+  one jumps out after he has taken 1,200 damage and one more per 600 after
+  that; the rest come out when he dies. Yetimites go for defenses (4 times the
+  damage), do half to resource buildings and twice to the Town Hall, jump
+  walls and burst on their target. Sources: wiki `Yeti` (revision 627046),
+  `reference/stats/troops.json` yetimite.
 
 ---
 

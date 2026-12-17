@@ -63,6 +63,11 @@
     {"id": "wiki:Super_Yeti", "url": "https://clashofclans.fandom.com/wiki/Super_Yeti", "revision_id": 626724, "revision_timestamp": "2026-11-21T16:14:29Z", "retrieved": "2026-12-17"},
     {"id": "wiki:Yeti", "url": "https://clashofclans.fandom.com/wiki/Yeti", "revision_id": 627046, "revision_timestamp": "2026-12-08T08:02:27Z", "retrieved": "2026-12-17"},
     {"id": "wiki:Yeti/Yetimite", "url": "https://clashofclans.fandom.com/wiki/Yeti/Yetimite", "revision_id": 627030, "revision_timestamp": "2026-12-07T17:10:07Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Apprentice_Warden", "url": "https://clashofclans.fandom.com/wiki/Apprentice_Warden", "revision_id": 626782, "revision_timestamp": "2026-11-26T09:35:12Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Dragon_Rider", "url": "https://clashofclans.fandom.com/wiki/Dragon_Rider", "revision_id": 627029, "revision_timestamp": "2026-12-07T10:58:04Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Druid", "url": "https://clashofclans.fandom.com/wiki/Druid", "revision_id": 627121, "revision_timestamp": "2026-12-12T23:09:52Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Druid/Bear", "url": "https://clashofclans.fandom.com/wiki/Druid/Bear", "revision_id": 626999, "revision_timestamp": "2026-12-03T10:32:42Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Electro_Titan", "url": "https://clashofclans.fandom.com/wiki/Electro_Titan", "revision_id": 627177, "revision_timestamp": "2026-12-17T11:06:23Z", "retrieved": "2026-12-17"},
     {"id": "coc.py:static_data", "url": "https://raw.githubusercontent.com/mathsman5133/coc.py/master/coc/static/static_data.json", "commit_date": "2025-12-01", "note": "Game-file extract; used only for the fields named in field_sources."}
   ],
   "cross_check": {
@@ -1324,6 +1329,234 @@
           }
         ]
       }
+    },
+    "dragon_rider": {
+      "name": "dragon_rider",
+      "display_name": "Dragon Rider",
+      "category": "troop",
+      "verified": true,
+      "sources": ["wiki:Dragon_Rider", "wiki:Troop_Movement_Speed", "wiki:Category:Air_Troops"],
+      "resource": "elixir",
+      "flying": true,
+      "housing": 25,
+      "speed": 20,
+      "speed_internal": 250,
+      "speed_tiles_per_second": 2.5,
+      "attack_speed": 1.2,
+      "range": 4,
+      "favorite_target": "defenses",
+      "barracks_required": 15,
+      "unlock_town_hall": 13,
+      "damage_type": "single",
+      "splash_radius": 0,
+      "hits_ground": true,
+      "hits_air": true,
+      "field_sources": {"hits_ground": "coc.py:static_data", "hits_air": "coc.py:static_data"},
+      "death_damage_radius": 2,
+      "levels": [
+        {"level": 1, "dps": 340, "damage_per_hit": 408, "death_damage": 700, "hp": 4100, "town_hall_required": 13},
+        {"level": 2, "dps": 370, "damage_per_hit": 444, "death_damage": 800, "hp": 4400, "laboratory_required": 11, "town_hall_required": 13},
+        {"level": 3, "dps": 400, "damage_per_hit": 480, "death_damage": 900, "hp": 4700, "laboratory_required": 12, "town_hall_required": 14},
+        {"level": 4, "dps": 430, "damage_per_hit": 516, "death_damage": 1000, "hp": 5100, "laboratory_required": 14, "town_hall_required": 16},
+        {"level": 5, "dps": 470, "damage_per_hit": 564, "death_damage": 1100, "hp": 5600, "laboratory_required": 15, "town_hall_required": 17},
+        {"level": 6, "dps": 490, "damage_per_hit": 588, "death_damage": 1200, "hp": 5900, "laboratory_required": 16, "town_hall_required": 18},
+        {"level": 7, "dps": 510, "damage_per_hit": 612, "death_damage": 1300, "hp": 6200, "laboratory_required": 17, "town_hall_required": 19}
+      ],
+      "notes": ["Flies to defenses. When it dies it falls and explodes for death_damage within death_damage_radius.", "The wiki table gives the attack only as 'Single Target'; hits_ground/hits_air come from the game-file snapshot."],
+      "recent_changes": [
+        {"date": "2025-06-30", "summary": "hp raised at levels 4-5."},
+        {"date": "2025-11-17", "summary": "level 6 added; level 5 dps 460 -> 470."},
+        {"date": "2026-05-26", "summary": "level 6 hp 6200 -> 6000, dps 520 -> 510."},
+        {"date": "2026-07-14", "summary": "level 6 hp 6000 -> 5900, dps 510 -> 490."},
+        {"date": "2026-11-16", "summary": "level 7 added."}
+      ],
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {"field": "range", "reference": 4, "second_source": 3.5, "status": "unresolved", "note": "No wiki history entry explains this; the wiki and the game-file snapshot may measure range differently for this unit. Treat range as uncertain until checked in game."},
+          {"field": "hp", "level": 6, "reference": 5900, "second_source": 6200, "status": "explained", "note": "Changed on 2026-05-26 and 2026-07-14 (level 6) (wiki history); the snapshot predates it."},
+          {"field": "dps", "level": 6, "reference": 490, "second_source": 520, "status": "explained", "note": "Changed on 2026-05-26 and 2026-07-14 (level 6) (wiki history); the snapshot predates it."}
+        ]
+      }
+    },
+    "electro_titan": {
+      "name": "electro_titan",
+      "display_name": "Electro Titan",
+      "category": "troop",
+      "verified": true,
+      "sources": ["wiki:Electro_Titan", "wiki:Troop_Movement_Speed", "wiki:Category:Ground_Troops"],
+      "resource": "elixir",
+      "flying": false,
+      "housing": 32,
+      "speed": 16,
+      "speed_internal": 200,
+      "speed_tiles_per_second": 2,
+      "attack_speed": 1.5,
+      "range": 1.25,
+      "favorite_target": "none",
+      "barracks_required": 16,
+      "unlock_town_hall": 14,
+      "damage_type": "single",
+      "splash_radius": 0,
+      "hits_ground": true,
+      "hits_air": true,
+      "aura": {"radius": 3.5, "attack_speed": 0.4, "hits": "all buildings except walls, and enemy units"},
+      "levels": [
+        {"level": 1, "dps": 180, "damage_per_hit": 270, "aura_dps": 75, "aura_damage_per_hit": 30, "hp": 7200, "town_hall_required": 14},
+        {"level": 2, "dps": 200, "damage_per_hit": 300, "aura_dps": 100, "aura_damage_per_hit": 40, "hp": 7700, "laboratory_required": 12, "town_hall_required": 14},
+        {"level": 3, "dps": 220, "damage_per_hit": 330, "aura_dps": 125, "aura_damage_per_hit": 50, "hp": 8200, "laboratory_required": 13, "town_hall_required": 15},
+        {"level": 4, "dps": 240, "damage_per_hit": 360, "aura_dps": 137.5, "aura_damage_per_hit": 55, "hp": 8700, "laboratory_required": 14, "town_hall_required": 16},
+        {"level": 5, "dps": 270, "damage_per_hit": 405, "aura_dps": 150, "aura_damage_per_hit": 60, "hp": 9200, "laboratory_required": 16, "town_hall_required": 18},
+        {"level": 6, "dps": 300, "damage_per_hit": 450, "aura_dps": 162.5, "aura_damage_per_hit": 65, "hp": 10000, "laboratory_required": 17, "town_hall_required": 19}
+      ],
+      "notes": [
+        "Whip attack (dps / damage_per_hit) on one target, ground or air, at short range.",
+        "Aura: every aura.attack_speed seconds she deals aura_damage_per_hit to every building (not walls) and enemy unit within aura.radius (aura_dps per second). The wiki notes the game truncates aura_dps to a whole number in its display."
+      ],
+      "recent_changes": [
+        {"date": "2026-01-28", "summary": "level 4 hp 8400 -> 8700."},
+        {"date": "2026-02-23", "summary": "level 5 added."},
+        {"date": "2026-11-16", "summary": "level 6 added."}
+      ],
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {"field": "hp", "level": 4, "reference": 8700, "second_source": 8400, "status": "explained", "note": "Changed on 2026-01-28 (level 4) (wiki history); the snapshot predates it."}
+        ]
+      }
+    },
+    "apprentice_warden": {
+      "name": "apprentice_warden",
+      "display_name": "Apprentice Warden",
+      "category": "troop",
+      "verified": true,
+      "sources": ["wiki:Apprentice_Warden", "wiki:Troop_Movement_Speed", "wiki:Category:Ground_Troops"],
+      "resource": "dark_elixir",
+      "flying": false,
+      "housing": 20,
+      "speed": 20,
+      "attack_speed": 0.9,
+      "range": 5,
+      "favorite_target": "none",
+      "dark_barracks_required": 10,
+      "unlock_town_hall": 13,
+      "damage_type": "single",
+      "splash_radius": 0,
+      "hits_ground": true,
+      "hits_air": true,
+      "aura_radius": 7,
+      "abilities": {"jumps_walls": true},
+      "levels": [
+        {"level": 1, "dps": 170, "damage_per_hit": 153, "aura_hp_increase_percent": 20, "hp": 1500, "town_hall_required": 13},
+        {"level": 2, "dps": 185, "damage_per_hit": 166.5, "aura_hp_increase_percent": 22, "hp": 1650, "laboratory_required": 11, "town_hall_required": 13},
+        {"level": 3, "dps": 200, "damage_per_hit": 180, "aura_hp_increase_percent": 24, "hp": 1800, "laboratory_required": 12, "town_hall_required": 14},
+        {"level": 4, "dps": 215, "damage_per_hit": 193.5, "aura_hp_increase_percent": 26, "hp": 1950, "laboratory_required": 13, "town_hall_required": 15}
+      ],
+      "notes": [
+        "Life aura: friendly units within aura_radius (not siege machines, not himself) get aura_hp_increase_percent more maximum hitpoints, with no cap per unit and no housing-space limit. Auras of several Apprentice Wardens can buff each other.",
+        "Like the Grand Warden he has no preferred target and tends to follow nearby troops. He walks (never flies) and passes over walls.",
+        "Not listed on the wiki's Troop Movement Speed page, so speed_internal is left out."
+      ]
+    },
+    "druid": {
+      "name": "druid",
+      "display_name": "Druid",
+      "category": "troop",
+      "verified": true,
+      "sources": ["wiki:Druid", "wiki:Troop_Movement_Speed", "wiki:Category:Ground_Troops"],
+      "resource": "dark_elixir",
+      "flying": false,
+      "housing": 16,
+      "speed": 24,
+      "speed_internal": 300,
+      "speed_tiles_per_second": 3,
+      "attack_speed": 1,
+      "range": 5,
+      "damage_type": "none",
+      "splash_radius": 0,
+      "hits_ground": true,
+      "hits_air": true,
+      "favorite_target": "none",
+      "heal_chain_targets": 4,
+      "transform_after": 30,
+      "transforms_into": "bear",
+      "dark_barracks_required": 11,
+      "unlock_town_hall": 14,
+      "levels": [
+        {"level": 1, "heal_per_second": 80, "heal_per_pulse": 80, "heal_per_second_heroes": 84, "hp": 1300, "town_hall_required": 14},
+        {"level": 2, "heal_per_second": 85, "heal_per_pulse": 85, "heal_per_second_heroes": 89.25, "hp": 1400, "laboratory_required": 12, "town_hall_required": 14},
+        {"level": 3, "heal_per_second": 90, "heal_per_pulse": 90, "heal_per_second_heroes": 99, "hp": 1500, "laboratory_required": 13, "town_hall_required": 15},
+        {"level": 4, "heal_per_second": 95, "heal_per_pulse": 95, "heal_per_second_heroes": 104.5, "hp": 1600, "laboratory_required": 14, "town_hall_required": 16},
+        {"level": 5, "heal_per_second": 105, "heal_per_pulse": 105, "heal_per_second_heroes": 120.75, "hp": 1700, "laboratory_required": 15, "town_hall_required": 17},
+        {"level": 6, "heal_per_second": 115, "heal_per_pulse": 115, "heal_per_second_heroes": 132.25, "hp": 1850, "laboratory_required": 16, "town_hall_required": 18},
+        {"level": 7, "heal_per_second": 125, "heal_per_pulse": 125, "heal_per_second_heroes": 150, "hp": 2000, "laboratory_required": 17, "town_hall_required": 19}
+      ],
+      "stacking_efficiency": [
+        {"druids": "1", "additional_druid_percent": 100, "overall_percent": 100},
+        {"druids": "2", "additional_druid_percent": 100, "overall_percent": 100},
+        {"druids": "3", "additional_druid_percent": 90, "overall_percent": 96.7},
+        {"druids": "4", "additional_druid_percent": 90, "overall_percent": 95},
+        {"druids": "5", "additional_druid_percent": 70, "overall_percent": 90},
+        {"druids": "6", "additional_druid_percent": 40, "overall_percent": 81.7},
+        {"druids": "7", "additional_druid_percent": 10, "overall_percent": 71.4},
+        {"druids": "8", "additional_druid_percent": 0, "overall_percent": 62.5}
+      ],
+      "notes": [
+        "Does no damage in his own form: heals friendly ground and air units with a bouncing heal (up to heal_chain_targets units per heal, attack_speed s apart). Siege machines cannot be healed. Heroes are healed at heal_per_second_heroes.",
+        "After transform_after seconds, or when his hitpoints run out first, he turns into a Bear (troops.json bear) that targets defenses. Killed by a Spring Trap he does not transform.",
+        "Several healing units on the same target stack with diminishing returns (stacking_efficiency, the same table as the Healer's)."
+      ],
+      "conflicts": ["transform time: the Druid page's table says 30 s (its history: 25 s -> 30 s on 2026-01-12); the Bear page's summary still says 25 s. 30 is recorded."],
+      "recent_changes": [
+        {"date": "2026-01-12", "summary": "transform time 25 s -> 30 s; healing raised at all levels (level 1: 65 -> 80 per second); hero healing raised."},
+        {"date": "2026-04-27", "summary": "level 6 added."},
+        {"date": "2026-07-14", "summary": "healing per second raised at levels 5-6."}
+      ],
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {"field": "heal_per_second", "level": 1, "reference": 80, "second_source": 65, "status": "explained", "note": "Changed on 2026-01-12 (all levels) and 2026-07-14 (level 5) (wiki history); the snapshot predates it."},
+          {"field": "heal_per_second", "level": 2, "reference": 85, "second_source": 70, "status": "explained", "note": "Changed on 2026-01-12 (all levels) and 2026-07-14 (level 5) (wiki history); the snapshot predates it."},
+          {"field": "heal_per_second", "level": 3, "reference": 90, "second_source": 75, "status": "explained", "note": "Changed on 2026-01-12 (all levels) and 2026-07-14 (level 5) (wiki history); the snapshot predates it."},
+          {"field": "heal_per_second", "level": 4, "reference": 95, "second_source": 80, "status": "explained", "note": "Changed on 2026-01-12 (all levels) and 2026-07-14 (level 5) (wiki history); the snapshot predates it."},
+          {"field": "heal_per_second", "level": 5, "reference": 105, "second_source": 85, "status": "explained", "note": "Changed on 2026-01-12 (all levels) and 2026-07-14 (level 5) (wiki history); the snapshot predates it."}
+        ]
+      }
+    },
+    "bear": {
+      "name": "bear",
+      "display_name": "Bear",
+      "category": "troop",
+      "verified": true,
+      "sources": ["wiki:Druid/Bear", "wiki:Troop_Movement_Speed", "wiki:Category:Ground_Troops"],
+      "resource": "dark_elixir",
+      "summoned_by": "druid",
+      "flying": false,
+      "housing": 10,
+      "speed": 20,
+      "speed_internal": 250,
+      "speed_tiles_per_second": 2.5,
+      "attack_speed": 1,
+      "range": 0.2,
+      "favorite_target": "defenses",
+      "damage_type": "single",
+      "splash_radius": 0,
+      "hits_ground": true,
+      "hits_air": false,
+      "levels": [
+        {"level": 1, "dps": 150, "damage_per_hit": 150, "hp": 1900},
+        {"level": 2, "dps": 160, "damage_per_hit": 160, "hp": 2000},
+        {"level": 3, "dps": 170, "damage_per_hit": 170, "hp": 2100},
+        {"level": 4, "dps": 185, "damage_per_hit": 185, "hp": 2300},
+        {"level": 5, "dps": 205, "damage_per_hit": 205, "hp": 2500},
+        {"level": 6, "dps": 225, "damage_per_hit": 225, "hp": 2750},
+        {"level": 7, "dps": 245, "damage_per_hit": 245, "hp": 3000}
+      ],
+      "notes": ["Not trained: a Druid turns into a Bear (same level). Goes for defenses; cannot pass over walls.", "housing is the value used for Spring Traps, Tornado Traps, Clone and Recall Spells."],
+      "recent_changes": [
+        {"date": "2025-03-24", "summary": "housing space 16 -> 10."},
+        {"date": "2026-01-12", "summary": "hp and damage raised at levels 4-5."}
+      ]
     }
   },
   "super_troop_rules": {

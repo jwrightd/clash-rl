@@ -792,6 +792,102 @@ def within(fact, value) -> bool:
     return abs(value - fact["expect"]) <= fact.get("tolerance", 0.0) + 1e-9
 
 
+
+# ---------------------------------------------------------- town hall 12
+
+@scenario
+def town_hall_weapon_awake(destroyed, total):
+    """1 if a level 12 town hall's Giga Tesla is awake after `destroyed` of
+    `total` - 1 builder huts are destroyed (the town hall untouched), else 0."""
+    huts = [Placement("builder_hut", 2 * (k % 22), 10 + 2 * (k // 22), 1) for k in range(total - 1)]
+    w = make(huts, {"barbarian": 1}, th=12)
+    for b in [b for b in w.buildings if b.stats.name == "builder_hut"][:destroyed]:
+        w._damage_building(b, 1e9)
+    return 1.0 if first(w, "town_hall").awake else 0.0
+
+
+@scenario
+def town_hall_weapon_targets(units=6, seconds=3.0):
+    """How many of `units` golems standing 4 to 9 tiles from an awake Giga
+    Tesla it hits within `seconds`."""
+    w = World([Placement("town_hall", 20, 20, 12), Placement("builder_hut", 40, 40, 1)],
+              {"golem": units, "goblin": 1}, {"golem": 9}, seed=0)
+    hall = first(w, "town_hall")
+    golems = [put(w, "golem", 22.0, 26.0 + k) for k in range(units)]
+    w._damage_building(hall, 1.0)
+    w.run(seconds)
+    return float(sum(1 for g in golems if g.hp < g.stats.hp))
+
+
+@scenario
+def town_hall_weapon_blast(troop, distance):
+    """Damage a `troop` `distance` tiles from a level 12 town hall's center
+    takes when the town hall falls (2 s later)."""
+    w = World([Placement("town_hall", 20, 20, 12), Placement("builder_hut", 40, 40, 1)],
+              {troop: 1, "goblin": 1}, {}, seed=0)
+    hall = first(w, "town_hall")
+    t = put(w, troop, hall.cx + distance, hall.cy)
+    w._damage_building(hall, 1e9)
+    w.run(2.0)
+    return t.stats.hp - t.hp
+
+
+@scenario
+def yetimites_out(damage, level=1):
+    """Yetimites a yeti has let out after taking `damage` (all of them if it kills him)."""
+    w = make([], {"yeti": 1}, {"yeti": level}, th=12)
+    y = put(w, "yeti", 30.0, 30.0)
+    w._damage_troop(y, damage)
+    w.step()
+    return float(sum(1 for t in w.troops if t.stats.name == "yetimite"))
+
+
+@scenario
+def headhunter_hero_factor():
+    """Damage of one headhunter hit on a defending hero, over her listed damage per hit."""
+    w = World([Placement("town_hall", 1, 1, 12), Placement("hero_hall", 20, 20, 6, troops=["barbarian_king"])],
+              {"headhunter": 1, "goblin": 1}, {"headhunter": 1}, seed=0)
+    king = w.defenders[0]
+    hh = put(w, "headhunter", king.x + 2.0, king.y)
+    hh.foe = king
+    w._strike(hh, king)
+    return (king.stats.hp - king.hp) / hh.stats.damage_per_hit
+
+
+@scenario
+def overgrown_damage(target):
+    """Damage a level 5 lightning spell does to a level 13 `target` inside an overgrowth spell."""
+    w = make([Placement(target, 20, 20, 13)], {"overgrowth_spell": 1, "lightning_spell": 1},
+             {"lightning_spell": 5}, th=12)
+    b = first(w, target)
+    w.deploy("overgrowth_spell", b.cx, b.cy)
+    w.deploy("lightning_spell", b.cx, b.cy)
+    return b.stats.hp - b.hp
+
+
+@scenario
+def siege_wall_factor():
+    """A wall wrecker's damage to a wall piece over its damage per hit."""
+    w = World([Placement("town_hall", 20, 30, 12), Placement("wall", 22, 25, 13)],
+              {"wall_wrecker": 1, "goblin": 1}, {"wall_wrecker": 1}, seed=0)
+    wall = first(w, "wall")
+    ww = put(w, "wall_wrecker", 22.0, 20.0, frozen=False)      # the town hall is straight ahead, the wall between
+    for _ in range(100):
+        w.step()
+        if wall.hp < wall.stats.hp:
+            break
+    return (wall.stats.hp - wall.hp) / ww.stats.damage_per_hit
+
+
+@scenario
+def siege_spring_damage(level=7):
+    """Damage a spring trap does to a wall wrecker standing on it (and whether it stays)."""
+    w = make([Placement("spring_trap", 20, 20, level)], {"wall_wrecker": 1}, {"wall_wrecker": 1}, th=12)
+    ww = put(w, "wall_wrecker", 20.5, 20.5)
+    w.run(2.0)
+    return ww.stats.hp - ww.hp if not ww.ejected else -1.0
+
+
 def _params():
     out = []
     for fact in FACTS:
@@ -813,7 +909,7 @@ def test_the_facts_file_is_well_formed():
     assert len(ids) == len(set(ids)) and len(ids) >= 40
     for f in FACTS:
         assert set(f) <= {"id", "th", "claim", "source", "scenario", "args", "expect", "tolerance", "status", "note"}
-        assert f["scenario"] in SCENARIOS and f["claim"] and f["source"] and 1 <= f["th"] <= 11
+        assert f["scenario"] in SCENARIOS and f["claim"] and f["source"] and 1 <= f["th"] <= 12
         assert f.get("status", "check") in ("check", "info")
         assert f.get("status", "check") == "check" or f.get("note"), "an informational fact says why"
     assert {f["th"] for f in FACTS} >= set(range(1, 8))
