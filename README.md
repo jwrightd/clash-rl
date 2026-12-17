@@ -155,9 +155,26 @@ current environment. Evaluated on 100 bases never seen in training.
   than random. That is why the solver works per base.
 - **Argmax is worse than sampling.** The greedy policy learned a sensible troop
   order but drops everything on one cell, which splash punishes.
-- A longer experiment (`scripts/generalization.py`: 1, 10, 100, 1000 or unlimited
-  training bases) is running; so far the gap between training bases and unseen
-  bases closes by 1000 bases, with both barely above random.
+- **More training bases close the gap, but toward random play.** A longer
+  experiment (`scripts/generalization.py`, same first rule set, 1M steps per run,
+  3 seeds each) trained on 1, 10, 100, 1000 or unlimited distinct bases and
+  scored each agent on bases it never saw:
+
+  | training bases | stars on its training bases | stars on unseen bases | destruction, unseen |
+  |---|---|---|---|
+  | 1 | 1.80 | 0.93 | 61.3% |
+  | 10 | 1.54 | 1.05 | 68.1% |
+  | 100 | 1.20 | 1.08 | 69.4% |
+  | 1000 | 1.11 | 1.08 | 68.9% |
+  | unlimited | — | 1.06 | 68.6% |
+  | random agent | — | 1.01 | 65.6% |
+
+  ![generalization](results/generalization.png)
+
+  With one base the agent memorizes it and does worse than random elsewhere.
+  By 100 bases the gap is nearly gone, but only because training performance
+  falls to the unseen level, a little above random. At this budget a general
+  attacker does not emerge; that backs the per-base solver.
 
 ## RL learning path
 
