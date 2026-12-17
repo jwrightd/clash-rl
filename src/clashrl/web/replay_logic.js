@@ -7,14 +7,16 @@
 // prepares the same way, with those tables empty.
 
 const TRAP_ARMED = 0, TRAP_TRIGGERED = 1, TRAP_SPENT = 2;
-const DEATH_EJECTED = 1, DEATH_EXPLODED = 2;
+const DEATH_EJECTED = 1, DEATH_EXPLODED = 2, DEATH_VANISHED = 4;
 const FLAG_FLYING = 1, FLAG_BOOSTED = 2, FLAG_SUMMONED = 4;
 // Town hall 8-9 states on a unit row (see clashrl/replay.py).
 const FLAG_HASTED = 8, FLAG_FROZEN = 16, FLAG_POISONED = 32, FLAG_HIDDEN = 64, FLAG_SLOWED = 128, FLAG_TANTRUM = 256;
+// Town hall 10: a miner underground, a clone spell's copy.
+const FLAG_UNDER = 512, FLAG_CLONE = 1024;
 // What a unit that was not dropped from the army comes out of, for replays
 // whose "summons" do not say ("by"); the troop table's own links come first.
 const SUMMONED_BY = { golemite: "golem", lava_pup: "lava_hound", skeleton: "witch", spell_skeleton: "skeleton_spell",
-  henchman: "minion_prince", trap_skeleton: "skeleton_trap" };
+  henchman: "minion_prince", trap_skeleton: "skeleton_trap", bat: "bat_spell" };
 const HEAL_MOVING = 0, HEAL_ON = 1, HEAL_PULSE = 2;
 const HIT_DEFENDER = 0, HIT_TROOP = 1;
 // A stun shorter than this many frames would be invisible while playing.
@@ -338,6 +340,21 @@ function prepareReplay(r) {
     r._blasts.push({ id: b.id, frame: destroyedAt[b.id] + Math.max(1, Math.round((b.death_delay || 0) / tick)),
       x: b.x + b.size / 2, y: b.y + b.size / 2, radius: b.death_radius });
 
+  // ---- town hall 10: inferno beams, miners going under and coming up.
+  r._hasBeams = frames.some((f) => f.ib);
+  const burrows = [], under = new Map();
+  frames.forEach((f, i) => {
+    for (const t of f.tr) {
+      if (t.length <= 7) continue;
+      const now = (t[7] & FLAG_UNDER) !== 0, was = under.get(t[0]);
+      if (was !== undefined && was !== now) burrows.push({ frame: i, id: t[0], x: t[2], y: t[3], down: now });
+      else if (was === undefined && now) burrows.push({ frame: i, id: t[0], x: t[2], y: t[3], down: true });
+      under.set(t[0], now);
+    }
+  });
+  r._burrows = burrows;
+  r._burrowAt = bucket(burrows, (e) => e.frame, nF);
+
   r._prep = true;
   return r;
 }
@@ -374,6 +391,26 @@ function frozenAt(r, f, b) {
     if (dx * dx + dy * dy <= s.radius * s.radius) return true;
   }
   return false;
+}
+
+// The row of troop `id` in frame f (null if it is not on the field). Rows are
+// in order of id, so this is a binary search (with a plain search to fall back on).
+function rowAt(r, f, id) {
+  const rows = r.frames[f] ? r.frames[f].tr : null;
+  if (!rows || !rows.length) return null;
+  let lo = 0, hi = rows.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1, v = rows[mid][0];
+    if (v === id) return rows[mid];
+    if (v < id) lo = mid + 1; else hi = mid - 1;
+  }
+  return rows.find((t) => t[0] === id) || null;
+}
+// The inferno beams at frame f, by tower id: {heat, ids: [troop ids]}.
+function beamsAt(r, f) {
+  const out = new Map();
+  for (const [id, heat, ...ids] of (r.frames[f] && r.frames[f].ib) || []) out.set(id, { heat, ids });
+  return out;
 }
 
 // Sparse per-frame index: out[frame] = [items].
@@ -474,8 +511,8 @@ function defendersAt(r, f) {
 if (typeof module !== "undefined" && module.exports) {
   module.exports = { prepareReplay, unpackReplay, typeName, troopInfo, isFlying, isBoosted, isSummoned, isSpell, hpAt,
     trapStateAt, trapPosAt, stunnedAt, hiddenAt, lastingAt, trapEventAt, armyAt, defendersAt, shotProgress, shotOrigin,
-    troopFlag, defenderFlag, summonerOf, jumpedAt, frozenAt, sinceHit,
-    TRAP_ARMED, TRAP_TRIGGERED, TRAP_SPENT, DEATH_EJECTED, DEATH_EXPLODED, FLAG_FLYING, FLAG_BOOSTED, FLAG_SUMMONED,
-    FLAG_HASTED, FLAG_FROZEN, FLAG_POISONED, FLAG_HIDDEN, FLAG_SLOWED, FLAG_TANTRUM,
+    troopFlag, defenderFlag, summonerOf, jumpedAt, frozenAt, sinceHit, rowAt, beamsAt,
+    TRAP_ARMED, TRAP_TRIGGERED, TRAP_SPENT, DEATH_EJECTED, DEATH_EXPLODED, DEATH_VANISHED, FLAG_FLYING, FLAG_BOOSTED,
+    FLAG_SUMMONED, FLAG_HASTED, FLAG_FROZEN, FLAG_POISONED, FLAG_HIDDEN, FLAG_SLOWED, FLAG_TANTRUM, FLAG_UNDER, FLAG_CLONE,
     HEAL_MOVING, HEAL_ON, HEAL_PULSE, HIT_DEFENDER, HIT_TROOP };
 }

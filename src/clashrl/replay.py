@@ -15,9 +15,12 @@ replays of a sim without that feature, still load):
                                       "hero", "heal", "heal_radius", "jumps",   from "hero" on optional:
                                       "splits_into",     what it breaks into when it falls (golem)
                                       "summons",         what it raises as it goes (witch)
-                                      "tantrum"}},       a baby dragon's radius: alone in it, it rages
+                                      "tantrum",         a baby dragon's radius: alone in it, it rages
+                                      "bounce",          tiles a bowler's boulder rolls on past what it hits
+                                      "burrows"}},       a miner: it goes underground between targets
                 "spell_info": {name: {"radius", "housing", "stun", "damage",     optional
-                                      "effect", "duration", "interval"}},
+                                      "effect", "duration", "interval",
+                                      "summons"}},       what it calls (a bat spell: "bat")
                 "buildings": [{"id", "name", "category", "x", "y", "size",
                                "level", "range", "min_range", "splash",
                                "air", "ground",
@@ -29,7 +32,11 @@ replays of a sim without that feature, still load):
                                                         far it can turn in all and how wide one
                                                         gust is (degrees), how far it pushes
                                "garrison": [[troop, level]]   defending troops inside at the start
-                               "mode"                   an X-Bow's mode ("ground", "ground_and_air")
+                               "mode"                   an X-Bow's mode ("ground", "ground_and_air"),
+                                                        an inferno tower's ("single", "multi")
+                               "ramp_times"             a single-mode inferno: seconds on one target
+                                                        until its damage steps up, twice
+                               "max_targets"            a multi-mode inferno: beams at once
                                "death_radius", "death_delay"   a bomb tower: it blows up this far
                                                         around, this many seconds after it falls
                                "slots"                  a hero hall: heroes it holds
@@ -55,10 +62,11 @@ replays of a sim without that feature, still load):
                   "by", "from"}],                    were not dropped from the army (ids id ..
                                                      id + n - 1): a hero's ability brought them,
                                                      a witch raised them, a golem or lava hound
-                                                     broke into them, a skeleton spell called
-                                                     them. "by" names that (a hero, troop or
-                                                     spell), "from" is its unit id (-1: a spell
-                                                     or not known); both optional
+                                                     broke into them, a skeleton or bat spell
+                                                     called them, a clone spell copied them.
+                                                     "by" names that (a hero, troop or spell),
+                                                     "from" is its unit id (-1: a spell or not
+                                                     known); both optional
      "defenders": [{"frame", "t", "troop", "level", "id", "x", "y", "home",     optional: the base's
                     "hero", "by", "from"}],          own units, when each came out (home =
                                                      building id of its castle or hero hall;
@@ -71,7 +79,9 @@ replays of a sim without that feature, still load):
                                                          4 = not from the army (see "summons"),
                                                          8 = hasted, 16 = frozen, 32 = poisoned,
                                                          64 = invisible, 128 = slowed by a dark
-                                                         orb, 256 = in a tantrum (baby dragon)
+                                                         orb, 256 = in a tantrum (baby dragon),
+                                                         512 = underground (a miner; not also 64),
+                                                         1024 = a clone (it vanishes in time)
                  "sh": [[defense id, troop id]]          who each defense aims at
                  "fd": [[defense id, troop id, x, y]]    defense shots this tick
                  "ft": [[troop id, building id, x, y, exploded]]  troop hits this tick
@@ -83,7 +93,9 @@ replays of a sim without that feature, still load):
                                                          air bomb flies to its target)
                  "dd": [[troop id, x, y, flags]]         troops that died this tick;
                                                          flags: 1 = thrown out by a
-                                                         spring trap, 2 = blew itself up
+                                                         spring trap, 2 = blew itself up,
+                                                         4 = a clone whose time ran out
+                                                         (it vanished: no death)
                  "bs": [[building id, seconds]]          defenses that are stunned
                  "pj": [[id, x, y, target x, target y, kind, splash, start x, start y]]
                                                          shots in flight (kind = name of
@@ -105,6 +117,11 @@ replays of a sim without that feature, still load):
                  "rv": [building id]                     hidden buildings that showed themselves
                  "bc": [building id]                     defenses a dark orb slowed
                  "ob": [[x, y, dx, dy]]                  dark orbs in flight, and where they go
+                 "ib": [[inferno id, heat, troop id, ...]]   inferno towers with a beam on: heat
+                                                         0 = winding up (no beam yet), 1..3 =
+                                                         the damage step of a single beam (a
+                                                         multi-mode tower's beams are 1), then
+                                                         every troop a beam is on (single: one)
                 }]}
 
 A trap is hidden until something sets it off, so the viewer only shows the
@@ -152,7 +169,8 @@ _FLYING_FLAGS = ("flying", "is_flying", "is_air", "air", "flies")
 # Unit row flags ("tr", "df") and death flags ("dd").
 FLAG_FLYING, FLAG_BOOSTED, FLAG_SUMMONED = 1, 2, 4
 FLAG_HASTED, FLAG_FROZEN, FLAG_POISONED, FLAG_HIDDEN, FLAG_SLOWED, FLAG_TANTRUM = 8, 16, 32, 64, 128, 256
-DEATH_EJECTED, DEATH_EXPLODED = 1, 2
+FLAG_UNDER, FLAG_CLONE = 512, 1024
+DEATH_EJECTED, DEATH_EXPLODED, DEATH_VANISHED = 1, 2, 4
 # Trap states as stored in "tp".
 TRAP_ARMED, TRAP_TRIGGERED, TRAP_SPENT = 0, 1, 2
 _TRAP_STATES = {"armed": TRAP_ARMED, "triggered": TRAP_TRIGGERED, "spent": TRAP_SPENT}
@@ -220,10 +238,15 @@ def _unit_flags(t, tick: int | None = None) -> int:
         flags |= FLAG_POISONED
     if _num(t, "chill") > 0.0:
         flags |= FLAG_SLOWED
+    if _num(t, "clone_until") > 0:
+        flags |= FLAG_CLONE
+    under = bool(getattr(t, "under", False))
+    if under:
+        flags |= FLAG_UNDER          # out of reach the way an invisible unit is, but not invisible
     if tick is not None:
         if _num(t, "frozen") > tick:
             flags |= FLAG_FROZEN
-        if _num(t, "cloak") > tick:
+        if _num(t, "cloak") > tick and not under:
             flags |= FLAG_HIDDEN
     return flags
 
@@ -255,10 +278,43 @@ def _orbs(w) -> list:
 
 
 def _hit_now(unit, w) -> bool:
-    """Did this unit land a hit (or a healing pulse) on this tick? The sim puts
-    the cooldown back to exactly attack_speed on the tick something attacks."""
+    """Did this unit land a hit (or a healing pulse) on this tick? The sim
+    keeps the tick of a unit's last hit; without that, the cooldown is back
+    at exactly attack_speed on the tick something attacks."""
+    if w.time <= 0:
+        return False
+    hit = getattr(unit, "hit_tick", None)
+    tick = getattr(w, "_tick", None)
+    if isinstance(hit, int) and isinstance(tick, int) and not isinstance(hit, bool):
+        return hit == tick - 1
     speed = _num(unit.stats, "attack_speed")
-    return speed > 0 and getattr(unit, "cooldown", None) == speed and w.time > 0
+    return speed > 0 and getattr(unit, "cooldown", None) == speed
+
+
+def _inferno_heat(b, w) -> int:
+    """The beam of an inferno tower this tick: 0 winding up (or not hitting
+    yet), else the damage step of a single beam (1..3; a multi-mode beam is 1)."""
+    if _num(b, "windup") > 0:
+        return 0
+    st = b.stats
+    if getattr(st, "multi", False):
+        return 1
+    start = _num(b, "ramp_at", -1.0)
+    if start < 0:
+        return 0
+    times = tuple(getattr(st, "ramp_times", ()) or ())
+    on = _num(w, "time") - _tick_seconds() - start + 1e-6
+    return 1 + sum(1 for t in times[:2] if on >= float(t))
+
+
+@functools.cache
+def _tick_seconds() -> float:
+    try:
+        from . import world as world_module
+
+        return float(world_module.TICK)
+    except Exception:
+        return 0.1
 
 
 def _trap_state(trap) -> int:
@@ -297,6 +353,9 @@ def _spell_info(name: str, level: int = 1) -> dict | None:
     effect = getattr(sp, "effect", None)
     if isinstance(effect, str) and effect:
         info["effect"] = effect
+    summons = getattr(sp, "summons", "")
+    if isinstance(summons, str) and summons:
+        info["summons"] = summons
     if _num(sp, "duration") > 0:
         info["duration"] = round(_num(sp, "duration"), 2)
         info["interval"] = round(_num(sp, "pulse_interval"), 3)
@@ -359,6 +418,12 @@ def _static(w, troop_types: list[str] | None = None, troop_info: dict | None = N
         mode = getattr(st, "mode", "")
         if isinstance(mode, str) and mode:
             row["mode"] = mode
+        if getattr(st, "ramp", False):
+            times = [float(t) for t in (getattr(st, "ramp_times", ()) or ())]
+            if times:
+                row["ramp_times"] = times
+        if getattr(st, "multi", False) and _num(st, "max_targets") > 0:
+            row["max_targets"] = int(_num(st, "max_targets"))
         if _num(st, "death_damage") > 0 and _num(st, "death_radius") > 0:
             row.update(death_radius=_num(st, "death_radius"), death_delay=_num(st, "death_delay"))
         if _num(st, "slots") > 0:
@@ -467,6 +532,7 @@ class Recorder:
         self._dead: set[int] = set()
         self._dead_defenders: set[int] = set()
         self._trap: dict[int, tuple] = {}
+        self._cooldown: dict[int, float] = {}   # defense id -> its cooldown at the last frame
         # Taken now: by the end of the attack the castles are empty and the
         # hidden buildings have shown themselves.
         self._initial = _initial(w)
@@ -503,6 +569,10 @@ class Recorder:
                     info[key] = value
             if _num(st, "tantrum_radius") > 0:
                 info["tantrum"] = _num(st, "tantrum_radius")
+            if _num(st, "bounce") > 0:
+                info["bounce"] = _num(st, "bounce")
+            if getattr(st, "burrows", False):
+                info["burrows"] = True
             self.troop_info[name] = info
         return self.troop_types.index(name)
 
@@ -540,6 +610,16 @@ class Recorder:
         except Exception:
             return "", -1
 
+    @staticmethod
+    def _clone_source(w, u) -> tuple[str, int]:
+        """The clone spell that copied unit `u`: the latest one cast over it."""
+        for sp in reversed(getattr(w, "spells_cast", None) or ()):
+            info = _spell_info(str(getattr(sp, "name", "")), int(_num(sp, "level", 1))) or {}
+            r = _num(sp, "radius") + 1.0
+            if info.get("effect") == "clone" and (_num(sp, "x") - u.x) ** 2 + (_num(sp, "y") - u.y) ** 2 <= r * r:
+                return str(sp.name), -1
+        return "clone_spell", -1
+
     def _new_troops(self, w) -> None:
         """Troops that appeared since the last frame: dropped by the attacker
         (deploy events), or not from the army at all (summons: brought in by
@@ -556,11 +636,12 @@ class Recorder:
             self._type_index(t)
             when = round(_num(t, "deployed_at", w.time), 1)
             summoned = bool(getattr(t, "summoned", False))
-            if not summoned and army is not None and t.stats.name not in army:
-                summoned = True                  # it came out of another unit
+            clone = _num(t, "clone_until") > 0
+            if not summoned and (clone or (army is not None and t.stats.name not in army)):
+                summoned = True                  # it came out of another unit, or a clone spell copied it
                 self._spawned.add(t.id)
             if summoned:
-                by, src = self._source(w, t, w.troops, self._dead, heroes)
+                by, src = self._clone_source(w, t) if clone else self._source(w, t, w.troops, self._dead, heroes)
                 last = self.summons[-1] if self.summons else None
                 if (last and last["frame"] == frame and last["troop"] == t.stats.name and last["id"] + last["n"] == t.id
                         and last.get("by", "") == by and last.get("from", -1) == src):
@@ -712,6 +793,26 @@ class Recorder:
                 died.append([int(d.id), _r2(d.x), _r2(d.y)])
         return rows, died, hits
 
+    def _fired(self, b, w) -> bool:
+        """Did defense b fire on this tick? Its cooldown only counts down
+        between shots and goes back up on the tick it fires (to attack_speed,
+        or a little less when the period is not a whole number of ticks and
+        the sim carries the fraction over: an X-Bow, an inferno tower, a
+        slowed defense), so a rise since the last frame marks a shot. With
+        no last frame to go by, the cooldown is exactly attack_speed then."""
+        cd = getattr(b, "cooldown", None)
+        try:
+            cd = float(cd)
+        except (TypeError, ValueError):
+            return False
+        before = self._cooldown.get(b.id)
+        self._cooldown[b.id] = cd
+        if w.time <= 0:
+            return False
+        if before is None:
+            return cd == _num(b.stats, "attack_speed") and cd > 0
+        return cd > before + 1e-9
+
     def __call__(self, w) -> None:
         self._new_troops(w)
         self._new_spells(w)
@@ -772,6 +873,10 @@ class Recorder:
                 self._dead.add(t.id)
                 self._type_index(t)
                 flags = DEATH_EJECTED if getattr(t, "ejected", False) else 0
+                if 0 < _num(t, "clone_until") <= tick:
+                    # A clone whose time ran out: the sim takes it away at the end of
+                    # the tick its time is up, with nothing to show for it.
+                    flags |= DEATH_VANISHED
                 deaths.append([t.id, _r2(t.x), _r2(t.y), flags])
 
         shots = []
@@ -781,20 +886,26 @@ class Recorder:
         # Dead units stop updating, so their cooldown freezes: only live ones
         # count, plus a suicide troop exactly once, on the tick it explodes.
         fired = []
+        beams = []
         for b in w.buildings:
             st = b.stats
             tgt = getattr(b, "target", None)
             if not (getattr(st, "is_defense", False) and _alive(b)):
                 continue
+            shot = _num(st, "attack_speed") > 0 and self._fired(b, w)
             if tgt is None or _is_building(tgt) or not hasattr(tgt, "x"):
                 continue
             if _alive(tgt):
                 shots.append([b.id, tgt.id])
             if _num(st, "push") > 0:
                 continue          # an air sweeper blows: its gusts are in "gu"
-            speed = _num(st, "attack_speed")
+            if getattr(b, "beam", False) or getattr(st, "ramp", False) or getattr(st, "multi", False):
+                # An inferno tower: a beam, not shots. Single mode: its target; multi: every one.
+                on = [u for u in (getattr(b, "beams", None) or (tgt,)) if _alive(u) and hasattr(u, "id")]
+                if on:
+                    beams.append([int(b.id), _inferno_heat(b, w), *(int(u.id) for u in on)])
             # The shot that kills its target still counts as fired.
-            if speed > 0 and getattr(b, "cooldown", None) == speed and w.time > 0:
+            if shot:
                 fired.append([b.id, tgt.id, _r2(tgt.x), _r2(tgt.y)])
         hits = []
         unit_hits = []
@@ -834,7 +945,7 @@ class Recorder:
         for key, rows in (("tp", self._trap_changes(w)), ("dd", deaths), ("bs", stunned),
                           ("pj", self._projectiles(w)), ("df", defenders), ("dk", defenders_died),
                           ("tf", foes), ("uh", unit_hits + defender_hits), ("hl", healing),
-                          ("gu", blown), ("rv", revealed), ("bc", chilled), ("ob", _orbs(w))):
+                          ("gu", blown), ("rv", revealed), ("bc", chilled), ("ob", _orbs(w)), ("ib", beams)):
             if rows:
                 frame[key] = rows
         self.frames.append(frame)
