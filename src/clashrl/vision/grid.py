@@ -21,6 +21,15 @@ base). It works from the tile grid itself, in four steps:
    size. One visible end per axis is enough for the offset.
 4. The corners are tiles (0,0), (44,0), (44,44), (0,44) under that grid.
 
+Zoomed-out pictures (the Town Hall 6 and 7 screenshots show the whole field)
+hold small sprites and a lot of straight scenery edges (paths, tree lines),
+and steps 1-2 can lock on to a multiple or a fraction of the tile there. So
+the whole field is also fitted directly as a bright diamond (`_whole_field`:
+tile size and position that give the largest brightness step across all
+four field edges at once). When that fit is clean and disagrees with steps
+1-2 on the tile size, its size and phase are used, with the whole-tile
+offset still read by step 3 nearby.
+
 What this assumes about a screenshot (all true for the game's village and
 war-base views, and for the synthetic renderer):
 
@@ -63,6 +72,8 @@ class GridEstimate:
 
     @property
     def confident(self) -> bool:
+        if self.info.get("whole_field", {}).get("trusted"):
+            return True                       # the whole field's outline was found and fits
         return self.periodicity > 0.03 and self.sharpness > 0.05 and all(self.anchored)
 
 
@@ -246,7 +257,8 @@ def _edge_steps(med: np.ndarray, valid: np.ndarray) -> tuple[np.ndarray, np.ndar
     return up, down
 
 
-def _field_span(lo: int, med: np.ndarray, valid: np.ndarray) -> tuple[int, float, str]:
+def _field_span(lo: int, med: np.ndarray, valid: np.ndarray, near: int | None = None,
+                reach: int = 2) -> tuple[int, float, str]:
     """Strip index of tile 0 along one axis, from the field's edges.
 
     The field starts at the line where the strips turn bright and ends,
@@ -254,11 +266,14 @@ def _field_span(lo: int, med: np.ndarray, valid: np.ndarray) -> tuple[int, float
     candidate position is scored by the two steps together; when one end is
     outside the picture only the visible end counts, at half weight, so a
     matching pair always beats a single stronger step (such as the tree line
-    further out). Returns (strip index, score, ends seen)."""
+    further out). With `near`, only tile-0 positions within `reach` strips
+    of it are considered. Returns (strip index, score, ends seen)."""
     up, down = _edge_steps(med, valid)
     n = len(med)
     best = (0.0, 0, "none")
     for i in range(-N + 1, n):
+        if near is not None and abs(i + lo - near) > reach:
+            continue
         low = up[i] if 0 < i < n else 0.0
         high = down[i + N] if 0 < i + N < n else 0.0
         both = low >= MIN_EDGE_STEP and high >= MIN_EDGE_STEP
@@ -266,6 +281,112 @@ def _field_span(lo: int, med: np.ndarray, valid: np.ndarray) -> tuple[int, float
         if total > best[0]:
             best = (total, i, "both" if both else ("low" if low > high else "high"))
     return best[1] + lo, float(best[0]), best[2]
+
+
+# ------------------------------------------- whole field in view (zoomed out)
+
+FIELD_BAND = 2           # tiles on each side of a field edge whose brightness is compared
+FIELD_CONTRAST = 17.0    # mean brightness step (0..255) every field edge must show to trust the fit
+FIELD_EVEN = 0.8         # ... and the weakest edge must reach this share of the mean
+FIELD_AGREE = 0.03       # relative tile size within which the edge-based estimate is kept anyway
+FIELD_PATTERN = 0.5      # ... and beyond it, how well a clear tile pattern must line up at the outline's size
+FIELD_PATTERN_CLEAR = 0.2   # fold strength (see `_fold`) from which the tile pattern counts as clear
+
+
+def _diamond_fit(lum: np.ndarray, xx: np.ndarray, yy: np.ndarray, a: float, aspect: float,
+                 sub: int, step: int, near: tuple[float, float] | None = None,
+                 phase: tuple[float, float] = (0.0, 0.0)) -> tuple[float, float, float, float]:
+    """The 44 x 44 field as a bright diamond, at half tile width `a` (work
+    pixels): over all field positions (in steps of 1/`sub` tile), the mean
+    brightness step across the four field edges (`lum` sampled every `step`
+    pixels) (a band of `FIELD_BAND`
+    tiles inside against one outside). Only positions where every edge is
+    mostly in the picture count. Returns (mean step, weakest step, u, v):
+    the field's tile (0, 0) lies at (u, v) in the picture's own tile
+    coordinates, u = (x / a + y / b) / 2 and v = (-x / a + y / b) / 2.
+    `near` (u, v) limits the search to field positions within a tile of it;
+    `phase` (u, v) moves the positions tried off whole multiples of 1/sub."""
+    b = a * aspect
+    iu = np.floor(((xx / a + yy / b) / 2 - phase[0]) * sub).astype(np.int64)
+    iv = np.floor(((-xx / a + yy / b) / 2 - phase[1]) * sub).astype(np.int64)
+    u0, v0 = int(iu.min()), int(iv.min())
+    iu -= u0
+    iv -= v0
+    nu, nv = int(iu.max()) + 1, int(iv.max()) + 1
+    size, band = N * sub, FIELD_BAND * sub
+    pad = band + size
+    shape = (nu + 2 * pad, nv + 2 * pad)
+    idx = (iu + pad) * shape[1] + (iv + pad)
+    s = np.bincount(idx, weights=lum, minlength=shape[0] * shape[1]).reshape(shape)
+    c = np.bincount(idx, minlength=shape[0] * shape[1]).reshape(shape).astype(np.float64)
+    integral_s = np.zeros((shape[0] + 1, shape[1] + 1))
+    integral_c = np.zeros_like(integral_s)
+    integral_s[1:, 1:] = s.cumsum(0).cumsum(1)
+    integral_c[1:, 1:] = c.cumsum(0).cumsum(1)
+    # field origins (in padded cells) that keep every band inside the padded array
+    lo_u, hi_u, lo_v, hi_v = band, shape[0] - size - band + 1, band, shape[1] - size - band + 1
+    if near is not None:
+        cu = int(round((near[0] - phase[0]) * sub)) - u0 + pad
+        cv = int(round((near[1] - phase[1]) * sub)) - v0 + pad
+        lo_u, hi_u = max(lo_u, cu - sub), min(hi_u, cu + sub + 1)
+        lo_v, hi_v = max(lo_v, cv - sub), min(hi_v, cv + sub + 1)
+        if lo_u >= hi_u or lo_v >= hi_v:
+            return -1.0, -1.0, 0.0, 0.0
+    ou, ov = np.meshgrid(np.arange(lo_u, hi_u), np.arange(lo_v, hi_v), indexing="ij")
+    need = 0.4 * band * size * (2 * a * b / step ** 2) / sub ** 2     # samples a band holds when wholly in view
+
+    def mean(r0, r1, c0, c1):
+        total = integral_s[r1, c1] - integral_s[r0, c1] - integral_s[r1, c0] + integral_s[r0, c0]
+        count = integral_c[r1, c1] - integral_c[r0, c1] - integral_c[r1, c0] + integral_c[r0, c0]
+        return total / np.maximum(count, 1.0), count >= need
+
+    steps = []
+    for inner, outer in (((ou, ou + band), (ou - band, ou)), ((ou + size - band, ou + size), (ou + size, ou + size + band))):
+        mi, ki = mean(inner[0], inner[1], ov, ov + size)
+        mo, ko = mean(outer[0], outer[1], ov, ov + size)
+        steps.append(np.where(ki & ko, mi - mo, np.nan))
+    for inner, outer in (((ov, ov + band), (ov - band, ov)), ((ov + size - band, ov + size), (ov + size, ov + size + band))):
+        mi, ki = mean(ou, ou + size, inner[0], inner[1])
+        mo, ko = mean(ou, ou + size, outer[0], outer[1])
+        steps.append(np.where(ki & ko, mi - mo, np.nan))
+    steps = np.stack(steps)
+    total = steps.mean(axis=0)
+    if not np.isfinite(total).any():
+        return -1.0, -1.0, 0.0, 0.0
+    k = np.unravel_index(int(np.nanargmax(total)), total.shape)
+    return (float(total[k]), float(steps[(slice(None),) + k].min()),
+            (ou[k] - pad + u0) / sub + phase[0], (ov[k] - pad + v0) / sub + phase[1])
+
+
+def _samples(rgb: np.ndarray, step: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Brightness, x and y of every `step`-th pixel in both directions."""
+    hh, ww = rgb.shape[:2]
+    yy, xx = np.mgrid[0:hh:step, 0:ww:step]
+    return (rgb[::step, ::step].mean(axis=2).ravel().astype(np.float64),
+            xx.ravel().astype(np.float64), yy.ravel().astype(np.float64))
+
+
+def _whole_field(rgb: np.ndarray, aspect: float) -> tuple[float, float, float, float, float]:
+    """Tile size and position from the field's outline, for pictures that
+    show the whole 44 x 44 field (zoomed out). Coarse scan of the tile size
+    at half-tile positions, then the best few again in finer steps.
+    Returns (half tile width a, field origin u, v in tiles, mean edge step,
+    weakest edge step), all in work pixels / tiles."""
+    ww = rgb.shape[1]
+    samples = [_samples(rgb, 5) + (5,), _samples(rgb, 2) + (2,)]
+    coarse = []
+    for tw in np.exp(np.arange(np.log(ww / 75), np.log(ww / 34), 0.012)):
+        fit = _diamond_fit(*samples[0][:3], tw / 2, aspect, 2, samples[0][3])
+        coarse.append((fit[0] + fit[1], tw, fit[2:]))     # every edge should show: mean plus weakest step
+    coarse.sort(key=lambda t: -t[0])
+    best = None
+    for _, tw, near in coarse[:3]:
+        for t in tw * np.exp(np.arange(-0.012, 0.0121, 0.004)):
+            fit = _diamond_fit(*samples[1][:3], t / 2, aspect, 4, samples[1][3], near)
+            if best is None or fit[0] + fit[1] > best[0][0] + best[0][1]:
+                best = (fit, t)
+    (score, weakest, u, v), tw = best
+    return tw / 2, u, v, score, weakest
 
 
 # --------------------------------------------------------------- top level
@@ -311,8 +432,38 @@ def detect_grid(image: Image.Image, aspect: float = 0.75) -> GridEstimate:
         if best is None or fit > best[0]:
             best = (fit, factor, cand, cx, cy, fx, fy)
     _, factor, (a, zx, zy), cx, cy, (ox, score_x, how_x), (oy, score_y, how_y) = best
-    b = a * aspect
     info["rescaled"] = factor
+
+    # A zoomed-out picture shows the whole field: its outline then fixes the
+    # tile size and position better than the tile pattern (sprites are small
+    # and the scenery around the field is full of straight edges). Where the
+    # two agree on the size, the pattern's finer phase is kept and only the
+    # whole-tile offset is taken from the outline.
+    wa, wu, wv, wscore, weakest = _whole_field(rgb, aspect)
+    whole = wscore >= FIELD_CONTRAST and weakest >= FIELD_EVEN * wscore
+    info["whole_field"] = {"tile_w": 2 * wa / sc, "step": wscore, "weakest": weakest, "used": False}
+    if whole and abs(wa / a - 1.0) > FIELD_AGREE:
+        # a bright diamond is not enough on its own (a zoomed-in picture can
+        # hold one): where the tile pattern is clear at another size, it must
+        # line up at the outline's size about as well
+        own = min(abs(zx), abs(zy))
+        _, ux_, uy_ = _refine_scale(edges, wa, aspect, span=0.01)
+        info["whole_field"]["pattern"] = (float(min(abs(ux_), abs(uy_))), float(own))
+        whole = own < FIELD_PATTERN_CLEAR or min(abs(ux_), abs(uy_)) >= FIELD_PATTERN * own
+    info["whole_field"]["trusted"] = whole
+    if whole and abs(wa / a - 1.0) > FIELD_AGREE:
+        # The outline's size and phase; the whole-tile offset as the strips
+        # read it at that size (their convention for where tile 0 starts is
+        # the one the labels use: in the war scenery the brightest sand runs
+        # a tile beyond it), searched within two tiles of the outline.
+        a, cx, cy = wa, wu % 1.0, wv % 1.0
+        zx = zy = complex(1.0)
+        sx = _strip_medians(sub, (xx / a + yy / (a * aspect)) / 2 - cx)
+        sy = _strip_medians(sub, (-xx / a + yy / (a * aspect)) / 2 - cy)
+        ox, score_x, how_x = _field_span(*sx, near=int(round(wu - cx)))
+        oy, score_y, how_y = _field_span(*sy, near=int(round(wv - cy)))
+        info["whole_field"]["used"] = True
+    b = a * aspect
 
     # Tile (x, y) -> work pixel: p = origin + x*(a, b) + y*(-a, b).
     ux, uy = ox + cx, oy + cy
