@@ -153,6 +153,7 @@ archer_tower = { speed = 18.0, homing = true }
 air_defense = { speed = 8.0, homing = true }
 mortar = { speed = 5.0, homing = false }
 wizard_tower = { speed = 5.0, homing = false }
+bomb_tower = { speed = 8.0, homing = false }
 
 [clan_castle]
 # CC-1 [unsure]: the troops inside come out when an attacking unit is within the

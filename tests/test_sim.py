@@ -2257,7 +2257,7 @@ TH7 = Placement("town_hall", 2, 2, 7)
 
 
 def test_town_hall_7_data():
-    assert stats.th_levels() == [1, 2, 3, 4, 5, 6, 7]
+    assert stats.th_levels()[:7] == [1, 2, 3, 4, 5, 6, 7]
     counts, traps = stats.building_counts(7), stats.trap_counts(7)
     assert [counts[n] for n in ("cannon", "archer_tower", "mortar", "air_defense", "wizard_tower", "air_sweeper",
                                 "hidden_tesla", "army_camp", "wall", "dark_elixir_drill", "dark_barracks")] == \
@@ -2634,10 +2634,10 @@ def test_king_defends_from_town_hall_7():
     assert World([TH7], {}).defenders == []                                   # no hero hall, no hero
     w = guard_world({"barbarian": 3, "balloon": 1})
     king = w.defenders[0]
-    assert (king.stats.name, king.stats.level, king.hp, king.stats.dps) == ("barbarian_king", 10, 2114.0, 139.0)
+    assert (king.stats.name, king.stats.level, king.hp, king.stats.dps) == ("barbarian_king", 10, 1805.0, 122.0)   # no equipment on defense
     assert (king.x, king.y) == (22.0, 22.0) and king.defender        # at the middle of his hall
     low = guard_world({}, troops=[["barbarian_king", 3]]).defenders[0]
-    assert (low.stats.level, low.hp) == (3, 1518.0 + 309.0)
+    assert (low.stats.level, low.hp) == (3, 1518.0)
     with pytest.raises(ValueError, match="not a hero"):
         guard_world({}, troops=["archer"])
 
@@ -2655,7 +2655,7 @@ def test_defending_king_fights_what_comes_within_nine_tiles():
     w.run(1.2)
     assert king.y == pytest.approx(28.2) and near.hp == 45.0         # inside his range of 1; 1.2 s to the first hit
     w.run(0.4)
-    assert not near.alive                                 # 139 x 1.2 = 166.8 a hit
+    assert not near.alive                                 # 122 x 1.2 = 146.4 a hit
     w.run(3.6)
     assert (king.x, king.y) == (22.0, 22.0) and far.alive and balloon.hp == balloon.stats.hp      # back at his hall
 
@@ -2669,10 +2669,10 @@ def test_spells_on_a_defending_king():
     assert king.damage_mult == 1.0                        # the attacker's spells boost the attacker's troops only
     w.deploy("lightning_spell", 22.0, 22.0)
     w.run(2.0)
-    assert king.hp == 2114.0 - 150.0                      # lightning hurts him (level 1: 150)
+    assert king.hp == 1805.0 - 150.0                      # lightning hurts him (level 1: 150)
     w.deploy("healing_spell", 22.0, 22.0)
     w.run(2.0)
-    assert king.hp == 2114.0 - 150.0
+    assert king.hp == 1805.0 - 150.0
 
 
 def test_attackers_turn_on_the_king_when_he_hits_one():

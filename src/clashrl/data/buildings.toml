@@ -6,6 +6,7 @@
 # size       footprint is size x size tiles
 # resource_target   goblins prefer these and deal double damage to them
 # lightning_immune  the lightning spell does no damage to these
+# quake_immune      neither does the earthquake spell (storages, SPELL-8)
 # `levels` is indexed from level 1; levels[].th is the town hall level that allows it.
 #
 # Defenses:  range / min_range (tiles, from the defense's center), attack_speed
@@ -31,6 +32,7 @@ levels = [
   { hp = 2400, th = 5 },
   { hp = 2800, th = 6 },
   { hp = 3300, th = 7 },
+  { hp = 3900, th = 8 },
 ]
 
 # Level 2: the level table says town hall 1, but a note on the Town Hall page says that
@@ -53,6 +55,8 @@ levels = [
   { hp = 660, dps = 30, th = 5 },
   { hp = 730, dps = 40, th = 6 },
   { hp = 800, dps = 48, th = 7 },
+  { hp = 880, dps = 56, th = 8 },
+  { hp = 960, dps = 64, th = 8 },
 ]
 
 [archer_tower]
@@ -73,6 +77,8 @@ levels = [
   { hp = 580, dps = 35, th = 5 },
   { hp = 630, dps = 42, th = 6 },
   { hp = 690, dps = 48, th = 7 },
+  { hp = 750, dps = 56, th = 8 },
+  { hp = 810, dps = 63, th = 8 },
 ]
 
 [mortar]
@@ -90,6 +96,7 @@ levels = [
   { hp = 500, dps = 6, th = 5 },
   { hp = 550, dps = 7, th = 6 },
   { hp = 600, dps = 9, th = 7 },
+  { hp = 650, dps = 11, th = 8 },
 ]
 
 [air_defense]
@@ -107,6 +114,7 @@ levels = [
   { hp = 900, dps = 140, th = 5 },
   { hp = 950, dps = 160, th = 6 },
   { hp = 1000, dps = 190, th = 7 },
+  { hp = 1050, dps = 230, th = 8 },
 ]
 
 [wizard_tower]
@@ -123,6 +131,8 @@ levels = [
   { hp = 650, dps = 13, th = 5 },
   { hp = 680, dps = 16, th = 6 },
   { hp = 730, dps = 20, th = 7 },
+  { hp = 840, dps = 24, th = 8 },
+  { hp = 960, dps = 32, th = 8 },
 ]
 
 # Does no damage: every `attack_speed` seconds it blows the air troops in a narrow
@@ -147,6 +157,7 @@ levels = [
   { hp = 750, push = 1.6, th = 6 },
   { hp = 800, push = 2.0, th = 6 },
   { hp = 850, push = 2.4, th = 7 },
+  { hp = 900, push = 2.8, th = 8 },
 ]
 
 # DEF-12 [likely]: hidden, and then nothing can target or damage it, until an
@@ -167,6 +178,30 @@ levels = [
   { hp = 600, dps = 34, th = 7 },
   { hp = 630, dps = 40, th = 7 },
   { hp = 660, dps = 48, th = 7 },
+  { hp = 690, dps = 55, th = 8 },
+  { hp = 730, dps = 64, th = 8 },
+  { hp = 770, dps = 75, th = 8 },
+]
+
+# DEF-14 [likely]. Town hall 8. A splash defense for ground troops, like a
+# wizard tower that cannot hit air; its bombs fly like the mortar's (see
+# mechanics.toml [projectiles]). When it is destroyed it blows up
+# `death_delay` seconds later and hurts every attacking ground unit within
+# `death_radius` tiles of its center by levels[].death_damage.
+[bomb_tower]
+category = "defense"
+size = 3
+range = 6.0
+min_range = 0.0
+attack_speed = 1.1
+splash_radius = 1.5
+hits_ground = true
+hits_air = false
+death_radius = 2.75
+death_delay = 1.0
+levels = [
+  { hp = 650, dps = 24, death_damage = 150, th = 8 },
+  { hp = 700, dps = 28, death_damage = 180, th = 8 },
 ]
 
 [wall]
@@ -180,6 +215,7 @@ levels = [
   { hp = 1200, th = 5 },
   { hp = 1800, th = 6 },
   { hp = 2400, th = 7 },
+  { hp = 3000, th = 8 },
 ]
 
 [gold_mine]
@@ -198,6 +234,7 @@ levels = [
   { hp = 720, th = 5 },
   { hp = 780, th = 5 },
   { hp = 860, th = 7 },
+  { hp = 960, th = 8 },
 ]
 
 [elixir_collector]
@@ -216,6 +253,7 @@ levels = [
   { hp = 720, th = 5 },
   { hp = 780, th = 5 },
   { hp = 860, th = 7 },
+  { hp = 960, th = 8 },
 ]
 
 [dark_elixir_drill]
@@ -233,9 +271,12 @@ category = "resource"
 size = 3
 resource_target = true
 lightning_immune = true
+quake_immune = true
 levels = [
   { hp = 2000, th = 7 },
   { hp = 2200, th = 7 },
+  { hp = 2400, th = 8 },
+  { hp = 2600, th = 8 },
 ]
 
 [dark_barracks]
@@ -244,6 +285,8 @@ size = 3
 levels = [
   { hp = 500, th = 7 },
   { hp = 550, th = 7 },
+  { hp = 600, th = 8 },
+  { hp = 650, th = 8 },
 ]
 
 [gold_storage]
@@ -251,6 +294,7 @@ category = "resource"
 size = 3
 resource_target = true
 lightning_immune = true
+quake_immune = true
 levels = [
   { hp = 150, th = 1 },
   { hp = 300, th = 2 },
@@ -270,6 +314,7 @@ category = "resource"
 size = 3
 resource_target = true
 lightning_immune = true
+quake_immune = true
 levels = [
   { hp = 150, th = 1 },
   { hp = 300, th = 2 },
@@ -299,6 +344,7 @@ levels = [
   { hp = 500, th = 5 },
   { hp = 575, th = 6 },
   { hp = 650, th = 7 },
+  { hp = 730, th = 8 },
 ]
 
 # capacity = troop housing space per camp
@@ -323,6 +369,7 @@ levels = [
   { hp = 600, th = 5 },
   { hp = 650, th = 6 },
   { hp = 700, th = 7 },
+  { hp = 750, th = 8 },
 ]
 
 # capacity = spell housing space
@@ -333,6 +380,34 @@ levels = [
   { hp = 425, capacity = 2, th = 5 },
   { hp = 470, capacity = 4, th = 6 },
   { hp = 520, capacity = 6, th = 7 },
+]
+
+# Town hall 8. capacity = spell housing it adds (it shares one pool with the
+# spell factory: 6 + 1 = 7 at town hall 8).
+[dark_spell_factory]
+category = "other"
+size = 3
+levels = [
+  { hp = 600, capacity = 1, th = 8 },
+  { hp = 660, capacity = 1, th = 8 },
+]
+
+# Town hall 8 (added with the November 16, 2026 update). In a battle it is a
+# plain building; the squads it trains for the attacker are not modeled.
+[squad_barracks]
+category = "other"
+size = 3
+levels = [
+  { hp = 500, th = 8 },
+]
+
+# Town hall 8. In a battle a plain building; its level caps the attacker's
+# hero equipment (equipment.toml).
+[blacksmith]
+category = "other"
+size = 3
+levels = [
+  { hp = 700, th = 8 },
 ]
 
 # Counted as unlocked at town hall 3 (it can only be rebuilt earlier with bought elixir).
@@ -349,6 +424,7 @@ levels = [
   { hp = 600, capacity = 10, th = 3 },
   { hp = 1200, capacity = 15, th = 4 },
   { hp = 1800, capacity = 20, th = 6 },
+  { hp = 2600, capacity = 25, th = 8 },
 ]
 
 # Moved from town hall 7 to town hall 4 in the May 26, 2026 update.
@@ -357,6 +433,7 @@ category = "other"
 size = 4
 levels = [
   { hp = 800, th = 4 },
+  { hp = 1600, th = 8 },
 ]
 
 [builder_hut]
@@ -384,6 +461,7 @@ levels = [
   { damage = 24, th = 3 },
   { damage = 29, th = 5 },
   { damage = 35, th = 7 },
+  { damage = 42, th = 8 },
 ]
 
 # Ejects ONE troop: the one with the most housing space inside the trigger radius,
@@ -407,6 +485,7 @@ hits_air = false
 levels = [
   { capacity = 10, damage = 0, th = 4 },
   { capacity = 12, damage = 250, th = 7 },
+  { capacity = 14, damage = 300, th = 8 },
 ]
 
 # A 2x2 trap. delay: the game data fuse of TRAP-3 [likely] (the wiki gives none).
@@ -421,6 +500,7 @@ hits_air = false
 levels = [
   { damage = 175, radius = 3.0, th = 6 },
   { damage = 200, radius = 3.5, th = 6 },
+  { damage = 225, radius = 3.5, th = 8 },
 ]
 
 # TRAP-5 [likely]: set off only by an air unit of at least min_housing housing
@@ -458,3 +538,24 @@ levels = [
   { damage = 144, th = 7 },
 ]
 
+# Town hall 8 (TRAP-3 [likely]). Set off by an attacking unit of the layer its
+# mode names (`Placement.mode`: "ground", the default, or "air") within
+# trigger_radius; `delay` later the first of levels[].spawned skeletons of
+# levels[].skeleton_level comes out at the trap, then one every
+# spawn_interval seconds. They are defending units (troops.toml [skeleton]);
+# in air mode they float (flying) and only attack air units, at air_speed
+# (the speed number shown in the game).
+[skeleton_trap]
+category = "trap"
+size = 1
+trigger_radius = 5.0
+delay = 2.14
+spawn_interval = 0.15
+splash_radius = 0.0
+hits_ground = true
+hits_air = false
+air_speed = 17.6
+levels = [
+  { spawned = 2, skeleton_level = 1, th = 8 },
+  { spawned = 3, skeleton_level = 1, th = 8 },
+]

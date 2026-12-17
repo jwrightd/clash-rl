@@ -25,7 +25,9 @@ class FunnelAgent:
     are dropped on the strongest defense still standing. A hero uses his
     ability once he is down to half his hit points."""
 
-    TANKS = ["giant", "balloon", "wall_breaker"]
+    # Tanks go first. Golem and P.E.K.K.A (town hall 8) are listed so that
+    # armies without them deploy exactly as before.
+    TANKS = ["golem", "giant", "balloon", "wall_breaker", "pekka"]
 
     def __init__(self, pause_seconds: int = 3):
         self.pause = pause_seconds
@@ -78,6 +80,15 @@ class FunnelAgent:
                     mx = float(np.median([t.x for t in live]))
                     my = float(np.median([t.y for t in live]))
                     near = min(live, key=lambda t: (t.x - mx) ** 2 + (t.y - my) ** 2)
+                    cx, cy = near.x, near.y
+                elif stats.spell(name).effect == "poison":
+                    # A poison goes on the defending units once some are out.
+                    out = [d for d in w.defenders if d.alive]
+                    if not out:
+                        continue
+                    mx = float(np.median([d.x for d in out]))
+                    my = float(np.median([d.y for d in out]))
+                    near = min(out, key=lambda d: (d.x - mx) ** 2 + (d.y - my) ** 2)
                     cx, cy = near.x, near.y
                 else:
                     defenses = [b for b in w.buildings if b.alive and b.stats.is_defense and not b.hidden]
@@ -177,6 +188,10 @@ def scripted_attack(layout, army: dict[str, int], th_level: int, pattern: str = 
 
     levels = {n: max(1, stats.max_level_at_th("spell" if stats.is_spell(n) else "troop", n, th_level))
               for n in army}
+    for n in army:
+        if stats.is_hero(n):
+            for piece in stats.equipment_names(n):
+                levels[piece] = stats.equipment_level_at_th(piece, th_level)
     w = World(layout, dict(army), levels, seed=seed)
     tick = 0
     for at, name, x, y in scripted_deploys(w, army, pattern, seed):

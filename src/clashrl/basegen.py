@@ -178,16 +178,21 @@ def generate_base(
                     if grid.fits(x, y, size) and not taken[x:x + size, y:y + size].any():
                         break
                 taken[x:x + size, y:y + size] = True
-                out.append(Placement(name, x, y, level(name)))
+                p = Placement(name, x, y, level(name))
+                if name == "skeleton_trap":
+                    # Every second skeleton trap is set to air mode.
+                    p.mode = "air" if sum(q.name == name for q in out) % 2 else "ground"
+                out.append(p)
 
     return out
 
 
 def placement_dict(p: Placement) -> dict:
     """A placement as plain data: name, x, y, level, and its options (an air
-    sweeper's facing, a clan castle's troops) only when they are set."""
+    sweeper's facing, a clan castle's troops, a skeleton trap's mode) only
+    when they are set."""
     d = {"name": p.name, "x": p.x, "y": p.y, "level": p.level}
-    for key in ("facing", "troops"):
+    for key in ("facing", "troops", "mode"):
         if getattr(p, key, None) is not None:
             d[key] = getattr(p, key)
     return d

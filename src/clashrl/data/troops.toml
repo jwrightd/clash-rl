@@ -44,6 +44,7 @@ levels = [
   { hp = 54, dps = 12, lab = 1 },
   { hp = 65, dps = 15, lab = 3 },
   { hp = 85, dps = 18, lab = 5 },
+  { hp = 105, dps = 23, lab = 6 },
 ]
 
 [archer]
@@ -65,6 +66,7 @@ levels = [
   { hp = 26, dps = 10, lab = 1 },
   { hp = 29, dps = 13, lab = 3 },
   { hp = 33, dps = 16, lab = 5 },
+  { hp = 40, dps = 20, lab = 6 },
 ]
 
 [giant]
@@ -86,6 +88,7 @@ levels = [
   { hp = 500, dps = 15, lab = 2 },
   { hp = 600, dps = 20, lab = 4 },
   { hp = 700, dps = 24, lab = 5 },
+  { hp = 900, dps = 31, lab = 6 },
 ]
 
 [goblin]
@@ -107,6 +110,7 @@ levels = [
   { hp = 30, dps = 14, lab = 1 },
   { hp = 36, dps = 19, lab = 3 },
   { hp = 50, dps = 24, lab = 5 },
+  { hp = 65, dps = 32, lab = 6 },
 ]
 
 [wall_breaker]
@@ -128,6 +132,7 @@ levels = [
   { hp = 24, dps = 20, death_damage = 9, lab = 2 },
   { hp = 29, dps = 25, death_damage = 13, lab = 4 },
   { hp = 35, dps = 30, death_damage = 16, lab = 5 },
+  { hp = 53, dps = 43, death_damage = 23, lab = 6 },
 ]
 
 [balloon]
@@ -149,6 +154,7 @@ levels = [
   { hp = 180, dps = 32, death_damage = 32, lab = 2 },
   { hp = 216, dps = 48, death_damage = 48, lab = 4 },
   { hp = 280, dps = 72, death_damage = 72, lab = 5 },
+  { hp = 390, dps = 108, death_damage = 108, lab = 6 },
 ]
 
 [wizard]
@@ -170,6 +176,7 @@ levels = [
   { hp = 90, dps = 70, lab = 3 },
   { hp = 108, dps = 90, lab = 4 },
   { hp = 135, dps = 125, lab = 5 },
+  { hp = 165, dps = 170, lab = 6 },
 ]
 
 
@@ -194,6 +201,7 @@ death_radius = 0.0
 levels = [
   { hp = 500, dps = 0, heal = 36, heal_hero = 19, lab = 0 },
   { hp = 700, dps = 0, heal = 48, heal_hero = 26, lab = 5 },
+  { hp = 900, dps = 0, heal = 60, heal_hero = 33, lab = 6 },
 ]
 
 # AIR-3. range: the reference stat table's 3; the game data says 2.5.
@@ -214,6 +222,7 @@ death_radius = 0.0
 levels = [
   { hp = 1900, dps = 140, lab = 0 },
   { hp = 2100, dps = 160, lab = 5 },
+  { hp = 2300, dps = 180, lab = 6 },
 ]
 
 # Made in the dark barracks (`dark_barracks` is the level it needs).
@@ -234,6 +243,8 @@ death_radius = 0.0
 levels = [
   { hp = 58, dps = 38, lab = 0 },
   { hp = 63, dps = 41, lab = 5 },
+  { hp = 68, dps = 44, lab = 6 },
+  { hp = 73, dps = 47, lab = 6 },
 ]
 
 # jumps_walls: walls are not in its way (PATH-10).
@@ -255,6 +266,127 @@ jumps_walls = true
 levels = [
   { hp = 270, dps = 60, lab = 0 },
   { hp = 312, dps = 70, lab = 5 },
+  { hp = 370, dps = 80, lab = 6 },
+  { hp = 430, dps = 92, lab = 6 },
+]
+
+# Town hall 8. No favorite target; trap_housing: too heavy for any spring trap
+# to throw (her 25 housing space is above every capacity).
+[pekka]
+housing = 25
+barracks = 10
+speed = 16
+speed_internal = 200
+flying = false
+range = 0.8
+attack_speed = 1.8
+hits_air = false
+targets = "any"
+favorite_damage_mult = 1.0
+splash_radius = 0.0
+suicide = false
+death_radius = 0.0
+levels = [
+  { hp = 3000, dps = 260, lab = 0 },
+  { hp = 3500, dps = 290, lab = 6 },
+  { hp = 4000, dps = 320, lab = 6 },
+]
+
+# Town hall 8. splash_around: her swing hits every ground target (buildings,
+# walls, defending ground units) within splash_radius of HER, not of the
+# point she hits (wiki Valkyrie, revision 626712: "spin their axes around
+# them ... attack multiple targets around them at once").
+[valkyrie]
+housing = 8
+dark_barracks = 3
+speed = 24
+speed_internal = 300
+flying = false
+range = 0.5
+attack_speed = 1.8
+hits_air = false
+targets = "any"
+favorite_damage_mult = 1.0
+splash_radius = 1.0
+splash_around = true
+suicide = false
+death_radius = 0.0
+levels = [
+  { hp = 750, dps = 94, lab = 0 },
+  { hp = 850, dps = 106, lab = 6 },
+]
+
+# Town hall 8. Goes for defenses. When it dies it blows up (death_damage within
+# death_radius, buildings and defending ground units) and splits into
+# levels[].splits units of `splits_into` of the same level (MISC-2).
+[golem]
+housing = 30
+dark_barracks = 4
+speed = 12
+speed_internal = 150
+flying = false
+range = 1.0
+attack_speed = 2.4
+hits_air = false
+targets = "defenses"
+favorite_damage_mult = 1.0
+splash_radius = 0.0
+suicide = false
+death_radius = 1.5
+death_hits_units = true
+splits_into = "golemite"
+levels = [
+  { hp = 5100, dps = 35, death_damage = 350, splits = 2, lab = 0 },
+  { hp = 5400, dps = 40, death_damage = 400, splits = 2, lab = 6 },
+]
+
+# Never trained: only comes out of a dying golem (summoned_only). Housing 6 is
+# what the wiki lists, and what a spring trap counts it as.
+[golemite]
+summoned_only = true
+summoned_by = "golem"
+housing = 6
+speed = 12
+speed_internal = 150
+flying = false
+range = 0.5
+attack_speed = 3.0
+hits_air = false
+targets = "defenses"
+favorite_damage_mult = 1.0
+splash_radius = 0.0
+suicide = false
+death_radius = 1.2
+death_hits_units = true
+levels = [
+  { hp = 1020, dps = 7, death_damage = 70 },
+  { hp = 1080, dps = 8, death_damage = 80 },
+]
+
+# Never trained: the skeletons a skeleton trap lets out to defend the base
+# (summoned_only; buildings.toml [skeleton_trap]). Numbers from the trap's
+# ground mode in the reference (traps.json skeleton_trap.modes): a hit every
+# 0.7 s, 25 damage per second. In air mode they float (flying), attack only air
+# units and move at the trap's air_speed. The witch's skeletons (troops.json
+# skeleton) hit once a second and are another unit.
+[trap_skeleton]
+summoned_only = true
+summoned_by = "skeleton_trap"
+housing = 1
+speed = 24
+speed_internal = 300
+flying = false
+range = 0.4
+attack_speed = 0.7
+hits_air = false
+targets = "any"
+favorite_damage_mult = 1.0
+splash_radius = 0.0
+suicide = false
+death_radius = 0.0
+levels = [
+  { hp = 30, dps = 25 },
+  { hp = 45, dps = 30 },
 ]
 
 # ---------------------------------------------------------------- heroes
@@ -301,8 +433,53 @@ levels = [
   { hp = 1717, dps = 116, recovery = 250, th = 7 },
   { hp = 1760, dps = 119, recovery = 250, th = 7 },
   { hp = 1805, dps = 122, recovery = 310, th = 7 },
+  { hp = 1850, dps = 124, recovery = 310, th = 8 },
+  { hp = 1896, dps = 127, recovery = 310, th = 8 },
+  { hp = 1943, dps = 129, recovery = 310, th = 8 },
+  { hp = 1992, dps = 132, recovery = 310, th = 8 },
+  { hp = 2042, dps = 134, recovery = 375, th = 8 },
+  { hp = 2093, dps = 137, recovery = 375, th = 8 },
+  { hp = 2145, dps = 139, recovery = 375, th = 8 },
+  { hp = 2198, dps = 143, recovery = 375, th = 8 },
+  { hp = 2253, dps = 145, recovery = 375, th = 8 },
+  { hp = 2309, dps = 148, recovery = 450, th = 8 },
 ]
 low_th = [
   { th = 4, hp = 722.5, dps = 51, recovery = 100 },
   { th = 5, hp = 1083.75, dps = 76.5, recovery = 150 },
+]
+
+# Town hall 8 (hero hall level 2). Ranged, hits air. Ability from her two
+# default pieces of equipment (equipment.toml): she turns invisible and hits
+# harder for a few seconds, and summons archers that are invisible for a while.
+[archer_queen]
+hero = true
+housing = 0
+trap_housing = 25
+hero_hall = 2
+speed = 24
+speed_internal = 300
+flying = false
+range = 5.0
+attack_speed = 0.75
+hits_air = true
+targets = "any"
+favorite_damage_mult = 1.0
+splash_radius = 0.0
+suicide = false
+death_radius = 0.0
+search_radius = 10.0
+defends_from_th = 8
+equipment = ["archer_puppet", "invisibility_vial"]
+levels = [
+  { hp = 580, dps = 136, recovery = 115, th = 8 },
+  { hp = 592, dps = 139, recovery = 115, th = 8 },
+  { hp = 604, dps = 143, recovery = 115, th = 8 },
+  { hp = 617, dps = 146, recovery = 115, th = 8 },
+  { hp = 630, dps = 150, recovery = 130, th = 8 },
+  { hp = 643, dps = 154, recovery = 130, th = 8 },
+  { hp = 657, dps = 157, recovery = 130, th = 8 },
+  { hp = 670, dps = 162, recovery = 130, th = 8 },
+  { hp = 685, dps = 165, recovery = 130, th = 8 },
+  { hp = 699, dps = 169, recovery = 145, th = 8 },
 ]

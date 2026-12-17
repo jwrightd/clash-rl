@@ -136,6 +136,7 @@ class Building:
         self.hidden = self.stats.hidden        # a hidden tesla nothing has come near yet (DEF-12)
         self.guards: tuple | None = None       # hero hall: the heroes that defend it (None = the usual ones)
         self.is_wall = self.stats.category == "wall"
+        self.quakes: tuple = ()                # earthquakes that reached it, in order (SPELL-8)
         half = self.stats.size / 2
         self.cx = self.x + half
         self.cy = self.y + half
@@ -228,6 +229,18 @@ class Troop:
     summoned: bool = False         # came from a hero's ability, not from the army
     patient: Troop | None = None   # healer: the troop she is on
     healers: dict | None = None    # healer id -> tick of her last pulse on this troop (AIR-6)
+    # Invisibility (the queen's ability): no defense or defending unit picks
+    # it as a target before tick `cloak`; meanwhile each of its hits does
+    # `cloak_bonus` more damage.
+    cloak: int = 0
+    cloak_bonus: float = 0.0
+    # Poison (SPELL-7, defending units): seconds spent in poison, damage per
+    # second now, the tick it wears off, and how much it slows the unit.
+    poison_t: float = 0.0
+    poison_max: float = 0.0
+    poison_dps: float = 0.0
+    poison_until: int = 0
+    slow_attack: float = 0.0
 
     def _ticks_played(self) -> int:
         if self.hp <= 0:
@@ -280,12 +293,20 @@ class Trap:
     triggered_at: float | None = None
     px: float = 0.0   # current position (an air bomb moves once triggered)
     py: float = 0.0
+    air: bool = False   # skeleton trap: set to air mode
+    left: int = 0       # skeleton trap: skeletons still to come out
 
     def __post_init__(self):
         half = self.stats.size / 2     # a giant bomb is 2x2: (x, y) is its top-left tile
         self.cx = self.x + half
         self.cy = self.y + half
         self.px, self.py = self.cx, self.cy
+
+    def sets_off(self, air: bool) -> bool:
+        """Is this trap set off by units of that layer?"""
+        if self.stats.spawned:
+            return self.air == air       # a skeleton trap: the layer its mode names
+        return self.stats.hits_air if air else self.stats.hits_ground
 
     @property
     def armed(self) -> bool:
@@ -352,6 +373,7 @@ class Placement:
                                  # hero hall: the heroes that defend it, the same way; None =
                                  # every hero the base's town hall has, at his highest level
                                  # there; [] = none (asleep or being upgraded)
+    mode: str | None = None      # skeleton trap: "ground" (None means the same) or "air"
 
 
 @dataclass
@@ -369,7 +391,7 @@ _BUILDING_ID = operator.attrgetter("id")
 # How many layouts keep a blueprint (0 = build every world the slow way).
 BLUEPRINTS = 16
 _BLUEPRINT_CACHE: dict = {}      # layout key -> None (seen once) or its _Blueprint
-_PLACEMENT_KEY = operator.attrgetter("name", "x", "y", "level", "facing", "troops")
+_PLACEMENT_KEY = operator.attrgetter("name", "x", "y", "level", "facing", "troops", "mode")
 
 
 def _layout_key(layout) -> tuple | None:
@@ -379,7 +401,7 @@ def _layout_key(layout) -> tuple | None:
         hash(key)
     except TypeError:
         # A clan castle's troops are a list: spell them out.
-        key = tuple((p.name, p.x, p.y, p.level, p.facing, repr(p.troops)) for p in layout)
+        key = tuple((p.name, p.x, p.y, p.level, p.facing, repr(p.troops), p.mode) for p in layout)
     except AttributeError:
         return None                     # not Placements
     return key
@@ -476,6 +498,11 @@ class World:
         self._heal_areas: tuple = (-1, {})         # healers' map of damaged troops, per tick
         self.gusts: list[tuple[float, int, float]] = []   # (time, air sweeper id, direction), for replays
         self._summons: list[tuple] = []            # summoned troops waiting to appear
+        self._splits: list[tuple] = []             # units a dying golem breaks into, waiting to appear
+        self._blasts: list[tuple] = []             # (tick, x, y, radius^2, damage): a bomb tower's death blast
+        self._poisoned: list[Troop] = []           # defending units poison is working on
+        self._quakes = 0                           # earthquakes cast so far
+        self._quaking = 0                          # earthquakes still shaking
         self.army_left: dict[str, int] = dict(army)
         self.army_total: dict[str, int] = dict(army)
         self.troop_levels = troop_levels or {}
@@ -631,7 +658,9 @@ class World:
         for name, level in guards:
             if level is None:
                 level = max(1, stats.troop_level_at_th(name, th))
-            st = stats.hero(name, int(level), th or None)
+            # A defending hero carries no equipment (wiki Archer_Queen,
+            # revision 626966).
+            st = stats.troop(name, int(level))
             d = Troop(id=len(self.defenders), stats=st, x=hall.cx, y=hall.cy, hp=st.hp,
                       deployed_at=0.0, search_at=0.0, clock=self._clock, defender=True, home=hall,
                       leash2=st.search_radius ** 2, sight2=_INF)
@@ -677,8 +706,12 @@ class World:
 
     @staticmethod
     def _keeps_going(name: str) -> bool:
-        """Does one of these in the hand keep the battle going (MAP-13)?"""
-        return not stats.is_spell(name) or stats.spell(name).damage > 0
+        """Does one of these in the hand keep the battle going (MAP-13)?
+        Troops and damaging spells do (lightning, poison, earthquake)."""
+        if not stats.is_spell(name):
+            return True
+        sp = stats.spell(name)
+        return sp.damage > 0 or sp.effect in ("poison", "quake")
 
     def _add_building(self, p: Placement) -> None:
         st = stats.building(p.name, p.level)
@@ -789,10 +822,18 @@ class World:
         if any(t.x < p.x + s and p.x < t.x + t.stats.size and t.y < p.y + s and p.y < t.y + t.stats.size
                for t in self.traps):
             raise ValueError(f"{p.name} at ({p.x}, {p.y}) overlaps another trap")
-        self.traps.append(Trap(id=len(self.traps), stats=st, x=p.x, y=p.y))
+        trap = Trap(id=len(self.traps), stats=st, x=p.x, y=p.y)
+        mode = getattr(p, "mode", None)
+        if st.spawned:
+            if mode not in (None, "ground", "air"):
+                raise ValueError(f"a skeleton trap's mode is 'ground' or 'air', not {mode!r}")
+            trap.air = mode == "air"
+        elif mode is not None:
+            raise ValueError(f"a {p.name} has no mode")
+        self.traps.append(trap)
 
     def _build_trap_grid(self, air: bool) -> list | None:
-        traps = [t for t in self.traps if (t.stats.hits_air if air else t.stats.hits_ground)]
+        traps = [t for t in self.traps if t.sets_off(air)]
         if not traps:
             return None
         grid: list = [None] * (_TS * _TS)
@@ -870,8 +911,10 @@ class World:
             return True
         if self.destroyed_scored == self.total_scored:
             return True
-        # Unused spells keep the battle going even with every troop dead.
-        if self._hand == 0 and self._fighters == 0 and not self._summons:
+        # Unused spells keep the battle going even with every troop dead, and
+        # so does an earthquake that is still shaking.
+        if self._hand == 0 and self._fighters == 0 and not self._summons and not self._splits \
+                and not self._quaking:
             return True
         return False
 
@@ -939,7 +982,7 @@ class World:
             self._cast(stats.spell(name, level), x, y)
             return True
         if stats.is_hero(name):
-            self._heroes[name] = self._spawn(stats.hero(name, level, self.attacker_th), x, y)
+            self._heroes[name] = self._spawn(stats.hero(name, level, self.attacker_th, self._gear(name)), x, y)
         else:
             self._spawn(stats.troop(name, level), x, y)
         return True
@@ -960,6 +1003,11 @@ class World:
 
     # -------------------------------------------------------------- heroes
 
+    def _gear(self, name: str) -> tuple:
+        """Levels of a hero's pieces of equipment (`troop_levels` under each
+        piece's name, 1 when it is not there)."""
+        return tuple(int(self.troop_levels.get(piece, 1)) for piece in stats.equipment_names(name))
+
     def ability_ready(self, name: str) -> bool:
         """Is this hero on the field, alive, with his ability not used yet?"""
         hero = self._heroes.get(name)
@@ -976,10 +1024,13 @@ class World:
             return False
         hero = self._heroes[name]
         hero.ability_used = True
-        ab = stats.hero_ability(name, hero.stats.level, self.attacker_th)
+        ab = stats.hero_ability(name, hero.stats.level, self.attacker_th, self._gear(name))
         hero.hp = min(hero.hp + ab.recovery, hero.stats.hp)
         if ab.rage_duration > 0.0:
             self._boost(hero, ab.rage_mult, ab.rage_speed, ab.rage_duration)
+        if ab.cloak_duration > 0.0:
+            hero.cloak_bonus = ab.cloak_bonus
+            self._hide(hero, ab.cloak_duration)
         self._summon(hero.x, hero.y, ab)
         self.abilities_used.append((name, self.time))
         return True
@@ -1005,6 +1056,29 @@ class World:
             t.summoned = True
             if ab.summon_duration > 0.0:
                 self._boost(t, ab.summon_mult, ab.summon_speed, ab.summon_duration)
+            if ab.summon_cloak > 0.0:
+                self._hide(t, ab.summon_cloak)
+
+    def _hide(self, t: Troop, seconds: float) -> None:
+        """Make a unit invisible for a while: defenses and defending units
+        that were after it let it go, and none picks it until it shows again.
+        Shots already on the way still land; splash and traps still hurt it."""
+        t.cloak = self._tick + int(round(seconds / TICK))
+        for b in self._defenses:
+            if b.target is t:
+                b.target = None
+                b.search_at = self.time
+        for d in self._out:
+            if d.foe is t:
+                d.foe = None
+                d.foe_close = False
+                d.search_at = self.time
+
+    def _open_cell(self, x: float, y: float) -> bool:
+        """Is the point on the level and not inside something solid?"""
+        if not (-RING <= x < MAP_SIZE + RING and -RING <= y < MAP_SIZE + RING):
+            return False
+        return not self._terr[(int((x + RING) * _SUB) + 1) * _CS + int((y + RING) * _SUB) + 1]
 
     def _boost(self, t: Troop, mult: float, speed: float, seconds: float) -> None:
         """Enrage a unit: `mult` times the damage and `speed` tiles per second
@@ -1061,8 +1135,12 @@ class World:
             self._update_projectiles()
         if self._active_traps:
             self._update_traps()
+        if self._blasts and tick >= self._blasts[0][0]:
+            self._update_blasts(tick)
         if self._castles:
             self._update_castles()
+        if self._poisoned:
+            self._update_poison(tick)
         if self._out:
             if self._out_dirty:
                 self._out[:] = [d for d in self._out if d.hp > 0]
@@ -1076,6 +1154,10 @@ class World:
             waiting, self._summons = self._summons, []
             for px, py, ab in waiting:
                 self._summon(px, py, ab)
+        if self._splits:
+            waiting, self._splits = self._splits, []
+            for item in waiting:
+                self._split(*item)
         self._tick = tick + 1
         self.time = round(self.time + TICK, 6)
 
@@ -1634,7 +1716,16 @@ class World:
         dmg = st.damage_per_hit
         if t.damage_mult != 1.0:
             dmg *= t.damage_mult
-        if st.splash_radius > 0:
+        if t.cloak_bonus and t.cloak > self._tick:
+            dmg += t.cloak_bonus         # the invisibility vial's stronger shots
+        if st.splash_around:
+            # A valkyrie's swing hits everything around her, her target included.
+            hit = self._buildings_near(t.x, t.y, st.splash_radius)
+            if victim not in hit:
+                hit.append(victim)
+            for b in hit:
+                self._damage_building(b, dmg)
+        elif st.splash_radius > 0:
             if victim.is_wall and st.targets == "walls":
                 # PATH-8: a wall breaker's blast is measured from the wall piece.
                 px, py = victim.cx, victim.cy
@@ -1710,6 +1801,11 @@ class World:
                 self._resources.remove(b)
             if b.stats.category == "town_hall":
                 self.town_hall_destroyed = True
+            if b.stats.death_damage > 0.0:
+                # DEF-14: a bomb tower blows up a moment after it falls.
+                st = b.stats
+                self._blasts.append((self._tick_at(self.time + st.death_delay), b.cx, b.cy,
+                                     st.death_radius ** 2, st.death_damage))
             if self._hidden:
                 m = self.mechanics
                 share = m.reveal_at_destruction
@@ -1768,11 +1864,19 @@ class World:
         if death_damage and st.death_damage > 0:
             # A shot-down balloon crashes; a killed wall breaker's bomb goes off.
             self._splash_buildings(st, t.x, t.y, st.death_radius, st.death_damage)
+            if st.death_hits_units:
+                # A golem's blast also hurts defending ground units (MISC-2).
+                r2 = st.death_radius ** 2
+                for d in tuple(self._out):
+                    if d.hp > 0 and not d.stats.flying and (d.x - t.x) ** 2 + (d.y - t.y) ** 2 <= r2:
+                        self._hurt(d, st.death_damage)
+        if st.splits and not t.ejected:
+            self._splits.append((t.x, t.y, st, None))
         if st.hero and not t.ability_used and not t.ejected and self.mechanics.hero_auto_ability:
             # An ability that was never used goes off as the hero falls: the
             # part that outlives him (the summoned troops) still happens.
             t.ability_used = True
-            ab = stats.hero_ability(st.name, st.level, self.attacker_th)
+            ab = stats.hero_ability(st.name, st.level, self.attacker_th, self._gear(st.name))
             self._summons.append((t.x, t.y, ab))
             self.abilities_used.append((st.name, self.time))
 
@@ -1822,16 +1926,18 @@ class World:
             if self.time + _EPS >= d.search_at:
                 d.search_at = self.time + self._search_interval
                 best = _INF
-                pools = (self._ground, self._air) if st.hits_air else (self._ground,)
+                pools = ((self._ground,) if st.hits_ground else ()) + ((self._air,) if st.hits_air else ())
                 for pool in pools:
                     for t in pool:
                         if t.hp > 0:
                             dd = (t.x - d.x) ** 2 + (t.y - d.y) ** 2
-                            if dd < best and self._in_reach(d, t):
+                            if dd < best and t.cloak <= tick and self._in_reach(d, t):
                                 best, foe = dd, t
                 d.foe = foe
             if foe is None:
-                if home.hp > 0 or st.hero:      # a hero goes back to where his hall stood
+                # Back home (a hero goes back to where his hall stood); a
+                # skeleton has no home and waits where it is.
+                if home is not None and (home.hp > 0 or st.hero):
                     self._step_toward(d, home.cx, home.cy, d.speed * TICK)
                 return
         dx, dy = foe.x - d.x, foe.y - d.y
@@ -1843,7 +1949,11 @@ class World:
                 self._strike(d, foe)
                 d.winding = False
                 d.hit_tick = tick
-                d.fire_tick = tick + len(d.cooldowns) - 1
+                wait = len(d.cooldowns) - 1
+                if d.slow_attack:
+                    # Poisoned: a lower attack rate (SPELL-7).
+                    wait = int(round(wait / (1.0 - d.slow_attack)))
+                d.fire_tick = tick + wait
                 self._alert(foe)
             return
         d.foe_close = False
@@ -1851,7 +1961,7 @@ class World:
 
     def _in_reach(self, d: Troop, t: Troop) -> bool:
         home = d.home
-        if (t.x - home.cx) ** 2 + (t.y - home.cy) ** 2 > d.leash2:
+        if home is not None and (t.x - home.cx) ** 2 + (t.y - home.cy) ** 2 > d.leash2:
             return False
         return (t.x - d.x) ** 2 + (t.y - d.y) ** 2 <= d.sight2
 
@@ -1872,6 +1982,8 @@ class World:
         of the same layer around the victim."""
         st = u.stats
         dmg = st.damage_per_hit * u.damage_mult
+        if u.cloak_bonus and u.cloak > self._tick:
+            dmg += u.cloak_bonus
         if st.splash_radius > 0:
             if victim.defender:
                 pool = self._out
@@ -1879,6 +1991,8 @@ class World:
                 pool = self._air if victim.stats.flying else self._ground
             flying = victim.stats.flying
             vx, vy, r2 = victim.x, victim.y, st.splash_radius ** 2
+            if st.splash_around:
+                vx, vy = u.x, u.y        # a valkyrie: around herself
             for other in tuple(pool):
                 if (other.hp > 0 and other.stats.flying == flying
                         and (other.x - vx) ** 2 + (other.y - vy) ** 2 <= r2):
@@ -1896,6 +2010,15 @@ class World:
                 u.died_at = self._clock[0]
                 u.hp = 0.0
                 self._out_dirty = True
+                st = u.stats
+                if st.death_damage > 0 and st.death_hits_units:
+                    # A defending golem's blast hurts attacking ground units.
+                    r2 = st.death_radius ** 2
+                    for t in tuple(self._ground):
+                        if t.hp > 0 and (t.x - u.x) ** 2 + (t.y - u.y) ** 2 <= r2:
+                            self._damage_troop(t, st.death_damage)
+                if st.splits:
+                    self._splits.append((u.x, u.y, st, u))
 
     def _can_fight(self, t: Troop, d: Troop, d2: float) -> bool:
         """Can an attacking troop take on this defending unit? It has to be
@@ -2038,12 +2161,13 @@ class World:
                 return
             b.search_at = now + self._search_interval
             best = math.inf
+            tick = self._tick
             for pool in b.pools:
                 for t in pool:
                     if t.hp > 0:
                         dx, dy = t.x - cx, t.y - cy
                         d = dx * dx + dy * dy
-                        if d < best and rmin <= d <= rmax:
+                        if d < best and rmin <= d <= rmax and t.cloak <= tick:
                             best, tgt = d, t
             if tgt is None:
                 return
@@ -2078,10 +2202,11 @@ class World:
             b.search_at = now + self._search_interval
             best = _INF
             cx, cy = b.cx, b.cy
+            tick = self._tick
             for t in self._air:
                 if t.hp > 0:
                     d = (t.x - cx) ** 2 + (t.y - cy) ** 2
-                    if d < best and self._in_cone(b, t):
+                    if d < best and t.cloak <= tick and self._in_cone(b, t):
                         best, tgt = d, t
             if tgt is None:
                 return
@@ -2322,6 +2447,9 @@ class World:
 
     def _update_traps(self) -> None:
         for trap in self._active_traps:
+            if trap.stats.spawned:
+                self._skeleton_trap(trap)
+                continue
             if trap.timer > _EPS:
                 trap.timer -= TICK
                 if trap.timer > _EPS:
@@ -2334,6 +2462,30 @@ class World:
             else:
                 self._explode(trap, trap.cx, trap.cy)
         self._active_traps = [t for t in self._active_traps if t.state == TRIGGERED]
+
+    def _skeleton_trap(self, trap: Trap) -> None:
+        """TRAP-3: `delay` after it is set off the first skeleton comes out,
+        then one every `spawn_interval` seconds. They are defending units of
+        the trap's layer with no home: they go for the nearest attacking unit
+        of that layer within the clan castle search radius (UNVERIFIED) and
+        wait where they are when there is none."""
+        st = trap.stats
+        k = st.spawned - trap.left if trap.left else 0
+        if self.time + _EPS < trap.triggered_at + st.delay + k * st.spawn_interval:
+            return
+        if not trap.left:
+            trap.left = st.spawned
+        unit = stats.trap_skeleton(st.spawn_level, trap.air, st.air_speed)
+        while trap.left and self.time + _EPS >= trap.triggered_at + st.delay + (st.spawned - trap.left) * st.spawn_interval:
+            d = Troop(id=len(self.defenders), stats=unit, x=trap.cx, y=trap.cy, hp=unit.hp,
+                      deployed_at=self.time, search_at=self.time, clock=self._clock, defender=True,
+                      home=None, leash2=_INF, sight2=self.mechanics.cc_search_radius ** 2)
+            d.cooldowns, d.windups = self._countdowns(unit)
+            self.defenders.append(d)
+            self._out.append(d)
+            trap.left -= 1
+        if not trap.left:
+            trap.state = SPENT
 
     def _explode(self, trap: Trap, px: float, py: float) -> None:
         st = trap.stats
@@ -2398,15 +2550,22 @@ class World:
         over = False
         for spell in self._spells:
             if tick >= spell[3]:
-                self._spell_pulse(spell[0], spell[1], spell[2])
+                self._spell_pulse(spell[0], spell[1], spell[2], spell[5])
                 spell[3] = tick + max(1, int(round(spell[0].pulse_interval / TICK)))
                 spell[4] -= 1
-                over = over or spell[4] <= 0
+                if spell[4] <= 0:
+                    over = True
+                    if spell[0].effect == "quake":
+                        self._quaking -= 1
         if over:
             self._spells = [spell for spell in self._spells if spell[4] > 0]
 
-    def _spell_pulse(self, sp: SpellStats, px: float, py: float) -> None:
-        if sp.effect == "heal":
+    def _spell_pulse(self, sp: SpellStats, px: float, py: float, cast: int = 0) -> None:
+        if sp.effect == "quake":
+            self._quake_pulse(sp, px, py, cast)
+        elif sp.effect == "poison":
+            self._poison_pulse(sp, px, py)
+        elif sp.effect == "heal":
             # SPELL-2: every troop of the attacker whose center is inside,
             # ground or air; a hero gets a share.
             r2 = sp.radius * sp.radius
@@ -2439,9 +2598,14 @@ class World:
         if sp.pulses > 1:
             # A lasting spell: the first pulse at once (like lightning, it
             # lands the moment it is cast), the rest from the step loop.
-            self._spell_pulse(sp, px, py)
+            cast = 0
+            if sp.effect == "quake":
+                self._quakes += 1
+                self._quaking += 1
+                cast = self._quakes
+            self._spell_pulse(sp, px, py, cast)
             self._spells.append([sp, px, py, self._tick + max(1, int(round(sp.pulse_interval / TICK))),
-                                 sp.pulses - 1])
+                                 sp.pulses - 1, cast])
         elif sp.effect == "lightning":
             # One bolt: full damage to every building and wall in the radius.
             # Simplification: it lands the moment it is cast.
@@ -2460,3 +2624,94 @@ class World:
                     self._hurt(d, sp.damage)
         else:
             raise ValueError(f"unknown spell effect {sp.effect!r}")
+
+    def _quake_pulse(self, sp: SpellStats, px: float, py: float, cast: int) -> None:
+        """SPELL-8: one of an earthquake's pulses. Together they take a share
+        of the maximum hit points of every building and wall piece in the
+        radius, less for each earthquake that reached it before; walls take
+        an extra share that grows with each one. Storages are immune, and so
+        is a hidden tesla that is still underground."""
+        share = sp.percent / 100.0 / sp.pulses
+        for b in self._buildings_near(px, py, sp.radius):
+            if b.stats.quake_immune or b.hidden:
+                continue
+            if cast not in b.quakes:
+                b.quakes = b.quakes + (cast,)
+            n = b.quakes.index(cast) + 1
+            if b.is_wall:
+                frac = share / n + 0.05 * (n - 1) ** 2 / sp.pulses
+            else:
+                frac = share / (2 * n - 1)
+            self._damage_building(b, b.stats.hp * frac)
+
+    def _poison_pulse(self, sp: SpellStats, px: float, py: float) -> None:
+        """SPELL-7: one pulse of a poison cloud on the defending units inside.
+        Their time in poison grows (several clouds add up faster) and with it
+        the damage per second, up to the spell's highest; it goes on for a
+        while after they leave."""
+        r2 = sp.radius * sp.radius
+        until = self._tick + int(round(sp.linger / TICK))
+        for d in self._out:
+            if d.hp > 0 and (d.x - px) ** 2 + (d.y - py) ** 2 <= r2:
+                if d.poison_until <= self._tick:
+                    d.poison_t = 0.0
+                    d.poison_max = 0.0
+                    self._poisoned.append(d)
+                d.poison_t += sp.pulse_interval
+                if sp.max_dps > d.poison_max:
+                    d.poison_max = sp.max_dps
+                dps = d.poison_max * min(1.0, d.poison_t / sp.ramp) if sp.ramp > 0 else d.poison_max
+                d.poison_dps = dps * sp.hero_factor if d.stats.hero else dps
+                d.poison_until = until
+                d.speed_add = -d.stats.speed * sp.slow_speed
+                d.slow_attack = max(d.slow_attack, sp.slow_attack)
+
+    def _update_poison(self, tick: int) -> None:
+        keep = []
+        for d in self._poisoned:
+            if d.hp <= 0:
+                continue
+            if tick >= d.poison_until:
+                d.poison_dps = d.poison_t = d.poison_max = 0.0
+                d.speed_add = 0.0
+                d.slow_attack = 0.0
+                continue
+            keep.append(d)
+            self._hurt(d, d.poison_dps * TICK)
+        self._poisoned = keep
+
+    def _update_blasts(self, tick: int) -> None:
+        """DEF-14: a fallen bomb tower's blast hurts every attacking ground
+        unit near where it stood."""
+        keep = []
+        for item in self._blasts:
+            if item[0] > tick:
+                keep.append(item)
+                continue
+            _, bx, by, r2, dmg = item
+            for t in tuple(self._ground):
+                if t.hp > 0 and (t.x - bx) ** 2 + (t.y - by) ** 2 <= r2:
+                    self._damage_troop(t, dmg)
+        self._blasts = keep
+
+    def _split(self, x: float, y: float, st: TroopStats, parent: Troop | None) -> None:
+        """MISC-2: a golem that dies breaks into golemites of its level, on a
+        small circle around where it fell (UNVERIFIED placement). A defending
+        golem's golemites defend like it did."""
+        child = stats.troop(st.splits_into, st.level)
+        n = st.splits
+        r = 0.5
+        for k in range(n):
+            a = 2.0 * math.pi * k / n
+            cx, cy = x + r * math.cos(a), y + r * math.sin(a)
+            if not self._open_cell(cx, cy):
+                cx, cy = x, y
+            if parent is None:
+                self._spawn(child, cx, cy)
+            else:
+                d = Troop(id=len(self.defenders), stats=child, x=cx, y=cy, hp=child.hp,
+                          deployed_at=self.time, search_at=self.time, clock=self._clock, defender=True,
+                          home=parent.home, leash2=parent.leash2, sight2=parent.sight2)
+                d.cooldowns, d.windups = self._countdowns(child)
+                self.defenders.append(d)
+                self._out.append(d)

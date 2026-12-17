@@ -132,7 +132,9 @@ def test_fixture_set_is_complete():
 @pytest.mark.parametrize("path", FIXTURES, ids=lambda p: p.stem)
 def test_fixture_is_valid(path):
     raw = json.loads(path.read_text())
-    assert all(set(e) == {"name", "x", "y", "level"} for e in raw)   # PLAN.md format
+    # PLAN.md format; a skeleton trap also says which mode it is set to.
+    assert all(set(e) == {"name", "x", "y", "level"} or (e["name"] == "skeleton_trap" and
+               set(e) == {"name", "x", "y", "level", "mode"} and e["mode"] in ("ground", "air")) for e in raw)
     th = int(path.stem[2:path.stem.index("_")])
     assert L.validate_layout(raw) == []
     assert L.validate_layout(raw, th) == []
