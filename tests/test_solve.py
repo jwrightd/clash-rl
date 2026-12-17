@@ -149,7 +149,8 @@ def test_replay_plan_rejects_an_illegal_deploy():
                        [{"t": 0.0, "troop": env_mod.TROOP_TYPES[0], "x": bld.x, "y": bld.y}])
     with pytest.raises(ValueError):
         S.replay_plan(layout, plan)
-    assert S.replay_plan(layout, plan, strict=False).troops_deployed == 0
+    # Not strict: the troop goes to the nearest point where it is allowed.
+    assert S.replay_plan(layout, plan, strict=False).troops_deployed == 1
 
 
 def test_groups_from_events_round_trip():
