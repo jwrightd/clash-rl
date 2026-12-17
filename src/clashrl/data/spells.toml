@@ -37,6 +37,7 @@ levels = [
   { damage = 270, lab = 6 },
   { damage = 320, lab = 7 },
   { damage = 400, lab = 8 },
+  { damage = 480, lab = 9 },
 ]
 
 
@@ -100,6 +101,7 @@ levels = [
   { max_dps = 115, speed_decrease = 30, attack_rate_decrease = 40, lab = 6 },
   { max_dps = 145, speed_decrease = 34, attack_rate_decrease = 45, lab = 7 },
   { max_dps = 180, speed_decrease = 38, attack_rate_decrease = 50, lab = 8 },
+  { max_dps = 220, speed_decrease = 40, attack_rate_decrease = 55, lab = 9 },
 ]
 
 # SPELL-8 [likely]. Town hall 8, dark spell. Five pulses 0.4 s apart; together
@@ -121,6 +123,7 @@ levels = [
   { damage_percent = 17, radius = 3.8, lab = 6 },
   { damage_percent = 21, radius = 4.1, lab = 7 },
   { damage_percent = 25, radius = 4.4, lab = 8 },
+  { damage_percent = 29, radius = 4.7, lab = 9 },
 ]
 
 # Town hall 9 (SPELL-4, PATH-9). While it lasts, ground troops cross the wall
@@ -150,6 +153,7 @@ levels = [
   { freeze = 3.5, lab = 8 },
   { freeze = 4.0, lab = 8 },
   { freeze = 4.5, lab = 8 },
+  { freeze = 5, lab = 9 },
 ]
 
 # Town hall 9 (SPELL-9). Like rage without the damage: pulses refresh a speed
@@ -169,6 +173,7 @@ levels = [
   { speed_increase = 34, duration = 15, lab = 7 },
   { speed_increase = 40, duration = 20, lab = 8 },
   { speed_increase = 46, duration = 25, lab = 8 },
+  { speed_increase = 52, duration = 30, lab = 9 },
 ]
 
 # Town hall 9 (SPELL-10). `count` skeletons (spell_skeleton in troops.toml) come
@@ -185,6 +190,7 @@ levels = [
   { count = 12, lab = 0 },
   { count = 13, lab = 8 },
   { count = 14, lab = 8 },
+  { count = 15, lab = 9 },
 ]
 
 # Town hall 10 (spell factory level 5, SPELL-6). For `duration` seconds every
@@ -206,6 +212,8 @@ levels = [
   { capacity = 22, lab = 0 },
   { capacity = 24, lab = 8 },
   { capacity = 26, lab = 8 },
+  { capacity = 28, lab = 9 },
+  { capacity = 30, lab = 9 },
 ]
 
 # Town hall 10 (dark spell factory level 5, SPELL-10): like the skeleton spell,
@@ -222,4 +230,5 @@ levels = [
   { count = 7, summon_level = 1, lab = 0 },
   { count = 9, summon_level = 1, lab = 8 },
   { count = 11, summon_level = 1, lab = 8 },
+  { count = 16, summon_level = 1, lab = 9 },
 ]
