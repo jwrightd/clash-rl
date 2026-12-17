@@ -605,6 +605,13 @@ class World:
         self._gemmed: list[Troop] = []             # units with life gem hit points
         self._tomes: list[tuple] = []              # (end tick, warden, linger ticks): eternal tomes running
         self._tornadoes = 0
+        # For observers (the recorder): every electro dragon hit, as (tick,
+        # dragon id, ids of the buildings its bolt went through, in order),
+        # and every bolt a dying electro dragon let loose, as (tick, dragon
+        # id, x, y) where it landed. `tick` is the step it happened in (the
+        # value of `time` before that step, in ticks).
+        self.chain_hits: list[tuple[int, int, list[int]]] = []
+        self.death_bolts: list[tuple[int, int, float, float]] = []
         # Town hall 12.
         self._cargo: list[tuple] = []              # (x, y, [stats]): units coming out of something, at the end of the tick
         self._carrier: Troop | None = None         # the siege machine with the clan castle troops inside
@@ -848,9 +855,24 @@ class World:
             raise ValueError(f"{p.name} at ({p.x}, {p.y}) is off the map")
         if (self.occupant[p.x:p.x + s, p.y:p.y + s] != -1).any():
             raise ValueError(f"{p.name} at ({p.x}, {p.y}) overlaps a building")
+        if self._on_banner(p.x, p.y, s):
+            raise ValueError(f"{p.name} at ({p.x}, {p.y}) overlaps another hero banner")
         b = Building(id=-1 - len(self.banners), stats=st, x=p.x, y=p.y, hp=1.0)
         self.banners.append(b)
         self._red_zone(b, +1)
+
+    @property
+    def deployed_weight(self) -> int:
+        """What the eagle artillery counts toward waking up (DEF-19): housing
+        space deployed, a spell's 5 times, a hero 25. Read-only."""
+        return self._deployed_weight
+
+    def _on_banner(self, x: int, y: int, s: int) -> bool:
+        """Does an s x s footprint at (x, y) cover a tile of a hero banner?
+        Banners take tiles like any building, though they are kept out of
+        the occupant grid (nothing walks into or targets them)."""
+        return any(b.x < x + s and x < b.x + b.stats.size and b.y < y + s and y < b.y + b.stats.size
+                   for b in self.banners)
 
     def _add_building(self, p: Placement) -> None:
         st = stats.building(p.name, p.level)
@@ -863,7 +885,7 @@ class World:
         s = st.size
         if p.x < 0 or p.y < 0 or p.x + s > MAP_SIZE or p.y + s > MAP_SIZE:
             raise ValueError(f"{p.name} at ({p.x}, {p.y}) is off the map")
-        if (self.occupant[p.x:p.x + s, p.y:p.y + s] != -1).any():
+        if (self.occupant[p.x:p.x + s, p.y:p.y + s] != -1).any() or self._on_banner(p.x, p.y, s):
             raise ValueError(f"{p.name} at ({p.x}, {p.y}) overlaps another building")
         b = Building(id=len(self.buildings), stats=st, x=p.x, y=p.y, hp=st.hp)
         self.buildings.append(b)
@@ -967,7 +989,7 @@ class World:
         s = st.size
         if p.x < 0 or p.y < 0 or p.x + s > MAP_SIZE or p.y + s > MAP_SIZE:
             raise ValueError(f"{p.name} at ({p.x}, {p.y}) is off the map")
-        if (self.occupant[p.x:p.x + s, p.y:p.y + s] != -1).any():
+        if (self.occupant[p.x:p.x + s, p.y:p.y + s] != -1).any() or self._on_banner(p.x, p.y, s):
             raise ValueError(f"{p.name} at ({p.x}, {p.y}) overlaps a building")
         if any(t.x < p.x + s and p.x < t.x + t.stats.size and t.y < p.y + s and p.y < t.y + t.stats.size
                for t in self.traps):
@@ -1965,7 +1987,7 @@ class World:
         if t.cloak_bonus and t.cloak > self._tick:
             dmg += t.cloak_bonus         # the invisibility vial's stronger shots
         if st.chain_targets:
-            self._chain(st, victim, dmg)
+            self._chain(st, victim, dmg, t)
         elif st.pierce:
             self._pierce(t, victim, dmg)
         elif st.splash_around:
@@ -2185,11 +2207,14 @@ class World:
 
     # ------------------------------------------------------- town hall 11
 
-    def _chain(self, st: TroopStats, victim: Building, dmg: float) -> None:
+    def _chain(self, st: TroopStats, victim: Building, dmg: float, t: Troop | None = None) -> None:
         """AIR-8: an electro dragon's bolt goes on from its target to the
         nearest building not hit yet, up to `chain_targets` in all, each
-        jump weaker. Walls are left out (UNVERIFIED)."""
+        jump weaker. Walls are left out (UNVERIFIED). The buildings it went
+        through are recorded in `chain_hits`."""
         hit = {victim.id}
+        order = [victim.id]
+        self.chain_hits.append((self._tick, t.id if t is not None else -1, order))
         prev = victim
         self._damage_building(victim, dmg)
         for _ in range(st.chain_targets - 1):
@@ -2204,6 +2229,7 @@ class World:
             if best is None:
                 return
             hit.add(best.id)
+            order.append(best.id)
             self._damage_building(best, dmg)
             prev = best
 
@@ -2262,7 +2288,9 @@ class World:
         for _ in range(st.strikes):
             a = rnd.uniform(0.0, 2.0 * math.pi)
             r = st.strike_radius * math.sqrt(rnd.random())
-            for b in self._buildings_near(t.x + r * math.cos(a), t.y + r * math.sin(a), st.strike_area):
+            bx, by = t.x + r * math.cos(a), t.y + r * math.sin(a)
+            self.death_bolts.append((self._tick, t.id, bx, by))
+            for b in self._buildings_near(bx, by, st.strike_area):
                 if not b.is_wall:
                     self._damage_building(b, st.strike_damage)
 

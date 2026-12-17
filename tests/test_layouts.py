@@ -178,8 +178,8 @@ def expected_inventory(th):
             n = min(n, L._TYPICAL[name][th - 1])
         if name == "clan_castle" and th < 3:
             n = 0
-        if name in L._BANNERS:
-            n = 0   # allowed in a layout, but the generators leave them out
+        if name in L._BANNERS and th < L.BANNERS_FROM_TH:
+            n = 0   # allowed in a layout, but the generators leave them out below BANNERS_FROM_TH
         if n:
             want[name] = n
     return want

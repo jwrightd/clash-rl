@@ -3696,7 +3696,9 @@ def test_eagle_artillery_wakes_at_200_housing_and_fires_bursts():
     w2.deploy("rage_spell", 40.0, 40.0)
     w2.deploy("archer_queen", 0, 0)
     w2.deploy("barbarian", 0, 43)
-    assert w2._deployed_weight == 2 * 5 + 25 + 1
+    assert w2._deployed_weight == 2 * 5 + 25 + 1 == w2.deployed_weight
+    with pytest.raises(AttributeError):
+        w2.deployed_weight = 0                           # read-only
 
 
 def test_eagle_artillery_cannot_hit_within_its_min_range():
@@ -3743,6 +3745,9 @@ def test_electro_dragon_chains_through_buildings_not_walls():
     # within 3 tiles; the wall next to it is skipped, the cannon is too far.
     assert hits == [(1.6, "gold_storage", 20, 910.0), (1.6, "gold_storage", 24, 728.0),
                     (1.6, "elixir_storage", 28, 582.4), (1.6, "gold_mine", 32, 465.92)]
+    # The same hit, as observers read it: (tick, dragon id, buildings in order).
+    ids = [b.id for b in w.buildings if b.stats.name in ("gold_storage", "elixir_storage", "gold_mine")]
+    assert w.chain_hits == [(15, w.troops[0].id, ids)]
 
 
 def test_electro_dragon_death_bolts():
@@ -3753,6 +3758,12 @@ def test_electro_dragon_death_bolts():
     # Six bolts of 75 within 3 tiles of it; a bolt hits what is within 1 tile.
     lost = w.buildings[2].stats.hp - w.buildings[2].hp
     assert lost % 75.0 == 0 and 0 < lost <= 6 * 75.0
+    # Where they landed, for observers: six spots within 3 tiles of it, and
+    # the storage lost 75 for each that landed within 1 tile of it.
+    assert [(tick, tid) for tick, tid, _, _ in w.death_bolts] == [(0, e.id)] * 6
+    assert all((x - 21.5) ** 2 + (y - 21.5) ** 2 <= 9.0 + 1e-9 for _, _, x, y in w.death_bolts)
+    near = sum(w.buildings[2].dist_to(x, y) <= 1.0 for _, _, x, y in w.death_bolts)
+    assert lost == 75.0 * near
 
 
 def test_ice_golem_slows_what_it_hits_and_freezes_when_it_dies():
@@ -4163,6 +4174,23 @@ def test_env_and_generator_at_town_hall_12():
     w1 = scripted_attack(load_layout(bases[0]), FULL_ARMIES[12], 12, "line", 0)
     w2 = scripted_attack(load_layout(bases[0]), FULL_ARMIES[12], 12, "line", 0)
     assert world_digest(w1) == world_digest(w2)
+
+
+
+def test_hero_banners_take_their_tiles():
+    """A banner overlapping a building (placed before or after it), another
+    banner or a trap is refused, as validate_layout and the editor do."""
+    base = [Placement("town_hall", 20, 20, 11), Placement("cannon", 10, 10, 10)]
+    banner = lambda x, y: Placement("hero_banner", x, y, 1)
+    for layout in ([*base, banner(10, 10)], [banner(10, 10), *base], [banner(11, 9), *base],
+                   [*base, banner(30, 30), banner(31, 31)], [*base, banner(30, 30), Placement("bomb", 31, 31, 1)],
+                   [Placement("bomb", 31, 31, 1), *base, banner(30, 30)]):
+        with pytest.raises(ValueError):
+            World(layout, {})
+    w = World([*base, banner(30, 30), banner(32, 30), Placement("bomb", 34, 30, 1)], {})
+    assert len(w.banners) == 2 and len(w.traps) == 1
+    for path in sorted(Path(__file__).resolve().parents[1].glob("bases/th1[12]_*.json")):
+        assert len(World(load_layout(path), {}).banners) == 3, path.name
 
 
 if __name__ == "__main__":

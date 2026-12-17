@@ -200,11 +200,14 @@ _TYPICAL: dict[str, tuple[int, ...]] = {
 }
 _HUTS = frozenset(_TYPICAL)
 
-# Hero banners (the posts of the defending heroes) are allowed in a layout but
-# the generators leave them out: without one a defending hero stands at the
-# hero hall, as he did before banners were modeled. They block nothing, so
-# lint_layout does not count them as solid.
+# Hero banners (the posts of the defending heroes). Below BANNERS_FROM_TH the
+# generators leave them out (a defending hero then stands at the hero hall, as
+# he did before banners were modeled, and those bases stay as they were); from
+# it they place every banner the town hall allows next to the hero hall, the
+# way real bases do (`_add_banners`). They block nothing, so lint_layout does
+# not count them as solid.
 _BANNERS = frozenset({"hero_banner"})
+BANNERS_FROM_TH = 11
 
 # The clan castle stands on the map as a ruin before it can be rebuilt (TH3):
 # name -> (count, level) used wherever the tables say 0.
@@ -1288,6 +1291,8 @@ def make_base(th: int, style: str, rng: np.random.Generator | None = None) -> li
     for _ in range(20):
         try:
             layout = _build(th, style, rng)
+            if th >= BANNERS_FROM_TH:
+                layout = _add_banners(layout, th)
         except RuntimeError as e:
             # From town hall 11 a wide style now and then leaves no room for
             # the last big building: draw again (same generator, so the result
@@ -1298,6 +1303,42 @@ def make_base(th: int, style: str, rng: np.random.Generator | None = None) -> li
         if not last:
             return layout
     raise RuntimeError(f"could not build a valid TH{th} {style} base: {last[:3]}")
+
+
+def _add_banners(layout: list[Placement], th: int) -> list[Placement]:
+    """`layout` with the town hall's hero banners added beside its hero hall:
+    each on the free 2x2 spot closest to the hall (touching it if there is
+    room; ties: nearer centers, then lower x, then lower y), on no building,
+    wall, trap or other banner. Uses no randomness."""
+    n = building_caps(th).get("hero_banner", 0)
+    hall = next((p for p in layout if p.name == "hero_hall"), None)
+    if n <= 0 or hall is None:
+        return layout
+    taken = np.zeros((MAP_SIZE, MAP_SIZE), dtype=bool)
+    for p in layout:
+        size = _sim_size(p.name) or _REAL_SIZES.get(p.name, 1)
+        taken[max(p.x, 0):p.x + size, max(p.y, 0):p.y + size] = True
+    hs = _sim_size("hero_hall") or 4
+    bs = _sim_size("hero_banner") or 2
+    hx, hy = hall.x + hs / 2, hall.y + hs / 2
+    spots = []
+    for x in range(MAP_SIZE - bs + 1):
+        for y in range(MAP_SIZE - bs + 1):
+            gap = max(hall.x - (x + bs), x - (hall.x + hs), hall.y - (y + bs), y - (hall.y + hs), 0)
+            spots.append((gap, (x + bs / 2 - hx) ** 2 + (y + bs / 2 - hy) ** 2, x, y))
+    spots.sort()
+    out = list(layout)
+    for _, _, x, y in spots:
+        if n == 0:
+            break
+        if taken[x:x + bs, y:y + bs].any():
+            continue
+        taken[x:x + bs, y:y + bs] = True
+        out.append(Placement("hero_banner", x, y, 1))
+        n -= 1
+    if n:
+        raise RuntimeError(f"no room for {n} more hero banner(s)")
+    return out
 
 
 # --------------------------------------------------------------------- files
@@ -1380,8 +1421,9 @@ def export(out_dir: str | Path = BASES_DIR, ths: Iterable[int] = FIXTURE_THS) ->
         "Town hall 11 adds the eagle artillery (4x4), the crafting station (3x3, a",
         "defense that does not shoot here) and the tornado trap. A layout may also",
         "have hero banners (`\"hero_banner\"`, 2x2, one from town hall 7, two from 9,",
-        "three from 11): each defending hero stands at one; the bases here have none,",
-        "so their heroes stand at the hero hall.",
+        "three from 11): each defending hero stands at one. The town hall 11 and 12",
+        "bases here have all three, on the free spots closest to the hero hall; the",
+        "bases below town hall 11 have none, so their heroes stand at the hero hall.",
         "",
         "Town hall 12 adds the workshop (4x4, a plain building in battle) and the",
         "Giga Tesla inside the town hall: it wakes when the town hall is hit or half",

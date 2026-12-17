@@ -427,5 +427,8 @@
  {"name": "seeking_air_mine", "x": 35, "y": 34, "level": 3},
  {"name": "air_bomb", "x": 12, "y": 6, "level": 6},
  {"name": "spring_trap", "x": 40, "y": 20, "level": 7},
- {"name": "spring_trap", "x": 40, "y": 17, "level": 7}
+ {"name": "spring_trap", "x": 40, "y": 17, "level": 7},
+ {"name": "hero_banner", "x": 11, "y": 41, "level": 1},
+ {"name": "hero_banner", "x": 10, "y": 37, "level": 1},
+ {"name": "hero_banner", "x": 13, "y": 41, "level": 1}
 ]
