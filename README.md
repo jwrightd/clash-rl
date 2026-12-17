@@ -9,7 +9,7 @@ each one stands. The other goal is learning reinforcement learning by building i
 screenshot -> parser -> layout.json -> simulator <-> solver -> plan.json + replay
 ```
 
-It covers Town Hall 1 to 7 today and grows one town hall at a time. All art in
+The simulator covers Town Hall 1 to 9 today and grows one town hall at a time; the screenshot parser covers Town Hall 3 to 5 so far. All art in
 the viewer and editor is original and drawn in code. No game assets are in
 this repository, and screenshots stay out of it (`data/screenshots/` is ignored).
 
@@ -63,7 +63,7 @@ uv run python -m clashrl.layouts check bases/*.json      # are these legal bases
 
 | Part | State |
 |---|---|
-| Simulator | Town Hall 1-7: 11 troops, the Barbarian King, 3 spells, 7 defenses, 5 traps, air units, clan castle defenders. Of 1189 compared stats, 1181 match the reference tables and 8 differ on purpose, each documented (`scripts/check_reference.py`, enforced by a test). Rules follow `reference/mechanics.md`; `src/clashrl/data/SOURCES.md` lists each rule, how sure it is, and every assumption made where the sources are silent. Nothing has been checked against recorded real attacks yet. |
+| Simulator | Town Hall 1-9: every troop, spell and defense those levels have, the Barbarian King and Archer Queen with their abilities, the Minion Prince, hero slots, clan castle defenders. Of 2638 compared stats, all match the reference tables except 8 documented differences and 9 with no reference value (`scripts/check_reference.py`, enforced by a test). 125 sourced facts about how attacks play out (kill times, spell counts, ranges, trap triggers, targeting) are played through the sim in `tests/test_behavior.py`; 121 must pass, 4 are informational. `src/clashrl/data/SOURCES.md` lists each rule, how sure it is, and every assumption made where the sources are silent. Not yet checked against recorded real attacks. |
 | Screenshot parser | Works end to end on real Town Hall 3-5 screenshots with no clicks. On 18 labelled screenshots, each parsed with its own examples held out: 97.8% of buildings found on the right tile with the right type, 98.6% of what it reports is right, town hall level right on all 18, 8 layouts fully correct. The target was 95%. Caveats: the labels were made and checked by the same process that tuned the parser, every labelled base is fully upgraded, and it can only find building types and levels it has examples of, so Town Hall 6+ needs new labels. `uv run python scripts/train_parser.py --labels data/labels --leave-one-out` reruns the measurement. |
 | Solver | With a full army, search 3-stars all 28 Town Hall 1-5 fixture bases within seconds; after refining, each plan holds on at least 19 of 20 other sim seeds and at least 18 of 20 unseen trap placements. With the small challenge army most Town Hall 3-5 bases stay at 1-2 stars. At Town Hall 7 plans are found quickly but are fragile: on two fixtures they held on 17-18 of 20 other seeds and 10 of 20 unseen trap placements. On each real screenshot run through `scripts/attack.py` so far it found a 3-star plan. |
 | General RL attacker | Trained on random bases it barely beats random play on bases it has not seen (see below). The plan is to use it as a starting point for the per-base solver, not as the solver. |
@@ -87,7 +87,7 @@ src/clashrl/
   replay_viewer.html, editor.html, web/    viewer and editor (canvas, no dependencies)
 scripts/                train, evaluate, watch, replay, editor, solve,
                         parse_screenshot, train_parser, check_reference, generalization
-bases/                  40 realistic bases, Town Hall 1-7, six styles each
+bases/                  52 realistic bases, Town Hall 1-9, six styles each
 data/labels/            labelled screenshots (labels only, no pictures)
 reference/              sourced stat tables through Town Hall 10 and the rules spec
 tests/
@@ -122,8 +122,8 @@ rule ID and confidence.
 
 | | |
 |---|---|
-| **Observation** | 27 map layers (walls, building health by type, where you can deploy, ground and air threat, troop density per type, defenders) + a vector of 19 numbers (units left, hero ability ready, time left, destruction, stars) |
-| **Action** | `wait 1s`, or `deploy unit k into cell c`. The map is split into a 22x22 grid of deploy cells, with 15 kinds of unit and spell: 7261 discrete actions |
+| **Observation** | 37 map layers (walls, building health by type, where you can deploy, ground and air threat, troop density per type, defenders) + a vector of 35 numbers (units left, hero ability ready, time left, destruction, stars) |
+| **Action** | `wait 1s`, or `deploy unit k into cell c`. The map is split into a 22x22 grid of deploy cells, with 29 kinds of unit and spell: 14037 discrete actions |
 | **Masking** | invalid actions (red zone, units you've run out of) get probability 0 via `MaskablePPO` |
 | **Reward** | change in destruction (sums to 0-1) + 0.25 per star |
 | **Episode** | one attack. Once the army is fully deployed, the rest plays out instantly |
