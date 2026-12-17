@@ -1,7 +1,9 @@
 """Build the screenshot parsers.
 
     # exemplar matcher (the one to use on real screenshots): cut exemplars
-    # from the labelled screenshots and measure it by leave-one-out
+    # from the labelled screenshots and measure it by leave-one-out: per
+    # picture and overall, right tile and type, walls and the rest apart,
+    # levels, perfect layouts, and whether validate_layout accepts each parse
     uv run python scripts/train_parser.py --labels data/labels --exemplars models/exemplars.pt --leave-one-out
 
     # learned detector on synthetic pictures (plus labelled real ones, if given)
@@ -31,22 +33,105 @@ from clashrl.vision.labels import load_labels
 from clashrl.vision.metrics import LayoutScore, score_layout
 from clashrl.vision.model import Detector, DetectorConfig, train
 from clashrl.vision.pipeline import corner_error_tiles
+from clashrl.vision.rules import LEVEL_MARGIN, check_layout, level_scores, parse_with_rules
 
 
-def leave_one_out(labels, library: ExemplarLibrary) -> LayoutScore:
-    """Parse every labelled screenshot with the exemplars of all the others,
-    finding the grid automatically, and score it against its label."""
+_LOO: dict = {}
+
+
+def _loo_init(library_path: str, labels_dir: str, images: str) -> None:
+    torch.set_num_threads(2)
+    _LOO["library"] = ExemplarLibrary.load(library_path)
+    _LOO["labels"] = {label.image_name: label for label in load_labels(labels_dir, [images])}
+
+
+def _loo_one(name: str) -> dict:
+    """Parse one labelled screenshot without its own exemplars (grid found
+    automatically, town hall level read from the picture) and score it."""
+    label, library = _LOO["labels"][name], _LOO["library"].without(name)
+    image = label.load_image()
+    grid = detect_grid(image)
+    dec = parse_with_rules(library, image, grid.corners)
+    score = score_layout(dec.layout, label.layout)
+    truth = {(p.name, p.x, p.y): p.level for p in label.layout}
+    levels = []                      # (name, true level, level the sprite alone says, its margin over the next)
+    for p in label.layout:
+        seen = level_scores(dec.maps, p.name, p.x, p.y, library.sizes.get(p.name, 1))
+        if len(seen) >= 2 and p.level in seen:
+            ranked = sorted(seen, key=seen.get, reverse=True)
+            levels.append((p.name, p.level, ranked[0], seen[ranked[0]] - seen[ranked[1]]))
+    flagged = [(n, x, y) for (n, x, y) in dec.level_flags if (n, x, y) in truth]
+    placed = {(p.name, p.x, p.y): p.level for p in dec.layout}
+    return {
+        "name": name, "th": dec.rules.th, "th_true": next((p.level for p in label.layout if p.name == "town_hall"), None),
+        "grid_error": corner_error_tiles(grid.corners, label.corners), "score": score,
+        "problems": check_layout(dec.layout), "shortfalls": dec.shortfalls,
+        "assumed": len(dec.assumed), "assumed_right": sum(("wall", p.x, p.y) in truth for p in dec.assumed),
+        "levels": levels, "flagged": len(flagged), "flagged_right": sum(placed[k] == truth[k] for k in flagged),
+        "notes": dec.notes,
+    }
+
+
+def leave_one_out(labels, library: ExemplarLibrary, labels_dir: str, images: str, jobs: int = 3,
+                  verbose: bool = False) -> LayoutScore:
+    """Leave-one-out over the labelled screenshots: per picture and overall."""
+    import concurrent.futures
+    import tempfile
+    from pathlib import Path
+
+    Path("models").mkdir(exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir="models", suffix=".loo.pt", delete=False) as handle:
+        path = handle.name
+    try:
+        library.save(path)
+        names = [label.image_name for label in labels]
+        if jobs > 1:
+            with concurrent.futures.ProcessPoolExecutor(min(jobs, 5), initializer=_loo_init,
+                                                        initargs=(path, labels_dir, images)) as pool:
+                results = list(pool.map(_loo_one, names))
+        else:
+            _loo_init(path, labels_dir, images)
+            results = [_loo_one(name) for name in names]
+    finally:
+        Path(path).unlink(missing_ok=True)
+
     total = LayoutScore()
-    for label in labels:
-        image = label.load_image()
-        grid = detect_grid(image)
-        layout, _ = library.without(label.image_name).parse(image, grid.corners)
-        s = score_layout(layout, label.layout)
+    print(f"  {'picture':22s} TH   grid  | tile+type P / R  | walls P / R    | others P / R   | +level P / R   | valid | perfect")
+    for r in results:
+        s = r["score"]
         total = total + s
-        print(f"  {label.image_name:24s} grid error {corner_error_tiles(grid.corners, label.corners):.2f} tiles | "
-              f"all P {s.building.precision:.2f} R {s.building.recall:.2f} | "
-              f"walls P {s.walls.precision:.2f} R {s.walls.recall:.2f} | "
-              f"other P {s.others.precision:.2f} R {s.others.recall:.2f} | level acc {s.level_accuracy:.2f}")
+        th = f"{r['th']}" + (" " if r["th"] == r["th_true"] else "!")
+        print(f"  {r['name']:22s} {th:3s}  {r['grid_error']:.2f}  | {s.building.precision:6.1%} {s.building.recall:6.1%}  | "
+              f"{s.walls.precision:6.1%} {s.walls.recall:6.1%} | {s.others.precision:6.1%} {s.others.recall:6.1%} | "
+              f"{s.exact.precision:6.1%} {s.exact.recall:6.1%} | {'yes' if not r['problems'] else 'NO ':5s} | "
+              f"{'yes' if s.perfect else 'no'}")
+        if verbose:
+            for note in r["notes"]:
+                print("       note:", note)
+            for problem in r["problems"]:
+                print("       INVALID:", problem)
+            for kind, items in (("missed", s.missed), ("extra ", s.extra)):
+                if items:
+                    print(f"       {kind}: " + " ".join(f"{p.name}{p.level}@{p.x},{p.y}" for p in items if p.name != "wall")
+                          + " | walls " + " ".join(f"{p.x},{p.y}" for p in items if p.name == "wall"))
+    n = len(results)
+    print(f"town hall level read right: {sum(r['th'] == r['th_true'] for r in results)}/{n}")
+    print(f"parsed layouts that pass validate_layout: {sum(not r['problems'] for r in results)}/{n}")
+    assumed, right = sum(r["assumed"] for r in results), sum(r["assumed_right"] for r in results)
+    print(f"walls assumed behind taller sprites: {assumed}, of which really walls: {right}")
+    flagged, fright = sum(r["flagged"] for r in results), sum(r["flagged_right"] for r in results)
+    print(f"levels assumed (town hall maximum) rather than read: {flagged} pieces on a labelled site, "
+          f"{fright} of them right")
+    by_name: dict[str, list] = {}
+    for r in results:
+        for name, true, read, margin in r["levels"]:
+            by_name.setdefault(name, []).append((true == read, margin))
+    print("levels by the sprite alone (no town hall prior; only where the library knows 2+ levels):")
+    for name, rows in sorted(by_name.items()):
+        ok = sum(hit for hit, _ in rows)
+        clear = [hit for hit, m in rows if m >= LEVEL_MARGIN]
+        print(f"  {name:18s} {ok:4d}/{len(rows):4d} right ({ok / len(rows):4.0%}) | clear readings "
+              f"(margin >= {LEVEL_MARGIN}): {len(clear):4d}, right {sum(clear):4d}")
     return total
 
 
@@ -79,6 +164,8 @@ def main(argv=None) -> int:
     ap.add_argument("--images", default="data/screenshots", help="where the labelled screenshots are")
     ap.add_argument("--exemplars", help="write an exemplar library here")
     ap.add_argument("--leave-one-out", action="store_true", help="score the exemplar matcher on the labels")
+    ap.add_argument("--jobs", type=int, default=3, help="processes for --leave-one-out (at most 5)")
+    ap.add_argument("--verbose", action="store_true", help="--leave-one-out: list notes, misses and extras per picture")
     ap.add_argument("--synthetic", type=int, default=0, help="number of synthetic training pictures")
     ap.add_argument("--out", help="write the trained detector here")
     ap.add_argument("--holdout", type=int, default=200, help="synthetic pictures held out for the final score")
@@ -106,8 +193,9 @@ def main(argv=None) -> int:
         library = ExemplarLibrary.from_labels(labels)
         print(f"exemplar library: {len(library)} crops: {library.describe()}")
         if args.leave_one_out:
-            print("leave-one-out (each picture parsed without its own exemplars, grid found automatically):")
-            print(leave_one_out(labels, library).summary())
+            print("leave-one-out (each picture parsed without its own exemplars; grid found automatically, "
+                  "town hall level read from the picture; '!' = level read wrong):")
+            print(leave_one_out(labels, library, args.labels, args.images, args.jobs, args.verbose).summary())
         if args.exemplars:
             library.save(args.exemplars)
             print(f"exemplar library written to {args.exemplars} (contains game art: do not commit)")

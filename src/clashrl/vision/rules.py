@@ -18,10 +18,18 @@ decode uses that in four ways:
   on the map (a third cannon, gold walls) or when it would leave most of its
   own buildings missing.
 
-Walls get one more rule of their own: they are built as closed runs. A free
-tile that continues a run (wall pieces on opposite sides, or the missing
-corner of a ring) is accepted with weaker evidence than an isolated piece,
-and with none at all when a taller building stands in front of it.
+Walls get two more rules of their own. The pieces of one village look alike,
+so each is judged against the picture's typical piece rather than against a
+fixed threshold. And walls are built as closed runs: a gap of a tile or two
+in a straight run is taken to be wall when a taller sprite stands in front of
+it and hides whatever is there (`Decoded.assumed` lists those pieces).
+
+Levels: where the library knows several levels of a building that the town
+hall allows, the best-matching one is used when it clearly beats the others.
+Where it does not (the sprites of neighbouring levels can differ by a few
+pixels only) or where the library knows a single level, the level is not
+guessed: the town hall's maximum is used and the piece is listed in
+`Decoded.level_flags`.
 """
 
 from __future__ import annotations
@@ -51,6 +59,7 @@ REACH_OUT = 3            # a weak match is only believed this close (tiles) to t
 RUN_GAP = 2              # longest hidden gap in a straight wall run that is closed
 HALF_HIDDEN = 0.3        # wall score that closes a gap whose piece is hidden only at the foot
 TALL = frozenset({"air_bomb"})   # one-tile pieces that hide what stands behind them (balloons)
+LEVEL_MARGIN = 0.05      # a level is "read" when it beats every other allowed level by this much
 
 
 @dataclass(frozen=True)
@@ -101,6 +110,9 @@ class Decoded:
     rules: TownHallRules
     notes: list[str] = field(default_factory=list)          # how each unusual placement was decided
     assumed: list[Placement] = field(default_factory=list)  # pieces placed without having been seen
+    level_flags: dict[tuple[str, int, int], str] = field(default_factory=dict)   # (name, x, y) -> why its level is not a reading
+    shift: tuple[int, int] = (0, 0)                         # offset of the picture found by matching, frame pixels
+    maps: MatchMaps | None = field(default=None, repr=False)
     shortfalls: dict[str, tuple[int, int]] = field(default_factory=dict)   # name -> (found, expected)
 
     def count(self, name: str) -> int:
@@ -132,6 +144,14 @@ def decode_with_rules(cands: list[Candidate], rules: TownHallRules, thresholds: 
 
     order = sorted((c for c in cands if rules.allows(c.name, c.level)),
                    key=lambda c: -(c.score + size_bonus * c.size))
+    if rules.th is not None:                 # a village has exactly one town hall: place the best first
+        halls = [c for c in order if c.name == "town_hall"]
+        if halls:
+            best = max(halls, key=lambda c: c.score)
+            take(best)
+            if best.score < thresholds.get(best.size, 0.45):
+                out.notes.append(f"town_hall at ({best.x}, {best.y}): weak match ({best.score:.2f}), "
+                                 f"placed because every village has one")
     # the wall pieces of one village look alike: judge each against the typical one
     wall_thr = thresholds.get(1, 0.45)
     sure = [c.score for c in order if c.name == "wall" and c.score >= wall_thr]
@@ -262,11 +282,63 @@ def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = 
     rules = TownHallRules.for_level(th)
     floor = min(thr.values(), default=0.3) * SECOND_PASS
     dec = decode_with_rules(maps.candidates(floor, rules.allows), rules, thr)
+    dec.maps, dec.shift = maps, maps.shift
+    judge_levels(dec, maps, library.sizes)
     if report:
         dec.notes.insert(0, "town hall level: " + ", ".join(
             f"TH{k} {v['total']:.2f} (sprite {v['sprite']:.2f}, lost {v['lost']:.1f}, missing {v['missing']:.1f})"
             for k, v in sorted(report.items())))
     return dec
+
+
+def level_scores(maps: MatchMaps, name: str, x: int, y: int, size: int, allows=None) -> dict[int, float]:
+    """Score of every level of `name` the library knows, at one anchor."""
+    out = {}
+    for g, (n, level) in enumerate(maps.groups.get(size, [])):
+        if n == name and (allows is None or allows(n, level)):
+            out[level] = float(maps.scores[size][x, y, g])
+    return out
+
+
+def judge_levels(dec: Decoded, maps: MatchMaps, sizes: dict[str, int], margin: float = LEVEL_MARGIN) -> None:
+    """Replace levels that were not really read by the town hall's maximum
+    (walls: by the level most of the picture's walls show) and flag them."""
+    rules = dec.rules
+    if rules.th is None:
+        return
+    assumed = {(p.x, p.y) for p in dec.assumed}
+    wall_levels = [p.level for p in dec.layout if p.name == "wall" and (p.x, p.y) not in assumed]
+    common_wall = max(set(wall_levels), key=wall_levels.count) if wall_levels else rules.max_level("wall")
+    for i, p in enumerate(dec.layout):
+        if p.name == "town_hall":
+            continue
+        fallback = common_wall if p.name == "wall" else rules.max_level(p.name)
+        if p.name == "wall" and (p.x, p.y) in assumed:
+            dec.level_flags[(p.name, p.x, p.y)] = "not seen"
+            continue
+        seen = level_scores(maps, p.name, p.x, p.y, sizes.get(p.name, 1))     # every level the library knows
+        allowed = {lv: v for lv, v in seen.items() if rules.allows(p.name, lv)}
+        if len(seen) < 2 or not allowed:
+            why = f"the library knows a single level of it ({next(iter(seen), p.level)})"
+        else:
+            best = max(allowed, key=allowed.get)
+            lead = allowed[best] - max(v for lv, v in seen.items() if lv != best)
+            if lead >= margin:
+                continue                                        # a clear reading
+            other = max((lv for lv in seen if lv != best), key=seen.get)
+            if other not in allowed and lead < 0:
+                why = f"looks most like level {other}, which TH{rules.th} does not allow"
+            else:
+                why = f"levels {best} and {other} look alike here (scores within {abs(lead):.2f})"
+        dec.level_flags[(p.name, p.x, p.y)] = why
+        if fallback and fallback != p.level:
+            dec.layout[i] = Placement(p.name, p.x, p.y, int(fallback))
+    by_name: dict[str, int] = {}
+    for (name, _, _) in dec.level_flags:
+        by_name[name] = by_name.get(name, 0) + 1
+    if by_name:
+        dec.notes.append("levels not read from the sprite (town hall maximum assumed; walls: the picture's usual wall level): "
+                         + ", ".join(f"{n} x{k}" for n, k in sorted(by_name.items())))
 
 
 def check_layout(layout: list[Placement], th: int | None = None) -> list[str]:

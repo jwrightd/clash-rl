@@ -4,6 +4,9 @@
     result = parse_image(Image.open("base.jpg"), parser)
     result.layout                                     # list of Placement
 
+    result.th, result.valid, result.problems          # town hall level; does validate_layout accept it
+    result.report()                                   # shortfalls, assumed walls and levels, notes
+
 The map corners are found automatically (`grid.detect_grid`) unless given.
 Two kinds of parser share the interface `parse(image, corners) -> (layout,
 scores)`: the exemplar matcher (`exemplar.ExemplarLibrary`) and the learned
@@ -13,7 +16,7 @@ detector (`model.Detector`).
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
@@ -25,6 +28,7 @@ from .exemplar import ExemplarLibrary
 from .geometry import MapGeometry
 from .grid import GridEstimate, detect_grid
 from .labels import load_labels
+from .rules import check_layout, parse_with_rules
 
 DEFAULT_LABELS = "data/labels"
 DEFAULT_EXEMPLARS = "models/exemplars.pt"
@@ -34,8 +38,18 @@ DEFAULT_EXEMPLARS = "models/exemplars.pt"
 class ParseResult:
     layout: list[Placement]
     scores: list[float]
-    corners: np.ndarray
-    grid: GridEstimate | None        # None when the corners were given
+    corners: np.ndarray              # the grid the layout is given in (refined by the matcher when it could)
+    grid: GridEstimate | None        # what the grid detector found; None when the corners were given
+    th: int | None = None            # town hall level the layout was decoded for
+    notes: list[str] = field(default_factory=list)                 # how unusual placements were decided
+    shortfalls: dict[str, tuple[int, int]] = field(default_factory=dict)   # name -> (found, a complete base has)
+    assumed: list[Placement] = field(default_factory=list)         # walls placed unseen, behind a taller sprite
+    level_flags: dict[tuple[str, int, int], str] = field(default_factory=dict)   # (name, x, y) -> why the level is assumed
+    problems: list[str] = field(default_factory=list)              # what `validate_layout` objects to ([] = loads as is)
+
+    @property
+    def valid(self) -> bool:
+        return not self.problems
 
     def warnings(self) -> list[str]:
         out = []
@@ -44,7 +58,25 @@ class ParseResult:
                        "check the overlay, or pass --corners")
         if not self.layout:
             out.append("nothing was recognised")
+        for name, (found, want) in sorted(self.shortfalls.items()):
+            out.append(f"{name}: {found} found, a complete TH{self.th} base has {want}")
+        for problem in self.problems:
+            out.append(f"not a valid layout: {problem}")
         return out
+
+    def report(self) -> dict:
+        """Everything about the parse that is not the layout itself, as JSON."""
+        return {
+            "town_hall": self.th,
+            "valid": self.valid,
+            "problems": list(self.problems),
+            "shortfalls": {name: {"found": f, "expected": w} for name, (f, w) in sorted(self.shortfalls.items())},
+            "assumed_unseen": layout_to_json(self.assumed),
+            "levels_assumed": [{"name": n, "x": x, "y": y, "why": why}
+                               for (n, x, y), why in sorted(self.level_flags.items())],
+            "notes": list(self.notes),
+            "corners": [[round(float(v), 2) for v in c] for c in np.asarray(self.corners)],
+        }
 
 
 def load_parser(path: str | Path):
@@ -69,15 +101,37 @@ def default_parser(labels_dir: str | Path = DEFAULT_LABELS, image_dirs=()):
     return ExemplarLibrary.from_labels(labels)
 
 
-def parse_image(image: Image.Image, parser, corners=None) -> ParseResult:
+def refine_corners(corners, shift: tuple[int, int], frame) -> np.ndarray:
+    """Map corners moved by the offset the matcher found (frame pixels)."""
+    if tuple(shift) == (0, 0):
+        return np.asarray(corners, dtype=np.float64)
+    dx, dy = shift[0] / frame.tile_w, shift[1] / frame.tile_h
+    delta = np.array([dx + dy, dy - dx])
+    n = MAP_SIZE
+    return MapGeometry(corners).tile_to_pixel(np.array([[0, 0], [n, 0], [n, n], [0, n]], dtype=np.float64) + delta)
+
+
+def parse_image(image: Image.Image, parser, corners=None, th: int | None = None) -> ParseResult:
+    """Screenshot -> layout. With the exemplar matcher the game's rules are
+    applied (`rules.parse_with_rules`): the town hall level is read from the
+    picture unless `th` is given, counts and levels stay within its limits,
+    and the result says whether `clashrl.layouts.validate_layout` accepts it."""
     image = image.convert("RGB")
     grid = None
     if corners is None:
         grid = detect_grid(image)
         corners = grid.corners
     corners = np.asarray(corners, dtype=np.float64)
+    if isinstance(parser, ExemplarLibrary):
+        dec = parse_with_rules(parser, image, corners, th=th)
+        if tuple(dec.shift) != (0, 0):
+            dec.notes.append(f"grid moved by {dec.shift[0]:+d}, {dec.shift[1]:+d} px of the {parser.frame.tile_w} x "
+                             f"{parser.frame.tile_h} px tile frame to where the sprites match best")
+        return ParseResult(dec.layout, dec.scores, refine_corners(corners, dec.shift, parser.frame), grid,
+                           th=dec.rules.th, notes=dec.notes, shortfalls=dec.shortfalls, assumed=dec.assumed,
+                           level_flags=dec.level_flags, problems=check_layout(dec.layout))
     layout, scores = parser.parse(image, corners)
-    return ParseResult(layout, scores, corners, grid)
+    return ParseResult(layout, scores, corners, grid, problems=check_layout(layout))
 
 
 def corner_error_tiles(corners, true_corners) -> float:
