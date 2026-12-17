@@ -21,7 +21,7 @@ screenshot ──► base parser ──► layout.json ──► simulator ◄�
 | Base parser | Find every building, its level and its tile position in a screenshot | works with no clicks on real TH3-5 screenshots; 97.8% of buildings found on the right tile and type on 18 labelled screenshots, each held out in turn (M3 met for TH3-5); TH6+ needs labelled examples (`scripts/parse_screenshot.py`) |
 | Layout | One plain-data format every stage agrees on | exists (`Placement` list), checked by `clashrl.layouts` |
 | Simulator | Behave like the real game: stats, targeting, pathing, air, traps, spells, heroes | TH1-9 with heroes, hero slots and clan castle defenders; every compared stat matches the reference or is a documented difference; 125 sourced behavior facts played through the sim; not yet checked against recorded real attacks |
-| Solver | Find a 3-star attack on *this* base, with *this* army | search 3-stars all 28 fixture bases with a full army in seconds, and holds under other seeds and unseen trap placements (`scripts/solve.py`) |
+| Solver | Find a 3-star attack on *this* base, with *this* army | picks the army itself and plans without seeing traps, hidden teslas or castle troops; every TH6-7 fixture gets a 3-star plan in under 2 minutes that mostly holds 19-20/20 when the unknowns vary (`scripts/solve.py`, `scripts/attack.py`) |
 | Output | Deploy plan a human can follow, plus the replay viewer | `scripts/attack.py IMAGE` runs the whole chain and writes the overlay, layout, plan and replay |
 
 Two facts shape the design:
@@ -59,8 +59,13 @@ exactly. `x, y` is where the unit is dropped: a whole number names a tile (its
 center), a decimal is the exact point. `t` is seconds from start. A spell is a
 deploy whose `troop` is the spell's name. `troop_level` is one level for all
 units or a `{name: level}` table. `sim_seed` is the simulator's seed.
-The solver adds a `solver` entry: how the plan was found and how often it
-still 3-stars under other seeds and other trap placements.
+Hero abilities are a second list, left out when empty:
+`"abilities": [{"t": 31.5, "hero": "barbarian_king", "hp_below": 0.5}]` means
+use the ability at 31.5 s or as soon as his health falls below half, whichever
+comes first. The solver adds a `solver` entry: the army it chose and the ones it
+tried, what it was not allowed to see (traps, hidden teslas, castle troops) and
+whether it planned for tap error, and how often the plan still 3-stars under
+other seeds with each unknown varied (`robustness_*`).
 
 ```json
 {"army": {"giant": 4, "archer": 20}, "troop_level": 3, "sim_seed": 0,

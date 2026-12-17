@@ -43,11 +43,14 @@ uv run python scripts/check_reference.py                 # sim data vs reference
 uv run python -m clashrl.layouts check bases/*.json      # are these legal bases?
 ```
 
-- **`scripts/attack.py`** reads a screenshot, rebuilds the base, picks the full
-  army for its town hall, plans against traps it cannot see, and writes the
+- **`scripts/attack.py`** reads a screenshot, rebuilds the base, picks an army
+  for its town hall, plans against traps, hidden teslas and castle troops it
+  cannot see, and writes the
   overlay to check, the layout, the plan and a replay into `renders/attack_NAME/`.
   Pass `--th N` if it misreads the town hall level.
-- **`scripts/solve.py`** searches for a 3-star attack on one base and writes
+- **`scripts/solve.py`** picks an army and searches for a 3-star attack on one
+  base (`--army full` or `--army "giant=4,archer=20"` pins it, `--hidden` plans
+  as if traps, teslas and castle troops were unseen) and writes
   `plan.json` (every drop, replayable exactly), the layout and a replay into
   `renders/solve_NAME/`.
 - **`scripts/replay.py`** records attacks into a self-contained HTML viewer with
@@ -65,7 +68,7 @@ uv run python -m clashrl.layouts check bases/*.json      # are these legal bases
 |---|---|
 | Simulator | Town Hall 1-9: every troop, spell and defense those levels have, the Barbarian King and Archer Queen with their abilities, the Minion Prince, hero slots, clan castle defenders. Of 2638 compared stats, all match the reference tables except 8 documented differences and 9 with no reference value (`scripts/check_reference.py`, enforced by a test). 125 sourced facts about how attacks play out (kill times, spell counts, ranges, trap triggers, targeting) are played through the sim in `tests/test_behavior.py`; 121 must pass, 4 are informational. `src/clashrl/data/SOURCES.md` lists each rule, how sure it is, and every assumption made where the sources are silent. Not yet checked against recorded real attacks. |
 | Screenshot parser | Works end to end on real Town Hall 3-5 screenshots with no clicks. On 18 labelled screenshots, each parsed with its own examples held out: 97.8% of buildings found on the right tile with the right type, 98.6% of what it reports is right, town hall level right on all 18, 8 layouts fully correct. The target was 95%. Caveats: the labels were made and checked by the same process that tuned the parser, every labelled base is fully upgraded, and it can only find building types and levels it has examples of, so Town Hall 6+ needs new labels. `uv run python scripts/train_parser.py --labels data/labels --leave-one-out` reruns the measurement. |
-| Solver | With a full army, search 3-stars all 28 Town Hall 1-5 fixture bases within seconds; after refining, each plan holds on at least 19 of 20 other sim seeds and at least 18 of 20 unseen trap placements. With the small challenge army most Town Hall 3-5 bases stay at 1-2 stars. At Town Hall 7 plans are found quickly but are fragile: on two fixtures they held on 17-18 of 20 other seeds and 10 of 20 unseen trap placements. On each real screenshot run through `scripts/attack.py` so far it found a 3-star plan. |
+| Solver | Picks the army itself (several candidate armies built from what each unit does), then searches for a 3-star plan and tunes it on versions of the base with traps, hidden teslas and castle troops it cannot see placed at random, and with taps a little off. On every Town Hall 6 and 7 fixture this gives a 3-star plan in under 2 minutes that holds on 16-20 of 20 checks with all unknowns varied at once (most at 19-20); on single runs it does the same at Town Hall 8 and 9. The weakest case is a Town Hall 7 farming base against castle defenders (11 of 20). At Town Hall 7 and up it mostly picks mass dragons with lightning spells, which matches common play, but the dragon numbers have not been checked against real attacks. |
 | General RL attacker | Trained on random bases it barely beats random play on bases it has not seen (see below). The plan is to use it as a starting point for the per-base solver, not as the solver. |
 
 ## Layout
