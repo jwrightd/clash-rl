@@ -28,7 +28,7 @@ from .exemplar import ExemplarLibrary
 from .geometry import MapGeometry
 from .grid import GridEstimate, detect_grid
 from .labels import load_labels
-from .rules import check_layout, parse_with_rules, simulated
+from .rules import check_layout, parse_with_rules, simulated, to_simulator_footprints
 
 DEFAULT_LABELS = "data/labels"
 DEFAULT_EXEMPLARS = "models/exemplars.pt"
@@ -36,7 +36,7 @@ DEFAULT_EXEMPLARS = "models/exemplars.pt"
 
 @dataclass
 class ParseResult:
-    layout: list[Placement]
+    layout: list[Placement]          # at the simulator's footprints (the hero hall 4x4)
     scores: list[float]
     corners: np.ndarray              # the grid the layout is given in (refined by the matcher when it could)
     grid: GridEstimate | None        # what the grid detector found; None when the corners were given
@@ -46,6 +46,13 @@ class ParseResult:
     assumed: list[Placement] = field(default_factory=list)         # walls placed unseen, behind a taller sprite
     level_flags: dict[tuple[str, int, int], str] = field(default_factory=dict)   # (name, x, y) -> why the level is assumed
     problems: list[str] = field(default_factory=list)              # what `validate_layout` objects to ([] = loads as is)
+    seen: list[Placement] | None = None   # the layout at the sprites' footprints, as matched (None = same as layout)
+
+    @property
+    def sprites(self) -> list[Placement]:
+        """The layout as it stands in the picture (the hero hall's sprite on
+        3x3 tiles): what an overlay or a label should show."""
+        return self.layout if self.seen is None else self.seen
 
     @property
     def valid(self) -> bool:
@@ -58,8 +65,8 @@ class ParseResult:
 
     @property
     def unsimulated(self) -> list[Placement]:
-        keep = set(map(id, self.simulated_layout))
-        return [p for p in self.layout if id(p) not in keep]
+        known = {p.name for p in self.simulated_layout}
+        return [p for p in self.layout if p.name not in known]
 
     def warnings(self) -> list[str]:
         out = []
@@ -138,11 +145,13 @@ def parse_image(image: Image.Image, parser, corners=None, th: int | None = None)
         if tuple(dec.shift) != (0, 0):
             dec.notes.append(f"grid moved by {dec.shift[0]:+d}, {dec.shift[1]:+d} px of the {parser.frame.tile_w} x "
                              f"{parser.frame.tile_h} px tile frame to where the sprites match best")
-        return ParseResult(dec.layout, dec.scores, refine_corners(corners, dec.shift, parser.frame), grid,
-                           th=dec.rules.th, notes=dec.notes, shortfalls=dec.shortfalls, assumed=dec.assumed,
-                           level_flags=dec.level_flags, problems=check_layout(dec.layout))
+        layout, notes = to_simulator_footprints(dec.layout)
+        return ParseResult(layout, dec.scores, refine_corners(corners, dec.shift, parser.frame), grid,
+                           th=dec.rules.th, notes=dec.notes + notes, shortfalls=dec.shortfalls, assumed=dec.assumed,
+                           level_flags=dec.level_flags, problems=check_layout(dec.layout), seen=dec.layout)
     layout, scores = parser.parse(image, corners)
-    return ParseResult(layout, scores, corners, grid, problems=check_layout(layout))
+    sim, notes = to_simulator_footprints(layout)
+    return ParseResult(sim, scores, corners, grid, notes=notes, problems=check_layout(layout), seen=layout)
 
 
 def corner_error_tiles(corners, true_corners) -> float:

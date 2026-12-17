@@ -191,6 +191,33 @@ def test_matcher_finds_the_offset_of_a_picture_whose_grid_is_slightly_off():
     assert lib.match_groups(picture, moved, align=False).shift == (0, 0)
 
 
+def test_coarse_pass_keeps_every_good_match_and_allowed_limits_the_templates():
+    import clashrl.vision.exemplar as exemplar
+    from clashrl.basegen import generate_base
+    from clashrl.vision.rules import allowed_at, town_hall_levels
+    catalog = building_catalog()
+    layout = generate_base(3, np.random.default_rng(4))
+    rng = np.random.default_rng(1)
+    size, corners = synth.random_camera(rng, (1280, 720))
+    picture = synth.render(layout, corners, size, rng, catalog, game_ground=True)
+    lib = ExemplarLibrary(frame=IsoFrame(tile_w=16, tile_h=12))
+    lib.add(picture, corners, layout, catalog, source="seen.png")
+    fast = lib.match_groups(picture, corners)
+    stride, floor = exemplar.COARSE_STRIDE, exemplar.FINE_FLOOR
+    try:                                          # every pair in full: the slow way
+        exemplar.COARSE_STRIDE, exemplar.FINE_FLOOR = 1, -2.0
+        full = lib.match_groups(picture, corners)
+    finally:
+        exemplar.COARSE_STRIDE, exemplar.FINE_FLOOR = stride, floor
+    for s, scores in full.scores.items():
+        good = scores >= 0.3                      # what the decoder can use is scored exactly
+        assert np.allclose(fast.scores[s][good], scores[good], atol=1e-5)
+    only = lib.match_groups(picture, corners, allowed=lambda name, level: name == "town_hall")
+    assert {g for groups in only.groups.values() for g in groups} == {("town_hall", 3)}
+    assert town_hall_levels(lib, picture, corners) == [3]
+    assert allowed_at([3])("cannon", 2) and not allowed_at([3])("cannon", 9) and allowed_at(None) is None
+
+
 # ------------------------------------------------------- the game's rules
 
 def _maps(walls=(), others=(), halls=()):
@@ -426,3 +453,21 @@ def test_metrics():
     total = score_layouts([(predicted, truth), (list(truth), truth)])
     assert total.layouts == 2 and total.perfect == 1 and total.perfect_fraction == 0.5
     assert "walls only" in total.summary()
+
+
+def test_hero_hall_sprite_is_matched_at_3x3_and_handed_to_the_simulator_at_4x4():
+    from clashrl.vision.rules import to_simulator_footprints
+    assert building_catalog().size("hero_hall") == 3 and building_catalog(simulator_sizes=True).size("hero_hall") == 4
+    # army camp just left of the sprite and a cannon just above it: only (20, 20) covers the sprite and is free
+    layout = [Placement("town_hall", 30, 30, 7), Placement("hero_hall", 20, 20, 1),
+              Placement("army_camp", 16, 19, 5), Placement("cannon", 20, 17, 7)]
+    out, notes = to_simulator_footprints(layout)
+    assert out[1] == Placement("hero_hall", 20, 20, 1) and not notes
+    assert [p.name for p in out] == [p.name for p in layout] and out[2:] == layout[2:]
+    layout[1] = Placement("hero_hall", 21, 21, 1)             # room on the upper left: it grows that way
+    assert to_simulator_footprints(layout)[0][1] == Placement("hero_hall", 20, 20, 1)
+    assert not any("overlap" in p for p in check_layout(layout, 7))
+    hemmed = layout[:1] + [Placement("hero_hall", 20, 20, 1), Placement("cannon", 23, 19, 7),
+                           Placement("cannon", 17, 19, 7), Placement("cannon", 19, 23, 7)]
+    out, notes = to_simulator_footprints(hemmed)               # no free 4x4: said so
+    assert len(notes) == 1 and "no 4x4" in notes[0]

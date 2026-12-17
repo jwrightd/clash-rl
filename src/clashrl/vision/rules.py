@@ -64,18 +64,61 @@ TALL = frozenset({"air_bomb"})   # one-tile pieces that hide what stands behind 
 EDGE = 1                 # tiles along the map's border nothing stands on (none of the labels has a
                          # piece closer; trees and stumps there look like builder huts and mortars)
 LEVEL_MARGIN = 0.05      # a level is "read" when it beats every other allowed level by this much
+TH_SPREAD = 0.2          # town hall levels whose sprite matches within this of the best one stay in question
+TH_SEEN = 0.4            # ... when the best one matches at least this well (else every level does)
 
 
-# Caps for the vision catalog's own buildings (the simulator's tables do not
-# list them): the hero banner marks where a hero stands, from Town Hall 7 (one
-# hero) and two once a second hero is unlocked.
-EXTRA_CAPS = {"hero_banner": lambda th: 0 if th < 7 else (1 if th < 9 else 2)}
+# Caps for the vision catalog's own buildings, for names the simulator's
+# tables do not list (none at the moment: the hero banner is the simulator's now).
+EXTRA_CAPS: dict = {}
 
 
 def simulated(layout: list[Placement]) -> list[Placement]:
     """The placements the simulator can load (drops the vision catalog's own types)."""
     known = set(_simulator_names())
     return [p for p in layout if p.name in known]
+
+
+def to_simulator_footprints(layout: list[Placement]) -> tuple[list[Placement], list[str]]:
+    """The layout with every building whose sprite footprint differs from the
+    simulator's (the hero hall: 3x3 in the pictures, 4x4 in the simulator)
+    re-anchored to the simulator's size: of the anchors whose footprint
+    covers the sprite's, the one that overlaps the fewest other buildings
+    (ties: the one nearest the map's centre). Notes say where none fits."""
+    from .catalog import building_catalog
+    sprite, sim = building_catalog(), building_catalog(simulator_sizes=True)
+    odd = {n for n in sim.names if n in sprite and sim.size(n) != sprite.size(n)}
+    if not any(p.name in odd for p in layout):
+        return list(layout), []
+    occ = np.zeros((N, N), dtype=int)
+    for p in layout:
+        if p.name not in odd and p.name in sim:
+            s = sim.size(p.name)
+            occ[max(p.x, 0):p.x + s, max(p.y, 0):p.y + s] += 1
+    out, notes = [], []
+    for p in layout:
+        if p.name not in odd:
+            out.append(p)
+            continue
+        small, big = sprite.size(p.name), sim.size(p.name)
+        options = []
+        for ax in range(p.x - (big - small), p.x + 1):
+            for ay in range(p.y - (big - small), p.y + 1):
+                if 0 <= ax and 0 <= ay and ax + big <= N and ay + big <= N:
+                    clash = int(occ[ax:ax + big, ay:ay + big].sum())
+                    centre = abs(ax + big / 2 - N / 2) + abs(ay + big / 2 - N / 2)
+                    options.append((clash, centre, ax, ay))
+        if not options:
+            out.append(p)
+            continue
+        clash, _, ax, ay = min(options)
+        q = Placement(p.name, ax, ay, p.level, facing=p.facing, troops=p.troops, mode=p.mode)
+        occ[ax:ax + big, ay:ay + big] += 1
+        out.append(q)
+        if clash:
+            notes.append(f"{p.name} at ({p.x}, {p.y}): its sprite stands on {small}x{small} tiles; no "
+                         f"{big}x{big} footprint around it is free of other buildings")
+    return out, notes
 
 
 def _simulator_names() -> list[str]:
@@ -312,15 +355,48 @@ def choose_town_hall(maps: MatchMaps, thresholds: dict[int, float], levels: list
     return best, report
 
 
+def town_hall_levels(library: ExemplarLibrary, image, corners, spread: float = TH_SPREAD) -> list[int] | None:
+    """The town hall levels worth considering for a picture: those whose
+    town hall sprite matches within `spread` of the best-matching one (the
+    sprites of neighbouring levels can look alike, so the final choice is
+    `choose_town_hall`'s). None when no town hall sprite matches well
+    (the town hall is out of view, or the library has none)."""
+    maps = library.match_groups(image, corners, allowed=lambda name, level: name == "town_hall")
+    per = {}
+    for size, groups in maps.groups.items():
+        for g, (name, level) in enumerate(groups):
+            per[level] = max(per.get(level, -1.0), float(maps.scores[size][:, :, g].max()))
+    best = max(per.values(), default=-1.0)
+    if best < TH_SEEN:
+        return None
+    return sorted(level for level, score in per.items() if score >= best - spread)
+
+
+def allowed_at(levels: list[int] | None):
+    """`allowed(name, level)` for templates: what any of these town hall
+    levels permits (None = everything)."""
+    if levels is None:
+        return None
+    rules = [TownHallRules.for_level(th) for th in levels]
+    return lambda name, level: any(r.allows(name, level) for r in rules)
+
+
 def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = None,
                      thresholds: dict[int, float] | None = None) -> Decoded:
     """Screenshot + map corners -> layout that respects the town hall's caps.
-    `th` fixes the town hall level; by default it is read from the picture."""
+    `th` fixes the town hall level; by default it is read from the picture.
+
+    Only the templates the town hall level permits are matched: with `th`
+    given, those of that level; otherwise the town hall sprite is matched
+    first and the levels it leaves open (`town_hall_levels`) decide. That
+    saves time (a Town Hall 4 picture is not searched for Town Hall 10
+    sprites) and keeps sprites of higher levels from claiming look-alikes."""
     thr = library.all_thresholds(thresholds)
-    maps = library.match_groups(image, corners)
+    levels = [th] if th is not None else town_hall_levels(library, image, corners)
+    maps = library.match_groups(image, corners, allowed=allowed_at(levels))
     report = {}
     if th is None:
-        th, report = choose_town_hall(maps, thr)
+        th, report = choose_town_hall(maps, thr, levels)
     rules = TownHallRules.for_level(th)
     floor = min(thr.values(), default=0.3) * SECOND_PASS
     dec = decode_with_rules(maps.candidates(floor, rules.allows), rules, thr)
@@ -385,5 +461,6 @@ def judge_levels(dec: Decoded, maps: MatchMaps, sizes: dict[str, int], margin: f
 
 def check_layout(layout: list[Placement], th: int | None = None) -> list[str]:
     """`clashrl.layouts.validate_layout`'s problems for the part of a parsed
-    layout the simulator knows (see `simulated`)."""
-    return layouts.validate_layout(simulated(layout), th)
+    layout (sprite footprints, as decoded) the simulator knows (see
+    `simulated`), at the simulator's footprints (`to_simulator_footprints`)."""
+    return layouts.validate_layout(simulated(to_simulator_footprints(layout)[0]), th)
