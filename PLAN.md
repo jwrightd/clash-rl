@@ -20,7 +20,7 @@ screenshot ──► base parser ──► layout.json ──► simulator ◄�
 |---|---|---|
 | Base parser | Find every building, its level and its tile position in a screenshot | works with no clicks on real TH3-5 screenshots; about 90% of buildings found on the right tile, target 95% (`scripts/parse_screenshot.py`) |
 | Layout | One plain-data format every stage agrees on | exists (`Placement` list), checked by `clashrl.layouts` |
-| Simulator | Behave like the real game: stats, targeting, pathing, air, traps, spells, heroes | TH1-5, every compared stat matches the reference; no heroes or clan castle troops yet |
+| Simulator | Behave like the real game: stats, targeting, pathing, air, traps, spells, heroes | TH1-7 with the Barbarian King and clan castle defenders; every compared stat matches the reference or is a documented difference; not yet checked against recorded real attacks |
 | Solver | Find a 3-star attack on *this* base, with *this* army | search 3-stars all 28 fixture bases with a full army in seconds, and holds under other seeds and unseen trap placements (`scripts/solve.py`) |
 | Output | Deploy plan a human can follow, plus the replay viewer | `scripts/attack.py IMAGE` runs the whole chain and writes the overlay, layout, plan and replay |
 

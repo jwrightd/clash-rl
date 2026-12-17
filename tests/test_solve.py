@@ -517,3 +517,17 @@ def test_attack_script_notices_a_town_hall_read_too_high():
     assert attack.lowest_th(stray) == 3
     assert attack.lowest_th([p for p in base(5) if p.name != "town_hall"]) == 5
     assert attack.lowest_th([]) is None
+
+
+def test_sampled_traps_fit_at_every_town_hall():
+    # Traps larger than one tile (the giant bomb) must land on free ground.
+    import glob
+    from clashrl.basegen import load_layout
+    from clashrl.world import World
+    for path in sorted(glob.glob("bases/th[67]_*.json"))[:4]:
+        layout = load_layout(path)
+        for seed in range(3):
+            sampled = S.sample_traps(layout, seed)
+            names = [p.name for p in sampled]
+            assert "giant_bomb" in names
+            World(sampled, {"barbarian": 1}, {"barbarian": 1}, seed=0)   # raises on overlap

@@ -381,15 +381,37 @@ def sample_traps(layout: list[Placement], seed: int, th_level: int | None = None
     weight = _trap_weights(base)
     rng = np.random.default_rng([int(seed), 7919])
     out = list(base)
-    for name, (count, level) in sorted(caps.items()):
+    # Larger traps first, while there is still room for them.
+    order = sorted(caps.items(), key=lambda kv: (-stats.building(kv[0]).size, kv[0]))
+    for name, (count, level) in order:
+        size = stats.building(name).size
         for _ in range(count):
-            total = weight.sum()
+            w = _footprint_weights(weight, size)
+            total = w.sum()
             if total <= 0:
-                return out
-            i = int(rng.choice(weight.size, p=weight.ravel() / total))
+                break
+            i = int(rng.choice(w.size, p=w.ravel() / total))
             x, y = divmod(i, MAP_SIZE)
             out.append(Placement(name, x, y, level))
-            weight[max(x - 1, 0):x + 2, max(y - 1, 0):y + 2] = 0.0
+            weight[max(x - 1, 0):x + size + 1, max(y - 1, 0):y + size + 1] = 0.0
+    return out
+
+
+def _footprint_weights(weight: np.ndarray, size: int) -> np.ndarray:
+    """Weight of each top-left tile for a size x size trap: the mean over its
+    footprint, or 0 where any tile of the footprint is taken or off the map."""
+    if size == 1:
+        return weight
+    n = weight.shape[0] - size + 1
+    free = np.ones((n, n), dtype=bool)
+    total = np.zeros((n, n))
+    for dx in range(size):
+        for dy in range(size):
+            part = weight[dx:dx + n, dy:dy + n]
+            free &= part > 0
+            total += part
+    out = np.zeros_like(weight, dtype=float)
+    out[:n, :n] = np.where(free, total / (size * size), 0.0)
     return out
 
 
