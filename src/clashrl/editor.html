@@ -255,7 +255,10 @@ const OPTIONS = (DATA && DATA.options) || {};
 const SWEEPERS = OPTIONS.sweepers || {}, HOLDERS = OPTIONS.holders || {};
 // Facing steps as they look on screen (0 = +x runs down-right on the map).
 const FACING_ARROWS = ["↘", "↓", "↙", "←", "↖", "↑", "↗", "→"];
-const TH_CHOICES = ((DATA && DATA.ths) || (CAPS ? Object.keys(CAPS).map(Number) : [])).filter((t) => !CAPS || CAPS[t]);
+// Town hall levels on offer: the ones the build says bases can be made for
+// (clashrl.layouts.supported_ths), else every level there are caps for.
+const TH_CHOICES = (DATA && Array.isArray(DATA.ths) && DATA.ths.length ? DATA.ths : CAPS ? Object.keys(CAPS).map(Number) : [])
+  .filter((t) => !CAPS || CAPS[t]);
 const NARROW = window.matchMedia("(max-width: 1099px)");
 // Autosave slot. Pages opened from disk can share one storage area, so the key
 // carries the file's path: each built editor file keeps its own work.
@@ -580,13 +583,18 @@ function drawFacings(ghost) {
     if (!SWEEPERS[it.name] || (ghost && ghost.moving === i)) return;
     drawFacing(it, facingOf(i), i === ed.sel);
   });
-  if (ghost && SWEEPERS[ghost.name]) {
-    const moving = ghost.moving !== undefined;
-    const items = moving ? ed.items.map((it, i) => (i === ghost.moving ? Object.assign({}, it, { x: ghost.x, y: ghost.y }) : it))
-      : [...ed.items, { name: ghost.name, x: ghost.x, y: ghost.y, level: 1 }];
-    const i = moving ? ghost.moving : items.length - 1;
-    drawFacing(items[i], facingOf(i, items), true);
-  }
+  const g = ghostSweeper(ghost);
+  if (g) drawFacing(g.item, g.step, true);
+}
+// A sweeper being placed or moved, as the item it would be and the step it
+// would point at there (null for anything else).
+function ghostSweeper(ghost) {
+  if (!ghost || !SWEEPERS[ghost.name]) return null;
+  const moving = ghost.moving !== undefined;
+  const items = moving ? ed.items.map((it, i) => (i === ghost.moving ? Object.assign({}, it, { x: ghost.x, y: ghost.y }) : it))
+    : [...ed.items, { name: ghost.name, x: ghost.x, y: ghost.y, level: 1 }];
+  const i = moving ? ghost.moving : items.length - 1;
+  return { item: items[i], step: facingOf(i, items) };
 }
 // Extra drawing context for a building's art: where a sweeper points.
 const artContext = (b) => (SWEEPERS[b.name] && ed.items[b.id] ? { facing: (facingOf(b.id) * Math.PI) / 4 } : undefined);
@@ -653,9 +661,9 @@ function drawArt() {
     c.fillStyle = ghost.ok ? "rgba(120, 255, 120, .35)" : "rgba(255, 70, 50, .45)"; c.fill();
     c.strokeStyle = ghost.ok ? "#d8ffd8" : "#ff5a3d"; c.lineWidth = 2 * DPR; c.stroke();
     c.globalAlpha = 0.7;
-    const moved = ghost.moving !== undefined ? ed.items[ghost.moving] : null;
+    const sweeper = ghostSweeper(ghost);
     drawBuilding({ id: 0, name: ghost.name, category: categoryOf(ghost.name), x: ghost.x, y: ghost.y, size: ghost.size },
-      moved && SWEEPERS[ghost.name] && Number.isFinite(moved.facing) ? { facing: (facingOf(ghost.moving) * Math.PI) / 4 } : {});
+      sweeper ? { facing: (sweeper.step * Math.PI) / 4 } : {});
     c.globalAlpha = 1;
   } else if (ed.tool.kind === "erase" && ed.hover) {
     const i = occupant(Math.floor(ed.hover[0]), Math.floor(ed.hover[1]));
