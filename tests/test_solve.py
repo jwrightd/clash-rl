@@ -862,3 +862,11 @@ def test_a_single_inferno_counts_for_more_than_its_first_damage():
     assert S._threat(multi) == multi.dps * multi.max_targets
     cannon = next(b.stats for b in w.buildings if b.stats.name == "cannon")
     assert S._threat(cannon) == cannon.dps
+
+
+def test_attack_script_keeps_the_modes_a_player_can_see():
+    attack = load_script("attack")
+    layout = fixture("th10_turtle")
+    kept, _ = attack.sanitize(layout)
+    modes = lambda ps: sorted((p.name, p.x, p.y, p.mode) for p in ps if p.mode)
+    assert modes(kept) == modes(layout) and any(p.mode == "multi" for p in kept)

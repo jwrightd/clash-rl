@@ -38,6 +38,7 @@ import argparse
 import importlib.util
 import sys
 import webbrowser
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -112,7 +113,9 @@ def sanitize(layout: list[Placement], scores: list[float] | None = None,
                 note("overlaps something the parser was surer of", p)
                 continue
             taken[x:x + size, y:y + size] = True
-        kept[i] = Placement(p.name, x, y, level)
+        # Options the layout gives (an inferno tower's or X-Bow's mode, a
+        # sweeper's facing, castle troops) are kept: a player sees the modes.
+        kept[i] = replace(p, x=x, y=y, level=level)
     messages = []
     for kind, items in notes.items():
         capped = kind.startswith("level")
