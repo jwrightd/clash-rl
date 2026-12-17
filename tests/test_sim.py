@@ -3392,6 +3392,205 @@ def test_env_and_generator_at_town_hall_9():
     assert world_digest(w1) == world_digest(w2)
 
 
+# ------------------------------------------------------------- town hall 10
+
+def th10_world(extra, army, levels=None):
+    """A town hall 10 base with the town hall and a builder hut out of the way."""
+    return World([Placement("town_hall", 2, 2, 10), Placement("builder_hut", 40, 40), *extra], army, levels or {})
+
+
+def damage_log(w, unit, ticks, at=None):
+    """(time, damage) of every tick a unit lost hit points; `at` maps a tick
+    number to something to do just before it."""
+    out = []
+    for i in range(ticks):
+        if at and i in at:
+            at[i]()
+        h0 = unit.hp
+        w.step()
+        if unit.hp != h0:
+            out.append((round(w.time, 1), round(h0 - unit.hp, 3)))
+    return out
+
+
+def test_town_hall_10_data():
+    assert 10 in stats.th_levels()
+    counts, traps = stats.building_counts(10), stats.trap_counts(10)
+    assert [counts[n] for n in ("cannon", "archer_tower", "mortar", "air_defense", "wizard_tower", "air_sweeper",
+                                "hidden_tesla", "bomb_tower", "x_bow", "inferno_tower", "bob_hut", "wall")] == \
+        [6, 7, 4, 4, 4, 2, 4, 2, 3, 2, 1, 275]
+    assert traps == {"bomb": 6, "spring_trap": 6, "air_bomb": 5, "giant_bomb": 5, "seeking_air_mine": 5,
+                     "skeleton_trap": 3}
+    lv = stats.building_level_at_th
+    assert [lv(n, 10) for n in ("town_hall", "cannon", "archer_tower", "air_defense", "inferno_tower", "x_bow",
+                                 "hero_hall", "wall", "spell_factory", "dark_spell_factory", "army_camp",
+                                 "clan_castle", "blacksmith", "barracks", "dark_barracks", "laboratory")] == \
+        [10, 13, 13, 8, 3, 4, 4, 11, 5, 5, 8, 6, 3, 12, 7, 8]
+    assert (stats.camp_capacity(10), stats.spell_capacity(10), stats.hero_slots(10)) == (240, 11, 2)
+    tl = stats.troop_level_at_th
+    assert [tl(n, 10) for n in ("barbarian", "dragon", "pekka", "golem", "witch", "lava_hound", "miner", "bowler",
+                                 "barbarian_king", "archer_queen", "minion_prince", "lightning_spell", "freeze_spell",
+                                 "clone_spell", "bat_spell", "skeleton_spell")] == \
+        [7, 5, 6, 5, 3, 3, 3, 2, 40, 40, 20, 7, 5, 3, 3, 3]
+    assert [tl(n, 9) for n in ("miner", "bowler", "clone_spell", "bat_spell")] == [0] * 4
+    assert "bat" not in DEPLOY_TYPES and tl("bat", 10) == 0
+    for army in (FULL_ARMIES[10], CHALLENGE_ARMIES[10]):
+        assert stats.army_problems(army, 10) == []
+    assert stats.army_housing(FULL_ARMIES[10]) == (240, 11)
+    assert stats.equipment_level_at_th("barbarian_puppet", 10) == 12
+    king = stats.hero("barbarian_king", 40, 10, (12, 12))
+    assert (king.hp, king.dps) == (3785.0 + 1445.0, 220.0 + 79.0)
+    # Inferno tower: two modes, single by default (DEF-16).
+    single, multi = stats.building("inferno_tower", 3), stats.building("inferno_tower", 3, "multi")
+    assert (single.mode, single.range, single.attack_speed, single.dps, single.dps2, single.dps3, single.ramp_times,
+            single.hits_ground, single.hits_air, single.hp) == \
+        ("single", 9.0, 0.128, 40.0, 120.0, 1200.0, (1.5, 5.25), True, True, 2100.0)
+    assert (multi.mode, multi.range, multi.dps, multi.max_targets, multi.ramp) == ("multi", 10.0, 40.0, 5, False)
+    miner, bowler, bat = stats.troop("miner", 3), stats.troop("bowler", 2), stats.troop("bat", 1)
+    assert (miner.housing, miner.hp, miner.damage_per_hit, miner.speed, miner.burrows, miner.jumps) == \
+        (6, 670.0, pytest.approx(163.2), 4.0, True, True)
+    assert (bowler.housing, bowler.hp, bowler.damage_per_hit, bowler.range, bowler.bounce) == \
+        (6, 375.0, pytest.approx(158.4), 3.0, 3.0)
+    assert (bat.hp, bat.dps, bat.flying, bat.targets, bat.resource_mult, bat.triggers_traps) == \
+        (20.0, 30.0, True, "defenses", 0.4, False)
+    clone, bats = stats.spell("clone_spell", 3), stats.spell("bat_spell", 3)
+    assert (clone.housing, clone.radius, clone.capacity, clone.lifespan, clone.duration) == \
+        (3, 3.5, 26, 30.0, pytest.approx(18.0))
+    assert (bats.housing, bats.summons, bats.count, bats.summon_level, bats.spawn_time) == (1, "bat", 11, 1, 4.0)
+
+
+def test_inferno_single_mode_heats_up_on_one_target():
+    w = th10_world([Placement("inferno_tower", 20, 20, 3)], {"golem": 1}, {"golem": 5})
+    golem = pin(spawn(w, "golem", 21.0, 29.0))
+    hits = damage_log(w, golem, 80)
+    # A hit every 0.128 s, no shot in flight: 40, then 120 after 1.5 s, then
+    # 1200 damage per second after 5.25 s on the same target.
+    steps = [hits[0]] + [h for k, h in enumerate(hits[1:]) if h[1] != hits[k][1]]
+    assert steps == [(0.3, 5.12), (1.8, 15.36), (5.6, 153.6)]
+    assert len(hits) == 61 and golem.stats.hp - golem.hp == pytest.approx(11 * 5.12 + 30 * 15.36 + 20 * 153.6)
+
+
+def test_inferno_starts_over_after_a_freeze_or_a_lightning_bolt():
+    w = th10_world([Placement("inferno_tower", 20, 20, 3)], {"golem": 1, "freeze_spell": 1},
+                   {"golem": 5, "freeze_spell": 5})
+    golem = pin(spawn(w, "golem", 21.0, 29.0))
+    hits = damage_log(w, golem, 140, {60: lambda: w.deploy("freeze_spell", 21.0, 21.0)})
+    # Frozen at 6.0 s for 4.5 s; then the heat starts over on the same target.
+    assert hits[44:47] == [(6.0, 153.6), (10.6, 5.12), (10.7, 5.12)]
+    w = th10_world([Placement("inferno_tower", 20, 20, 3)], {"golem": 1, "lightning_spell": 1},
+                   {"golem": 5, "lightning_spell": 7})
+    golem = pin(spawn(w, "golem", 21.0, 29.0))
+    hits = damage_log(w, golem, 80, {70: lambda: w.deploy("lightning_spell", 21.0, 21.0)})
+    assert hits[-6:] == [(7.0, 153.6), (7.4, 5.12), (7.6, 5.12), (7.7, 5.12), (7.8, 5.12), (8.0, 5.12)]
+    assert w.buildings[2].hp == 2100.0 - 400.0
+
+
+def test_inferno_multi_mode_hits_five_at_a_steady_rate():
+    w = th10_world([Placement("inferno_tower", 20, 20, 3, mode="multi")], {"giant": 7}, {"giant": 7})
+    giants = [pin(spawn(w, "giant", 21.0 + 0.5 * k, 30.0)) for k in range(7)]
+    w.run(3.0)
+    assert len(w.buildings[2].beams) == 5 and w.buildings[2].target is giants[0]
+    assert [round(g.stats.hp - g.hp, 2) for g in giants] == [112.64] * 5 + [0.0, 0.0]   # 22 hits of 5.12
+
+
+def test_miner_burrows_under_walls_and_comes_up_at_its_target():
+    w = th10_world([Placement("gold_mine", 20, 20, 1), *wall_ring(18, 18, 24, 24, 11),
+                    Placement("archer_tower", 20, 27, 13), Placement("bomb", 21, 12, 7), Placement("bomb", 20, 19, 7)],
+                   {"miner": 1}, {"miner": 3})
+    miner = spawn(w, "miner", 21.5, 6.0)
+    tower = next(b for b in w.buildings if b.stats.name == "archer_tower")
+    log = []
+    for _ in range(60):
+        w.step()
+        log.append((round(w.time, 1), miner.under, tower.target is miner, [t.state for t in w.traps]))
+    # Underground from his first step: straight under the wall, past the bomb
+    # on the way, and inside the tower's range from 18.5 on without being
+    # picked; he comes up next to the gold mine, where the second bomb goes off.
+    assert [r[0] for r in log if not r[1]][0] == 3.7
+    assert not any(r[2] for r in log if r[1]) and [r[0] for r in log if r[2]][0] == 4.1
+    assert log[-1][3] == ["armed", "spent"]
+    assert all(b.hp == b.stats.hp for b in w.buildings if b.is_wall)
+    # The bomb and two arrows hit him while he was up; with the mine gone he
+    # is underground again, on his way to the tower.
+    assert miner.hp == 670.0 - 72.0 - 2 * 39.0 and not w.buildings[2].alive
+    assert miner.under and miner.target is tower and tower.target is None
+
+
+def test_bowler_boulder_hits_what_is_behind_its_target():
+    w = th10_world([Placement("cannon", 20, 20, 13), Placement("gold_mine", 20, 24, 13),
+                    Placement("elixir_collector", 20, 28, 13)], {"bowler": 1}, {"bowler": 2})
+    pin(spawn(w, "bowler", 21.5, 18.0))
+    w.run(4.0)
+    cannon, mine, collector = w.buildings[2:5]
+    assert (cannon.stats.hp - cannon.hp, mine.stats.hp - mine.hp, collector.hp) == \
+        (pytest.approx(2 * 158.4), pytest.approx(2 * 158.4), collector.stats.hp)
+
+
+def test_clone_spell_copies_up_to_its_housing_space_for_thirty_seconds():
+    w = th10_world([Placement("cannon", 30, 30, 1)], {"balloon": 2, "golem": 1, "clone_spell": 1},
+                   {"balloon": 6, "golem": 5, "clone_spell": 3})
+    b1, b2, golem = (pin(spawn(w, n, x, 10.0)) for n, x in (("balloon", 10.0), ("balloon", 10.5), ("golem", 11.0)))
+    b1.hp = 100.0
+    w.deploy("clone_spell", 10.0, 10.0)
+    counts = []
+    for _ in range(320):
+        counts.append(sum(1 for t in w.troops if t.hp > 0))
+        w.step()
+    # 26 housing: five balloons (25); the golem (30) does not fit. A copy has
+    # full health; it vanishes after 30 s, with no crash damage.
+    assert [(round(i * TICK, 1), counts[i]) for i in range(len(counts)) if i == 0 or counts[i] != counts[i - 1]] == \
+        [(0.0, 5), (0.4, 8), (30.1, 6), (30.4, 3)]
+    copies = w.troops[3:]
+    assert [t.stats.name for t in copies] == ["balloon"] * 5 and copies[0].clone_until == 300
+    assert w.troops_lost == 0 and w.buildings[2].hp == w.buildings[2].stats.hp
+
+
+def test_bat_spell_bats_go_for_defenses_and_set_off_nothing():
+    w = th10_world([Placement("cannon", 20, 20, 1), Placement("gold_mine", 26, 20, 13),
+                    Placement("clan_castle", 30, 30, 6, troops=["archer"]), Placement("air_bomb", 22, 16, 4)],
+                   {"bat_spell": 1}, {"bat_spell": 3})
+    w.deploy("bat_spell", 21.5, 12.0)
+    counts = []
+    for _ in range(45):
+        counts.append(len(w.troops))
+        w.step()
+    # Eleven bats one after another over 4 s.
+    assert [round(i * TICK, 1) for i in range(1, 45) if counts[i] != counts[i - 1]] == \
+        [0.1, 0.5, 0.9, 1.2, 1.6, 2.0, 2.3, 2.7, 3.1, 3.4, 3.8]
+    assert {(t.stats.name, t.stats.level, t.target.stats.name) for t in w.troops} == {("bat", 1, "cannon")}
+    w.run(15.0)
+    mine = w.buildings[3]
+    assert not w.buildings[2].alive and mine.stats.hp - mine.hp > 0
+    assert (mine.stats.hp - mine.hp) % (60 * 0.4) == pytest.approx(0.0)
+    assert [t.state for t in w.traps] == ["armed"] and w.defenders == []
+
+
+def test_env_and_generator_at_town_hall_10():
+    layout = generate_base(10, np.random.default_rng(1))
+    names = Counter(p.name for p in layout)
+    assert names["inferno_tower"] == 2 and names["x_bow"] == 3 and names["bomb_tower"] == 2
+    assert sorted(p.mode for p in layout if p.name == "inferno_tower") == ["multi", "single"]
+    env = ClashAttackEnv(th_level=10, army=FULL_ARMIES[10])
+    check_env(env, skip_render_check=True)
+    assert env.observation_space["grid"].shape == (len(GRID_CHANNELS), 44, 44)
+    assert env.troop_levels["archer_queen"] == 40 and env.troop_levels["barbarian_puppet"] == 12
+    for name in ("inferno_tower_hp", "miner", "bowler"):
+        assert name in GRID_CHANNELS
+    for agent in (RandomAgent(seed=0), FunnelAgent()):
+        run_episode(env, agent, seed=0)
+        assert env.world.destroyed_scored > 0
+    # A bat spell's bats are drawn on the minion layer.
+    env.reset(seed=0)
+    env.world._skeleton_spell(stats.spell("bat_spell", 1), 0.5, 0.5)
+    env.world.step()
+    assert env._obs()["grid"][GRID_CHANNELS.index("minion")].sum() == pytest.approx(0.2)
+    bases = sorted(Path(__file__).resolve().parents[1].glob("bases/th10_*.json"))
+    assert len(bases) == 6
+    w1 = scripted_attack(load_layout(bases[0]), FULL_ARMIES[10], 10, "line", 0)
+    w2 = scripted_attack(load_layout(bases[0]), FULL_ARMIES[10], 10, "line", 0)
+    assert world_digest(w1) == world_digest(w2)
+
+
 if __name__ == "__main__":
     import sys
     if "--record" in sys.argv:

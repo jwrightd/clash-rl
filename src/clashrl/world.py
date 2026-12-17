@@ -1843,12 +1843,15 @@ class World:
             self._splash_buildings(st, px, py, st.splash_radius, dmg)
             if st.bounce:
                 # A bowler's boulder rolls on the way it was thrown and hits
-                # again further on.
+                # again further on, what is behind its target (not the target
+                # a second time).
                 dx, dy = px - t.x, py - t.y
                 d = math.hypot(dx, dy)
                 if d > _EPS:
                     f = st.bounce / d
-                    self._splash_buildings(st, px + dx * f, py + dy * f, st.splash_radius, dmg)
+                    for b in self._buildings_near(px + dx * f, py + dy * f, st.splash_radius):
+                        if b is not victim:
+                            self._damage_building(b, dmg)
         elif st.resource_mult != 1.0:
             # A bat does less to resource buildings.
             self._damage_building(victim, dmg * st.resource_mult if victim.stats.resource_target else dmg)
@@ -1976,7 +1979,8 @@ class World:
     def _kill_troop(self, t: Troop, death_damage: bool = True, effects: bool = True) -> None:
         t.died_at = self._clock[0]
         t.hp = 0.0
-        self.troops_lost += 1
+        if effects:
+            self.troops_lost += 1       # a clone that runs out of time is not lost
         self._alive -= 1
         self._dirty = True
         st = t.stats
