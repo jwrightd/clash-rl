@@ -2332,6 +2332,9 @@ def army_candidates(th_level: int) -> list[tuple[str, dict[str, int]]]:
                striking spells to take out an air defense
     bombers    fliers that go for defenses, with cheap fliers to clean up
     jump       troops that go for defenses over the walls, with healing spells
+    burrow     troops that travel under walls and traps (miners, town hall
+               10 on), with healing spells and a poison for the castle
+    hybrid     the same with troops that jump the walls to defenses
     mixed      some of each
     """
     camp, room = stats.camp_capacity(th_level), stats.spell_capacity(th_level)

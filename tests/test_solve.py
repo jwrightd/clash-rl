@@ -661,7 +661,7 @@ def test_hero_abilities_are_plan_events(tmp_path):
     assert replay["result"]["destruction"] == plan["result"]["destruction"]
 
 
-@pytest.mark.parametrize("th", [3, 5, 6, 7, 8, 9])
+@pytest.mark.parametrize("th", [3, 5, 6, 7, 8, 9, 10])
 def test_army_candidates_fill_the_camps(th):
     camp, room = stats.camp_capacity(th), stats.spell_capacity(th)
     cands = S.army_candidates(th)
@@ -788,3 +788,77 @@ def test_a_plan_tuned_on_hidden_versions_is_not_called_unsolved():
     found = cli.unsolved_text({"found_3_star": True})
     assert "NOT SOLVED" not in found and "robustness" in found
     assert "NOT SOLVED" in cli.unsolved_text({"found_3_star": False})
+
+
+def test_heroes_carry_their_equipment_and_env_replays_use_the_same_levels():
+    layout = fixture("th10_turtle")
+    army = {"miner": 4, "healing_spell": 1, "barbarian_king": 1, "archer_queen": 1}
+    levels = S.default_levels(10, army)
+    w = S.new_world(layout, army, levels, 0)
+    for hero in ("barbarian_king", "archer_queen"):
+        for piece in stats.equipment_names(hero):
+            assert w.troop_levels[piece] == stats.equipment_level_at_th(piece, 10) > 1
+    # A level written in the plan wins.
+    piece = stats.equipment_names("barbarian_king")[0]
+    assert S.new_world(layout, army, {**levels, piece: 2}, 0).troop_levels[piece] == 2
+    # The env a plan is played back in builds its world with the same levels,
+    # so the viewer shows what the solver scored.
+    plan = S.make_plan(army, levels, 0, [{"t": 0.0, "troop": "barbarian_king", "x": -1.5, "y": 10.5}])
+    env = S.plan_env(layout, plan)
+    env.reset(seed=0)
+    assert env.world.troop_levels == S.new_world(layout, plan["army"], plan["troop_level"],
+                                                 plan["sim_seed"]).troop_levels
+
+
+def test_miners_make_their_own_armies_from_town_hall_10():
+    assert S._troop_kind(stats.troop("miner", 3)) == "burrower"
+    assert all("burrow" not in dict(S.army_candidates(th)) for th in range(1, 10))
+    cands = dict(S.army_candidates(10))
+    burrow = cands["burrow"]
+    assert burrow["miner"] * stats.troop("miner").housing == stats.camp_capacity(10)
+    assert burrow.get("healing_spell", 0) >= 4 and burrow.get("poison_spell", 0) == 1
+    assert cands["hybrid"].get("hog_rider", 0) > 0 and cands["hybrid"]["miner"] > 0
+
+
+def test_openers_time_freeze_poison_and_clone_and_pair_quakes_with_bolts():
+    layout = fixture("th10_turtle")
+    army = {"dragon": 11, "balloon": 4, "lightning_spell": 6, "earthquake_spell": 2,
+            "freeze_spell": 1, "archer_queen": 1, "minion_prince": 1}
+    levels = S.default_levels(10, army)
+    w = S.new_world(layout, army, levels, 0)
+    tiles = S._Tiles(w, army)
+    bolt = stats.spell("lightning_spell", levels["lightning_spell"])
+    quake = stats.spell("earthquake_spell", levels["earthquake_spell"])
+    hp = {(b.x + b.stats.size / 2, b.y + b.stats.size / 2): b.hp for b in w.buildings}
+    for groups in S._openers(army, levels, tiles, w, np.random.default_rng(0)):
+        spells = [g for g in groups if g.troop.endswith("_spell")]
+        assert sum(g.n for g in spells if g.troop == "lightning_spell") == 6
+        assert sum(g.n for g in spells if g.troop == "earthquake_spell") == 2
+        freeze = [g for g in spells if g.troop == "freeze_spell"]
+        assert len(freeze) == 1 and freeze[0].tick > 0     # when the army gets there, not at once
+        for g in spells:
+            if g.troop == "lightning_spell" and g.n * bolt.damage < hp[(g.ax, g.ay)]:
+                continue
+            if g.troop == "lightning_spell":
+                quaked = any(o.troop == "earthquake_spell" and (o.ax, o.ay) == (g.ax, g.ay)
+                             for o in spells)
+                left = hp[(g.ax, g.ay)] * (1 - quake.percent / 100 if quaked else 1)
+                assert (g.n - 1) * bolt.damage < left <= g.n * bolt.damage   # no bolt to spare
+    full = S.full_army(10)
+    levels = S.default_levels(10, full)
+    w = S.new_world(layout, full, levels, 0)
+    groups = S._openers(full, levels, S._Tiles(w, full), w, np.random.default_rng(0))[0]
+    for name in ("poison_spell", "clone_spell"):
+        assert all(g.tick > 0 for g in groups if g.troop == name)
+
+
+def test_a_single_inferno_counts_for_more_than_its_first_damage():
+    layout = fixture("th10_turtle")
+    w = S.new_world(layout, {"miner": 1}, 1, 0)
+    infernos = [b.stats for b in w.buildings if b.stats.name == "inferno_tower"]
+    single = next(st for st in infernos if not st.multi)
+    multi = next(st for st in infernos if st.multi)
+    assert S._threat(single) > 5 * single.dps
+    assert S._threat(multi) == multi.dps * multi.max_targets
+    cannon = next(b.stats for b in w.buildings if b.stats.name == "cannon")
+    assert S._threat(cannon) == cannon.dps
