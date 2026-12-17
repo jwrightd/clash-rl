@@ -3396,7 +3396,7 @@ def test_env_and_generator_at_town_hall_9():
 
 def th10_world(extra, army, levels=None):
     """A town hall 10 base with the town hall and a builder hut out of the way."""
-    return World([Placement("town_hall", 2, 2, 10), Placement("builder_hut", 40, 40), *extra], army, levels or {})
+    return World([Placement("town_hall", 2, 2, 10), Placement("builder_hut", 40, 40), *extra], army, levels or {}, seed=0)
 
 
 def damage_log(w, unit, ticks, at=None):

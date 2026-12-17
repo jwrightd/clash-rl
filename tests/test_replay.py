@@ -612,7 +612,8 @@ def test_editor_offers_what_town_hall_8_and_9_add():
         "ranges": {m: stats.building("x_bow", 1, m).range for m in xbow.modes},
         "air": {m: stats.building("x_bow", 1, m).hits_air for m in xbow.modes}}
     assert opts["modes"]["skeleton_trap"]["modes"] == ["ground", "air"]
-    assert set(opts["modes"]) == {"x_bow", "skeleton_trap"}
+    # Every building with modes in the simulator is offered (more come with later town halls).
+    assert {"x_bow", "skeleton_trap"} <= set(opts["modes"])
     assert opts["slots"] == {"hero_hall": [stats.building("hero_hall", lv).slots
                                            for lv in range(1, stats.max_level("building", "hero_hall") + 1)]}
     assert opts["slots"]["hero_hall"][2] == 2
