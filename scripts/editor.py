@@ -8,8 +8,11 @@ Writes one self-contained HTML file (works offline, straight from disk). In it
 you place buildings and traps on the 44x44 map, or load a screenshot, mark the
 four map corners and trace the base over it. The town hall selector sets how
 many of each building are allowed and how far they can be upgraded; the checks
-are the ones clashrl.layouts.validate_layout makes. It exports layout JSON for
-the simulator and screenshot labels for the base parser (formats: see PLAN.md).
+are the ones clashrl.layouts.validate_layout makes. Select an air sweeper to
+set where it points ("facing"), a clan castle or hero hall to set who defends
+it ("troops"); both keys are kept when a layout that has them is opened. It
+exports layout JSON for the simulator and screenshot labels for the base
+parser (formats: see PLAN.md).
 """
 
 from __future__ import annotations
@@ -32,6 +35,12 @@ def read_layout(path: str | Path) -> list[dict]:
     for i, d in enumerate(data):
         if not isinstance(d, dict) or not {"name", "x", "y"} <= d.keys():
             raise SystemExit(f"{path}: entry {i} needs \"name\", \"x\" and \"y\"")
+        # The optional keys: an air sweeper's facing, a clan castle's or hero hall's troops.
+        facing, troops = d.get("facing"), d.get("troops")
+        if facing is not None and (isinstance(facing, bool) or not isinstance(facing, (int, float)) or facing != int(facing)):
+            raise SystemExit(f"{path}: entry {i} ({d['name']}): \"facing\" must be a whole number 0..7")
+        if troops is not None and not isinstance(troops, list):
+            raise SystemExit(f"{path}: entry {i} ({d['name']}): \"troops\" must be a list")
     return data
 
 

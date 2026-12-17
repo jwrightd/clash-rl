@@ -139,7 +139,11 @@ def town_hall_choices() -> list[int]:
     try:
         return list(range(1, stats.max_level("building", "town_hall") + 1))
     except Exception:
-        return list(range(1, 6))
+        pass
+    try:
+        return [int(th) for th in stats.th_levels()]
+    except Exception:
+        return []     # the page then offers every level it has caps for
 
 
 def real_sizes() -> dict[str, int]:
@@ -151,13 +155,85 @@ def real_sizes() -> dict[str, int]:
 
 
 def _plain_layout(layout) -> list[dict]:
-    """Layout entries (Placement objects or dicts) as plain dicts."""
+    """Layout entries (Placement objects or dicts) as plain dicts. The two
+    optional keys are kept when they are set, the way clashrl.layouts.to_json
+    writes them: "facing" (air sweeper) and "troops" (clan castle, hero hall).
+    An empty troops list is kept too: on a hero hall it means "no defending
+    heroes", which is not the same as leaving it out."""
     out = []
     for p in layout:
         d = p if isinstance(p, dict) else p.__dict__
-        out.append({"name": str(d["name"]), "x": int(d["x"]), "y": int(d["y"]),
-                    "level": int(d.get("level", 1))})
+        row = {"name": str(d["name"]), "x": int(d["x"]), "y": int(d["y"]),
+               "level": int(d.get("level", 1))}
+        facing = d.get("facing")
+        if facing is not None:
+            row["facing"] = int(facing)
+        troops = d.get("troops")
+        if troops is not None:
+            row["troops"] = json.loads(json.dumps(list(troops)))
+        out.append(row)
     return out
+
+
+def placement_options() -> dict:
+    """What the editor needs to edit and check the optional placement keys:
+
+        sweepers   {building: {"range", "min_range", "cone"}}: buildings whose
+                   "facing" matters, and the cone to draw for them
+        holders    {building: "troops" | "heroes"}: buildings whose "troops"
+                   matter (a clan castle holds troops, a hero hall its heroes)
+        capacity   {building: [housing space at level 1, 2, ...]}
+        units      {troop: {"housing", "max_level", "hero", "defends"}}:
+                   "defends" = the simulator can field it as a defending troop
+        guards     {town hall level: [heroes that defend a base of that level]}
+
+    Everything is read defensively: a simulator without one of these features
+    gives an empty table and the page hides that control."""
+    sweepers, holders, capacity, units, guards = {}, {}, {}, {}, {}
+    for name in _building_names():
+        try:
+            st = stats.building(name)
+        except Exception:
+            continue
+        if float(getattr(st, "push", 0.0) or 0.0) > 0.0:
+            sweepers[name] = {"range": float(getattr(st, "range", 0.0) or 0.0),
+                              "min_range": float(getattr(st, "min_range", 0.0) or 0.0),
+                              "cone": float(getattr(st, "cone", 0.0) or 0.0)}
+    # The simulator ties these two options to the buildings by name.
+    for name, what in (("clan_castle", "troops"), ("hero_hall", "heroes")):
+        if name not in _building_names():
+            continue
+        holders[name] = what
+        if what == "troops":
+            try:
+                capacity[name] = [int(getattr(stats.building(name, lv), "capacity", 0) or 0)
+                                  for lv in range(1, stats.max_level("building", name) + 1)]
+            except Exception:
+                pass
+    try:
+        troop_names = list(stats.troop_names())
+    except Exception:
+        troop_names = []
+    for name in troop_names:
+        try:
+            st = stats.troop(name)
+            units[name] = {
+                "housing": int(getattr(st, "housing", 1)),
+                "max_level": int(stats.max_level("troop", name)),
+                "hero": bool(getattr(st, "hero", False)),
+                "defends": not bool(getattr(st, "suicide", False)) and float(getattr(st, "dps", 0.0)) > 0.0,
+            }
+        except Exception:
+            continue
+    defends = getattr(stats, "hero_defends", None)
+    if callable(defends):
+        layouts = _layouts()
+        for th in (_cap_levels(layouts) if layouts is not None and callable(getattr(layouts, "building_caps", None)) else []):
+            try:
+                guards[str(th)] = [n for n, u in units.items() if u["hero"] and defends(n, th)]
+            except Exception:
+                continue
+    return {"sweepers": sweepers, "holders": holders, "capacity": capacity, "units": units, "guards": guards}
 
 
 def _map_size() -> int:
@@ -176,6 +252,7 @@ def editor_data(layout=None, layout_name: str | None = None) -> dict:
         "levels": levels_by_town_hall(),
         "ths": town_hall_choices(),
         "real_sizes": real_sizes(),
+        "options": placement_options(),
         "layout": None,
         "layout_name": layout_name,
         "build": "",
