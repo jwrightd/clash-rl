@@ -37,6 +37,11 @@ EXTRA_BUILDINGS: dict[str, tuple[int, int, str]] = {
     # (where a hero stands since the hero hall; two once a second hero is
     # unlocked); 2x2 as its plinth sits in the screenshots
     "hero_banner": (2, 1, "other"),
+    # red-roofed cottage with a crown sign (the dark barracks' house without
+    # its skulls and water wheel), seen in a Town Hall 6 picture where no
+    # dark barracks can stand yet; the tables put the helper hut at TH9+,
+    # so the name is a best guess
+    "helper_hut": (3, 1, "other"),
 }
 
 # Footprints the screenshots contradict: the hero hall stands on a 3x3 patch
