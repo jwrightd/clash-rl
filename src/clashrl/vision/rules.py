@@ -18,7 +18,8 @@ decode uses that in four ways:
   on the map (a third cannon, gold walls) or when it would leave most of its
   own buildings missing.
 
-Walls get two more rules of their own. The pieces of one village look alike,
+Walls get three more rules of their own. They stand among the buildings: a
+piece far outside the box the buildings span is scenery. The pieces of one village look alike,
 so each is judged against the picture's typical piece rather than against a
 fixed threshold. And walls are built as closed runs: a gap of a tile or two
 in a straight run is taken to be wall when a taller sprite stands in front of
@@ -56,7 +57,7 @@ MISSING_BUILDING = 0.25  # cost of one expected building a level would leave mis
 MISSING_WALL = 0.02      # ... and of one wall piece
 WALL_OVER_CAP = 0.25     # weight of a strong wall candidate that only the count cap rejects
 WALL_SPREAD = 0.25       # a wall piece may score this much below the picture's typical wall piece
-REACH_OUT = 3            # a weak match is only believed this close (tiles) to the buildings already found
+REACH_OUT = 3            # a weak match, and any wall piece, is only believed this close (tiles) to the buildings found
 RUN_GAP = 2              # longest hidden gap in a straight wall run that is closed
 HALF_HIDDEN = 0.3        # wall score that closes a gap whose piece is hidden only at the foot
 TALL = frozenset({"air_bomb"})   # one-tile pieces that hide what stands behind them (balloons)
@@ -153,6 +154,18 @@ def decode_with_rules(cands: list[Candidate], rules: TownHallRules, thresholds: 
             if best.score < thresholds.get(best.size, 0.45):
                 out.notes.append(f"town_hall at ({best.x}, {best.y}): weak match ({best.score:.2f}), "
                                  f"placed because every village has one")
+    # walls stand among the buildings: none far outside the box the buildings span
+    spans, taken, room = [], np.zeros((N, N), dtype=bool), {}
+    for c in order:
+        if c.size >= 2 and c.score >= thresholds.get(c.size, 0.45) and room.get(c.name, 0) < rules.cap(c.name) \
+                and _free(taken, c):
+            taken[c.x:c.x + c.size, c.y:c.y + c.size] = True
+            room[c.name] = room.get(c.name, 0) + 1
+            spans.append((c.x, c.y, c.x + c.size - 1, c.y + c.size - 1))
+    if spans:
+        bx0, by0 = min(t[0] for t in spans) - REACH_OUT, min(t[1] for t in spans) - REACH_OUT
+        bx1, by1 = max(t[2] for t in spans) + REACH_OUT, max(t[3] for t in spans) + REACH_OUT
+        order = [c for c in order if c.name != "wall" or (bx0 <= c.x <= bx1 and by0 <= c.y <= by1)]
     # the wall pieces of one village look alike: judge each against the typical one
     wall_thr = thresholds.get(1, 0.45)
     sure = [c.score for c in order if c.name == "wall" and c.score >= wall_thr]

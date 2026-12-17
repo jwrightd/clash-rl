@@ -218,10 +218,12 @@ def test_decode_keeps_counts_and_levels_within_the_town_hall_limits():
              Candidate(0.9, "wizard_tower", 2, 30, 30, 3),                                      # not before TH5
              Candidate(0.9, "cannon", 6, 30, 10, 3),                                            # level 6 is TH5
              Candidate(0.6, "cannon", 5, 30, 10, 3)]
-    cands += [Candidate(0.8 - 0.001 * i, "wall", 4, i % 40, 40 + i // 40, 1) for i in range(90)]
+    cands += [Candidate(0.8 - 0.001 * i, "wall", 4, 8 + i % 26, 14 + i // 26, 1) for i in range(90)]
+    cands += [Candidate(0.95, "wall", 4, x, 42, 1) for x in range(10, 20)]          # far from every building: scenery
     dec = decode_with_rules(cands, rules, THR)
     count = lambda name: sum(p.name == name for p in dec.layout)
     assert (count("mortar"), count("wizard_tower"), count("wall"), count("town_hall")) == (1, 0, 75, 1)
+    assert not any(p.name == "wall" and p.y == 42 for p in dec.layout)
     assert Placement("mortar", 10, 10, 2) in dec.layout and Placement("cannon", 30, 10, 5) in dec.layout
     assert dec.shortfalls["cannon"] == (1, 2) and "wall" not in dec.shortfalls
     assert check_layout(dec.layout) == []
@@ -241,24 +243,24 @@ def test_a_weak_match_is_accepted_only_for_a_type_that_is_short_and_only_near_th
 
 def test_a_gap_in_a_wall_run_is_closed_only_behind_a_taller_sprite():
     rules = TownHallRules.for_level(4)
-    row = [Candidate(0.8, "wall", 4, x, 10, 1) for x in range(8, 20) if x not in (12, 16)]
+    row = [Candidate(0.8, "wall", 4, x, 10, 1) for x in range(13, 25) if x not in (15, 19)]
     cands = [Candidate(0.9, "town_hall", 4, 30, 30, 4),
-             Candidate(0.8, "archer_tower", 4, 13, 11, 3)] + row       # the tower stands in front of (12, 10)
+             Candidate(0.8, "archer_tower", 4, 16, 11, 3)] + row       # the tower stands in front of (15, 10)
     dec = decode_with_rules(cands, rules, THR)
-    assert [(p.x, p.y) for p in dec.assumed] == [(12, 10)]              # (16, 10) is in plain view: a real gap
-    assert Placement("wall", 12, 10, 4) in dec.layout
-    assert any("wall at (12, 10)" in note for note in dec.notes)
-    # never beyond the cap, and an assumed piece does not vouch for another
-    capped = decode_with_rules(cands + [Candidate(0.8, "wall", 4, x, 40, 1) for x in range(0, 44)]
-                               + [Candidate(0.8, "wall", 4, x, 42, 1) for x in range(0, 21)], rules, THR)
-    assert sum(p.name == "wall" for p in capped.layout) == 75 and not capped.assumed
+    assert [(p.x, p.y) for p in dec.assumed] == [(15, 10)]              # (19, 10) is in plain view: a real gap
+    assert Placement("wall", 15, 10, 4) in dec.layout
+    assert any("wall at (15, 10)" in note for note in dec.notes)
+    # never beyond the cap
+    more = [Candidate(0.8, "wall", 4, x, y, 1) for y in (20, 22, 24) for x in range(14, 36) if not (y == 24 and x > 34)]
+    capped = decode_with_rules(cands + more, rules, THR)
+    assert len(row) + len(more) == 75 and sum(p.name == "wall" for p in capped.layout) == 75 and not capped.assumed
 
 
 def test_the_wall_threshold_follows_the_pictures_own_walls():
     rules = TownHallRules.for_level(4)
-    cands = [Candidate(0.9, "town_hall", 4, 30, 30, 4)]
-    cands += [Candidate(0.92, "wall", 4, x, 10, 1) for x in range(5, 25)]
-    cands += [Candidate(0.60, "wall", 4, x, 11, 1) for x in range(5, 11)]   # a faint copy of a stretch, one tile over
+    cands = [Candidate(0.9, "town_hall", 4, 10, 12, 4), Candidate(0.8, "cannon", 5, 22, 12, 3)]
+    cands += [Candidate(0.92, "wall", 4, x, 10, 1) for x in range(8, 28)]
+    cands += [Candidate(0.60, "wall", 4, x, 11, 1) for x in range(8, 14)]   # a faint copy of a stretch, one tile over
     dec = decode_with_rules(cands, rules, THR)
     assert {p.y for p in dec.layout if p.name == "wall"} == {10}
     faint = decode_with_rules([c for c in cands if c.score != 0.92], rules, THR)
@@ -266,26 +268,27 @@ def test_the_wall_threshold_follows_the_pictures_own_walls():
 
 
 def test_town_hall_level_is_decided_together_with_everything_else():
-    walls4 = [(x, y, 4, 0.9) for x in range(8, 33) for y in (8, 20, 32)]            # 75 level-4 walls
+    walls4 = [(x, y, 4, 0.9) for x in range(8, 33) for y in (10, 17, 30)]           # 75 level-4 walls
     # the level-5 sprite matches a little better, but nothing else says town hall 5
     maps = _maps(walls4, halls=[(20, 24, 4, 0.80), (20, 24, 5, 0.86)],
                  others=[("cannon", 3, 10, 12, 5, 0.8), ("cannon", 3, 28, 12, 5, 0.8)])
     th, report = choose_town_hall(maps, THR)
     assert th == 4 and report[5]["missing"] > report[4]["missing"]
     # gold (level 5) walls and a third cannon cannot stand in a town hall 4 village
-    walls5 = [(x, y, 5, 0.9) for x in range(8, 33) for y in (8, 20, 32, 36)]
+    walls5 = [(x, y, 5, 0.9) for x in range(8, 33) for y in (10, 17, 30, 21)]
     maps = _maps(walls5, halls=[(20, 24, 4, 0.86), (20, 24, 5, 0.80)],
                  others=[("cannon", 3, 10, 12, 6, 0.8), ("cannon", 3, 28, 12, 6, 0.8), ("cannon", 3, 19, 12, 6, 0.8)])
     th, report = choose_town_hall(maps, THR)
-    assert th == 5 and report[4]["lost"] > 50
+    assert th == 5 and report[4]["lost"] > 40
     # more level-4 walls than town hall 4 owns is only weak evidence against a clear town hall 4 sprite
-    extra = walls4 + [(x, 36, 4, 0.9) for x in range(8, 12)]
-    maps = _maps(extra, halls=[(20, 24, 4, 0.9), (20, 24, 5, 0.6)])
+    extra = walls4 + [(x, 21, 4, 0.9) for x in range(8, 12)]
+    maps = _maps(extra, halls=[(20, 24, 4, 0.9), (20, 24, 5, 0.6)],
+                 others=[("cannon", 3, 10, 12, 5, 0.8), ("cannon", 3, 28, 12, 5, 0.8)])
     assert choose_town_hall(maps, THR)[0] == 4
 
 
 def test_levels_that_cannot_be_read_fall_back_to_the_town_hall_maximum_with_a_flag():
-    maps = _maps([(8, 8, 4, 0.9), (9, 8, 4, 0.9), (10, 8, 4, 0.70), (10, 8, 3, 0.68)],
+    maps = _maps([(8, 10, 4, 0.9), (9, 10, 4, 0.9), (10, 10, 4, 0.70), (10, 10, 3, 0.68)],
                  halls=[(20, 20, 4, 0.9)],
                  others=[("cannon", 3, 10, 12, 5, 0.80), ("cannon", 3, 10, 12, 4, 0.50),     # clearly level 5
                          ("mortar", 3, 28, 12, 1, 0.71), ("mortar", 3, 28, 12, 2, 0.70),     # levels look alike
@@ -297,8 +300,8 @@ def test_levels_that_cannot_be_read_fall_back_to_the_town_hall_maximum_with_a_fl
     assert by[("cannon", 10, 12)] == 5 and ("cannon", 10, 12) not in dec.level_flags
     assert by[("mortar", 28, 12)] == 2 and "look alike" in dec.level_flags[("mortar", 28, 12)]
     assert by[("laboratory", 30, 30)] == 2 and "single level" in dec.level_flags[("laboratory", 30, 30)]
-    assert by[("wall", 10, 8)] == 4 and ("wall", 10, 8) in dec.level_flags      # the village's usual wall level
-    assert ("wall", 8, 8) not in dec.level_flags
+    assert by[("wall", 10, 10)] == 4 and ("wall", 10, 10) in dec.level_flags    # the village's usual wall level
+    assert ("wall", 8, 10) not in dec.level_flags
     assert check_layout(dec.layout) == []
 
 

@@ -20,13 +20,20 @@ building tell us exactly what to look for:
    stands behind or in front of a building changes from sighting to sighting,
    so it gets no weight; the sprite itself does. One-tile pieces (walls,
    small traps) get a template per neighbour pattern, because a wall piece
-   is drawn differently depending on which neighbours it joins.
+   is drawn differently depending on which neighbours it joins; a pattern
+   seen too rarely to leave a well-supported template is dropped (a template
+   with few trusted pixels also fits the tile beside a wall). The grids of
+   the labels are each a little off in their own direction, so the labelled
+   pictures are first aligned to each other (`from_labels`).
 4. Matching. A new screenshot is compared only at grid-snapped positions:
    for each footprint size, the crop at every anchor tile against every
    template of that size. The score is the weighted share of the template's
    pixels that the crop reproduces (colour within a tolerance). A pixel may
    be blended towards white at a small cost, which is what a semi-transparent
-   watermark or a snow flake does to it.
+   watermark or a snow flake does to it. The picture's own offset from the
+   templates (its grid is rarely exact to a tenth of a tile) is estimated
+   from its best matches and everything is scored there. A sprite cut by the
+   picture's edge is scored on the part in view.
 5. Decoding (`rules.py`) picks non-overlapping candidates under the town
    hall's caps.
 
