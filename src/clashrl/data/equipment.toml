@@ -45,6 +45,9 @@ levels = [
   { summoned = 30, damage_increase = 160, speed_increase = 19.1, hp = 1155, recovery = 660, blacksmith = 3 },
   { summoned = 30, damage_increase = 160, speed_increase = 19.1, hp = 1265, recovery = 748, blacksmith = 3 },
   { summoned = 36, damage_increase = 180, speed_increase = 22.3, hp = 1445, recovery = 847, blacksmith = 3 },
+  { summoned = 36, damage_increase = 180, speed_increase = 22.3, hp = 1755, recovery = 946, blacksmith = 5 },
+  { summoned = 36, damage_increase = 180, speed_increase = 22.3, hp = 2087, recovery = 1034, blacksmith = 5 },
+  { summoned = 40, damage_increase = 200, speed_increase = 25.5, hp = 2444, recovery = 1166, blacksmith = 5 },
 ]
 low_th = [
   { th = 4, hp = 154.5, recovery = 55 },
@@ -67,6 +70,9 @@ levels = [
   { damage_increase = 140, speed_increase = 28.7, dps = 66, recovery = 900, blacksmith = 3 },
   { damage_increase = 140, speed_increase = 28.7, dps = 72, recovery = 1020, blacksmith = 3 },
   { damage_increase = 145, speed_increase = 32, dps = 79, recovery = 1155, blacksmith = 3 },
+  { damage_increase = 145, speed_increase = 32, dps = 86, recovery = 1290, blacksmith = 5 },
+  { damage_increase = 145, speed_increase = 32, dps = 94, recovery = 1410, blacksmith = 5 },
+  { damage_increase = 150, speed_increase = 35.1, dps = 104, recovery = 1590, blacksmith = 5 },
 ]
 low_th = [
   { th = 4, dps = 8.5, recovery = 75 },
@@ -89,6 +95,9 @@ levels = [
   { summoned = 20, invisible = 5, dps = 110, recovery = 323, blacksmith = 3 },
   { summoned = 20, invisible = 5, dps = 120, recovery = 341, blacksmith = 3 },
   { summoned = 25, invisible = 5.5, dps = 127, recovery = 358, blacksmith = 3 },
+  { summoned = 25, invisible = 5.5, dps = 134, recovery = 374, blacksmith = 5 },
+  { summoned = 25, invisible = 5.5, dps = 140, recovery = 396, blacksmith = 5 },
+  { summoned = 30, invisible = 6, dps = 145, recovery = 418, blacksmith = 5 },
 ]
 
 [invisibility_vial]
@@ -106,6 +115,9 @@ levels = [
   { duration = 6, shot_damage = 1220, hp = 380, blacksmith = 3 },
   { duration = 6, shot_damage = 1310, hp = 420, blacksmith = 3 },
   { duration = 6.6, shot_damage = 1370, hp = 460, blacksmith = 3 },
+  { duration = 6.6, shot_damage = 1430, hp = 500, blacksmith = 5 },
+  { duration = 6.6, shot_damage = 1490, hp = 540, blacksmith = 5 },
+  { duration = 7.2, shot_damage = 1560, hp = 580, blacksmith = 5 },
 ]
 
 # henchmen_puppet: the ability summons `summoned` henchmen of `summon_level`
@@ -132,6 +144,9 @@ levels = [
   { summoned = 2, summon_level = 4, dps = 103, hp = 500, recovery = 325, blacksmith = 3 },
   { summoned = 2, summon_level = 4, dps = 114, hp = 500, recovery = 341, blacksmith = 3 },
   { summoned = 2, summon_level = 5, dps = 131, hp = 500, recovery = 358, blacksmith = 3 },
+  { summoned = 2, summon_level = 5, dps = 140, hp = 500, recovery = 388, blacksmith = 5 },
+  { summoned = 2, summon_level = 5, dps = 149, hp = 500, recovery = 418, blacksmith = 5 },
+  { summoned = 2, summon_level = 6, dps = 162, hp = 500, recovery = 448, blacksmith = 5 },
 ]
 
 [dark_orb]
@@ -150,6 +165,9 @@ levels = [
   { orb_damage = 75, slow = 35, slow_duration = 11, dps = 43, hp = 766, blacksmith = 3 },
   { orb_damage = 75, slow = 35, slow_duration = 11, dps = 46, hp = 813, blacksmith = 3 },
   { orb_damage = 100, slow = 40, slow_duration = 13, dps = 51, hp = 859, blacksmith = 3 },
+  { orb_damage = 100, slow = 40, slow_duration = 13, dps = 54, hp = 906, blacksmith = 5 },
+  { orb_damage = 100, slow = 40, slow_duration = 13, dps = 57, hp = 953, blacksmith = 5 },
+  { orb_damage = 150, slow = 45, slow_duration = 15, dps = 62, hp = 1000, blacksmith = 5 },
 ]
 
 # The Grand Warden's two default pieces (town hall 11).
@@ -178,6 +196,9 @@ levels = [
   { tome_duration = 6.8, blacksmith = 3 },
   { tome_duration = 6.9, blacksmith = 3 },
   { tome_duration = 7.2, blacksmith = 3 },
+  { tome_duration = 7.3, blacksmith = 5 },
+  { tome_duration = 7.4, blacksmith = 5 },
+  { tome_duration = 7.7, blacksmith = 5 },
 ]
 
 [life_gem]
@@ -196,4 +217,7 @@ levels = [
   { aura_hp_percent = 90, aura_hp_cap = 930, hp = 344, dps = 36, blacksmith = 3 },
   { aura_hp_percent = 90, aura_hp_cap = 930, hp = 381, dps = 43, blacksmith = 3 },
   { aura_hp_percent = 100, aura_hp_cap = 1010, hp = 398, dps = 47, blacksmith = 3 },
+  { aura_hp_percent = 100, aura_hp_cap = 1010, hp = 415, dps = 53, blacksmith = 5 },
+  { aura_hp_percent = 100, aura_hp_cap = 1010, hp = 432, dps = 57, blacksmith = 5 },
+  { aura_hp_percent = 110, aura_hp_cap = 1120, hp = 449, dps = 61, blacksmith = 5 },
 ]
