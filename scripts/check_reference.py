@@ -555,6 +555,8 @@ KNOWN_DIFFERENCES = {
     ("town hall 1", "barracks level"): _EXTRACT,
     ("town hall 1", "archer level"): "follows from the barracks level",
     ("town hall 1", "giant level"): "follows from the barracks level",
+    ("troop headhunter", "speed"): "sim follows the game files and the Troop Movement Speed page (internal 300, shown 24); "
+                                   "the reference keeps her own page's 32 and calls it uncertain",
 }
 
 
@@ -703,6 +705,23 @@ def compare_buildings(docs: dict, rep: Report) -> list[str]:
             rep.add("building", name, "activation spell weight", 5, w.get("spell_per_housing_space"),
                     "sim: World.deploy counts 5 per spell housing space")
         ref_levels = r["levels"]
+        # A town hall's weapon (DEF-22, the Giga Tesla): its fixed keys, and
+        # the per-level ones from the weapon of that town hall level.
+        weapon = s.get("weapon")
+        ref_weapons = {}
+        if weapon is not None:
+            ref_weapons = {w["town_hall_level"]: w for w in r.get("weapon", {}).values() if isinstance(w, dict)}
+            rw = ref_weapons.get(weapon["from_level"], {})
+            for key, ref_key in (("range", "range"), ("min_range", "min_range"), ("attack_speed", "attack_speed"),
+                                 ("splash_radius", "splash_radius"), ("hits_ground", "hits_ground"),
+                                 ("hits_air", "hits_air"), ("death_radius", "death_damage_radius")):
+                rep.add("building", name, f"weapon {key}", weapon.get(key), rw.get(ref_key))
+            rep.add("building", name, "weapon multi", weapon.get("multi"),
+                    None if "damage_type" not in rw else rw["damage_type"] == "multi_target")
+            rep.add("building", name, "weapon wake_at", weapon.get("wake_at"),
+                    rw.get("activates_when", {}).get("destruction_percent"))
+            rep.add("building", name, "weapon wakes when hit", True,
+                    rw.get("activates_when", {}).get("town_hall_damaged"), "sim: World._damage_building")
         # The simulator's key -> the reference's key for a per-level value
         # (a defense whose damage is per mode, the inferno tower, is above).
         dps_keys = ("dps",) if not any("levels" in m for m in r.get("modes", {}).values()) else ()
@@ -711,10 +730,13 @@ def compare_buildings(docs: dict, rep: Report) -> list[str]:
                       "duration": ("duration",), "total_damage": ("total_damage",),
                       "radius": ("damage_radius",), "death_damage": ("death_damage",),
                       "spawned": ("spawned_units",), "skeleton_level": ("skeleton_level",),
-                      "slots": ("hero_slots",),
+                      "slots": ("hero_slots",), "siege": ("siege_capacity",),
+                      "max_targets": ("max_targets",),
                       "capacity": ("spring_capacity", "troop_capacity", "spell_capacity")}
         for i, lv in enumerate(s.get("levels", []), start=1):
             rl = ref_levels[i - 1] if i <= len(ref_levels) else None
+            if rl is not None and i in ref_weapons:
+                rl = {**ref_weapons[i], **rl}      # the town hall's weapon at this level
             for key, ref_keys in level_keys.items():
                 if key in lv and ref_keys:
                     ref_v = None if rl is None else next((rl[k] for k in ref_keys if k in rl), None)
@@ -842,7 +864,7 @@ def compare_town_halls(docs: dict, rep: Report) -> None:
             if name in sim_b:
                 rep.add("town hall", who, f"{name} level", building_level(name, th), level)
         lab = building_level("laboratory", th) if "laboratory" in sim_b else 0
-        ref_units = {**ml["troops"], **ml["spells"], **ml["heroes"]}
+        ref_units = {**ml["troops"], **ml["spells"], **ml["heroes"], **ml.get("siege_machines", {})}
         for name, s in {**sim_t, **sim_s}.items():
             if s.get("summoned_only") or s.get("super_of"):
                 continue                # never trained (golemites, trap skeletons); super troops below
@@ -854,6 +876,8 @@ def compare_town_halls(docs: dict, rep: Report) -> None:
                     maker, need = "dark_spell_factory", s["dark_spell_factory"]
                 elif name in sim_s:
                     maker, need = "spell_factory", s.get("spell_factory", 1)
+                elif s.get("siege"):
+                    maker, need = "workshop", s.get("workshop", 1)
                 elif "dark_barracks" in s:
                     maker, need = "dark_barracks", s["dark_barracks"]
                 else:
@@ -892,6 +916,14 @@ def compare_troops(docs: dict, rep: Report) -> list[str]:
             if r is not None:
                 rep.add("troop", name, "super_of", s["super_of"], r.get("base_troop"))
                 rep.add("troop", name, "first_level", s.get("first_level"), r.get("base_level_required"))
+        if s.get("siege"):
+            r = docs.get("siege_machines.json", {}).get("entries", {}).get(name)
+            if r is not None:
+                rep.add("troop", name, "workshop", s.get("workshop"), r.get("workshop_required"))
+                for key, ref_key in (("slam_radius", "secondary_splash_radius"),
+                                     ("slam_wall_mult", "secondary_walls_damage_mult")):
+                    if key in s:
+                        rep.add("troop", name, key, s[key], r.get(ref_key))
         if s.get("summoned_by") == "skeleton_trap":
             # A skeleton trap's skeletons: the reference has them under the
             # trap, in its ground mode (the witch's skeletons are another unit).
@@ -936,8 +968,16 @@ def compare_troops(docs: dict, rep: Report) -> list[str]:
         base_ref = ref_all.get(s.get("super_of", ""), {})
         rep.add("troop", name, "suicide", s.get("suicide", False), r.get("suicide", base_ref.get("suicide", False)),
                 "super troop: the base troop's" if s.get("super_of") and "suicide" not in r else "")
-        ref_mult = r.get("favorite_target_damage_mult", 1) if r.get("favorite_target") == "walls" else 1
+        ref_mult = r.get("favorite_target_damage_mult", 1) if r.get("favorite_target") == "walls" \
+            else r.get("walls_damage_mult", 1)
         rep.add("troop", name, "wall_damage_mult", s.get("wall_damage_mult", 1.0), ref_mult)
+        if s.get("targets") in ("defenses", "heroes") and "favorite_target_damage_mult" in r:
+            rep.add("troop", name, "favorite_damage_mult", s.get("favorite_damage_mult", 1.0),
+                    r["favorite_target_damage_mult"])
+        mites = r.get("abilities", {}).get("spawns_yetimites", {})
+        for key, ref_key in (("mite_first", "first_after_damage_taken"), ("mite_every", "then_every_damage_taken")):
+            if key in s:
+                rep.add("troop", name, key, s[key], mites.get(ref_key))
         if s.get("death_radius") and not s.get("suicide") and "death_damage_radius" in r:
             rep.add("troop", name, "death_radius", s["death_radius"], r["death_damage_radius"])
         if "splits_into" in s:
@@ -988,10 +1028,21 @@ def compare_troops(docs: dict, rep: Report) -> list[str]:
                                   ("splits_defense", ("lava_pups_defense",)),
                                   ("summon", ("skeletons_per_summon",)), ("summon_max", ("max_skeletons",)),
                                   ("summon_level", ("skeleton_level",)), ("armor", ("armor_hp",)),
-                                  ("tantrum_hit", ("enraged_damage_per_hit",)), ("tantrum_dps", ("enraged_dps",))):
+                                  ("tantrum_hit", ("enraged_damage_per_hit",)), ("tantrum_dps", ("enraged_dps",)),
+                                  ("mites", ("yetimites",)), ("poison_dps", ("poison_max_dps",)),
+                                  ("poison_slow", ("poison_speed_decrease_percent",)),
+                                  ("poison_attack", ("poison_attack_rate_decrease_percent",)),
+                                  ("slam_min", ("secondary_damage_min",)), ("slam_max", ("secondary_damage_max",))):
                 if key in lv:
                     rep.add("troop", name, f"L{i} {key}", lv[key],
                             None if rl is None else next((rl[k] for k in ref_keys if k in rl), None))
+            if rl is not None and s.get("suicide") and rl.get("damage"):
+                # A yetimite: its damage against the town hall and resource buildings.
+                for key, ref_key in (("town_hall_damage_mult", "damage_vs_town_hall"),
+                                     ("resource_damage_mult", "damage_vs_resources")):
+                    if key in s and ref_key in rl:
+                        rep.add("troop", name, f"L{i} {key}", s[key], rl[ref_key] / rl["damage"],
+                                f"ref = {ref_key} / damage")
             if rl is not None and not s.get("summoned_only"):
                 rep.add("troop", name, f"L{i} lab", lv.get("lab", 0), rl.get("laboratory_required", 0))
     return sorted(k for k in set(ref_all) - set(sim) if "summoned_by" not in ref_all[k])
@@ -1110,7 +1161,8 @@ def compare(docs: dict, show_all: bool) -> None:
     compare_super_troop_levels(docs, rep)
     missing_s = compare_spells(docs, rep)
     missing_h = compare_heroes(docs, rep)
-    missing_m = sorted(docs.get("siege_machines.json", {}).get("entries", {}))
+    sim_t = tomllib.loads((SIM_DATA / "troops.toml").read_text())
+    missing_m = sorted(set(docs.get("siege_machines.json", {}).get("entries", {})) - set(sim_t))
     compare_town_halls(docs, rep)
     rep.print()
     n_ok, n_bad, n_noref, n_known = rep.count("ok"), rep.count("MISMATCH"), rep.count("NO-REF"), rep.count("KNOWN")

@@ -19,11 +19,23 @@
 #            levels[].capacity (largest housing space it can eject). `x, y` of a
 #            trap bigger than one tile is its top-left tile, like a building.
 
+# From level 12 the town hall carries a weapon (wiki Town_Hall/Giga_Tesla,
+# revision 626909): the keys under `weapon` apply from level `weapon.from_level`
+# and the level row adds its dps, max_targets and death_damage. The Giga Tesla
+# (DEF-22) sleeps inside until the town hall takes damage or 51 % of the base is
+# destroyed; until then the town hall is not a defense for troops that go for
+# defenses. Awake it hits up to `max_targets` units at once, `dps` each, at once
+# (no projectile), ground and air, range 10. When the town hall falls it blows
+# up: `death_damage` to every attacking unit, ground and air, within
+# `death_radius` tiles, `death_delay` seconds later (UNVERIFIED: the wiki
+# describes a short fall-and-shake before the blast but gives no time; the bomb
+# tower's 1 s is used).
 [town_hall]
 category = "town_hall"
 size = 4
 resource_target = true
 lightning_immune = true
+weapon = { from_level = 12, range = 10.0, min_range = 0.0, attack_speed = 0.5, splash_radius = 0.0, hits_ground = true, hits_air = true, multi = true, death_radius = 4.0, death_delay = 1.0, death_air = true, wake_at = 51 }
 levels = [
   { hp = 400, th = 1 },
   { hp = 800, th = 2 },
@@ -36,7 +48,7 @@ levels = [
   { hp = 4600, th = 9 },
   { hp = 5500, th = 10 },
   { hp = 6800, th = 11 },
-  { hp = 7500, th = 12 },
+  { hp = 7500, dps = 140, max_targets = 4, death_damage = 500, th = 12 },
 ]
 
 # Level 2: the level table says town hall 1, but a note on the Town Hall page says that
@@ -586,6 +598,18 @@ levels = [
 
 # Town hall 8 (added with the November 16, 2026 update). In a battle it is a
 # plain building; the squads it trains for the attacker are not modeled.
+# Town hall 12 (wiki Workshop, revision 626632): builds the siege machines
+# (wall wrecker at level 1, battle blimp at 2, stone slammer at 3); in battle
+# it is a plain building.
+[workshop]
+category = "other"
+size = 4
+levels = [
+  { hp = 1000, th = 12 },
+  { hp = 1100, th = 12 },
+  { hp = 1200, th = 12 },
+]
+
 [squad_barracks]
 category = "other"
 size = 3
@@ -631,7 +655,10 @@ levels = [
 # Counted as unlocked at town hall 3 (it can only be rebuilt earlier with bought elixir).
 # trigger_radius: defending troops inside come out when an attacker is this close
 # to its center. capacity: housing space of the defending troops it holds (a
-# layout says which troops, see Placement.troops; none by default).
+# layout says which troops, see Placement.troops; none by default), and of the
+# attacker's own clan castle troops (`World(castle_troops=...)`). siege: siege
+# machines the attacker's clan castle holds (wiki Clan_Castle, reference
+# siege_capacity).
 [clan_castle]
 category = "other"
 size = 3
@@ -644,9 +671,9 @@ levels = [
   { hp = 1800, capacity = 20, th = 6 },
   { hp = 2600, capacity = 25, th = 8 },
   { hp = 3000, capacity = 30, th = 9 },
-  { hp = 3400, capacity = 35, th = 10 },
-  { hp = 4000, capacity = 35, th = 11 },
-  { hp = 4400, capacity = 40, th = 12 },
+  { hp = 3400, capacity = 35, siege = 1, th = 10 },
+  { hp = 4000, capacity = 35, siege = 1, th = 11 },
+  { hp = 4400, capacity = 40, siege = 1, th = 12 },
 ]
 
 # Moved from town hall 7 to town hall 4 in the May 26, 2026 update.

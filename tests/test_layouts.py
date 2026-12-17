@@ -19,8 +19,8 @@ def count(layout, name):
 
 # ------------------------------------------------------------------- caps
 
-def test_caps_cover_th1_to_th11():
-    for th in range(1, 12):
+def test_caps_cover_th1_to_th12():
+    for th in range(1, 13):
         caps = L.building_caps(th)
         assert caps["town_hall"] == 1
         assert all(isinstance(v, int) and v >= 0 for v in caps.values())
@@ -41,15 +41,21 @@ def test_caps_known_values():
     assert (th11["eagle_artillery"], th11["crafting_station"], th11["tornado_trap"], th11["x_bow"],
             th11["archer_tower"], th11["wizard_tower"]) == (1, 1, 1, 4, 8, 5)
     assert (L.building_caps(10)["eagle_artillery"], L.max_building_level("eagle_artillery", 11)) == (0, 2)
+    th12 = L.building_caps(12)
+    assert (th12["workshop"], th12["hidden_tesla"], th12["inferno_tower"], th12["spring_trap"], th12["air_bomb"],
+            th12["giant_bomb"], th12["seeking_air_mine"], th12["wall"], th12["hero_banner"]) == (1, 5, 3, 8, 6, 6, 6, 300, 3)
+    assert L.building_caps(11)["workshop"] == 0
+    assert [L.max_building_level(n, 12) for n in ("town_hall", "cannon", "workshop", "clan_castle", "wall")] == \
+        [12, 17, 3, 8, 13]
 
 
 def test_caps_never_shrink_with_town_hall_level():
     for name in L.building_caps(1):
-        counts = [L.building_caps(th)[name] for th in range(1, 12)]
+        counts = [L.building_caps(th)[name] for th in range(1, 13)]
         assert counts == sorted(counts), name
 
 
-@pytest.mark.parametrize("th", [0, 12, -1, 2.5, "3", True])
+@pytest.mark.parametrize("th", [0, 13, -1, 2.5, "3", True])
 def test_caps_reject_bad_town_hall_levels(th):
     with pytest.raises(ValueError):
         L.building_caps(th)
@@ -78,7 +84,7 @@ def test_caps_follow_the_reference_table_when_it_is_present(tmp_path, monkeypatc
                            "walls": 25 * (th - 1), "traps": {"bomb": 9}},
                 "max_levels": {"buildings": {"town_hall": th, "cannon": th + 1}, "traps": {"bomb": 2}}}
     ref = tmp_path / "town_halls.json"
-    ref.write_text(json.dumps({"schema_version": 1, "entries": {str(th): entry(th, 7) for th in range(1, 12)}}))
+    ref.write_text(json.dumps({"schema_version": 1, "entries": {str(th): entry(th, 7) for th in range(1, 13)}}))
     monkeypatch.setattr(L, "REFERENCE_FILE", ref)
     assert L.caps_source() == str(ref)
     caps = L.building_caps(3)
@@ -259,7 +265,7 @@ def test_make_base_rejects_bad_arguments():
     with pytest.raises(ValueError):
         L.make_base(0, "turtle")
     with pytest.raises(ValueError):
-        L.make_base(12, "turtle")
+        L.make_base(13, "turtle")
 
 
 # A made-up catalog with every real TH1-10 building, standing in for what the
@@ -298,11 +304,11 @@ def full_catalog(monkeypatch):
     monkeypatch.setattr(L, "_sim_levels", lambda name: 20)
 
 
-@pytest.mark.parametrize("th", range(1, 12))
+@pytest.mark.parametrize("th", range(1, 13))
 def test_generators_pick_up_new_buildings(full_catalog, th):
     """With the whole real catalog (traps, 2x2 and 4x4 buildings, up to 114
     buildings and 275 walls) every style still builds a valid, complete base."""
-    assert L.supported_ths() == list(range(1, 12))
+    assert L.supported_ths() == list(range(1, 13))
     for style in L.STYLES:
         layout = L.make_base(th, style, np.random.default_rng(th))
         assert L.validate_layout(layout, th) == [], style

@@ -30,6 +30,10 @@ have hero banners (`"hero_banner"`, 2x2, one from town hall 7, two from 9,
 three from 11): each defending hero stands at one; the bases here have none,
 so their heroes stand at the hero hall.
 
+Town hall 12 adds the workshop (4x4, a plain building in battle) and the
+Giga Tesla inside the town hall: it wakes when the town hall is hit or half
+the base is down, then shoots like a multi-mode inferno tower.
+
 | File | TH | Style | Buildings | Walls | Design idea |
 |---|---|---|---|---|---|
 | `th1_turtle.json` | 1 | turtle | 10 | 0 | Town hall in the walled core next to the splash defense, other defenses in rooms around it, storages and the rest packed outside as a shield. |
@@ -96,6 +100,12 @@ so their heroes stand at the hero hall.
 | `th11_funnel.json` | 11 | funnel | 121 | 300 | One ring with deliberate doors that lead troops into lanes between the defenses; the town hall sits in the middle (in its own keep when walls allow). |
 | `th11_spread.json` | 11 | spread | 121 | 300 | Anti-3-star: every defense on its own walled island, the rest two tiles apart so the base is as wide as it can be, builder huts in the map corners to run out the clock. |
 | `th11_corner.json` | 11 | corner | 121 | 300 | The whole base pushed into one corner of the map with the town hall deepest, so it can only be approached from two sides. |
+| `th12_turtle.json` | 12 | turtle | 129 | 300 | Town hall in the walled core next to the splash defense, other defenses in rooms around it, storages and the rest packed outside as a shield. |
+| `th12_compartment.json` | 12 | compartment | 129 | 300 | Every defense in its own small room, rooms sharing walls, so one breach opens only one building. |
+| `th12_farming.json` | 12 | farming | 129 | 300 | Storages and the splash defense in the core, town hall left outside far from the base: gives up a star to keep the loot. |
+| `th12_funnel.json` | 12 | funnel | 129 | 300 | One ring with deliberate doors that lead troops into lanes between the defenses; the town hall sits in the middle (in its own keep when walls allow). |
+| `th12_spread.json` | 12 | spread | 129 | 300 | Anti-3-star: every defense on its own walled island, the rest two tiles apart so the base is as wide as it can be, builder huts in the map corners to run out the clock. |
+| `th12_corner.json` | 12 | corner | 129 | 300 | The whole base pushed into one corner of the map with the town hall deepest, so it can only be approached from two sides. |
 
 Town hall 1 has no walls, so the two styles that are only about walls
 (compartment, funnel) start at town hall 2.

@@ -779,6 +779,192 @@ levels = [
   { hp = 3400, dps = 40, freeze = 7, freeze_defense = 3, lab = 10 },
 ]
 
+
+# Town hall 12 (barracks level 14, wiki Yeti, revision 627046). The yeti has
+# no favorite target. After `mite_first` damage taken, and then every
+# `mite_every` more, one of the yetimites he carries (`mites` at his level)
+# jumps out; the rest come out in a circle when he dies (not when a spring
+# trap throws him off). A defending yeti's yetimites are not modeled.
+[yeti]
+housing = 18
+barracks = 14
+speed = 12
+speed_internal = 150
+flying = false
+range = 0.8
+attack_speed = 1.0
+hits_air = false
+targets = "any"
+favorite_damage_mult = 1.0
+splash_radius = 0.0
+suicide = false
+death_radius = 0.0
+summons = "yetimite"
+mite_first = 1200
+mite_every = 600
+levels = [
+  { hp = 2900, dps = 230, mites = 8, lab = 0 },
+  { hp = 3200, dps = 250, mites = 9, lab = 10 },
+]
+
+# Yetimite (wiki Yeti/Yetimite, reference troops.json): comes only out of a
+# yeti, at his level. It goes for defenses (4 times the damage), does half to
+# resource buildings and twice to the town hall (a sleeping Giga Tesla is not
+# a defense), jumps walls and blows up on its first hit (splash 0.8 tiles,
+# ground and air).
+[yetimite]
+summoned_only = true
+summoned_by = "yeti"
+housing = 2
+speed = 24
+speed_internal = 300
+flying = false
+range = 2.0
+attack_speed = 1.0
+hits_air = true
+targets = "defenses"
+favorite_damage_mult = 4.0
+resource_damage_mult = 0.5
+town_hall_damage_mult = 2.0
+splash_radius = 0.8
+suicide = true
+death_radius = 0.0
+jumps_walls = true
+levels = [
+  { hp = 300, dps = 56 },
+  { hp = 350, dps = 64 },
+]
+
+# Headhunter (dark barracks level 9, wiki Headhunter, revision 627146). Goes
+# for the base's heroes first, over walls, and does 4 times the damage to
+# them; with no hero left she is a troop with no favorite target. Her hits
+# poison the unit hit: it moves `poison_slow` slower and attacks
+# `poison_attack` less often for `poison_time` seconds (UNVERIFIED: the wiki
+# says only that the poison "wears off extremely quickly"), and takes
+# `poison_dps` while poisoned (the wiki's "max dps"; no ramp, UNVERIFIED).
+# Speed: the game files say 300 (24 shown), her own page 32; 300 is used.
+[headhunter]
+housing = 6
+dark_barracks = 9
+speed = 24
+speed_internal = 300
+flying = false
+range = 3.0
+attack_speed = 0.6
+hits_air = true
+targets = "heroes"
+favorite_damage_mult = 4.0
+splash_radius = 0.0
+suicide = false
+death_radius = 0.0
+jumps_walls = true
+poison_time = 1.0
+levels = [
+  { hp = 360, dps = 105, poison_dps = 220, poison_slow = 40, poison_attack = 55, lab = 0 },
+  { hp = 400, dps = 115, poison_dps = 260, poison_slow = 42, poison_attack = 60, lab = 10 },
+]
+
+# Siege machines (town hall 12, workshop; wiki Siege_Machines, revision
+# 623486). Made in the workshop, not trained: they take no army camp space and
+# an attacker brings at most as many as the clan castle has siege slots (one).
+# The first one dropped carries the attacker's clan castle troops
+# (`World(castle_troops=...)`), which come out where it breaks: when it is
+# destroyed, when it reaches its goal (the wall wrecker and the battle blimp)
+# or when the attacker releases them (`World.release_castle`). Spells of the
+# attacker and healers do nothing to them; the life gem and the eternal tome
+# do. A spring trap does not throw one: it takes half the trap's damage (wiki
+# Spring_Trap). A tornado pulls one as a unit of weight 1. `trap_housing` is
+# the size a trap sees (30: wiki Siege_Machines, "counts as donating 30
+# units"; UNVERIFIED that traps use it).
+#
+# Wall wrecker (wiki Wall_Wrecker, revision 626732): goes straight for the town
+# hall, or where it stood, and hits whatever building or wall piece is in its
+# way (10 times the damage to walls); at the town hall it breaks apart.
+# Simplification: a straight line, not the game's path.
+[wall_wrecker]
+siege = true
+workshop = 1
+housing = 1
+trap_housing = 30
+speed = 12
+speed_internal = 150
+flying = false
+range = 1.5
+attack_speed = 1.3
+hits_air = false
+targets = "town_hall"
+wall_damage_mult = 10.0
+favorite_damage_mult = 1.0
+splash_radius = 0.0
+suicide = false
+death_radius = 0.0
+levels = [
+  { hp = 5500, dps = 250, lab = 0 },
+  { hp = 6000, dps = 300, lab = 10 },
+  { hp = 6500, dps = 350, lab = 10 },
+]
+
+# Battle blimp (wiki Battle_Blimp, revision 626725): flies straight for the
+# town hall, or where it stood, dropping a bomb every `attack_speed` seconds
+# on the buildings under it (radius `splash_radius`: UNVERIFIED, the wiki
+# compares a bomb to one lightning spell, whose radius is 2); at the town hall
+# it breaks apart. Each time it breaks, however, `death_damage` falls on the
+# buildings within `death_radius` (UNVERIFIED: the balloon's 1.2).
+[battle_blimp]
+siege = true
+workshop = 2
+housing = 1
+trap_housing = 30
+speed = 18
+speed_internal = 225
+flying = true
+range = 1.5
+attack_speed = 1.5
+hits_air = false
+targets = "town_hall"
+favorite_damage_mult = 1.0
+splash_radius = 2.0
+suicide = false
+death_radius = 1.2
+levels = [
+  { hp = 3000, dps = 100, death_damage = 700, lab = 0 },
+  { hp = 3500, dps = 140, death_damage = 800, lab = 10 },
+  { hp = 4000, dps = 180, death_damage = 900, lab = 10 },
+]
+
+# Stone slammer (wiki Stone_Slammer, revision 626731): a flying machine that
+# goes for defenses like a balloon and does not break apart on its own. Each
+# drop hits twice: `damage_per_hit` to the buildings within `splash_radius`
+# (1 tile), and a second blow to everything within `slam_radius` (3 tiles):
+# `slam_max` out to `slam_full` tiles, falling off in a straight line to
+# `slam_min` at the edge (UNVERIFIED shape), 25 times that to walls.
+# `death_damage` within `death_radius` (UNVERIFIED: the balloon's 1.2) when
+# it falls.
+[stone_slammer]
+siege = true
+workshop = 3
+housing = 1
+trap_housing = 30
+speed = 16
+speed_internal = 200
+flying = true
+range = 0.0
+attack_speed = 2.5
+hits_air = false
+targets = "defenses"
+favorite_damage_mult = 1.0
+splash_radius = 1.0
+suicide = false
+death_radius = 1.2
+slam_radius = 3.0
+slam_full = 2.0
+slam_wall_mult = 25.0
+levels = [
+  { hp = 5600, dps = 400, slam_min = 100, slam_max = 200, death_damage = 500, lab = 0 },
+  { hp = 5900, dps = 500, slam_min = 150, slam_max = 300, death_damage = 500, lab = 10 },
+  { hp = 6200, dps = 600, slam_min = 200, slam_max = 400, death_damage = 500, lab = 10 },
+]
+
 # Super troops (from town hall 11, wiki Super_Troops): a boosted version of a
 # base troop, at the base troop's level, once that has reached `first_level`.
 # `super_of` names the base troop. `levels` starts at `first_level` (the first

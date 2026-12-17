@@ -261,3 +261,21 @@ levels = [
   { duration = 3.75, lab = 9 },
   { duration = 4, lab = 10 },
 ]
+
+# Town hall 12 (dark spell factory level 6, wiki Overgrowth_Spell, revision
+# 626765). For `duration` seconds the buildings within `radius` tiles (any
+# part of the footprint) are tangled in roots: no troop targets them, nothing
+# damages them and a defense among them does not shoot. Walls, traps and the
+# base's units are not affected; a clan castle inside still lets its troops
+# out. A hidden tesla that has not shown itself is left as it is. Simplified:
+# an electro dragon's chain skips a tangled building instead of passing
+# through it (the wiki: it absorbs the chain and takes no damage).
+[overgrowth_spell]
+housing = 2
+dark_spell_factory = 6
+effect = "overgrowth"
+radius = 6.0
+levels = [
+  { duration = 22, lab = 0 },
+  { duration = 23, lab = 10 },
+]
