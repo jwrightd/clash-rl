@@ -1550,7 +1550,7 @@ def _agreement_cases() -> list[tuple[str, list[dict], int | None]]:
     variant("level zero", lambda L: L[L.index(cannon)].update(level=0))
     variant("no town hall", lambda L: L.remove(hall))
     variant("two town halls", lambda L: L.append({"name": "town_hall", "x": 38, "y": 38, "level": 5}))
-    variant("town hall above every table", lambda L: L[L.index(hall)].update(level=12))
+    variant("town hall above every table", lambda L: L[L.index(hall)].update(level=13))
     variant("unknown building", lambda L: L.append({"name": "moon_base", "x": 38, "y": 38, "level": 1}))
     variant("real building without sim data", lambda L: L.append({"name": "x_bow", "x": 38, "y": 38, "level": 1}))
     variant("unmodelled building overlapping", lambda L: L.append({"name": "x_bow", "x": cannon["x"], "y": cannon["y"], "level": 1}))

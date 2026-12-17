@@ -1,3 +1,4 @@
+import dataclasses
 """Screenshot -> layout: geometry, labels, synthetic pictures, grid detection,
 the exemplar matcher, the detector's decoding and training, and the metrics."""
 
@@ -389,7 +390,7 @@ def test_targets_round_trip():
     t = encode_targets(ex.layout, catalog)
     assert t["cls"].shape == (N, N) and int((t["cls"] > 0).sum()) == len(ex.layout)
     assert sorted(decode_targets(t["cls"], t["level"], catalog), key=lambda p: (p.x, p.y)) == \
-        sorted(ex.layout, key=lambda p: (p.x, p.y))
+        sorted((dataclasses.replace(p, mode=None) for p in ex.layout), key=lambda p: (p.x, p.y))  # targets carry no mode
     assert float(t["occ"].sum()) == sum(catalog.size(p.name) ** 2 for p in ex.layout)
 
 
