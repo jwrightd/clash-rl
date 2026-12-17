@@ -158,6 +158,7 @@ kbd { font: 11px ui-monospace, monospace; background: var(--panel-2); border: 1p
     <div id="selchip" hidden>
       <b id="chip-name"></b><span id="chip-pos"></span>
       <button id="chip-down" title="Level down ([)">−</button><span id="chip-level"></span><button id="chip-up" title="Level up (])">+</button>
+      <button id="chip-turn" title="Turn the sweeper one step (R)" hidden>Turn</button>
       <button id="chip-delete" title="Delete (Del)">Delete</button>
     </div>
   </section>
@@ -843,7 +844,8 @@ function refreshPanels() {
   }
   // Facing (air sweeper) and troops (clan castle, hero hall) of the selection.
   const sweeper = !!it && !!SWEEPERS[it.name], holds = it ? HOLDERS[it.name] : null;
-  $("sel-facing-label").hidden = $("sel-facing").hidden = !sweeper;
+  $("sel-facing-label").hidden = $("sel-facing").hidden = $("chip-turn").hidden = !sweeper;
+  if (sweeper) $("chip-turn").textContent = `Turn ${FACING_ARROWS[facingOf(ed.sel)]}`;
   if (sweeper) {
     const auto = autoFacing(ed.items, CATALOG, ed.sel);
     $("sel-facing").innerHTML = `<option value="auto">auto ${FACING_ARROWS[auto]} (away from the base)</option>` +
@@ -1263,6 +1265,7 @@ $("toggle-side").onclick = () => setPanels(null, document.body.classList.contain
 $("chip-down").onclick = () => { if (ed.sel >= 0) setLevel(ed.sel, ed.items[ed.sel].level - 1); };
 $("chip-up").onclick = () => { if (ed.sel >= 0) setLevel(ed.sel, ed.items[ed.sel].level + 1); };
 $("chip-delete").onclick = removeSelected;
+$("chip-turn").onclick = () => turnSelected(1);
 $("fix-levels").onclick = () => {
   for (const it of ed.items) if (it.name !== "town_hall" && CATALOG[it.name]) it.level = Math.min(it.level, maxLevelFor(it.name));
   commit();
@@ -1276,6 +1279,8 @@ $("sel-facing").onchange = (e) => setFacing(ed.sel, e.target.value === "auto" ? 
 $("sel-troops").onfocus = () => { troopsTarget = ed.items[ed.sel] || null; };
 $("sel-troops").oninput = () => { if (troopsTarget) showTroopsNote(troopsTarget); };
 $("sel-troops").onchange = applyTroopsText;
+// Once the field lets go it shows the selection again (which may have changed while it had the focus).
+$("sel-troops").onblur = () => refreshPanels();
 $("sel-troops").onkeydown = (e) => {
   if (e.key === "Enter") e.target.blur();
   else if (e.key === "Escape") { e.target.value = troopsTarget ? formatTroops(troopsTarget.troops) : ""; e.target.blur(); }
