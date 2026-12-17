@@ -654,7 +654,9 @@ class World:
     def _post_guards(self, hall: Building, th: int) -> None:
         guards = hall.guards
         if guards is None:
-            guards = tuple((name, None) for name in stats.hero_names() if stats.hero_defends(name, th))
+            # One hero per slot of the hero hall (wiki Hero_Hall: one Hero
+            # Banner per slot).
+            guards = tuple((name, None) for name in stats.default_guards(th))
         for name, level in guards:
             if level is None:
                 level = max(1, stats.troop_level_at_th(name, th))
@@ -735,6 +737,9 @@ class World:
                 for name, _ in b.guards:
                     if not stats.is_hero(name):
                         raise ValueError(f"{name!r} is not a hero")
+                if len(b.guards) > max(st.slots, 1):
+                    raise ValueError(f"a level {st.level} hero hall has {st.slots} hero slot(s), "
+                                     f"not {len(b.guards)}")
         elif troops:
             b.garrison = self._read_garrison(st, troops)
         if b.sweeper and getattr(p, "facing", None) is not None:

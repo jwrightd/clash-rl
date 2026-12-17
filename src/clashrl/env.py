@@ -83,7 +83,7 @@ FULL_ARMIES = {
         "lightning_spell": 2, "healing_spell": 1, "rage_spell": 1},
     # Town hall 8: golem, P.E.K.K.A, valkyries, the Archer Queen, the dark spells.
     8: {"barbarian": 10, "archer": 15, "giant": 4, "wall_breaker": 6, "wizard": 8, "healer": 1,
-        "hog_rider": 2, "pekka": 1, "valkyrie": 4, "golem": 1, "barbarian_king": 1, "archer_queen": 1,
+        "hog_rider": 2, "pekka": 1, "valkyrie": 4, "golem": 1, "archer_queen": 1,
         "lightning_spell": 1, "healing_spell": 1, "rage_spell": 1, "poison_spell": 1, "earthquake_spell": 1},
 }
 # Deliberately under-strength so that *how* you attack matters: with a full

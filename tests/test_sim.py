@@ -3060,9 +3060,22 @@ def test_archer_queen_ability_hides_her_and_her_archers():
 
 
 def test_heroes_defend_town_hall_8_without_equipment():
+    # One hero slot at town hall 8 (hero hall level 2): one hero defends, the
+    # king unless the layout names another.
+    assert [stats.hero_slots(th) for th in (3, 4, 7, 8)] == [0, 1, 1, 1]
+    assert stats.default_guards(8) == ["barbarian_king"] and stats.default_guards(6) == []
     w = guard_world({}, th=8)
     assert [(d.stats.name, d.stats.level, d.hp, d.stats.dps, d.stats.hits_air) for d in w.defenders] == \
-        [("barbarian_king", 20, 2309.0, 148.0, False), ("archer_queen", 10, 699.0, 169.0, True)]
+        [("barbarian_king", 20, 2309.0, 148.0, False)]
+    w = guard_world({}, th=8, troops=["archer_queen"])
+    assert [(d.stats.name, d.stats.level, d.hp, d.stats.dps, d.stats.hits_air) for d in w.defenders] == \
+        [("archer_queen", 10, 699.0, 169.0, True)]
+    with pytest.raises(ValueError, match="slot"):
+        guard_world({}, th=8, troops=["archer_queen", "barbarian_king"])
+    # The attacker brings one hero too.
+    assert stats.army_problems({"barbarian_king": 1, "archer_queen": 1}, 8) == \
+        ["2 heroes, the hero hall has 1 slot(s)"]
+    assert stats.army_problems({"archer_queen": 1}, 8) == []
 
 
 def test_poison_ramps_up_on_defending_units_and_slows_them():

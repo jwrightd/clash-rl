@@ -509,6 +509,7 @@ def compare_buildings(docs: dict, rep: Report) -> list[str]:
         level_keys = {"hp": ("hp",), "dps": ("dps",), "damage": ("damage",), "push": ("push_strength",),
                       "radius": ("damage_radius",), "death_damage": ("death_damage",),
                       "spawned": ("spawned_units",), "skeleton_level": ("skeleton_level",),
+                      "slots": ("hero_slots",),
                       "capacity": ("spring_capacity", "troop_capacity", "spell_capacity")}
         for i, lv in enumerate(s.get("levels", []), start=1):
             rl = ref_levels[i - 1] if i <= len(ref_levels) else None

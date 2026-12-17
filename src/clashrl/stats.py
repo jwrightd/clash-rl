@@ -162,6 +162,7 @@ class BuildingStats:
     spawn_level: int = 1         # ... of this level ...
     spawn_interval: float = 0.0  # ... one every this many seconds
     air_speed: float = 0.0       # skeleton trap: tiles per second of a skeleton in air mode
+    slots: int = 0               # hero hall: heroes that may attack, and that defend
 
     @property
     def is_defense(self) -> bool:
@@ -622,6 +623,7 @@ def building(name: str, level: int = 1) -> BuildingStats:
         spawn_level=int(lv.get("skeleton_level", 1)),
         spawn_interval=float(raw.get("spawn_interval", 0.0)),
         air_speed=float(raw.get("air_speed", 0.0)) * SHOWN_SPEED_TO_TILES,
+        slots=int(lv.get("slots", 0)),
     )
 
 
@@ -680,6 +682,20 @@ def troop_level_at_th(name: str, th: int) -> int:
     return sum(1 for lv in raw["levels"] if lv.get("lab", 0) <= lab)
 
 
+def hero_slots(th: int) -> int:
+    """How many heroes an attacker of this town hall may bring, and how many
+    defend a base of it: the hero hall's slots (0 before the hero hall)."""
+    level = max_level_at_th("building", "hero_hall", th)
+    return building("hero_hall", level).slots if level > 0 else 0
+
+
+def default_guards(th: int) -> list[str]:
+    """The heroes that defend a base of this town hall when its layout does
+    not say: as many as the hero hall has slots, in the order the heroes are
+    listed (king, queen, prince). An assumption: the player chooses."""
+    return [n for n in hero_names() if hero_defends(n, th)][:hero_slots(th)]
+
+
 def hero_defends(name: str, th: int) -> bool:
     """Does this hero defend a base of this town hall (he attacks from an
     earlier one)?"""
@@ -734,6 +750,9 @@ def army_problems(army: dict[str, int], th: int) -> list[str]:
             out.append(f"{name} is not unlocked at town hall {th}")
         elif n > 1 and is_hero(name):
             out.append(f"there is only one {name}")
+    heroes = sum(1 for name, n in army.items() if n > 0 and is_hero(name) and troop_level_at_th(name, th) > 0)
+    if heroes > hero_slots(th):
+        out.append(f"{heroes} heroes, the hero hall has {hero_slots(th)} slot(s)")
     troops, spells = army_housing(army)
     if troops > camp_capacity(th):
         out.append(f"troops need {troops} housing space, camps hold {camp_capacity(th)}")

@@ -454,6 +454,16 @@ Rules followed:
   percent of its hit points, so four always break a wall and three never do
   (`Earthquake_Spell`, revision 626760). No damage to units (that comes at
   level 6).
+- **Hero slots** (`Hero_Hall`, revision 626892): a hero hall has one hero slot
+  up to level 2 and two from level 3 (town hall 9). An attacker brings at
+  most that many heroes (`stats.army_problems`), and that many heroes defend,
+  one per Hero Banner. At town hall 8 that is one of the king and the queen,
+  not both (until 2026-12-17 both defended and `FULL_ARMIES[8]` had both; it
+  now has the queen only). A layout's hero hall `troops` names the defenders
+  and may not name more than the slots; left out, the first heroes in the
+  order king, queen, prince defend (an assumption: the player chooses). The
+  defenders stand at the hero hall: the Hero Banner, which the player can put
+  anywhere, is not modeled.
 - **Spell space**: the dark spell factory adds its capacity to the spell
   factory's (6 + 1 = 7 at town hall 8). Poison and earthquake are unlocked by
   the dark spell factory (levels 1 and 2).
