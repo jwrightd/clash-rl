@@ -81,6 +81,16 @@ FULL_ARMIES = {
     7: {"barbarian": 20, "archer": 20, "giant": 10, "wall_breaker": 6, "wizard": 8, "healer": 1,
         "dragon": 1, "minion": 1, "hog_rider": 6, "barbarian_king": 1,
         "lightning_spell": 2, "healing_spell": 1, "rage_spell": 1},
+    # Town hall 8: golem, P.E.K.K.A, valkyries, the Archer Queen, the dark spells.
+    8: {"barbarian": 10, "archer": 15, "giant": 4, "wall_breaker": 6, "wizard": 8, "healer": 1,
+        "hog_rider": 2, "pekka": 1, "valkyrie": 4, "golem": 1, "archer_queen": 1,
+        "lightning_spell": 1, "healing_spell": 1, "rage_spell": 1, "poison_spell": 1, "earthquake_spell": 1},
+    # Town hall 9: witches, a lava hound, a baby dragon, two heroes (two hero
+    # slots), the jump, freeze, haste and skeleton spells.
+    9: {"archer": 7, "wall_breaker": 4, "wizard": 8, "healer": 1, "pekka": 1, "valkyrie": 2, "golem": 1,
+        "baby_dragon": 1, "witch": 4, "lava_hound": 1, "barbarian_king": 1, "archer_queen": 1,
+        "rage_spell": 1, "jump_spell": 1, "freeze_spell": 1, "poison_spell": 1, "earthquake_spell": 1,
+        "haste_spell": 1, "skeleton_spell": 1},
 }
 # Deliberately under-strength so that *how* you attack matters: with a full
 # army even random deployment does well. Only TH3 is tuned so far.
@@ -95,6 +105,10 @@ CHALLENGE_ARMIES = {
         "wizard": 3, "healer": 1, "lightning_spell": 1, "healing_spell": 1},
     7: {"barbarian": 12, "archer": 14, "giant": 6, "wall_breaker": 4, "wizard": 4, "healer": 1,
         "dragon": 1, "hog_rider": 4, "lightning_spell": 1, "healing_spell": 1, "rage_spell": 1},
+    8: {"barbarian": 10, "archer": 12, "giant": 4, "wall_breaker": 4, "wizard": 4, "healer": 1,
+        "valkyrie": 2, "golem": 1, "healing_spell": 1, "rage_spell": 1, "poison_spell": 1},
+    9: {"archer": 10, "wall_breaker": 4, "wizard": 6, "healer": 1, "valkyrie": 2, "golem": 1, "witch": 2,
+        "rage_spell": 1, "jump_spell": 1, "freeze_spell": 1},
 }
 
 
@@ -127,6 +141,11 @@ class ClashAttackEnv(gym.Env):
                 self.troop_levels[name] = max(1, stats.max_level_at_th(kind, name, th_level))
             else:
                 self.troop_levels[name] = max(1, min(troop_level, stats.max_level(kind, name)))
+        # A hero's pieces of equipment: the best the blacksmith allows (none
+        # below town hall 8, so level 1 there).
+        for name in HERO_TYPES:
+            for piece in stats.equipment_names(name):
+                self.troop_levels[piece] = stats.equipment_level_at_th(piece, th_level)
         # `deploy_grid` counts cells across the 44-tile map; with the ring the
         # same cells go on over it. `size` is the side of the grid layers,
         # `ring` how many tiles they start before tile 0.
@@ -360,7 +379,7 @@ class ClashAttackEnv(gym.Env):
             for t in w.live_troops():
                 x = min(max(int(t.x + r), 0), last)
                 y = min(max(int(t.y + r), 0), last)
-                k = (ch[t.stats.name], x, y)
+                k = (_UNIT_CHANNEL[t.stats.name], x, y)
                 count[k] = count.get(k, 0) + 1
             shade = _TROOP_SHADE
             for k, n in count.items():
@@ -394,6 +413,13 @@ class ClashAttackEnv(gym.Env):
 
 
 _CHANNEL_INDEX = {name: i for i, name in enumerate(GRID_CHANNELS)}
+# The layer a unit is drawn on: its own; a summoned unit shares the layer of
+# what it came out of (golemites the golem's, a witch's skeletons hers, lava
+# pups the hound's, henchmen the minion prince's), or the one its entry names
+# (`layer`: a skeleton spell's skeletons are drawn with the witch's).
+_UNIT_CHANNEL = {**{n: _CHANNEL_INDEX[s] for n in stats.summoned_names()
+                    if (s := stats.summoner(n)) in _CHANNEL_INDEX},
+                 **{n: _CHANNEL_INDEX[n] for n in TROOP_TYPES}}
 
 
 def _troop_shade() -> list[float]:

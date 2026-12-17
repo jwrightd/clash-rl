@@ -283,3 +283,26 @@ Left out on purpose:
 - Defending Clan Castle troops and loot amounts.
 - Per-Town-Hall tables above Town Hall 10. (Per-level stats of in-scope
   entities do run to their top level.)
+
+## Wiki text read for behavior, 2026-12-17
+
+The Fandom wiki's API (`api.php?action=query&prop=revisions&rvprop=content`)
+returned page wikitext on this date, one request at a time. Text only; these
+revisions back the corrections to `reference/mechanics.md` made that day
+(DEF-13, SPELL-3, TRAP-3) and the facts in `reference/behavior_facts.toml`.
+
+| Page | Revision |
+|---|---|
+| `Spring_Trap/Home_Village` | 626914 |
+| `Hidden_Tesla/Home_Village` | 626599 |
+| `Air_Sweeper` | 626043 |
+| `Healer` | 627133 |
+| `Hog_Rider` | 627011 |
+| `Giant_Bomb` | 626616 |
+| `Dragon` | 626977 |
+| `Minion` | 627117 |
+| `Seeking_Air_Mine` | 626618 |
+| `Barbarian_King` | 627123 |
+| `Wall/Home_Village` | 626630 |
+| `Rage_Spell/Home_Village` | 626432 |
+| `Healing_Spell/Home_Village` | 626762 |

@@ -482,11 +482,21 @@ Facts that apply to every defense first, then one line per defense.
   air, range 7, one hit per 0.6 s, instant. It counts toward destruction even
   if never revealed. Sources: D26 `TriggerRadius` 600; R17
   `LogicBuilding.UpdateHidden`; G-COCMAP-TESLA.
-- **DEF-13 [unsure]** All Hidden Teslas also reveal when destruction passes 50%.
-  D26 still has the constant (`HIDDEN_BUILDING_APPEAR_DESTRUCTION_PERCENTAGE`
-  50) and G-COCMAP-TESLA and the Hungarian Fandom page (summary only) describe a
-  51% rule, but I recall this rule being removed around 2015-2016 and found no
-  patch note either way.
+- **DEF-13 [likely]** All Hidden Teslas also reveal when destruction reaches
+  51%. D26 has the constant (`HIDDEN_BUILDING_APPEAR_DESTRUCTION_PERCENTAGE`
+  50, read as "more than 50") and G-COCMAP-TESLA describes a 51% rule. Read
+  directly on 2026-12-17: the Fandom page `Hidden_Tesla/Home_Village` (revision
+  626599, edited 2026-11-19) says in four places that a tesla appears "when a
+  ground or air unit gets close, or when 51% of the base is destroyed", and
+  adds: "If all revealed buildings are destroyed before reaching 51% (which is
+  possible in certain Attack Challenges), any unrevealed Hidden Teslas will not
+  reveal themselves, and all attacking units will remain in place if there are
+  no other targets remaining." The same page: "The Hidden Tesla forces to
+  retarget all units if revealed", and (MAP-6) "Hidden Teslas do not expand
+  your no-spawn zone, meaning that troops can be placed directly on top of a
+  Hidden Tesla"; one being upgraded, which is visible, "still keeps the demerit
+  of being unable to cause a no-spawn zone". My recollection that the rule was
+  removed around 2015-2016 was wrong.
 - **DEF-14 [likely]** Bomb Tower (Town Hall 8): ground only, range 6, one bomb
   per 1.1 s, splash 1.5. When destroyed it explodes 1.0 s later, damaging
   ground units within 2.75 tiles. Source: D26 `DieDamage`, `DieDamageRadius`,
@@ -534,6 +544,14 @@ Facts that apply to every defense first, then one line per defense.
 
   Unlock levels are from memory and belong to the stats tables. The Air Bomb
   radius was 5 and the Spring Trap radius 0.7 in 2017 [D17].
+  The Spring Trap's 0.21 s cannot be the whole time from trigger to throw. The
+  Fandom page `Spring_Trap/Home_Village` (revision 626914, read 2026-12-17)
+  says units "with a movement speed of 32 or above, such as the Goblin, can
+  move across it unaffected unless they stop on top of the trap", while
+  slightly slower units such as an Archer escape only "by simply passing over a
+  corner". Through the centre of a 1-tile circle a speed-32 unit is inside for
+  0.5 s and a speed-24 unit for 0.67 s, so the effective delay lies between
+  those; the simulator uses 0.6 s.
 - **TRAP-4 [confirmed]** Spring Trap, as reworked in the update announced 22
   August 2025: it hits one troop, the one with the most housing space in its
   area. If that troop's housing space is within the trap's capacity (10 at
@@ -603,7 +621,7 @@ tables.
 |---|---|---|---|---|
 | **SPELL-1 [confirmed]** | Lightning (TH5) | 2.0 | one strike | 150 damage to every building and enemy unit in the radius. Does not damage storages, the Town Hall or the Clan Castle. Hidden Teslas are immune while hidden. Stops defenses for 0.1 s, which resets an Inferno. |
 | **SPELL-2 [likely]** | Healing (TH6) | 5.0 | 12 s, 41 pulses 0.3 s apart | 15 HP per pulse (about 600 in total) to every friendly troop inside, ground or air. Heroes get 55%. |
-| **SPELL-3 [likely]** | Rage (TH7) | 5.0 | 18 s, pulses 0.3 s apart | Troops inside move faster (+20 speed on the wiki scale) and get the damage boost the data lists as 130. The usual reading is x1.3 damage; not verified. The boost lingers 1 s after leaving. |
+| **SPELL-3 [likely]** | Rage (TH7) | 5.0 | 18 s, pulses 0.3 s apart | Troops inside move faster (+20 speed on the wiki scale) and get the damage boost the data lists as 130. That is an increase: x2.3 damage at level 1. The Fandom page `Rage_Spell/Home_Village` (revision 626432, read 2026-12-17): "After multiple independent tests, it has been confirmed that the increase is indeed additive, meaning that troops under the influence of a level 1 Rage Spell do 130% more damage". Heroes get half of the damage and speed boosts; troops with a favourite target get the full damage and half the speed (same page); a Healer's healing is increased like damage. The boost lingers 1 s after leaving. |
 | **SPELL-4 [likely]** | Jump (TH9) | 3.5 | 20 s | Ground troops cross walls inside it (PATH-9). |
 | **SPELL-5 [likely]** | Freeze (TH9) | 3.5 | 2.5 s | Defenses and defending units inside stop completely. |
 | **SPELL-6 [likely]** | Clone (TH10) | 3.5 | 18 s | Copies troops that enter, up to 22 housing space in total; copies last 30 s. |

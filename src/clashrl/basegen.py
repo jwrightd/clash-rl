@@ -80,6 +80,20 @@ def generate_base(
     max level in the data). `traps=False` leaves the traps out.
     """
     rng = rng or np.random.default_rng()
+    # From town hall 8 the map is so full that a draw now and then leaves no
+    # room for the last big building: draw again (with the same generator, so
+    # the result still depends on its state alone).
+    for attempt in range(20):
+        try:
+            return _generate(th_level, rng, wall_gap_prob, building_level, traps)
+        except RuntimeError:
+            if attempt == 19:
+                raise
+    raise AssertionError("unreachable")
+
+
+def _generate(th_level: int, rng: np.random.Generator, wall_gap_prob: float,
+              building_level: int | None, traps: bool) -> list[Placement]:
     preset = TH_PRESETS[th_level]
     grid = _Grid()
     out: list[Placement] = []
@@ -94,7 +108,11 @@ def generate_base(
         s = stats.building(name).size
         grid.take(x, y, s)
         boxes.setdefault(name, []).append((x, y, s))
-        out.append(Placement(name, x, y, level(name)))
+        p = Placement(name, x, y, level(name))
+        if name == "x_bow":
+            # Every second X-Bow hits air too.
+            p.mode = "ground_and_air" if sum(q.name == name for q in out) % 2 else "ground"
+        out.append(p)
 
     def place_near(name: str, cx: float, cy: float, spread: float, pad: int) -> None:
         """Random spot near (cx, cy); looks further out until one is free."""
@@ -178,16 +196,21 @@ def generate_base(
                     if grid.fits(x, y, size) and not taken[x:x + size, y:y + size].any():
                         break
                 taken[x:x + size, y:y + size] = True
-                out.append(Placement(name, x, y, level(name)))
+                p = Placement(name, x, y, level(name))
+                if name == "skeleton_trap":
+                    # Every second skeleton trap is set to air mode.
+                    p.mode = "air" if sum(q.name == name for q in out) % 2 else "ground"
+                out.append(p)
 
     return out
 
 
 def placement_dict(p: Placement) -> dict:
     """A placement as plain data: name, x, y, level, and its options (an air
-    sweeper's facing, a clan castle's troops) only when they are set."""
+    sweeper's facing, a clan castle's troops, a skeleton trap's mode) only
+    when they are set."""
     d = {"name": p.name, "x": p.x, "y": p.y, "level": p.level}
-    for key in ("facing", "troops"):
+    for key in ("facing", "troops", "mode"):
         if getattr(p, key, None) is not None:
             d[key] = getattr(p, key)
     return d

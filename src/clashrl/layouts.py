@@ -663,7 +663,14 @@ class _Canvas:
         cell = self.grid[x:x + s, y:y + s]
         assert cell.shape == (s, s) and not np.isin(cell, (BUILDING, WALL, TRAP)).any(), (name, x, y)
         self.grid[x:x + s, y:y + s] = TRAP if self.role.get(name) == "trap" else BUILDING
-        self.out.append(Placement(name, int(x), int(y), int(self.level[name])))
+        p = Placement(name, int(x), int(y), int(self.level[name]))
+        if name == "skeleton_trap":
+            # Every second skeleton trap is set to air mode.
+            p.mode = "air" if sum(q.name == name for q in self.out) % 2 else "ground"
+        elif name == "x_bow":
+            # Every second X-Bow hits air too.
+            p.mode = "ground_and_air" if sum(q.name == name for q in self.out) % 2 else "ground"
+        self.out.append(p)
         self.centers.setdefault(name, []).append((x + s / 2, y + s / 2))
 
     def put_walls(self, tiles: Iterable[tuple[int, int]]) -> int:
@@ -1218,7 +1225,7 @@ def _mirror(layout: list[Placement], rng: np.random.Generator) -> list[Placement
         y = MAP_SIZE - p.y - s if flip_y else p.y
         if swap:
             x, y = y, x
-        out.append(Placement(p.name, int(x), int(y), int(p.level)))
+        out.append(Placement(p.name, int(x), int(y), int(p.level), mode=getattr(p, "mode", None)))
     return out
 
 
@@ -1254,7 +1261,7 @@ def make_base(th: int, style: str, rng: np.random.Generator | None = None) -> li
 
 # --------------------------------------------------------------------- files
 
-FIXTURE_THS = (1, 2, 3, 4, 5, 6, 7)
+FIXTURE_THS = (1, 2, 3, 4, 5, 6, 7, 8, 9)
 # Styles that need walls say nothing new at TH1 (which has none).
 _NEEDS_WALLS = ("compartment", "funnel")
 BASES_DIR = Path(__file__).resolve().parents[2] / "bases"
@@ -1279,6 +1286,8 @@ def to_json(layout: Iterable[Placement]) -> str:
             row["facing"] = int(p.facing)        # air sweeper
         if getattr(p, "troops", None):
             row["troops"] = p.troops             # clan castle
+        if getattr(p, "mode", None) is not None:
+            row["mode"] = p.mode                 # skeleton trap, x-bow
         rows.append(json.dumps(row))
     return "[\n " + ",\n ".join(rows) + "\n]\n"
 
@@ -1317,7 +1326,12 @@ def export(out_dir: str | Path = BASES_DIR, ths: Iterable[int] = FIXTURE_THS) ->
         "use: `\"facing\"` on an air sweeper (where it points, 0 to 7 in steps of 45",
         "degrees, 0 = +x, 2 = +y; without it the sweeper points away from the middle of",
         "the base) and `\"troops\"` on a clan castle (the defending troops inside, names",
-        "or `[name, level]` pairs; none without it).",
+        "or `[name, level]` pairs; none without it). A skeleton trap (town hall 8 on)",
+        "has `\"mode\"`: `\"ground\"` or `\"air\"`, the kind of attacker it lets its",
+        "skeletons out for; the bases here set every second one to air. An X-Bow (town",
+        "hall 9 on) has `\"mode\"`: `\"ground\"` (range 14, ground only) or",
+        "`\"ground_and_air\"` (range 11.5); the bases here set every second one to",
+        "ground and air.",
         "",
         "| File | TH | Style | Buildings | Walls | Design idea |",
         "|---|---|---|---|---|---|",
@@ -1383,7 +1397,8 @@ def _cmd_render(args) -> int:
     out.mkdir(parents=True, exist_ok=True)
     renderer = Renderer(headless=True)
     for path in args.files:
-        layout = [Placement(e["name"], e["x"], e["y"], e.get("level", 1)) for e in read_layout(path)]
+        layout = [Placement(e["name"], e["x"], e["y"], e.get("level", 1), mode=e.get("mode"))
+                  for e in read_layout(path)]
         world = World(layout, {})
         renderer.draw(world, caption=Path(path).stem)
         target = out / (Path(path).stem + ".png")

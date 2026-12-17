@@ -64,6 +64,12 @@ def main() -> None:
         print(f"{'all':>3}{total_n:>8} {total_ticks / total_n:>7.0f} {1e3 * total_s / total_n:>10.2f} "
               f"{1e6 * total_s / total_ticks:>8.1f}")
 
+    if args.digest:
+        Path(args.digest).write_text(json.dumps(digests, indent=1))
+        print(f"\nwrote {len(digests)} digests to {args.digest}")
+    if args.env_episodes <= 0:
+        return
+
     print()
     print("environment, random agent (us per call, inside real episodes):")
     print(f"{'TH':>2} {'env steps':>10} {'observation':>12} {'action mask':>12} {'whole step':>11} {'ms/episode':>11}")
@@ -119,9 +125,6 @@ def main() -> None:
         world.BLUEPRINTS = keep
         print(f"{th:>2} {len(layout):>11} {took[0]:>7.3f} {took[1]:>10.3f}")
 
-    if args.digest:
-        Path(args.digest).write_text(json.dumps(digests, indent=1))
-        print(f"\nwrote {len(digests)} digests to {args.digest}")
 
 
 if __name__ == "__main__":

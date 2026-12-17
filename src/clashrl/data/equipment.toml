@@ -3,6 +3,11 @@
 # Since December 2023 a hero's ability comes from the two pieces of equipment he
 # carries, and each piece also adds to his hit points or damage all the time.
 # Below town hall 8 (no blacksmith) both pieces are level 1 and cannot be changed.
+# From town hall 8 the blacksmith upgrades them: levels[].blacksmith is the
+# blacksmith level a level needs. A World takes a piece's level from its
+# `troop_levels` under the piece's name (1 when it is not there).
+# Heroes that defend the base carry no equipment (wiki Archer_Queen, revision
+# 626966: "does not use any Hero Equipment when defending").
 #
 # hero            who carries it
 # levels[].hp / dps        added to the hero's hit points / damage per second
@@ -16,6 +21,12 @@
 #   speed scale shown in the game, where 8 is about one tile per second).
 # rage_vial: the ability enrages the hero himself for `duration` seconds, same
 #   meaning of `damage_increase` and `speed_increase`.
+# archer_puppet: the ability summons `summoned` archers (of the level the
+#   attacker has researched) that no defense can see for `invisible` seconds.
+# invisibility_vial: the ability makes the hero herself invisible for `duration`
+#   seconds (defenses and defending units cannot target her; splash, traps and
+#   shots already on the way still hit) and adds `shot_damage` to each of her
+#   hits meanwhile.
 
 [barbarian_puppet]
 hero = "barbarian_king"
@@ -23,6 +34,14 @@ summons = "barbarian"
 rage_duration = 20.0
 levels = [
   { summoned = 8, damage_increase = 100, speed_increase = 9.5, hp = 309, recovery = 110 },
+  { summoned = 8, damage_increase = 100, speed_increase = 9.5, hp = 385, recovery = 165, blacksmith = 1 },
+  { summoned = 16, damage_increase = 120, speed_increase = 12.7, hp = 467, recovery = 220, blacksmith = 1 },
+  { summoned = 16, damage_increase = 120, speed_increase = 12.7, hp = 564, recovery = 275, blacksmith = 1 },
+  { summoned = 16, damage_increase = 120, speed_increase = 12.7, hp = 649, recovery = 330, blacksmith = 1 },
+  { summoned = 20, damage_increase = 140, speed_increase = 16, hp = 734, recovery = 385, blacksmith = 1 },
+  { summoned = 20, damage_increase = 140, speed_increase = 16, hp = 836, recovery = 440, blacksmith = 1 },
+  { summoned = 20, damage_increase = 140, speed_increase = 16, hp = 940, recovery = 495, blacksmith = 1 },
+  { summoned = 30, damage_increase = 160, speed_increase = 19.1, hp = 1045, recovery = 572, blacksmith = 1 },
 ]
 low_th = [
   { th = 4, hp = 154.5, recovery = 55 },
@@ -34,8 +53,83 @@ hero = "barbarian_king"
 duration = 10.0
 levels = [
   { damage_increase = 120, speed_increase = 18, dps = 17, recovery = 150 },
+  { damage_increase = 120, speed_increase = 18, dps = 22, recovery = 225, blacksmith = 1 },
+  { damage_increase = 130, speed_increase = 22.3, dps = 27, recovery = 300, blacksmith = 1 },
+  { damage_increase = 130, speed_increase = 22.3, dps = 32, recovery = 375, blacksmith = 1 },
+  { damage_increase = 130, speed_increase = 22.3, dps = 37, recovery = 450, blacksmith = 1 },
+  { damage_increase = 135, speed_increase = 25.5, dps = 42, recovery = 525, blacksmith = 1 },
+  { damage_increase = 135, speed_increase = 25.5, dps = 48, recovery = 600, blacksmith = 1 },
+  { damage_increase = 135, speed_increase = 25.5, dps = 54, recovery = 675, blacksmith = 1 },
+  { damage_increase = 140, speed_increase = 28.7, dps = 60, recovery = 780, blacksmith = 1 },
 ]
 low_th = [
   { th = 4, dps = 8.5, recovery = 75 },
   { th = 5, dps = 12.75, recovery = 112.5 },
+]
+
+[archer_puppet]
+hero = "archer_queen"
+summons = "archer"
+levels = [
+  { summoned = 5, invisible = 3.5, dps = 28, recovery = 176 },
+  { summoned = 5, invisible = 3.5, dps = 37, recovery = 193, blacksmith = 1 },
+  { summoned = 10, invisible = 4, dps = 46, recovery = 209, blacksmith = 1 },
+  { summoned = 10, invisible = 4, dps = 54, recovery = 226, blacksmith = 1 },
+  { summoned = 10, invisible = 4, dps = 61, recovery = 242, blacksmith = 1 },
+  { summoned = 15, invisible = 4.5, dps = 68, recovery = 259, blacksmith = 1 },
+  { summoned = 15, invisible = 4.5, dps = 78, recovery = 275, blacksmith = 1 },
+  { summoned = 15, invisible = 4.5, dps = 88, recovery = 292, blacksmith = 1 },
+  { summoned = 20, invisible = 5, dps = 99, recovery = 308, blacksmith = 1 },
+]
+
+[invisibility_vial]
+hero = "archer_queen"
+levels = [
+  { duration = 4.2, shot_damage = 340, hp = 80 },
+  { duration = 4.2, shot_damage = 440, hp = 100, blacksmith = 1 },
+  { duration = 4.8, shot_damage = 540, hp = 120, blacksmith = 1 },
+  { duration = 4.8, shot_damage = 640, hp = 140, blacksmith = 1 },
+  { duration = 4.8, shot_damage = 730, hp = 170, blacksmith = 1 },
+  { duration = 5.4, shot_damage = 820, hp = 200, blacksmith = 1 },
+  { duration = 5.4, shot_damage = 920, hp = 250, blacksmith = 1 },
+  { duration = 5.4, shot_damage = 1020, hp = 300, blacksmith = 1 },
+  { duration = 6, shot_damage = 1120, hp = 340, blacksmith = 1 },
+]
+
+# henchmen_puppet: the ability summons `summoned` henchmen of `summon_level`
+#   (the puppet's own level decides theirs) and makes the prince invisible for
+#   `invisible_hero` seconds.
+# dark_orb: the ability sends an orb straight ahead of the prince (toward his
+#   target); everything of the base it passes within `orb_radius` tiles of
+#   (buildings and the base's units) takes `orb_damage` once and is slowed by
+#   `slow` percent (speed and time between hits) for `slow_duration` seconds.
+[henchmen_puppet]
+hero = "minion_prince"
+summons = "henchman"
+invisible_hero = 1.0
+levels = [
+  { summoned = 2, summon_level = 1, dps = 33, hp = 500, recovery = 176 },
+  { summoned = 2, summon_level = 1, dps = 38, hp = 500, recovery = 193, blacksmith = 1 },
+  { summoned = 2, summon_level = 2, dps = 46, hp = 500, recovery = 209, blacksmith = 1 },
+  { summoned = 2, summon_level = 2, dps = 51, hp = 500, recovery = 226, blacksmith = 1 },
+  { summoned = 2, summon_level = 2, dps = 56, hp = 500, recovery = 242, blacksmith = 1 },
+  { summoned = 2, summon_level = 3, dps = 64, hp = 500, recovery = 259, blacksmith = 1 },
+  { summoned = 2, summon_level = 3, dps = 71, hp = 500, recovery = 275, blacksmith = 1 },
+  { summoned = 2, summon_level = 3, dps = 78, hp = 500, recovery = 292, blacksmith = 1 },
+  { summoned = 2, summon_level = 4, dps = 92, hp = 500, recovery = 308, blacksmith = 1 },
+]
+
+[dark_orb]
+hero = "minion_prince"
+orb_radius = 5.0
+levels = [
+  { orb_damage = 45, slow = 20, slow_duration = 8, dps = 10, hp = 588 },
+  { orb_damage = 45, slow = 20, slow_duration = 8, dps = 13, hp = 603, blacksmith = 1 },
+  { orb_damage = 55, slow = 25, slow_duration = 9, dps = 18, hp = 617, blacksmith = 1 },
+  { orb_damage = 55, slow = 25, slow_duration = 9, dps = 21, hp = 631, blacksmith = 1 },
+  { orb_damage = 55, slow = 25, slow_duration = 9, dps = 24, hp = 647, blacksmith = 1 },
+  { orb_damage = 65, slow = 30, slow_duration = 10, dps = 29, hp = 661, blacksmith = 1 },
+  { orb_damage = 65, slow = 30, slow_duration = 10, dps = 32, hp = 675, blacksmith = 1 },
+  { orb_damage = 65, slow = 30, slow_duration = 10, dps = 35, hp = 600, blacksmith = 1 },
+  { orb_damage = 75, slow = 35, slow_duration = 11, dps = 40, hp = 719, blacksmith = 1 },
 ]

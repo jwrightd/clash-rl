@@ -468,9 +468,17 @@ def compare_buildings(docs: dict, rep: Report) -> list[str]:
         rep.add("building", name, "category", s.get("category"), ref_cat)
         rep.add("building", name, "size", s.get("size"), r.get("size"))
         if s.get("category") == "defense":
+            # A defense with modes (X-Bow): the plain keys are its default mode's.
+            plain = {**r, **r.get("modes", {}).get(s.get("default_mode", ""), {})}
             for key in ("range", "min_range", "attack_speed", "splash_radius", "hits_ground", "hits_air"):
                 if key in s:
-                    rep.add("building", name, key, s[key], r.get(key))
+                    rep.add("building", name, key, s[key], plain.get(key, 0 if key in ("min_range", "splash_radius")
+                                                                      and "modes" in r else None))
+            for mode, ms in s.get("modes", {}).items():
+                rm = r.get("modes", {}).get(mode, {})
+                for key in ("range", "hits_air"):
+                    if key in ms:
+                        rep.add("building", name, f"mode {mode} {key}", ms[key], rm.get(key))
             # Air sweeper: the reference gives the turn to either side, the simulator the whole cone.
             if "cone" in s:
                 each = r.get("rotation_each_side_degrees")
@@ -481,7 +489,8 @@ def compare_buildings(docs: dict, rep: Report) -> list[str]:
         if s.get("category") == "trap":
             for key in ("trigger_radius", "hits_ground", "hits_air"):
                 if key in s:
-                    rep.add("building", name, key, s[key], r.get(key))
+                    # A trap with modes (skeleton trap): the simulator's default is the ground mode.
+                    rep.add("building", name, key, s[key], r.get(key, r.get("modes", {}).get("ground", {}).get(key)))
             if "splash_radius" in s:
                 # A trap that hits one unit has no damage radius in the reference: the simulator says 0.
                 ref_radius = r.get("damage_radius", 0 if r.get("damage_type") == "single" else None)
@@ -494,10 +503,21 @@ def compare_buildings(docs: dict, rep: Report) -> list[str]:
                     r.get("trigger_radius", r.get("trigger_range")))
         if "hidden" in s:
             rep.add("building", name, "hidden", s["hidden"], r.get("hidden"))
+        # Death blast (bomb tower, DEF-14).
+        if "death_radius" in s:
+            rep.add("building", name, "death_radius", s["death_radius"], r.get("death_damage_radius"))
+        if "death_delay" in s:
+            rep.add("building", name, "death_delay", s["death_delay"], r.get("death_damage_delay"))
+        # A skeleton trap's skeletons in air mode.
+        if "air_speed" in s:
+            rep.add("building", name, "air_speed", s["air_speed"],
+                    r.get("modes", {}).get("air", {}).get("skeleton_speed"))
         ref_levels = r["levels"]
         # The simulator's key -> the reference's key for a per-level value.
         level_keys = {"hp": ("hp",), "dps": ("dps",), "damage": ("damage",), "push": ("push_strength",),
-                      "radius": ("damage_radius",),
+                      "radius": ("damage_radius",), "death_damage": ("death_damage",),
+                      "spawned": ("spawned_units",), "skeleton_level": ("skeleton_level",),
+                      "slots": ("hero_slots",),
                       "capacity": ("spring_capacity", "troop_capacity", "spell_capacity")}
         for i, lv in enumerate(s.get("levels", []), start=1):
             rl = ref_levels[i - 1] if i <= len(ref_levels) else None
@@ -545,7 +565,12 @@ def compare_heroes(docs: dict, rep: Report) -> list[str]:
     ref_eq = docs["heroes.json"].get("equipment", {})
     if path.exists():
         # The simulator's key -> the reference's keys (they depend on the piece).
-        keys = {"summoned": ("summoned_barbarians",),
+        keys = {"summoned": ("summoned_barbarians", "summoned_archers"),
+                "summon_level": ("henchmen_level",), "orb_damage": ("projectile_damage",),
+                "slow": ("slow_down_percent",), "slow_duration": ("slow_down_duration_seconds",),
+                "invisible": ("archer_invisibility_duration_seconds",),
+                "duration": ("ability_duration_seconds",), "shot_damage": ("damage_per_shot_increase",),
+                "blacksmith": ("blacksmith_required",),
                 "damage_increase": ("barbarian_damage_increase_percent", "damage_increase_percent"),
                 "speed_increase": ("barbarian_speed_increase", "movement_speed_increase"),
                 "hp": ("hero_hp_increase",), "dps": ("hero_dps_increase",), "recovery": ("hero_hp_recovery_increase",)}
@@ -556,7 +581,8 @@ def compare_heroes(docs: dict, rep: Report) -> list[str]:
                 continue
             rep.add("equipment", name, "hero", s.get("hero"), r.get("hero"))
             consts = r.get("constants", {})
-            for key, ref_key in (("rage_duration", "barbarian_rage_duration"), ("duration", "ability_duration")):
+            for key, ref_key in (("rage_duration", "barbarian_rage_duration"), ("duration", "ability_duration"),
+                                 ("invisible_hero", "invisibility"), ("orb_radius", "damage_radius")):
                 if key in s:
                     rep.add("equipment", name, key, s[key], consts.get(ref_key))
             ref_levels = r["levels"]
@@ -564,7 +590,10 @@ def compare_heroes(docs: dict, rep: Report) -> list[str]:
                 rl = ref_levels[i - 1] if i <= len(ref_levels) else {}
                 for key, ref_keys in keys.items():
                     if key in lv:
-                        rep.add("equipment", name, f"L{i} {key}", lv[key], next((rl[k] for k in ref_keys if k in rl), None))
+                        ref_v = next((rl[k] for k in ref_keys if k in rl), None)
+                        if ref_v is None and key == "summoned":
+                            ref_v = consts.get("summoned_henchmen")     # the same at every level
+                        rep.add("equipment", name, f"L{i} {key}", lv[key], ref_v)
             ref_low = {row["town_hall"]: row for row in r.get("low_town_hall_scaling", [])}
             for row in s.get("low_th", []):
                 rl = ref_low.get(row.get("th"), {})
@@ -615,11 +644,15 @@ def compare_town_halls(docs: dict, rep: Report) -> None:
         lab = building_level("laboratory", th) if "laboratory" in sim_b else 0
         ref_units = {**ml["troops"], **ml["spells"], **ml["heroes"]}
         for name, s in {**sim_t, **sim_s}.items():
+            if s.get("summoned_only"):
+                continue                # never trained (golemites, trap skeletons)
             if s.get("hero"):
                 have = building_level("hero_hall", th) >= s.get("hero_hall", 1)
                 level = _levels_at(s["levels"], "th", th, 1) if have else 0
             else:
-                if name in sim_s:
+                if name in sim_s and "dark_spell_factory" in s:
+                    maker, need = "dark_spell_factory", s["dark_spell_factory"]
+                elif name in sim_s:
                     maker, need = "spell_factory", s.get("spell_factory", 1)
                 elif "dark_barracks" in s:
                     maker, need = "dark_barracks", s["dark_barracks"]
@@ -634,10 +667,15 @@ def compare_town_halls(docs: dict, rep: Report) -> None:
             level = building_level("army_camp", th)
             rep.add("town hall", who, "army capacity", camps * camp_levels[level - 1]["capacity"], r.get("army_camp_capacity"),
                     "sim = camps x capacity of their level")
-        factory = sim_b.get("spell_factory", {}).get("levels", [])
-        if all("capacity" in lv for lv in factory):
-            level = building_level("spell_factory", th) if sim[key].get("buildings", {}).get("spell_factory") else 0
-            rep.add("town hall", who, "spell capacity", factory[level - 1]["capacity"] if level else 0, r.get("spell_capacity"))
+        capacity, known = 0, True
+        for maker in ("spell_factory", "dark_spell_factory"):
+            levels = sim_b.get(maker, {}).get("levels", [])
+            known = known and all("capacity" in lv for lv in levels)
+            level = building_level(maker, th) if sim[key].get("buildings", {}).get(maker) else 0
+            capacity += levels[level - 1]["capacity"] if level and known else 0
+        if known:
+            rep.add("town hall", who, "spell capacity", capacity, r.get("spell_capacity"),
+                    "sim = spell factory + dark spell factory")
 
 
 def compare_troops(docs: dict, rep: Report) -> list[str]:
@@ -649,10 +687,15 @@ def compare_troops(docs: dict, rep: Report) -> list[str]:
         if s.get("hero"):
             continue                    # compare_heroes
         r = ref_all.get(name)
+        if s.get("summoned_by") == "skeleton_trap":
+            # A skeleton trap's skeletons: the reference has them under the
+            # trap, in its ground mode (the witch's skeletons are another unit).
+            r = _trap_skeleton_ref(docs, s)
         if r is None:
             rep.add("troop", name, "(whole entry)", "present", None)
             continue
-        rep.add("troop", name, "housing", s.get("housing"), r.get("housing"))
+        if "housing" in r or not s.get("summoned_only"):
+            rep.add("troop", name, "housing", s.get("housing"), r.get("housing"))
         rep.add("troop", name, "flying", s.get("flying", False), r.get("flying"))
         if "hits_air" in s:
             rep.add("troop", name, "hits_air", s["hits_air"], r.get("hits_air"))
@@ -677,6 +720,18 @@ def compare_troops(docs: dict, rep: Report) -> list[str]:
         rep.add("troop", name, "suicide", s.get("suicide", False), r.get("suicide", False))
         ref_mult = r.get("favorite_target_damage_mult", 1) if r.get("favorite_target") == "walls" else 1
         rep.add("troop", name, "wall_damage_mult", s.get("wall_damage_mult", 1.0), ref_mult)
+        if s.get("death_radius") and not s.get("suicide") and "death_damage_radius" in r:
+            rep.add("troop", name, "death_radius", s["death_radius"], r["death_damage_radius"])
+        if "splits_into" in s:
+            ref_child = next((k for k, v in ref_all.items() if v.get("summoned_by") == name), None)
+            rep.add("troop", name, "splits_into", s["splits_into"], ref_child)
+        if "summons" in s:          # a witch
+            ref_child = next((k for k, v in ref_all.items() if v.get("summoned_by") == name), None)
+            rep.add("troop", name, "summons", s["summons"], ref_child)
+            rep.add("troop", name, "summon_interval", s.get("summon_interval"), r.get("summon_cooldown"))
+        if "tantrum_radius" in s:   # a baby dragon
+            rep.add("troop", name, "tantrum_radius", s["tantrum_radius"],
+                    r.get("abilities", {}).get("tantrum", {}).get("no_friendly_air_within_tiles"))
         ref_levels = r["levels"]
         for i, lv in enumerate(s.get("levels", []), start=1):
             rl = ref_levels[i - 1] if i <= len(ref_levels) else None
@@ -693,9 +748,34 @@ def compare_troops(docs: dict, rep: Report) -> list[str]:
                             None if rl is None else rl.get("heal_per_second_heroes"))
             else:
                 rep.add("troop", name, f"L{i} dps", lv.get("dps"), None if rl is None else rl.get("dps"))
-            if rl is not None:
+            if "death_damage" in lv and not s.get("suicide"):
+                rep.add("troop", name, f"L{i} death_damage", lv["death_damage"],
+                        None if rl is None else rl.get("death_damage"))
+            for key, ref_keys in (("splits", ("golemites_spawned", "lava_pups_offense")),
+                                  ("splits_defense", ("lava_pups_defense",)),
+                                  ("summon", ("skeletons_per_summon",)), ("summon_max", ("max_skeletons",)),
+                                  ("summon_level", ("skeleton_level",)), ("armor", ("armor_hp",)),
+                                  ("tantrum_hit", ("enraged_damage_per_hit",)), ("tantrum_dps", ("enraged_dps",))):
+                if key in lv:
+                    rep.add("troop", name, f"L{i} {key}", lv[key],
+                            None if rl is None else next((rl[k] for k in ref_keys if k in rl), None))
+            if rl is not None and not s.get("summoned_only"):
                 rep.add("troop", name, f"L{i} lab", lv.get("lab", 0), rl.get("laboratory_required", 0))
     return sorted(k for k in set(ref_all) - set(sim) if "summoned_by" not in ref_all[k])
+
+
+def _trap_skeleton_ref(docs: dict, s: dict) -> dict | None:
+    """The reference's skeleton trap skeletons (ground mode) in the shape of a
+    troops.json entry."""
+    trap = docs["traps.json"]["entries"].get(s.get("summoned_by", ""))
+    mode = (trap or {}).get("modes", {}).get("ground")
+    if mode is None:
+        return None
+    return {"flying": False, "hits_air": mode.get("hits_air"), "speed": mode.get("skeleton_speed"),
+            "speed_tiles_per_second": mode.get("skeleton_speed") / 8 if "skeleton_speed" in mode else None,
+            "range": mode.get("skeleton_range"), "attack_speed": mode.get("skeleton_attack_speed"),
+            "favorite_target": trap.get("favorite_target"), "splash_radius": 0,
+            "levels": mode.get("skeleton_levels", [])}
 
 
 def compare_spells(docs: dict, rep: Report) -> list[str]:
@@ -710,12 +790,16 @@ def compare_spells(docs: dict, rep: Report) -> list[str]:
             rep.add("spell", name, "(whole entry)", "present", None)
             continue
         rep.add("spell", name, "housing", s.get("housing"), r.get("housing"))
-        if "radius" in s:
+        if "radius" in s and not any("radius" in lv for lv in s.get("levels", [])):
             rep.add("spell", name, "radius", s["radius"], r.get("radius"))
         if "stun" in s:
             rep.add("spell", name, "stun", s["stun"], r.get("stun_time"))
         if "spell_factory" in s:
             rep.add("spell", name, "spell_factory", s["spell_factory"], r.get("spell_factory_required"))
+        if "dark_spell_factory" in s:
+            rep.add("spell", name, "dark_spell_factory", s["dark_spell_factory"], r.get("dark_spell_factory_required"))
+        if "linger" in s:
+            rep.add("spell", name, "linger", s["linger"], r.get("linger_after_leaving"))
         for key in ("pulses", "pulse_interval"):
             if key in s:
                 rep.add("spell", name, key, s[key], r.get(key))
@@ -724,11 +808,19 @@ def compare_spells(docs: dict, rep: Report) -> list[str]:
                     "sim = (pulses - 1) x pulse_interval")
         if "boost_time" in s:
             rep.add("spell", name, "boost_time", s["boost_time"], r.get("boost_time"))
+        if "summons" in s:
+            rep.add("spell", name, "summons", s["summons"], r.get("summons"))
         ref_levels = r["levels"]
         for i, lv in enumerate(s.get("levels", []), start=1):
             rl = ref_levels[i - 1] if i <= len(ref_levels) else None
+            if "radius" in s and rl is not None and "radius" in rl and "radius" not in lv:
+                rep.add("spell", name, f"L{i} radius", s["radius"], rl["radius"])
             for key, ref_keys in (("damage", ("damage",)), ("heal", ("heal", "heal_per_pulse")), ("duration", ("duration",)),
-                                  ("damage_percent", ("damage_percent",)), ("speed_increase", ("speed_increase",))):
+                                  ("freeze", ("freeze_time",)), ("count", ("skeletons",)),
+                                  ("damage_percent", ("damage_percent", "building_damage_percent")),
+                                  ("speed_increase", ("speed_increase",)), ("radius", ("radius",)),
+                                  ("max_dps", ("max_dps",)), ("speed_decrease", ("speed_decrease_percent",)),
+                                  ("attack_rate_decrease", ("attack_rate_decrease_percent",))):
                 if key in lv:
                     rep.add("spell", name, f"L{i} {key}", lv[key],
                             None if rl is None else next((rl[k] for k in ref_keys if k in rl), None))

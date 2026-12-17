@@ -158,3 +158,84 @@ spring_trap = 4
 air_bomb = 2
 giant_bomb = 2
 seeking_air_mine = 1
+
+# Town hall 8: the bomb tower, the skeleton trap, the dark spell factory, the
+# squad barracks and the blacksmith are new; the hero hall (level 2) adds the
+# Archer Queen.
+[th8.buildings]
+town_hall = 1
+cannon = 5
+archer_tower = 5
+mortar = 4
+air_defense = 3
+wizard_tower = 3
+air_sweeper = 1
+hidden_tesla = 3
+bomb_tower = 1
+gold_mine = 6
+elixir_collector = 6
+dark_elixir_drill = 2
+gold_storage = 3
+elixir_storage = 3
+dark_elixir_storage = 1
+army_camp = 4
+barracks = 1
+dark_barracks = 1
+laboratory = 1
+spell_factory = 1
+dark_spell_factory = 1
+squad_barracks = 1
+blacksmith = 1
+clan_castle = 1
+hero_hall = 1
+builder_hut = 5
+wall = 225
+
+[th8.traps]
+bomb = 6
+spring_trap = 6
+air_bomb = 4
+giant_bomb = 3
+seeking_air_mine = 2
+skeleton_trap = 2
+
+# Town hall 9: the X-Bow and the helper hut are new; the hero hall (level 3)
+# adds the Minion Prince and a second hero slot.
+[th9.buildings]
+town_hall = 1
+cannon = 5
+archer_tower = 6
+mortar = 4
+air_defense = 4
+wizard_tower = 4
+air_sweeper = 2
+hidden_tesla = 4
+bomb_tower = 1
+x_bow = 2
+gold_mine = 7
+elixir_collector = 7
+dark_elixir_drill = 3
+gold_storage = 4
+elixir_storage = 4
+dark_elixir_storage = 1
+army_camp = 4
+barracks = 1
+dark_barracks = 1
+laboratory = 1
+spell_factory = 1
+dark_spell_factory = 1
+squad_barracks = 1
+blacksmith = 1
+helper_hut = 1
+clan_castle = 1
+hero_hall = 1
+builder_hut = 5
+wall = 250
+
+[th9.traps]
+bomb = 6
+spring_trap = 6
+air_bomb = 4
+giant_bomb = 4
+seeking_air_mine = 4
+skeleton_trap = 2

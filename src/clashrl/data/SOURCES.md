@@ -29,6 +29,8 @@ not typed by hand. Anything that could not be confirmed there is marked
 | Giant bomb fuse, hero share of a healing spell, healer rules | `reference/mechanics.md` TRAP-3, SPELL-2, AIR-4 to AIR-7 (game data) |
 | Town hall 7: hidden tesla (hit points, damage, range, period, trigger radius), seeking air mine (damage, trigger radius, size), dark elixir drill, dark elixir storage, dark barracks, dragon, minion, hog rider, rage spell (damage percent, speed increase, pulses, interval, radius, time a boost lasts), king levels 2 to 10 with his recovery times, level 2 spring trap (capacity 12, damage 250), level 7 town hall and the higher levels of everything else, counts and level caps | taken from the project's reference tables `reference/stats/defenses.json`, `traps.json`, `troops.json`, `spells.json`, `buildings.json`, `heroes.json`, `town_halls.json` (wiki pages `Hidden_Tesla`, `Seeking_Air_Mine`, `Dragon`, `Minion`, `Hog_Rider`, `Rage_Spell`, `Dark_Elixir_Drill`, `Dark_Elixir_Storage`, `Dark_Barracks`, `Barbarian_King`, `Town_Hall` and the building pages above, as pinned there), accessed 2026-12-17 |
 | Hidden tesla rules, seeking air mine rules, who ignores walls, rage and its stacking, defending heroes | `reference/mechanics.md` DEF-12, DEF-13, TRAP-5, TRAP-6, PATH-10, SPELL-3, SPELL-11, HERO-3 (game data) |
+| Town hall 8: bomb tower (hit points, damage, range, period, splash, death damage, its radius and delay), skeleton trap (skeletons per level, their level, trigger radius, the skeletons' numbers in both modes), dark spell factory, squad barracks, blacksmith, P.E.K.K.A, valkyrie, golem and golemite (death damage, radius, golemites per level), poison spell (max damage per second, slowing, radius, duration, lingering), earthquake spell (percent and radius per level), Archer Queen levels 1 to 10, king levels 11 to 20, archer puppet and invisibility vial, equipment levels 2 to 9 with the blacksmith level they need, level 8 town hall and the higher levels of everything else, counts and level caps | taken from the project's reference tables `reference/stats/*.json` (wiki pages `Bomb_Tower/Home_Village`, `Skeleton_Trap`, `P.E.K.K.A`, `Valkyrie`, `Golem`, `Poison_Spell`, `Earthquake_Spell`, `Archer_Queen`, `Archer_Puppet`, `Invisibility_Vial`, `Hero_Hall`, `Town_Hall`, as pinned there), accessed 2026-12-17 |
+| Town hall 8 rules: bomb tower blast, skeleton trap fuse, death effects, poison, earthquake, queen | `reference/mechanics.md` DEF-4, DEF-14, TRAP-3, MISC-2, SPELL-7, SPELL-8, HERO-1, HERO-2; wiki page text read on 2026-12-17: `Poison_Spell` (revision 626766), `Earthquake_Spell` (626760), `Bomb_Tower/Home_Village` (626587), `Skeleton_Trap` (626915), `Golem` (627111), `Valkyrie` (626712), `P.E.K.K.A` (627020), `Archer_Queen` (626966), `Invisibility_Vial` (626503), `Archer_Puppet` (621670), `Hero_Hall` (626892) |
 
 ## Check against the project's reference tables
 
@@ -41,7 +43,9 @@ count and maximum level of every building, trap, troop and spell and the camp an
 spell capacity. Since 2026-12-16 `scripts/check_reference.py` makes the same
 comparison by itself, town hall 6 included: trap numbers, the hero and his
 equipment, healing numbers, the level each thing needs, and per town hall the
-counts, level caps and capacities. They agree, except where this file
+counts, level caps and capacities; since 2026-12-17 town hall 8 too (1868
+values: death blasts, skeleton trap modes, golemites, dark spells, the queen and
+equipment levels 1 to 9). They agree, except where this file
 deliberately differs:
 
 | Value | Here | Reference | Why |
@@ -121,23 +125,24 @@ These are easy to get wrong from memory or from old guides.
 
 | Value | Where | Why |
 |---|---|---|
-| Spring trap `delay = 0.6` s | `buildings.toml` | Kept flagged. The two references disagree: the stat table (wiki) says "a short activation delay, so very fast units (speed 32+) can run across it", which 0.6 s with a 1 tile radius reproduces; `reference/mechanics.md` TRAP-3 gives a game-data fuse of 0.21 s, with which a speed-32 troop cannot get across a trap 2 tiles wide. The observed behavior was kept; a recorded attack (open question 10/11) settles it. |
 | Wall breaker `blast_radius = 0.8` | `mechanics.toml` | PATH-8 is marked unsure: game data 0.8, wikis 2. The spec says to use the data value until a recorded attack settles it. |
 | Level of the summoned barbarians | `world.py` | From the wiki page text only (see the table of pages). |
 | A hero's unused ability goes off when he falls (`[heroes] auto_ability`) | `mechanics.toml` | Not in the reference; from memory of the game. A switch, on. |
 | Projectile speeds, first-hit delays, core sizes | `mechanics.toml` | Not in the reference stat tables. Each has its rule ID and confidence next to it. |
-| Air sweeper `cone = 90` degrees | `buildings.toml` | DEF-11 is marked unsure and the sources disagree: the reference stat table says 45 degrees to either side (used here), the game data 105 in all, older wiki text 120. Open question 16 of the spec. |
-| Air sweeper `gust_arc = 10` degrees | `buildings.toml` | The reference stat table's "about 10" from the wiki; not in the game-data rule. |
-| Healer `range = 5` | `troops.toml` | The reference stat table (wiki) says 5, AIR-4 (game data) 4.5. The stat table is used. |
+| Air sweeper `cone = 90` degrees | `buildings.toml` | Kept flagged after a second look (2026-12-17). DEF-11 is marked unsure and the sources disagree: the reference stat table says 45 degrees to either side (used here), the game data 105 in all. The wiki page `Air_Sweeper` (revision 626043) contradicts itself: "can rotate up to 45 degrees in either direction" and "a 90-degree arc" in two places, "a 120-degree sector" in a third. Two statements of the three for 90. Open question 16 of the spec. |
+| Air sweeper `gust_arc = 10` degrees | `buildings.toml` | Kept flagged. The reference stat table's "about 10" from the wiki; the same wiki page also says the blast "cover[s] a 30-degree angle" and, in its trivia, "an angle of 60 degrees, a maximum width of 5 tiles, and length 14" (5 tiles wide at 14 tiles is about 20 degrees). Not in the game-data rule. |
 | Healer `[healer] area = 3.0` | `mechanics.toml` | Not a number from the game: AIR-5 says she scores areas of the map and does not give their size. |
 | Seeking air mine `speed = 2.5` | `buildings.toml` | The reference gives no speed for it ("then flies"); the air bomb's speed (TRAP-3) is used. |
-| `[hidden] reveal_when_alone = true` | `mechanics.toml` | Not in the reference. A tesla nobody walks up to would otherwise make a base impossible to finish for an attacker who cannot know where it is; the sim shows the teslas once nothing else stands. A switch. |
-| `[hidden] reveal_at_destruction = 0` | `mechanics.toml` | DEF-13 is marked unsure (a 50 percent rule that may have been removed); off. Setting it to 50 turns the rule on. Open question 13 of the spec. |
-| Dragon `range = 3.0` | `troops.toml` | The reference stat table (wiki) says 3, AIR-3 (game data) 2.5 "(3.0 in 2017)". The stat table is used. |
-| Defending king `search_radius = 9` | `troops.toml` | The reference hero table gives the king 9 tiles; HERO-3 (game data) says 10 for defending heroes in general. The hero table is used. |
-| Rage `damage_percent` read as a multiplier (130 = x1.3) | `spells.toml` | SPELL-3 calls x1.3 "the usual reading; not verified". |
+| Dragon `range = 3.0` | `troops.toml` | The reference stat table (wiki) says 3, AIR-3 (game data) 2.5 "(3.0 in 2017)". The stat table is used; the wiki page `Dragon` (revision 626977) still says 3 tiles. |
+| Defending king `search_radius = 9` | `troops.toml` | The reference hero table gives the king 9 tiles; HERO-3 (game data) says 10 for defending heroes in general. The hero table is used; the wiki page `Barbarian_King` (revision 627123) says "Search Radius 9 tiles". |
+| A spring trap that springs on nobody stays armed | `world.py` | No source says whether it is spent. |
+| Poison `ramp_seconds = 4` and `hero_percent = 50` | `spells.toml` | `Poison_Spell` (revision 626766) says only that the damage "slowly ramps up the longer a unit stays poisoned" and that it "deals much less damage against Heroes"; no formula or number in the reference or the spec. A straight ramp to the most damage in 4 s and half for heroes are guesses. |
+| Poison slowing read as "speed x (1 - 26 %)" and "time between hits / (1 - 35 %)" | `world.py` | The reference gives "speed decrease 26 %" and "attack rate decrease 35 %" without saying of what. |
+| Trap skeletons look for attackers within 9 tiles of themselves (`[clan_castle] search_radius`) | `world.py` | `Skeleton_Trap` (revision 626915) says they "attack nearby troops" of their mode; no radius anywhere. The clan castle troops' radius is used. |
+| Golemites appear half a tile from where the golem fell, evenly around it | `world.py` | No source gives where they appear. |
+| Invisibility bonus added after rage | `world.py` | `Invisibility_Vial` gives "damage per shot increase"; whether a rage multiplies it is not said. Here it is added to the enraged hit. |
 
-No longer flagged (settled from `reference/mechanics.md` on 2026-12-16):
+No longer flagged (settled from `reference/mechanics.md` on 2026-12-16, and from the wiki text on 2026-12-17):
 
 | Value | Now | Rule |
 |---|---|---|
@@ -145,6 +150,17 @@ No longer flagged (settled from `reference/mechanics.md` on 2026-12-16):
 | Air bomb speed | 2.5 tiles/s (was 3.0) | TRAP-3 [likely], game data |
 | Wall breaker death radius | 1.5 tiles | PATH-8 [likely], game data `DieDamageRadius` |
 | Bomb fuse | 1.5 s (wiki page); the game data's 1.46 s is the same 15 ticks | TRAP-3 |
+| Spring trap `delay` | 0.6 s, kept | Bounded by documented behavior. `Spring_Trap/Home_Village` (revision 626914): trigger radius 1 tile; "Units with a movement speed of 32 or above, such as the Goblin, can move across it unaffected unless they stop on top of the trap. Units that are slightly slower, such as an Archer, can also avoid the trap by simply passing over a corner". A speed-32 troop (4 tiles/s) is inside a 1-tile circle for 0.5 s on a straight run through the center and a speed-24 troop for 0.67 s, so the time from trigger to throw is between 0.5 and 0.67 s. The 0.21 s of TRAP-3 is the trap's animation frame (`ActionFrame`), not the whole delay: with it nothing in the game could cross. `reference/behavior_facts.toml` checks all four cases. |
+| Healer `range` | 5 tiles, kept | The reference stat table and the wiki page `Healer` (revision 627133: "Range 5 tiles") against AIR-4's 4.5. Her heal radius of 1.5 tiles is on the same page ("Heal Splash; 1.5 Tiles", reduced from 2 on June 18, 2019). |
+| Hidden teslas at 51 % destruction (`[hidden] reveal_at_destruction`) | 51, on (was off) | DEF-13. `Hidden_Tesla/Home_Village` (revision 626599) says in four places that a tesla appears "when 51% of the base is destroyed"; the game data constant is 50 ("more than 50"). |
+| `[hidden] reveal_when_alone` | off (was on) | The same page: "If all revealed buildings are destroyed before reaching 51% (which is possible in certain Attack Challenges), any unrevealed Hidden Teslas will not reveal themselves, and all attacking units will remain in place if there are no other targets remaining." |
+| Hidden tesla red zone | none (it used to make one) | MAP-6 and the same page: "Hidden Teslas do not expand your no-spawn zone, meaning that troops can be placed directly on top of a Hidden Tesla"; one being upgraded "still keeps the demerit of being unable to cause a no-spawn zone". |
+| Troops look again when a tesla pops up (`[hidden] reveal_retargets`) | on (new) | The same page: "The Hidden Tesla forces to retarget all units if revealed". |
+| Rage damage | 130 means 2.3 times the damage (was 1.3 times) | `Rage_Spell/Home_Village` (revision 626432): "After multiple independent tests, it has been confirmed that the increase is indeed additive, meaning that troops under the influence of a level 1 Rage Spell do 130% more damage", with the formula D x (100% + 130%). SPELL-3 called x1.3 "the usual reading; not verified". One source: [likely]. |
+| Rage on heroes | half of both boosts (new) | The same page: "The Rage Spell has a reduced effect on Heroes, only granting 50% of its damage and speed boosts to them." The half speed for troops with a favorite target (SPELL-11) is on the same page too. |
+| Rage on a healer | her healing is multiplied like damage (was not boosted) | The same page and `Healer`: "Rage Spells will increase the Healer's healing, just like how it increases any other troop's damage." |
+| Air sweeper blast and the blind spot | the blast also pushes a troop nearer than 1 tile (it used to skip it) | `Air_Sweeper` (revision 626043): a balloon right above the sweeper is not pushed, but "if another air troop is in range of the Air Sweeper, then the air burst can still hit troops in the blind spot". The blind spot still decides what it can aim at. Found by `reference/behavior_facts.toml`. |
+| Hog rider and buildings | he walks round buildings (he used to walk straight through) | PATH-10 lists him as ignoring walls only; `Hog_Rider` (revision 627011): "the ability to jump over enemy Walls". Buildings are in his way like in anyone's. |
 
 ## Rules the sim follows, simplifies or assumes
 
@@ -209,7 +225,8 @@ Followed:
   one of eight ways (`Placement.facing`) and only turns 45 degrees to either
   side. It picks the nearest air troop it can turn to, and after the usual
   wind-up blows every 5 s: every air troop within the 10 degree gust around the
-  target is thrown `push` tiles (1.6, 2.0) straight away from the sweeper. A
+  target, the ones inside its 1 tile blind spot included, is thrown `push`
+  tiles (1.6, 2.0) straight away from the sweeper. A
   troop blown out of range of its target flies back and winds up again. It is a
   defense for everything else (giants and balloons go for it, it counts in
   `defenses_alive`).
@@ -229,12 +246,18 @@ Followed:
 - **End of the battle** (MAP-13, AIR-7): it ends when no live troop that deals
   damage is on the map and nothing is left to deploy but spells that do no
   damage. A healer on the map and a running healing spell do not keep it going.
-- **Hidden tesla** (DEF-12): until it shows itself nothing can go for it or hurt
-  it (troops, splash, lightning), it does not shoot, and it is not among the
-  defenses; it counts in the destruction percentage all the same and its tiles
-  cannot be deployed on. Twice a second (every 5th tick) it looks for a live
-  attacking unit, ground or air, within 6 tiles of its center and shows itself
-  for good. Then: ground and air, range 7, a hit every 0.6 s, no projectile.
+- **Hidden tesla** (DEF-12, DEF-13, MAP-6): until it shows itself nothing can go
+  for it or hurt it (troops, splash, lightning), it does not shoot, and it is
+  not among the defenses; it counts in the destruction percentage all the
+  same. It makes no red zone, hidden or not: where the buildings around leave
+  room a troop can be dropped on top of it. Twice a second (every 5th tick) it
+  looks for a live attacking unit, ground or air, within 6 tiles of its center
+  and shows itself for good; every tesla also shows itself when the destruction
+  the game displays reaches 51 %. Then: ground and air, range 7, a hit every
+  0.6 s, no projectile. When one pops up every troop looks for a target again
+  (wall breakers and healers excepted). Teslas that are still hidden when
+  everything else is destroyed below 51 % stay hidden and the troops stand
+  still until the time runs out.
 - **Seeking air mine** (TRAP-5, TRAP-6): set off by an air unit of 5 housing
   space or more within 4 tiles (not a minion; a healer does), rises 0.29 s,
   flies at its unit and does 1500 to that unit only.
@@ -244,13 +267,17 @@ Followed:
   every 1.25 s with 0.3 tiles of splash. **Minion**: flies, 2 housing space,
   range 2.75, hits ground and air.
 - **Hog rider** (PATH-10): a ground troop that goes for defenses and ignores
-  walls. Ground traps work on him.
+  walls: his path search sees walls as open ground, and he picks among the 3
+  nearest defenses by that walk like any ground troop (TGT-4). Buildings are
+  in his way. Ground traps work on him.
 - **Rage spell** (SPELL-3, SPELL-11): 60 pulses 0.3 s apart (17.7 s). Each pulse
-  gives every troop of the attacker within 5 tiles its damage multiplier (1.3
-  to 1.6) and speed (+20 to +26 on the game's scale, half of that for troops
-  with a favorite target) for 1 s, so the boost outlasts the circle by up to a
-  second. Boosts do not add up: the stronger one stays (the king's own rage
-  beats the spell) and the other takes over if it is still running.
+  gives every troop of the attacker within 5 tiles its damage increase (+130 %
+  to +160 %, so 2.3 to 2.6 times the damage) and speed (+20 to +26 on the
+  game's scale, half of that for troops with a favorite target) for 1 s, so the
+  boost outlasts the circle by up to a second. A hero gets half of both. An
+  enraged healer heals that many times more. Boosts do not add up: the stronger
+  one stays (the king's own rage beats the spell) and the other takes over if
+  it is still running.
 - **Defending king** (HERO-3, TGT-8): from town hall 7 the base's king stands at
   the middle of his hero hall and goes for ground troops that come within his
   search radius of it, over walls; he walks back when nobody is left. He has no
@@ -297,7 +324,12 @@ Simplified or assumed:
   straight line is clear. A path search uses the wall costs of the moment it
   started; a piece is costed again when it has lost a quarter of its health.
 - **No knockback** from mortar shells or bombs.
-- **Spring trap** that springs after everyone has run past stays armed.
+- **Spring trap** that springs after everyone has run past stays armed (no
+  source either way).
+- **Wall costs after a wall falls**: until 2026-12-17 only the ordinary troops'
+  cost list was cleared where a wall piece was destroyed, so a wall breaker's
+  path search still paid for the hole. Fixed; attacks with wall breakers come
+  out differently.
 - **Air bomb** chases the troop that triggered it, or flies to where that troop died.
 - **Lightning** lands the moment it is cast.
 - **Splash from troops** is centered on the point of the target's footprint nearest
@@ -320,34 +352,229 @@ Simplified or assumed:
 - **Hero ability, simplest readings**: the summoned barbarians appear on a circle
   1 tile around the king (`[heroes] summon_radius`); of two boosts on one unit the
   stronger stays and the weaker does not take over afterwards.
-- **Attack positions** (TGT-6): still not modeled. The rule comes only from the
-  2017 reconstruction (open question 18) and gives no size for the random offset
-  that spreads troops around their second and later targets, so there is nothing
-  to implement it from.
-- **Troops' own ranged shots** land instantly: the reference has shot speeds for
-  defenses only.
-- **Not modeled**: defending heroes (they only defend from town hall 7), the
-  30 s scouting timer, loot.
+- **Attack positions** (TGT-6): still not modeled, after a second look on
+  2026-12-17. What the rule fixes is already what happens here: a troop stops
+  just inside its range of the core and troops dropped on one spot stand on one
+  point at their first target. The part that is missing, the random offset
+  that spreads a group around its second and later targets, has no size in the
+  spec ("a small random offset"), comes only from the 2017 reconstruction (open
+  question 18), and the wiki pages read say nothing about it. Any number would
+  be made up, and it would change every attack. The environment's tap scatter
+  (0.2 tiles) stands in for it.
+- **Troops' own ranged shots** land instantly. Looked at again on 2026-12-17:
+  `reference/stats/troops.json` has no projectile speed for any troop, the
+  spec's DEF-4 table covers defenses only, and the wiki pages of the Archer,
+  Wizard, Minion and Dragon give none. Nothing to implement it from.
+- **Not modeled**: the 30 s scouting timer, loot.
 - **Town hall 7, simplest readings** where the spec is silent:
-  - *Hidden tesla*: it takes room like any building while hidden (troops walk
-    around it, nothing can be deployed on it), so the red zone gives its place
-    away to anyone who looks; the observation leaves it out of every other
-    layer until it shows itself. The look happens on ticks 0, 5, 10, ... of the
-    battle clock for all teslas at once. It also shows itself when nothing
-    else is left standing (see the UNVERIFIED table).
+  - *Hidden tesla*: it is solid while hidden (troops walk around it; one
+    dropped on top of it walks straight off); the observation leaves it out of
+    every layer until it shows itself. The look happens on ticks 0, 5, 10, ...
+    of the battle clock for all teslas at once. A troop that looks again
+    because a tesla popped up starts its wind-up over, also on the target it
+    had.
   - *Seeking air mine*: it flies at the speed of the air bomb; if its unit dies
     on the way it is wasted. Defending clan castle troops do not set it off.
-  - *Hog rider*: he goes for the nearest defense by straight-line distance and
-    walks at it in a straight line, over walls and, for simplicity, across
-    other buildings too (no path search), to his range from its core.
-  - *Rage*: healing is not boosted (a healer's or a spell's); the first pulse
-    lands the moment the spell is cast; summoned barbarians are boosted like
-    any troop; defenders are not.
+  - *Hog rider*: jumping a wall takes him no extra time.
+  - *Rage*: a healing spell is not boosted; the first pulse lands the moment
+    the spell is cast; summoned barbarians are boosted like any troop;
+    defenders are not.
   - *Defending king*: he does not patrol (HERO-3 says within 3 tiles), stands
-    still until someone comes near, has the same hit points and damage as the
-    attacking king of that level (his default equipment's bonus included),
-    and lightning hurts him. He never fights air troops (he cannot hit them).
+    still until someone comes near, has the hit points and damage of his
+    level without any equipment (since 2026-12-17: `Archer_Queen`, revision
+    626966, "does not use any Hero Equipment when defending", and the
+    reference hero table: abilities "attack only; none when defending"; it
+    used to add his equipment's bonus), and lightning hurts him. He never fights air troops (he cannot hit them).
     A layout made for a town hall below 7 has no defending king; a town hall 7
     layout without a hero hall has none either.
   - *Random bases and fixtures*: teslas are placed like other defenses, the
     seeking air mine like other traps.
+
+## Town hall 8
+
+Rules followed:
+
+- **Bomb tower** (DEF-4, DEF-14): a splash defense for ground units only,
+  range 6, a bomb every 1.1 s with a 1.5-tile blast, flying at 8 tiles per
+  second to where the target stood (not homing). When it is destroyed it
+  blows up one second later (`death_delay`) and hurts every attacking ground
+  unit within 2.75 tiles of its center by its level's `death_damage`. Air
+  units are not touched (`Bomb_Tower/Home_Village`, revision 626587).
+- **Skeleton trap** (TRAP-3): set off by an attacking unit of its mode within 5
+  tiles: ground (the default) or air (`Placement.mode = "air"`, `"mode"` in a
+  layout file). The first skeleton comes out 2.14 s later (1.54 s + 0.6 s),
+  then one every 0.15 s, on the next tick each time: 2 at level 1, 3 at level 2.
+  Skeletons are defending units with no home: 30 hit points, 25 damage per
+  second, a hit every 0.7 s, range 0.4; on the ground 3 tiles per second and
+  only ground units as targets, in air mode they float, move 2.2 tiles per
+  second and fight air units only (the reference's two modes). The trap's
+  skeletons are `trap_skeleton` in `troops.toml`; the witch's skeletons are
+  another unit (they hit once a second). Troops with a favorite target ignore
+  them, the others take them on by the usual rules (TGT-5, TGT-8).
+- **P.E.K.K.A**: a heavy ground troop with no favorite target; 25 housing
+  space, so no spring trap of town hall 8 can throw her: she takes its damage.
+- **Valkyrie**: her swing hits every building and wall piece whose footprint
+  is within 1 tile of her (and, against units, every enemy unit of her layer
+  within 1 tile of her), her target always included (`splash_around`;
+  `Valkyrie`, revision 626712: she spins "attack multiple targets around them
+  at once").
+- **Golem, golemite** (MISC-2): a golem goes for defenses. When it dies it
+  blows up (its level's death damage to buildings and walls within 1.5 tiles,
+  and to enemy ground units there) and breaks into 2 golemites of its level
+  (`splits`; `Golem`, revision 627111), which go for defenses too and blow up
+  when they die (1.2 tiles). A golem thrown off by a spring trap does not
+  split (none can be: it is too heavy). A defending golem's golemites defend
+  like it did.
+- **Archer Queen** (HERO-1, HERO-2): from town hall 8 (hero hall level 2). Ranged
+  (5 tiles), hits air. Her ability comes from her two default pieces of
+  equipment: the invisibility vial makes her invisible for its duration (no
+  defense or defending unit picks her as a target; any that had her lets her
+  go; shots already on the way, splash and traps still hurt her) and adds its
+  damage to each of her hits meanwhile; the archer puppet summons archers of
+  the level the attacker has researched, invisible for their own (shorter)
+  time (`Invisibility_Vial`, revision 626503; `Archer_Puppet`, revision
+  621670). She defends the base from town hall 8 like the king, with her
+  search radius of 10, and fights air units too.
+- **Equipment levels**: from town hall 8 the blacksmith raises them (level 9 at
+  blacksmith 1). A World reads a piece's level from `troop_levels` under the
+  piece's name (1 if it is not there); the environment and `scripted_attack`
+  give every hero's pieces the highest level of the attacker's town hall.
+  Heroes that defend carry no equipment.
+- **Poison spell** (SPELL-7): touches defending units only (clan castle troops,
+  heroes, skeletons), never buildings. 41 pulses 0.4 s apart (16 s), radius 4.
+  See the UNVERIFIED table for how the damage grows; it lingers 6 s after the
+  last pulse that reached the unit, which moves 26 % slower and hits 35 % less
+  often meanwhile (level 1). Several clouds add up faster but not higher.
+- **Earthquake spell** (SPELL-8): 5 pulses 0.4 s apart that together take 14.5 %
+  (level 1, 17 % at level 2) of the maximum hit points of every building and
+  wall piece within the radius (3.5, 3.8 at level 2), the town hall and the clan
+  castle included. Storages (`quake_immune`) and hidden teslas still
+  underground are not hurt. The n-th earthquake to reach a building does
+  1 / (2n - 1) of the first; on a wall piece 1 / n of it plus 5 (n - 1)^2
+  percent of its hit points, so four always break a wall and three never do
+  (`Earthquake_Spell`, revision 626760). No damage to units (that comes at
+  level 6).
+- **Hero slots** (`Hero_Hall`, revision 626892): a hero hall has one hero slot
+  up to level 2 and two from level 3 (town hall 9). An attacker brings at
+  most that many heroes (`stats.army_problems`), and that many heroes defend,
+  one per Hero Banner. At town hall 8 that is one of the king and the queen,
+  not both (until 2026-12-17 both defended and `FULL_ARMIES[8]` had both; it
+  now has the queen only). A layout's hero hall `troops` names the defenders
+  and may not name more than the slots; left out, the first heroes in the
+  order king, queen, prince defend (an assumption: the player chooses). The
+  defenders stand at the hero hall: the Hero Banner, which the player can put
+  anywhere, is not modeled.
+- **Spell space**: the dark spell factory adds its capacity to the spell
+  factory's (6 + 1 = 7 at town hall 8). Poison and earthquake are unlocked by
+  the dark spell factory (levels 1 and 2).
+- **End of the battle** (MAP-13): poison and earthquake spells in the hand keep
+  the battle going like lightning; an earthquake that is still shaking keeps
+  it going too.
+- **Squad barracks, blacksmith**: plain buildings in a battle.
+
+Simplified or assumed:
+
+- Defending troops do not run out of a poison cloud (the wiki says idle
+  ones do since 2016).
+- A valkyrie does not look for a spot between two buildings (the 2017 rework
+  of her targeting); she picks targets like any troop with no favorite.
+- The archer puppet's archers all appear at once on the summon circle (the
+  game brings out 5 a second).
+- A hero's unused ability still goes off as she falls, the summoned archers
+  outlive her, and her own invisibility does not save her (the same reading as
+  for the king).
+- Random bases and fixtures set every second skeleton trap to air mode.
+- Earthquake boots, giant arrow and the other pieces a hero can switch to are
+  not modeled: heroes always carry their two default pieces.
+- From town hall 8 the random base generator now and then runs out of room for
+  the last big building; it then draws again with the same generator (town
+  halls 1 to 7 never do, so their bases are unchanged).
+
+## Town hall 9
+
+Pages read (Fandom API, wikitext, one request a second): `X-Bow/Home_Village`
+626604, `Baby_Dragon/Home_Village` 627078, `Witch` 626716, `Lava_Hound` 627062,
+`Lava_Pup` 625525, `Jump_Spell/Home_Village` 626421, `Freeze_Spell` 626422,
+`Haste_Spell` 626761, `Skeleton_Spell` 626767, `Minion_Prince` 626492,
+`Henchmen_Puppet` 621392, `Henchmen_Puppet/Henchmen` 625871, `Dark_Orb` 622302,
+`Helper_Hut` 626123, `Archer_Queen` 626966, `Hero_Hall` 626892. Every number
+that the reference tables also hold is checked by `scripts/check_reference.py`
+(0 mismatches); the henchmen are not in the reference (see below).
+
+Rules followed:
+
+- **X-Bow** (DEF-15): two modes, set like the skeleton trap's
+  (`Placement.mode`, `"mode"` in a layout file): `ground` (the default), range
+  14, ground units only; `ground_and_air`, range 11.5, both. One bolt per 0.128
+  s. That period is not a whole number of 0.1 s ticks, so the part of a tick a
+  shot had to wait past its time counts toward the next one: 78 shots in 10 s,
+  not 50 (any defense slowed by a dark orb gets the same treatment). A bolt
+  flies at 24 tiles per second and follows its target.
+- **Baby dragon**: flies, splash 0.3, hits ground and air. When no other
+  attacking flyer is within 4.5 tiles (`tantrum_radius`) it throws a tantrum:
+  its level's enraged hit (170 at level 2) and a faster swing (0.7 s instead of
+  1 s), from the reference's `tantrum` ability.
+- **Witch** (summons): every 7 s she raises `summon` skeletons of her level
+  around her (4 at level 2) until `summon_max` of them are alive (8); the
+  first wave comes as she is deployed. Her skeletons do not set off traps.
+- **Lava hound, lava pup** (MISC-2, TGT-2): the hound goes for air defenses
+  first, then anything; it does not attack well (12 dps). When it dies it
+  hurts buildings within 3.5 tiles by its death damage and breaks into lava
+  pups (10 at level 2 on attack, 9 when defending, the reference's two counts),
+  which fly and hit anything.
+- **Jump spell** (SPELL-4, PATH-9): for its duration the walls inside it cost
+  nothing to path through (their path cost drops to 0), so ground troops walk
+  over them; a troop already hitting one of those walls looks for its target
+  again. When it ends the walls block again and every route is worked out anew.
+- **Freeze spell** (SPELL-5): defenses (hidden teslas still underground excepted)
+  and defending units inside stop for its time (2.5 s, 3 s at level 2): no
+  shots, no moves, their hits wait.
+- **Haste spell** (SPELL-9, SPELL-11): like rage, but speed only: +28 speed
+  (level 1, +34 at level 2) for troops in its radius of 4, pulses 0.3 s apart
+  for 10 s (15 s), each boost lasting 1 s after the last pulse that reached the
+  troop. Heroes get half (wiki: "only granting 50%"), troops with a favorite
+  target half (SPELL-11). Two hastes do not add up; a haste and a rage do.
+- **Skeleton spell** (SPELL-10): 12 skeletons of 30 hit points and 30 armor (60
+  in all), one a second over 12 s, on open tiles inside the radius, the
+  first at once. They do not set off traps.
+- **Minion Prince** (HERO-1, HERO-2): from hero hall 3 (town hall 9); flies,
+  range 3.5, hits ground and air. His default pieces: the henchmen puppet
+  summons 2 henchmen (their level from the puppet's level) and hides him 1 s;
+  the dark orb flies 10 tiles straight toward his target, and every building
+  (walls excepted) and defending unit it passes within 5 tiles of takes its
+  damage once and is slowed by its percentage for its time (longer gap between
+  shots, lower speed). He defends from town hall 9 like the other heroes.
+- **Hero slots**: two at town hall 9 (hero hall 3). Unless a layout names
+  them, the king and the queen defend.
+- **Helper hut**: a plain building (it is in the reference counts; its helpers
+  do not fight).
+
+Simplified or assumed:
+
+- X-Bow mode: ground when a layout does not say. Random bases and fixtures set
+  every second X-Bow to ground and air. Bolt speed 24 tiles a second and
+  homing: UNVERIFIED (the wiki gives none).
+- The witch's first wave comes when she is deployed (the wiki's video shows
+  one soon after; the exact delay is not given).
+- Skeleton spell: the spots are a sunflower spiral from the middle, each moved
+  to the nearest open tile; armor is added to hit points (no armor rule
+  elsewhere); the reference's radius (2.25 in the rule table, 3.5 in the
+  stats) uses the stats value. Its skeletons hit resources like anything else.
+- Haste: the 0.3 s pulse and the 1 s linger are taken from rage (the wiki gives
+  neither for haste); a haste adds to a rage's speed.
+- Freeze: a frozen defense's reload keeps running (it may fire as soon as the
+  freeze ends); a frozen defending unit's hit waits for the freeze to end.
+- Jump: walls cost 0 inside the spell, where PATH-9 reads "about one tile";
+  no 1 s linger after it ends.
+- Dark orb: it flies 5 tiles a second for 10 tiles (UNVERIFIED: neither is on
+  the wiki page); it does not hit walls. The prince's
+  invisibility does not save him, and his unused ability goes off as he falls
+  (as for the king and queen).
+- Henchmen: hit points 1600 / 1700 / 1750 / 1800 and damage 102 / 110 / 118 /
+  126 per second by level, flying, range 1, a hit every 1.1 s, from the wiki
+  only (UNVERIFIED: the reference tables do not have them).
+- Lava hound death damage: buildings only, radius 3.5 (from the page's
+  history section; UNVERIFIED).
+- The Hero Banner (where defending heroes stand) is not modeled: they stand at
+  the hero hall.
+- Baby dragon tantrum: other attacking flyers only count, the defender's do not.
