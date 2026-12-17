@@ -64,6 +64,8 @@ TALL = frozenset({"air_bomb"})   # one-tile pieces that hide what stands behind 
 EDGE = 1                 # tiles along the map's border nothing stands on (none of the labels has a
                          # piece closer; trees and stumps there look like builder huts and mortars)
 LEVEL_MARGIN = 0.05      # a level is "read" when it beats every other allowed level by this much
+TH_SPREAD = 0.2          # town hall levels whose sprite matches within this of the best one stay in question
+TH_SEEN = 0.4            # ... when the best one matches at least this well (else every level does)
 
 
 # Caps for the vision catalog's own buildings (the simulator's tables do not
@@ -312,15 +314,48 @@ def choose_town_hall(maps: MatchMaps, thresholds: dict[int, float], levels: list
     return best, report
 
 
+def town_hall_levels(library: ExemplarLibrary, image, corners, spread: float = TH_SPREAD) -> list[int] | None:
+    """The town hall levels worth considering for a picture: those whose
+    town hall sprite matches within `spread` of the best-matching one (the
+    sprites of neighbouring levels can look alike, so the final choice is
+    `choose_town_hall`'s). None when no town hall sprite matches well
+    (the town hall is out of view, or the library has none)."""
+    maps = library.match_groups(image, corners, allowed=lambda name, level: name == "town_hall")
+    per = {}
+    for size, groups in maps.groups.items():
+        for g, (name, level) in enumerate(groups):
+            per[level] = max(per.get(level, -1.0), float(maps.scores[size][:, :, g].max()))
+    best = max(per.values(), default=-1.0)
+    if best < TH_SEEN:
+        return None
+    return sorted(level for level, score in per.items() if score >= best - spread)
+
+
+def allowed_at(levels: list[int] | None):
+    """`allowed(name, level)` for templates: what any of these town hall
+    levels permits (None = everything)."""
+    if levels is None:
+        return None
+    rules = [TownHallRules.for_level(th) for th in levels]
+    return lambda name, level: any(r.allows(name, level) for r in rules)
+
+
 def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = None,
                      thresholds: dict[int, float] | None = None) -> Decoded:
     """Screenshot + map corners -> layout that respects the town hall's caps.
-    `th` fixes the town hall level; by default it is read from the picture."""
+    `th` fixes the town hall level; by default it is read from the picture.
+
+    Only the templates the town hall level permits are matched: with `th`
+    given, those of that level; otherwise the town hall sprite is matched
+    first and the levels it leaves open (`town_hall_levels`) decide. That
+    saves time (a Town Hall 4 picture is not searched for Town Hall 10
+    sprites) and keeps sprites of higher levels from claiming look-alikes."""
     thr = library.all_thresholds(thresholds)
-    maps = library.match_groups(image, corners)
+    levels = [th] if th is not None else town_hall_levels(library, image, corners)
+    maps = library.match_groups(image, corners, allowed=allowed_at(levels))
     report = {}
     if th is None:
-        th, report = choose_town_hall(maps, thr)
+        th, report = choose_town_hall(maps, thr, levels)
     rules = TownHallRules.for_level(th)
     floor = min(thr.values(), default=0.3) * SECOND_PASS
     dec = decode_with_rules(maps.candidates(floor, rules.allows), rules, thr)

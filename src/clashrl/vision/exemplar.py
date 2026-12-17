@@ -239,6 +239,8 @@ VARIANT_SUPPORT = 0.10   # ... and of a wall template for one way of joining its
 PER_SOURCE = 8           # sightings kept per (name, level, variant) and picture
 SIZE_BONUS = 0.04        # decoding head start per tile of footprint side
 RESCORE_FLOOR = 0.3      # anchors scoring at least this are re-scored at small shifts
+COARSE_STRIDE = 4        # first pass: every anchor against every template on every 4th template pixel
+FINE_FLOOR = 0.2         # ... and (anchor, name and level) pairs reaching this are scored on all pixels
 PART_IN_VIEW = 0.5       # an anchor is scored when at least this share of its crop lies in the picture
 MIN_IN_VIEW = 0.7        # ... and a template only when this share of its weight does
 ALIGN_ROUNDS = 2         # times the labelled pictures are re-aligned to each other when a library is built
@@ -257,6 +259,18 @@ class Template:
     weight: torch.Tensor     # (k,)
     sightings: int
     support: float = 1.0     # total trusted weight as a share of the crop
+    _sampled: dict = field(default_factory=dict, repr=False, compare=False)
+
+    def sampled(self, stride: int) -> "Template":
+        """The same template on every `stride`-th of its pixels (a quick,
+        slightly noisier estimate of the same score)."""
+        if stride <= 1:
+            return self
+        if stride not in self._sampled:
+            self._sampled[stride] = Template(self.key, self.pixels[::stride].contiguous(),
+                                             self.colour[:, ::stride].contiguous(),
+                                             self.weight[::stride].contiguous(), self.sightings, self.support)
+        return self._sampled[stride]
 
     def score(self, crops: torch.Tensor, inside: torch.Tensor | None = None) -> torch.Tensor:
         """Share (0..1) of this template that each of the crops (n, 3, d)
@@ -572,17 +586,28 @@ class ExemplarLibrary:
             self._templates[size] = [t for t in built if ok(t) or (t.key.name, t.key.level) not in solid]
         return self._templates[size]
 
-    def match_groups(self, image, corners, align: bool = True) -> "MatchMaps":
+    def match_groups(self, image, corners, align: bool = True, allowed=None) -> "MatchMaps":
         """Score every anchor tile against every template, per footprint size,
         and keep the best template of each (name, level).
 
+        `allowed(name, level)`, when given, limits the templates that are
+        tried (the levels a town hall permits): fewer templates, less time,
+        and nothing to confuse with what cannot be there.
+
         An anchor whose crop is cut by the picture's edge is scored on the
         part in view; one that is mostly outside keeps score -1.
-        Every anchor is scored once in place. From the best matches the
-        offset of the whole picture is estimated (the grid is rarely exact to
-        a tenth of a tile, and the templates are sharper than that); every
-        anchor is scored again at that offset and the promising ones a couple
-        of pixels off in each direction as well."""
+
+        Coarse to fine: every anchor is first scored in place against every
+        template on a sample of its pixels (every `COARSE_STRIDE`-th). From
+        the best matches the offset of the whole picture is estimated (the
+        grid is rarely exact to a tenth of a tile, and the templates are
+        sharper than that), each judged by the templates of its own best
+        (name, level) only. Then only the (anchor, name and level) pairs
+        whose coarse score reaches `FINE_FLOOR` are scored on all pixels at
+        that offset (after a second coarse pass there), and the promising
+        ones a couple of pixels off in each direction as well. Anchors cut
+        by the picture's edge are always scored in full. The rest keep their
+        coarse score: they lie far below anything the decoder accepts."""
         src = to_tensor(image)
         src = torch.cat([src, torch.ones_like(src[:1])])           # 4th channel: "inside the picture"
         img = to_iso_frame(src, MapGeometry(corners), self.frame)
@@ -591,18 +616,24 @@ class ExemplarLibrary:
         out = MatchMaps()
         work = {}
         for size in self.keys:
-            templates = self.templates(size)
+            templates = [t for t in self.templates(size) if allowed is None or allowed(t.key.name, t.key.level)]
+            if not templates:
+                continue
             groups = sorted({(t.key.name, t.key.level) for t in templates})
             gindex = {g: i for i, g in enumerate(groups)}
+            tgroup = [gindex[(t.key.name, t.key.level)] for t in templates]
             n = N - size + 1
             gx, gy = np.meshgrid(np.arange(n), np.arange(n), indexing="ij")
             xs, ys = gx.ravel(), gy.ravel()
             view = extract(inside, self.frame, size, xs, ys)[:, 0].mean(dim=1).numpy()
             seen = np.nonzero(view > PART_IN_VIEW)[0]
-            work[size] = (templates, groups, gindex, xs, ys, seen, view > 0.995)
+            work[size] = (templates, tgroup, groups, xs, ys, seen, view > 0.995)
 
-        def score(size: int, sel: np.ndarray, shift, best: torch.Tensor | None = None) -> torch.Tensor:
-            templates, groups, gindex, xs, ys, _, whole = work[size]
+        def score(size: int, sel: np.ndarray, shift, best: torch.Tensor | None = None,
+                  pairs: np.ndarray | None = None, stride: int = 1) -> torch.Tensor:
+            """Raise `best` (anchors, groups) to the scores of the anchors
+            `sel` at `shift`; with `pairs` (anchors, groups) only where it is set."""
+            templates, tgroup, groups, xs, ys, _, whole = work[size]
             best = torch.full((len(xs), len(groups)), -1.0) if best is None else best
             for part in (sel[whole[sel]], sel[~whole[sel]]):          # wholly in the picture; cut by its edge
                 cut = len(part) > 0 and not whole[part[0]]
@@ -610,31 +641,47 @@ class ExemplarLibrary:
                     idx = part[start:start + 384]
                     crops = extract(img, self.frame, size, xs[idx], ys[idx], shift)
                     mask = (extract(inside, self.frame, size, xs[idx], ys[idx], shift)[:, 0] > 0.995).float() if cut else None
-                    per = torch.full((len(idx), len(groups)), -1.0)
-                    for t in templates:
-                        g = gindex[(t.key.name, t.key.level)]
-                        per[:, g] = torch.maximum(per[:, g], t.score(crops, mask))
-                    best[idx] = torch.maximum(best[idx], per)
+                    for t, g in zip(templates, tgroup):
+                        t = t.sampled(stride)
+                        if pairs is None:
+                            best[idx, g] = torch.maximum(best[idx, g], t.score(crops, mask))
+                            continue
+                        rows = np.nonzero(pairs[idx, g])[0]
+                        if len(rows):
+                            s = t.score(crops[rows], None if mask is None else mask[rows])
+                            best[idx[rows], g] = torch.maximum(best[idx[rows], g], s)
             return best
 
-        # 1. in place; 2. the whole picture's offset from the best matches; 3. again there, and nearby
-        first = {size: score(size, work[size][5], (0, 0)) for size in work}
+        # 1. coarse, in place; 2. the whole picture's offset from the best matches; 3. in full there, and nearby
+        coarse = {size: score(size, work[size][5], (0, 0), stride=COARSE_STRIDE) for size in work}
         top = {}
-        for size, best in first.items():
-            value = best.max(dim=1).values
+        for size, best in coarse.items():
+            value, arg = best.max(dim=1)
             order = torch.argsort(value, descending=True)[:ALIGN_ANCHORS]
-            top[size] = order[value[order] >= RESCORE_FLOOR].numpy()
+            order = order[value[order] >= RESCORE_FLOOR].numpy()
+            pairs = np.zeros(tuple(best.shape), dtype=bool)
+            pairs[order, arg[order].numpy()] = True
+            top[size] = (order, pairs)
 
         def total(dx: int, dy: int) -> float:
-            return sum(float(score(size, sel, (dx, dy))[sel].max(dim=1).values.sum()) * (1 if size == 1 else 3)
-                       for size, sel in top.items() if len(sel))
+            return sum(float(score(size, sel, (dx, dy), pairs=pairs)[sel].max(dim=1).values.sum()) * (1 if size == 1 else 3)
+                       for size, (sel, pairs) in top.items() if len(sel))
 
         out.shift = self._best_shift(total) if align else (0, 0)
-        for size, (templates, groups, gindex, xs, ys, seen, _) in work.items():
-            best = first[size] if out.shift == (0, 0) else score(size, seen, out.shift)
-            near = np.nonzero((best.max(dim=1).values >= RESCORE_FLOOR).numpy())[0]
+        for size, (templates, tgroup, groups, xs, ys, seen, whole) in work.items():
+            if out.shift != (0, 0):          # a sprite a few pixels off its template scores far lower
+                coarse[size] = score(size, seen, out.shift, stride=COARSE_STRIDE)
+            pairs = (coarse[size] >= FINE_FLOOR).numpy()
+            cut = np.zeros(len(xs), dtype=bool)
+            cut[seen] = ~whole[seen]
+            pairs[cut] = True                # partly in view: the sample may miss what is in view
+            best = torch.where(torch.as_tensor(pairs), torch.tensor(-1.0), coarse[size])
+            rows = np.nonzero(pairs.any(axis=1))[0]
+            score(size, rows, out.shift, best, pairs)
+            pairs = (best >= RESCORE_FLOOR).numpy()
+            near = np.nonzero(pairs.any(axis=1))[0]
             for dx, dy in SHIFTS:
-                score(size, near, (out.shift[0] + dx, out.shift[1] + dy), best)
+                score(size, near, (out.shift[0] + dx, out.shift[1] + dy), best, pairs)
             score_map = np.full((N, N, len(groups)), -1.0, dtype=np.float32)
             score_map[xs, ys] = best.numpy()
             out.groups[size], out.scores[size] = groups, score_map
