@@ -266,7 +266,7 @@ const NARROW = window.matchMedia("(max-width: 1099px)");
 // Autosave slot. Pages opened from disk can share one storage area, so the key
 // carries the file's path: each built editor file keeps its own work.
 const STORE_KEY = "clashrl.editor.v1:" + location.pathname;
-const CATEGORY_ORDER = ["town_hall", "defense", "trap", "wall", "resource", "other"];
+const CATEGORY_ORDER = ["town_hall", "defense", "trap", "banner", "wall", "resource", "other"];
 
 const ed = {
   items: [],              // the layout: [{name, x, y, level}] (+ facing, troops when set)
@@ -631,8 +631,25 @@ function drawModeRange(it) {
   c.strokeStyle = modeColor(mode); c.lineWidth = 1.8 * DPR; c.stroke();
   c.restore();
 }
-// Extra drawing context for a building's art: where a sweeper points.
-const artContext = (b) => (SWEEPERS[b.name] && ed.items[b.id] ? { facing: (facingOf(b.id) * Math.PI) / 4 } : undefined);
+// The hero standing at each hero banner, by item index: the k-th banner (in
+// layout order) gets the k-th hero of the hero hall, the way the simulator
+// posts them (World._post_guards); a hall left empty has the usual heroes.
+function bannerHeroes(items = ed.items) {
+  const out = new Map(), hall = items.find((it) => it.name === "hero_hall");
+  if (!hall) return out;
+  const heroes = Array.isArray(hall.troops) ? hall.troops.map((t) => (readTroop(t) || [""])[0])
+    : check.th !== null && OPTIONS.guards ? usualGuards(check.th) : [];
+  let k = 0;
+  items.forEach((it, i) => { if (it.name === "hero_banner") { if (heroes[k]) out.set(i, heroes[k]); k++; } });
+  return out;
+}
+// Extra drawing context for a building's art: where a sweeper points, who stands at a banner.
+let bannerCache = null;
+function artContext(b) {
+  if (SWEEPERS[b.name] && ed.items[b.id]) return { facing: (facingOf(b.id) * Math.PI) / 4 };
+  if (b.name === "hero_banner") return { hero: (bannerCache || (bannerCache = bannerHeroes())).get(b.id) || "" };
+  return undefined;
+}
 
 // The building being placed or moved, if any: {name, x, y, size, ok, moving}.
 function currentGhost() {
@@ -661,6 +678,7 @@ function fitBase() {
 
 function drawArt() {
   layoutView(true);
+  bannerCache = null;
   drawGround();
   if (ed.grid) gridLines("rgba(20, 50, 10, .16)", Math.max(1, DPR * 0.75));
   const ghost = currentGhost();
@@ -867,7 +885,9 @@ function refreshPanels() {
   if (it) {
     const info = CATALOG[it.name], max = info ? info.max_level : Math.max(1, it.level), s = size(it);
     const allowed = info ? maxLevelFor(it.name) : max;
-    $("sel-name").textContent = NICE(it.name) + (info ? "" : " (unknown)");
+    const post = it.name === "hero_banner" ? bannerHeroes().get(ed.sel) : undefined;
+    $("sel-name").textContent = NICE(it.name) + (info ? "" : " (unknown)") +
+      (it.name === "hero_banner" ? (post ? ` · ${NICE(post)} stands here` : " · no hero stands here") : "");
     $("sel-pos").textContent = `(${it.x}, ${it.y}) · ${s}×${s}`;
     const top = Math.max(max, it.level);
     const note = (lv) => (lv > max ? " (no data)" : lv > allowed && it.name !== "town_hall" ? ` (above TH${th})` : "");

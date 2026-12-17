@@ -17,7 +17,21 @@ replays of a sim without that feature, still load):
                                       "summons",         what it raises as it goes (witch)
                                       "tantrum",         a baby dragon's radius: alone in it, it rages
                                       "bounce",          tiles a bowler's boulder rolls on past what it hits
-                                      "burrows"}},       a miner: it goes underground between targets
+                                      "burrows",         a miner: it goes underground between targets
+                                      # town hall 11, each only on the units it applies to:
+                                      "chain", "chain_distance"   an electro dragon: buildings one hit
+                                                         goes through, each this close to the last
+                                      "strikes", "strike_radius"  bolts it lets loose as it dies
+                                      "slow"             an ice golem: share of its rate a defense
+                                                         it hits loses
+                                      "freeze", "freeze_radius"   seconds and tiles of its freeze as
+                                                         it falls attacking ...
+                                      "freeze_defense", "freeze_radius_defense"   ... and defending
+                                      "cloak"            a sneaky goblin: seconds unseen after the drop
+                                      "pierce"           a super archer: tiles her arrow flies on
+                                      "super_of"         a super troop: the troop it is a boost of
+                                      "support", "aura"}},   the Grand Warden: he follows the army,
+                                                         and the reach of his aura
                 "spell_info": {name: {"radius", "housing", "stun", "damage",     optional
                                       "effect", "duration", "interval",
                                       "summons"}},       what it calls (a bat spell: "bat")
@@ -40,12 +54,23 @@ replays of a sim without that feature, still load):
                                "death_radius", "death_delay"   a bomb tower: it blows up this far
                                                         around, this many seconds after it falls
                                "slots"                  a hero hall: heroes it holds
+                               "activation", "burst", "shock_radius"   an eagle artillery: housing
+                                                        space the attacker puts down before it
+                                                        wakes, shells in a burst, the reach of
+                                                        each shell's shockwave
                                }],
+                "banners": [{"id", "name", "x", "y", "size", "hero"}],   optional: hero banners,
+                                                  the posts of the defending heroes (ids are
+                                                  negative: they are not buildings; "hero" is the
+                                                  one standing there, when there is one)
+                "hero_modes": {hero: mode},       optional: a hero's mode ({"grand_warden": "air"})
                 "traps": [{"id", "name", "x", "y", "level", "trigger_radius",   optional
                            "splash", "delay", "speed", "air", "ground",
                            "size", "min_housing",                                the rest optional
-                           "spawned", "mode"}],   a skeleton trap: how many skeletons, and the
+                           "spawned", "mode",     a skeleton trap: how many skeletons, and the
                                                   layer it watches ("ground" or "air")
+                           "duration", "pull"}],  a tornado trap: seconds it turns, and how
+                                                  fast it pulls (tiles a second)
                 "projectiles": bool},      optional: the sim reported shots in flight
      "deploys": [{"frame", "t", "troop", "x", "y", "id"}          a troop (or hero), or
                  {"frame", "t", "troop", "x", "y", "spell": true, "level", "radius"}],
@@ -81,7 +106,10 @@ replays of a sim without that feature, still load):
                                                          64 = invisible, 128 = slowed by a dark
                                                          orb, 256 = in a tantrum (baby dragon),
                                                          512 = underground (a miner; not also 64),
-                                                         1024 = a clone (it vanishes in time)
+                                                         1024 = a clone (it vanishes in time),
+                                                         2048 = has life gem hit points (in a
+                                                         Grand Warden's aura), 4096 = takes no
+                                                         damage (his eternal tome)
                  "sh": [[defense id, troop id]]          who each defense aims at
                  "fd": [[defense id, troop id, x, y]]    defense shots this tick
                  "ft": [[troop id, building id, x, y, exploded]]  troop hits this tick
@@ -122,6 +150,12 @@ replays of a sim without that feature, still load):
                                                          the damage step of a single beam (a
                                                          multi-mode tower's beams are 1), then
                                                          every troop a beam is on (single: one)
+                 "aw": [building id]                     eagle artilleries that woke up this tick
+                 "ch": [[troop id, building id, ...]]    an electro dragon's bolt this tick, and
+                                                         the buildings it went through in order
+                                                         (worked out here the way the sim
+                                                         picks them; it keeps no record)
+                 "bi": [building id]                     the ones of "bc" an ice golem slowed
                 }]}
 
 A trap is hidden until something sets it off, so the viewer only shows the
@@ -131,6 +165,10 @@ are listed in "spells" and also in "deploys" (marked "spell"), in the order
 things were dropped. Troops that did not come from the army (summoned by a
 hero, raised by a witch, broken off a golem) are in "summons", not in
 "deploys". A freeze shows on defenses as a stun ("bs"), on units as a flag.
+An ice golem's freeze as it falls is not a record of its own: its death ("dd"
+or "dk") and its "freeze" in "troop_info" say where and how far. Hero banners
+are not buildings: they are listed apart, never take damage and stay all
+attack long.
 
 The recorder only relies on the long-standing parts of the sim (World.buildings /
 troops / time / destruction / stars and the basic Building and Troop fields);
@@ -157,6 +195,7 @@ the page unpacks when it loads. A replay that is not packed is read as it is.
 from __future__ import annotations
 
 import functools
+import math
 from pathlib import Path
 
 from .web import embed_json, inline_shared
@@ -170,6 +209,7 @@ _FLYING_FLAGS = ("flying", "is_flying", "is_air", "air", "flies")
 FLAG_FLYING, FLAG_BOOSTED, FLAG_SUMMONED = 1, 2, 4
 FLAG_HASTED, FLAG_FROZEN, FLAG_POISONED, FLAG_HIDDEN, FLAG_SLOWED, FLAG_TANTRUM = 8, 16, 32, 64, 128, 256
 FLAG_UNDER, FLAG_CLONE = 512, 1024
+FLAG_SHIELDED, FLAG_IMMUNE = 2048, 4096          # town hall 11: the Grand Warden's life gem and tome
 DEATH_EJECTED, DEATH_EXPLODED, DEATH_VANISHED = 1, 2, 4
 # Trap states as stored in "tp".
 TRAP_ARMED, TRAP_TRIGGERED, TRAP_SPENT = 0, 1, 2
@@ -243,11 +283,17 @@ def _unit_flags(t, tick: int | None = None) -> int:
     under = bool(getattr(t, "under", False))
     if under:
         flags |= FLAG_UNDER          # out of reach the way an invisible unit is, but not invisible
+    if _num(t, "shield") > 0.0:
+        flags |= FLAG_SHIELDED
     if tick is not None:
+        # "Until tick n" states; 0 = never set (the first frame is recorded at tick -1).
+        tick = max(tick, 0)
         if _num(t, "frozen") > tick:
             flags |= FLAG_FROZEN
         if _num(t, "cloak") > tick and not under:
             flags |= FLAG_HIDDEN
+        if _num(t, "immune") > tick:
+            flags |= FLAG_IMMUNE
     return flags
 
 
@@ -305,6 +351,29 @@ def _inferno_heat(b, w) -> int:
     times = tuple(getattr(st, "ramp_times", ()) or ())
     on = _num(w, "time") - _tick_seconds() - start + 1e-6
     return 1 + sum(1 for t in times[:2] if on >= float(t))
+
+
+def _is_eagle(b) -> bool:
+    """An eagle artillery: it sleeps until enough of the army is down, then fires bursts."""
+    return bool(getattr(b, "eagle", False)) or _num(b.stats, "burst") > 0
+
+
+def _eagle_awake(b, w) -> bool:
+    """Has this eagle artillery woken up? The sim counts what was put down
+    (privately); without that count, an eagle that has shot is awake."""
+    weight = getattr(w, "_deployed_weight", None)
+    if isinstance(weight, (int, float)) and not isinstance(weight, bool):
+        return weight >= _num(b.stats, "activation")
+    return getattr(b, "aim", None) is not None or _num(b, "shells") > 0
+
+
+def _footprint_dist(b, x: float, y: float) -> float:
+    return math.sqrt(_footprint_d2(b, x, y))
+
+
+def _center(b) -> tuple[float, float]:
+    half = int(getattr(b.stats, "size", 1)) / 2
+    return b.x + half, b.y + half
 
 
 @functools.cache
@@ -428,7 +497,26 @@ def _static(w, troop_types: list[str] | None = None, troop_info: dict | None = N
             row.update(death_radius=_num(st, "death_radius"), death_delay=_num(st, "death_delay"))
         if _num(st, "slots") > 0:
             row["slots"] = int(_num(st, "slots"))
+        if _is_eagle(b):
+            row.update(activation=int(_num(st, "activation")), burst=int(_num(st, "burst")),
+                       shock_radius=_num(st, "shock_radius"))
         buildings.append(row)
+    # Hero banners: who stands at each (a defending hero's home is his banner).
+    posted = {}
+    for d in getattr(w, "defenders", None) or ():
+        home = getattr(d, "home", None)
+        if home is not None and _is_building(home) and int(home.id) < 0:
+            posted.setdefault(int(home.id), str(d.stats.name))
+    banners = []
+    for b in getattr(w, "banners", None) or ():
+        try:
+            row = {"id": int(b.id), "name": str(b.stats.name), "x": int(b.x), "y": int(b.y),
+                   "size": int(getattr(b.stats, "size", 2))}
+        except (AttributeError, TypeError, ValueError):
+            continue
+        if row["id"] in posted:
+            row["hero"] = posted[row["id"]]
+        banners.append(row)
     traps = []
     for i, trap in enumerate(_traps(w)):
         st = trap.stats
@@ -446,6 +534,8 @@ def _static(w, troop_types: list[str] | None = None, troop_info: dict | None = N
         if _num(st, "spawned") > 0:
             row["spawned"] = int(_num(st, "spawned"))
             row["mode"] = "air" if getattr(trap, "air", False) else "ground"
+        if _num(st, "duration") > 0:
+            row.update(duration=_num(st, "duration"), pull=_num(st, "pull"))
         traps.append(row)
     army = getattr(w, "army_total", None)
     if not isinstance(army, dict):
@@ -473,6 +563,11 @@ def _static(w, troop_types: list[str] | None = None, troop_info: dict | None = N
     ring = getattr(world_module, "RING", 0)
     if isinstance(ring, int) and ring > 0:
         out["ring"] = ring
+    if banners:
+        out["banners"] = banners
+    modes = getattr(w, "hero_modes", None)
+    if isinstance(modes, dict) and modes:
+        out["hero_modes"] = {str(k): str(v) for k, v in modes.items()}
     return out
 
 
@@ -542,6 +637,11 @@ class Recorder:
         self._shots: dict[int, tuple[int, object]] = {}
         self._next_shot = 0
         self.has_projectiles = False
+        # Town hall 11.
+        self._eagles = [b for b in w.buildings if _is_eagle(b)]
+        self._awake: set[int] = set()          # eagle artilleries that have woken up
+        self._chainers = False                 # an electro dragon has been seen
+        self._iced: dict[int, int] = {}        # defense id -> last tick an ice golem's slow lasts
 
     def _type_index(self, t) -> int:
         name = t.stats.name
@@ -573,6 +673,27 @@ class Recorder:
                 info["bounce"] = _num(st, "bounce")
             if getattr(st, "burrows", False):
                 info["burrows"] = True
+            # Town hall 11: only on the units they apply to.
+            if _num(st, "chain_targets") > 1:
+                info.update(chain=int(_num(st, "chain_targets")), chain_distance=_num(st, "chain_distance"))
+                self._chainers = True
+            if _num(st, "strikes") > 0:
+                info.update(strikes=int(_num(st, "strikes")), strike_radius=_num(st, "strike_radius"))
+            if _num(st, "slow") > 0:
+                info["slow"] = round(_num(st, "slow"), 3)
+            for key, radius in (("freeze", "freeze_radius"), ("freeze_defense", "freeze_radius_defense")):
+                if _num(st, key) > 0:
+                    info[key], info[radius] = _num(st, key), _num(st, radius)
+            for key, attr in (("cloak", "deploy_cloak"), ("pierce", "pierce")):
+                if _num(st, attr) > 0:
+                    info[key] = _num(st, attr)
+            super_of = getattr(st, "super_of", "")
+            if isinstance(super_of, str) and super_of:
+                info["super_of"] = super_of
+            if getattr(st, "support", False) is True:
+                info["support"] = True
+                if _num(st, "aura_radius") > 0:
+                    info["aura"] = _num(st, "aura_radius")
             self.troop_info[name] = info
         return self.troop_types.index(name)
 
@@ -822,9 +943,12 @@ class Recorder:
         changed = []
         stunned = []
         chilled = []
+        fell = set()          # buildings that went down this tick (still standing when it began)
         for b in w.buildings:
             hp = _hp_fraction(b)
             if hp != self._hp.get(b.id):
+                if hp <= 0 and self._hp.get(b.id, 1.0) > 0:
+                    fell.add(b.id)
                 self._hp[b.id] = hp
                 changed.append([b.id, hp])
             stun = _num(b, "stun")
@@ -887,12 +1011,25 @@ class Recorder:
         # count, plus a suicide troop exactly once, on the tick it explodes.
         fired = []
         beams = []
+        woke = []
+        for b in self._eagles:
+            if b.id not in self._awake and _alive(b) and _eagle_awake(b, w):
+                self._awake.add(b.id)
+                woke.append(int(b.id))
         for b in w.buildings:
             st = b.stats
             tgt = getattr(b, "target", None)
             if not (getattr(st, "is_defense", False) and _alive(b)):
                 continue
             shot = _num(st, "attack_speed") > 0 and self._fired(b, w)
+            if tgt is None and b.id in self._awake:
+                # An eagle artillery aims at a spot, by the unit it picked: while a burst is on.
+                aim = getattr(b, "aim", None)
+                if isinstance(aim, tuple) and len(aim) > 2 and (shot or _num(b, "shells") > 0):
+                    tgt = aim[2]
+                    if shot and hasattr(tgt, "id"):
+                        fired.append([b.id, int(tgt.id), _r2(aim[0]), _r2(aim[1])])
+                        shot = False      # its shell goes to the spot, not after the unit
             if tgt is None or _is_building(tgt) or not hasattr(tgt, "x"):
                 continue
             if _alive(tgt):
@@ -909,6 +1046,7 @@ class Recorder:
                 fired.append([b.id, tgt.id, _r2(tgt.x), _r2(tgt.y)])
         hits = []
         unit_hits = []
+        chains = []
         for t in w.troops:
             if not _hit_now(t, w):
                 continue
@@ -931,6 +1069,12 @@ class Recorder:
             victim = getattr(t, "blocking_wall", None) or getattr(t, "target", None)
             if _is_building(victim):
                 hits.append([t.id, victim.id, _r2(t.x), _r2(t.y), int(boom)])
+                st = t.stats
+                if self._chainers and _num(st, "chain_targets") > 1:
+                    chains.append([int(t.id), *self._chain(w, st, victim, fell)])
+                if _num(st, "slow") > 0 and getattr(victim.stats, "is_defense", False):
+                    self._iced[victim.id] = tick + 1 + int(round(_num(st, "slow_time") / _tick_seconds()))
+        iced = [i for i in chilled if self._iced.get(i, -1) > tick]
 
         defenders, defenders_died, defender_hits = self._defenders(w)
         gusts = getattr(w, "gusts", None) or ()
@@ -945,10 +1089,43 @@ class Recorder:
         for key, rows in (("tp", self._trap_changes(w)), ("dd", deaths), ("bs", stunned),
                           ("pj", self._projectiles(w)), ("df", defenders), ("dk", defenders_died),
                           ("tf", foes), ("uh", unit_hits + defender_hits), ("hl", healing),
-                          ("gu", blown), ("rv", revealed), ("bc", chilled), ("ob", _orbs(w)), ("ib", beams)):
+                          ("gu", blown), ("rv", revealed), ("bc", chilled), ("ob", _orbs(w)), ("ib", beams),
+                          ("aw", woke), ("ch", chains), ("bi", iced)):
             if rows:
                 frame[key] = rows
         self.frames.append(frame)
+
+    @staticmethod
+    def _chain(w, st, victim, fell: set) -> list[int]:
+        """The buildings an electro dragon's bolt went through this tick, its
+        target first: each next one the nearest building not hit yet within
+        `chain_distance` of the one before (ties: more hit points, then the
+        lower id), walls and hidden buildings left out, the way World._chain
+        picks them. Read after the tick, so a building the bolt brought down
+        still counts as standing (`fell`)."""
+        out, hit = [int(victim.id)], {victim.id}
+        prev = victim
+        reach = _num(st, "chain_distance")
+        for _ in range(int(_num(st, "chain_targets")) - 1):
+            px, py = _center(prev)
+            best, best_key = None, None
+            for b in w.buildings:
+                if b.id in hit or getattr(b.stats, "category", "") == "wall" or getattr(b, "hidden", False):
+                    continue
+                if not (_alive(b) and b.hp > 0) and b.id not in fell:
+                    continue
+                d = _footprint_dist(b, px, py)
+                if d > reach:
+                    continue
+                key = (d, -_num(b.stats, "hp"), b.id)
+                if best_key is None or key < best_key:
+                    best, best_key = b, key
+            if best is None:
+                break
+            hit.add(best.id)
+            out.append(int(best.id))
+            prev = best
+        return out
 
     def replay(self, label: str, seed: int = 0, result: dict | None = None) -> dict:
         """Everything recorded so far as a replay dict (see the module docstring)."""

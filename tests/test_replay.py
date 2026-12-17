@@ -16,10 +16,10 @@ import pytest
 from clashrl import layouts, stats, web
 from clashrl.baselines import RandomAgent
 from clashrl.env import CHALLENGE_ARMIES, ClashAttackEnv
-from clashrl.replay import (DATA_PLACEHOLDER, DEATH_EJECTED, DEATH_VANISHED, FLAG_CLONE, FLAG_FLYING, FLAG_FROZEN,
-                            FLAG_HASTED, FLAG_HIDDEN, FLAG_POISONED, FLAG_SUMMONED, FLAG_TANTRUM, FLAG_UNDER, TRAP_ARMED,
-                            TRAP_SPENT, TRAP_TRIGGERED, Recorder, _static, pack_replay, record_episode, unpack_replay,
-                            write_viewer)
+from clashrl.replay import (DATA_PLACEHOLDER, DEATH_EJECTED, DEATH_EXPLODED, DEATH_VANISHED, FLAG_CLONE, FLAG_FLYING,
+                            FLAG_FROZEN, FLAG_HASTED, FLAG_HIDDEN, FLAG_IMMUNE, FLAG_POISONED, FLAG_SHIELDED,
+                            FLAG_SUMMONED, FLAG_TANTRUM, FLAG_UNDER, TRAP_ARMED, TRAP_SPENT, TRAP_TRIGGERED, Recorder,
+                            _static, pack_replay, record_episode, unpack_replay, write_viewer)
 from clashrl.world import Placement, World
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -166,6 +166,62 @@ def th10_replay():
     levels = {name: stats.troop_level_at_th(name, 10) for name in TH10_ARMY}
     world = World(TH10_LAYOUT, TH10_ARMY, levels, seed=0)
     return drive(world, TH10_PLAN, seconds=60.0).replay("th10 · scripted")
+
+
+# A town hall 11 attack with what town hall 11 adds: an eagle artillery (it
+# wakes once 200 housing space is down), a crafting station, a tornado trap on
+# the way in, three hero banners with the King, the Queen and the Warden at
+# them and an ice golem in the castle; electro dragons, ice golems, sneaky
+# goblins, super wall breakers, the Grand Warden in air mode (with his tome)
+# and an invisibility spell. The golems and the dragons come in weak, so they
+# fall (and freeze, and let loose their bolts) while the attack is on.
+TH11_LAYOUT = [
+    Placement("town_hall", 19, 19, 11),
+    Placement("eagle_artillery", 27, 19, 1),
+    Placement("crafting_station", 15, 15, 1),
+    Placement("cannon", 15, 19, 10),
+    Placement("archer_tower", 20, 24, 10),
+    Placement("x_bow", 15, 23, 3),
+    Placement("air_defense", 8, 31, 7),
+    Placement("air_defense", 23, 14, 7),
+    Placement("hero_hall", 31, 31, 5, troops=["barbarian_king", "archer_queen", "grand_warden"]),
+    Placement("hero_banner", 34, 25, 1),
+    Placement("hero_banner", 25, 35, 1),
+    Placement("hero_banner", 37, 36, 1),
+    Placement("clan_castle", 15, 28, 6, troops=["ice_golem"]),
+    Placement("tornado_trap", 9, 21, 1),
+    Placement("gold_storage", 37, 4, 12),
+    Placement("elixir_storage", 4, 4, 12),
+    Placement("gold_mine", 30, 12, 12),
+    Placement("elixir_collector", 34, 12, 12),
+] + [Placement("wall", 12, y, 10) for y in range(16, 33)]
+TH11_ARMY = {"ice_golem": 2, "electro_dragon": 2, "super_wall_breaker": 2, "sneaky_goblin": 4, "barbarian": 60,
+             "grand_warden": 1, "invisibility_spell": 1}
+TH11_PLAN = [(0.0, "ice_golem", 4, 21), (0.2, "ice_golem", 4, 22), (0.5, "super_wall_breaker", 4, 24),
+             (0.6, "super_wall_breaker", 4, 25), (1.0, "electro_dragon", 4, 19), (1.1, "electro_dragon", 4, 20),
+             (2.0, "sneaky_goblin", 40, 9), (2.1, "sneaky_goblin", 40, 9), (2.2, "sneaky_goblin", 40, 10),
+             (2.3, "sneaky_goblin", 40, 10), (3.0, "grand_warden", 4, 20)] + \
+            [(4.0 + 0.05 * k, "barbarian", 4, 23) for k in range(60)] + \
+            [(9.0, "invisibility_spell", 11, 22), (10.0, "ability", "grand_warden", None)]
+TH11_HP = {"ice_golem": 400, "electro_dragon": 200}
+# The Warden on foot, and super archers (a second kind of super troop would be a third boost).
+TH11_ARCHER_ARMY = {"super_archer": 2, "grand_warden": 1}
+TH11_ARCHER_PLAN = [(0.0, "super_archer", 4, 26), (0.1, "super_archer", 4, 27), (0.5, "grand_warden", 4, 24),
+                    (3.0, "ability", "grand_warden", None)]
+
+
+@pytest.fixture(scope="module")
+def th11_replay():
+    levels = {name: stats.troop_level_at_th(name, 11) for name in TH11_ARMY}
+    world = World(TH11_LAYOUT, TH11_ARMY, levels, seed=0, hero_modes={"grand_warden": "air"})
+    return drive(world, TH11_PLAN, seconds=60.0, hp=TH11_HP).replay("th11 · scripted")
+
+
+@pytest.fixture(scope="module")
+def th11_archer_replay():
+    levels = {name: stats.troop_level_at_th(name, 11) for name in TH11_ARCHER_ARMY}
+    world = World(TH11_LAYOUT, TH11_ARCHER_ARMY, levels, seed=0)
+    return drive(world, TH11_ARCHER_PLAN, seconds=12.0).replay("th11 · super archers")
 
 
 # ---------------------------------------------------------------- recorder
@@ -369,7 +425,10 @@ def test_th9_attack_records_the_new_units_spells_and_effects(th9_replay):
     assert seen["baby_dragon"] & FLAG_TANTRUM and seen["baby_dragon"] & FLAG_FLYING
     assert seen["pekka"] & FLAG_HASTED and seen["archer"] & FLAG_HIDDEN      # the queen's archers come in unseen
     assert seen["base archer_queen"] & FLAG_POISONED and seen["base minion_prince"] & FLAG_POISONED
-    assert any(v & FLAG_FROZEN for k, v in seen.items() if k.startswith("base "))
+    # The freeze spell lands where no defending unit stands: none is frozen (nor unseen on the first frame,
+    # where "until tick n" states were once read against tick -1; the town hall 11 test has a frozen one).
+    assert not any(v & FLAG_FROZEN for k, v in seen.items() if k.startswith("base "))
+    assert not any(row[6] & (FLAG_FROZEN | FLAG_HIDDEN) for row in frames[0].get("df", []))
     assert not any(v & FLAG_TANTRUM for k, v in seen.items() if k != "baby_dragon")
     assert "base trap_skeleton" in seen
 
@@ -471,6 +530,122 @@ def test_th10_attack_records_infernos_miners_bowlers_clones_and_bats(th10_replay
     single_tower, multi_tower = (b for b in buildings if b["name"] == "inferno_tower")
     assert single_tower["ramp_times"] and "max_targets" not in single_tower      # heats up; one target
     assert multi_tower["max_targets"] > 1 and multi_tower["range"] > single_tower["range"]
+
+
+def test_th11_attack_records_eagle_tornado_bolts_golems_invisibility_and_the_warden(th11_replay):
+    r = th11_replay
+    assert json.loads(json.dumps(r)) == r
+    assert unpack_replay(json.loads(json.dumps(pack_replay(r)))) == r     # packed for the page, and back
+    static, frames, types = r["static"], r["frames"], r["static"]["troop_types"]
+    buildings, info, tick = static["buildings"], static["troop_info"], static["tick"]
+    kind = {row[0]: types[row[1]] for f in frames for row in f["tr"]}
+    by_name = {}
+    for b in buildings:
+        by_name.setdefault(b["name"], []).append(b)
+    assert r["result"]["stars"] >= 1 and len(frames) > 200
+
+    # Hero banners: listed apart (negative ids), each with the hero posted there, in layout order.
+    assert static["banners"] == [
+        {"id": -1, "name": "hero_banner", "x": 34, "y": 25, "size": 2, "hero": "barbarian_king"},
+        {"id": -2, "name": "hero_banner", "x": 25, "y": 35, "size": 2, "hero": "archer_queen"},
+        {"id": -3, "name": "hero_banner", "x": 37, "y": 36, "size": 2, "hero": "grand_warden"}]
+    assert "hero_banner" not in by_name and static["hero_modes"] == {"grand_warden": "air"}
+    # The defending heroes start at their banners, and nothing is frozen or unseen on the first frame.
+    start = {types[d[1]]: (d[2], d[3], d[6]) for d in frames[0]["df"]}
+    assert start == {"barbarian_king": (35.0, 26.0, 0), "archer_queen": (26.0, 36.0, 0), "grand_warden": (38.0, 37.0, 0)}
+
+    # The eagle artillery: asleep until 200 housing space is down (a hero counts 25, a spell slot 5), then
+    # bursts of three shells, each a shot in flight of its own kind.
+    eagle = by_name["eagle_artillery"][0]
+    assert (eagle["activation"], eagle["burst"]) == (200, 3) and eagle["shock_radius"] > 0
+    woke = [k for k, f in enumerate(frames) if f.get("aw")]
+    assert len(woke) == 1 and frames[woke[0]]["aw"] == [eagle["id"]]
+    weight = lambda t: (25 if info.get(t, {}).get("hero") else info[t]["housing"]) if t in info else \
+        5 * static["spell_info"][t]["housing"]
+    down = lambda k: sum(weight(d["troop"]) for d in r["deploys"] if d["frame"] <= k)
+    assert down(woke[0] - 1) < 200 <= down(woke[0])
+    fired = [k for k, f in enumerate(frames) for row in f["fd"] if row[0] == eagle["id"]]
+    assert fired and min(fired) >= woke[0] and len(fired) >= 3
+    shells = {row[0] for f in frames for row in f.get("pj", []) if row[5] == "eagle_artillery"}
+    assert len(shells) >= 3
+
+    # The tornado trap: it turns for its duration, then it is spent.
+    tornado = next(t for t in static["traps"] if t["name"] == "tornado_trap")
+    assert tornado["duration"] > 0 and tornado["pull"] > 0
+    states = [(k, row[1]) for k, f in enumerate(frames) for row in f.get("tp", []) if row[0] == tornado["id"]]
+    assert [s for _, s in states] == [TRAP_TRIGGERED, TRAP_SPENT]
+    assert abs((states[1][0] - states[0][0]) * tick - tornado["duration"]) <= 2 * tick
+
+    # Electro dragon bolts: from its target on through buildings close to the one before, each hit that tick.
+    assert info["electro_dragon"]["chain"] == 5 and info["electro_dragon"]["strikes"] > 0
+    chains = [(k, row) for k, f in enumerate(frames) for row in f.get("ch", [])]
+    assert chains and any(len(row) >= 4 for _, row in chains)
+    for k, (tid, first, *rest) in chains:
+        assert kind[tid] == "electro_dragon"
+        assert [first] == [h[1] for h in frames[k]["ft"] if h[0] == tid]
+        ids = [first, *rest]
+        assert len(set(ids)) == len(ids) <= 5 and all(buildings[i]["category"] != "wall" for i in ids)
+        assert set(ids) <= {b for b, _ in frames[k]["b"]}, (k, ids)      # every one lost hit points
+    # No other troop's hits make bolts; both dragons fell (their bolts on the way down are not recorded).
+    assert {d[0] for f in frames for d in f.get("dd", []) if kind[d[0]] == "electro_dragon"} == \
+        {t for t, k in kind.items() if k == "electro_dragon"}
+
+    # Ice golems: the defenses they hit slow down ("bi", always within "bc"); one falls and freezes the
+    # defenses around it; the castle's golem falls and freezes the attackers around it.
+    assert info["ice_golem"]["slow"] > 0 and info["ice_golem"]["freeze_radius"] > 0
+    iced = [(k, i) for k, f in enumerate(frames) for i in f.get("bi", [])]
+    assert iced and all(i in frames[k]["bc"] for k, i in iced)
+    golem_hits = {h[1] for f in frames for h in f["ft"] if kind[h[0]] == "ice_golem"}
+    assert {i for _, i in iced} <= golem_hits
+    fell = [(k, d) for k, f in enumerate(frames) for d in f.get("dd", []) if kind[d[0]] == "ice_golem"]
+    assert fell and not fell[0][1][3] & DEATH_EJECTED
+    k, (_, gx, gy, _) = fell[0]
+    stunned = {row[0] for row in frames[k].get("bs", [])}
+    reach = info["ice_golem"]["freeze_radius"]
+    near = lambda b: math.hypot(max(b["x"] - gx, 0, gx - b["x"] - b["size"]), max(b["y"] - gy, 0, gy - b["y"] - b["size"])) <= reach
+    assert stunned and all(near(buildings[i]) for i in stunned)
+    castle = [(k, d) for k, f in enumerate(frames) for d in f.get("dk", []) if types[next(
+        row[1] for row in frames[k - 1]["df"] if row[0] == d[0])] == "ice_golem"]
+    assert castle
+    k = castle[0][0]
+    assert any(row[7] & FLAG_FROZEN for row in frames[k + 1]["tr"])
+    assert not any(row[7] & FLAG_FROZEN for row in frames[k - 1]["tr"])
+
+    # Sneaky goblins come in unseen; the invisibility spell hides what is in it.
+    goblins = [row for f in frames[:40] for row in f["tr"] if kind[row[0]] == "sneaky_goblin"]
+    assert goblins and goblins[0][7] & FLAG_HIDDEN and info["sneaky_goblin"]["cloak"] > 0
+    assert info["sneaky_goblin"]["super_of"] == "goblin" and info["super_wall_breaker"]["super_of"] == "wall_breaker"
+    spell = next(s for s in r["spells"] if s["name"] == "invisibility_spell")
+    assert spell["duration"] > 0
+    during = frames[spell["frame"] + 3]["tr"]
+    assert any(row[7] & FLAG_HIDDEN and math.hypot(row[2] - spell["x"], row[3] - spell["y"]) <= spell["radius"]
+               for row in during)
+    # The super wall breakers blow up.
+    assert {d[3] & DEATH_EXPLODED for f in frames for d in f.get("dd", []) if kind[d[0]] == "super_wall_breaker"} == {DEATH_EXPLODED}
+
+    # The Grand Warden: flying in air mode, his aura gives life gem hit points, his tome makes those
+    # in it immune for a while from the moment it is used.
+    assert info["grand_warden"]["support"] is True and info["grand_warden"]["aura"] > 0
+    warden = [row for f in frames for row in f["tr"] if kind[row[0]] == "grand_warden"]
+    assert warden and all(row[7] & FLAG_FLYING for row in warden)
+    assert any(row[7] & FLAG_SHIELDED for f in frames for row in f["tr"] if kind[row[0]] != "grand_warden")
+    used = next(a for a in r["abilities"] if a["hero"] == "grand_warden")["frame"]
+    immune = [k for k, f in enumerate(frames) if any(row[7] & FLAG_IMMUNE for row in f["tr"])]
+    assert immune and min(immune) == used
+    assert (max(immune) - used) * tick <= 3.2 + 1.0 + 2 * tick     # the tome lasts, then lingers a little
+
+
+def test_th11_super_archers_and_the_warden_on_foot(th11_archer_replay):
+    r = th11_archer_replay
+    static, frames, types = r["static"], r["frames"], r["static"]["troop_types"]
+    kind = {row[0]: types[row[1]] for f in frames for row in f["tr"]}
+    assert "hero_modes" not in static            # no hero in a mode of his own
+    info = static["troop_info"]
+    assert info["super_archer"]["pierce"] > info["super_archer"]["range"] and info["super_archer"]["super_of"] == "archer"
+    assert any(kind[h[0]] == "super_archer" for f in frames for h in f["ft"])
+    warden = [row for f in frames for row in f["tr"] if kind[row[0]] == "grand_warden"]
+    assert warden and not any(row[7] & FLAG_FLYING for row in warden)
+    assert not any(f.get("ch") or f.get("bi") for f in frames)
 
 
 def test_recorder_counts_every_shot_of_a_period_that_is_not_a_whole_number_of_ticks():
@@ -638,8 +813,8 @@ def test_editor_keeps_facing_and_troops_of_an_embedded_layout(tmp_path):
 
 
 @pytest.mark.parametrize("base", ["th6_spread", "th7_compartment", "th7_funnel", "th8_compartment", "th9_compartment",
-                                  "th9_funnel", *sorted(p.stem for p in (ROOT / "bases").glob("th10_*.json"))])
-def test_editor_script_embeds_the_town_hall_6_to_10_bases(base, tmp_path):
+                                  "th9_funnel", *sorted(p.stem for p in (ROOT / "bases").glob("th1[01]_*.json"))])
+def test_editor_script_embeds_the_town_hall_6_to_11_bases(base, tmp_path):
     path = ROOT / "bases" / f"{base}.json"
     out = _script_module("editor").main(["--layout", str(path), "--out", str(tmp_path / "e.html"), "--no-open"])
     data = _embedded(out.read_text(), "DATA")
@@ -762,6 +937,48 @@ def test_editor_offers_what_town_hall_10_adds():
     # The page has art for both (it does not fall back to a plain box).
     art = (web.WEB_DIR / "iso.js").read_text()
     assert re.search(r"^  inferno_tower\(b, ctx\) \{", art, re.M) and re.search(r"^  bob_hut\(b\) \{", art, re.M)
+
+
+def test_editor_offers_what_town_hall_11_adds():
+    data = web.editor_data()
+    caps = layouts.building_caps(11)
+    assert 11 in data["ths"] and data["caps"]["11"] == caps
+    assert caps["hero_banner"] == 3 and caps["eagle_artillery"] == caps["crafting_station"] == caps["tornado_trap"] == 1
+    assert all(data["caps"]["10"].get(n, 0) == 0 for n in ("eagle_artillery", "crafting_station", "tornado_trap"))
+    catalog = {b["name"]: b for b in data["catalog"]}
+    for name in ("eagle_artillery", "crafting_station", "tornado_trap", "hero_banner"):
+        assert catalog[name]["size"] == stats.building(name).size
+        assert catalog[name]["category"] == stats.building(name).category
+        assert data["levels"]["11"][name] == layouts.max_building_level(name, 11) >= 1
+    assert catalog["hero_banner"]["category"] == "banner" and catalog["tornado_trap"]["category"] == "trap"
+    # The Warden can stand in a hero hall at town hall 11.
+    assert "grand_warden" in data["options"]["guards"]["11"]
+    # The page has art for all four, and puts the banners with the other groups of the palette.
+    art = (web.WEB_DIR / "iso.js").read_text()
+    for name in ("eagle_artillery", "crafting_station", "tornado_trap", "hero_banner"):
+        assert re.search(rf"^  {name}\(b(, ctx)?\) \{{", art, re.M), name
+    page = (ROOT / "src" / "clashrl" / "editor.html").read_text()
+    assert re.search(r'^const CATEGORY_ORDER = \[.*"banner".*\];$', page, re.M)
+    assert "function bannerHeroes(" in page
+
+
+@pytest.mark.xfail(reason="the simulator does not refuse every banner overlap yet (a banner marks no tiles as "
+                          "taken), outside the pages; both validators do", strict=False)
+def test_simulator_refuses_every_banner_overlap():
+    """A hero banner on a building, on a trap or on another banner is refused
+    by both validators. The World refuses one that lands on a building placed
+    before it; these it builds (World._add_banner / _add_trap)."""
+    base = [Placement("town_hall", 20, 20, 11), Placement("cannon", 10, 10, 10)]
+    banner = lambda x, y: Placement("hero_banner", x, y, 1)
+    with pytest.raises(ValueError):
+        World([*base, banner(10, 10)], {})                                  # after the cannon: refused
+    for layout in ([banner(10, 10), *base],                                 # before the cannon
+                   [*base, banner(30, 30), banner(31, 31)],                 # two banners on each other
+                   [*base, banner(30, 30), Placement("bomb", 30, 30, 1)]):  # a trap on a banner
+        names = [{"name": p.name, "x": p.x, "y": p.y, "level": p.level} for p in layout]
+        assert any("overlaps" in m for m in layouts.validate_layout(names, None))
+        with pytest.raises(ValueError):
+            World(layout, {})
 
 
 def test_editor_options_survive_a_simulator_without_them(monkeypatch):
@@ -1174,6 +1391,86 @@ assert.ok(deaths.some((d) => d[3] & V.DEATH_VANISHED));
 """
 
 
+TH11_VIEWER_CHECK = r"""
+const fs = require("node:fs"), assert = require("node:assert");
+const V = require(process.argv[2]);
+const r = V.prepareReplay(JSON.parse(fs.readFileSync(process.argv[3] + "/th11.json", "utf8"))), F = r.frames.length, S = r.static;
+
+// Banners: drawn like buildings, with the hero who stands there.
+assert.strictEqual(r._banners.length, 3);
+assert.deepStrictEqual(r._bannerArt.map((b) => [b.id, b.category, b.size, b.hero]),
+  [[-1, "banner", 2, "barbarian_king"], [-2, "banner", 2, "archer_queen"], [-3, "banner", 2, "grand_warden"]]);
+assert.strictEqual(V.bannerHero(r, -3), "grand_warden");
+assert.strictEqual(V.bannerHero(r, -9), "");
+assert.deepStrictEqual(r._heroModes, { grand_warden: "air" });
+
+// The eagle artillery sleeps until the frame it wakes; every other building is always "awake".
+const eagle = S.buildings.find((b) => b.name === "eagle_artillery");
+assert.deepStrictEqual(r._eagles.map((b) => b.id), [eagle.id]);
+const woke = r._wakeAt.get(eagle.id);
+assert.ok(woke > 0 && r.frames[woke].aw.includes(eagle.id));
+assert.strictEqual(V.awakeAt(r, woke - 1, eagle.id), false);
+assert.strictEqual(V.awakeAt(r, woke, eagle.id), true);
+assert.strictEqual(V.awakeAt(r, 0, S.buildings.find((b) => b.name === "cannon").id), true);
+assert.strictEqual(r._eagleShock, eagle.shock_radius);
+// Its shells are shots in flight; each lands somewhere.
+assert.ok(r._projKinds.has("eagle_artillery"));
+assert.ok(r._impacts.some((hits) => hits && hits.some((h) => h.kind === "eagle_artillery")));
+
+// Electro dragon bolts, by frame.
+assert.strictEqual(r._hasChains, true);
+let bolts = 0;
+for (let f = 0; f < F; f++) for (const row of r.frames[f].ch || []) {
+  const e = r._chainAt[f].find((c) => c.id === row[0]);
+  assert.deepStrictEqual(e.ids, row.slice(1)); bolts++;
+}
+assert.ok(bolts > 0);
+
+// Ice golems: the attacker's freezes defenses like a freeze spell (an ice block while they are stunned),
+// the defender's freezes the attackers.
+const att = r._iceBursts.filter((e) => !e.defender), def = r._iceBursts.filter((e) => e.defender);
+assert.ok(att.length >= 1 && def.length >= 1, JSON.stringify(r._iceBursts));
+assert.ok(att.every((e) => e.radius === S.troop_info.ice_golem.freeze_radius && e.until > e.frame));
+assert.ok(def.every((e) => e.radius === S.troop_info.ice_golem.freeze_radius_defense));
+assert.ok(r._freezes.some((s) => s.golem));
+const held = S.buildings.filter((b) => V.frozenAt(r, att[0].frame + 2, b));
+assert.ok(held.length >= 1 && held.every((b) => b.category === "defense"));
+assert.ok(r.frames[def[0].frame + 1].tr.some((t) => V.troopFlag(t, V.FLAG_FROZEN)));
+
+// The Warden: his aura by troop type, his ability ready once he is down and used after.
+const wi = S.troop_types.indexOf("grand_warden");
+assert.strictEqual(r._auraTypes.get(wi), S.troop_info.grand_warden.aura);
+assert.strictEqual(r._auraTypes.size, 1);
+const down = r.deploys.find((d) => d.troop === "grand_warden").frame, used = r.abilities.find((a) => a.hero === "grand_warden").frame;
+assert.strictEqual(V.armyAt(r, down - 1).grand_warden.ability, null);
+assert.strictEqual(V.armyAt(r, down).grand_warden.ability, "ready");
+assert.strictEqual(V.armyAt(r, used).grand_warden.ability, "used");
+assert.ok(r.frames[used].tr.some((t) => V.troopFlag(t, V.FLAG_IMMUNE)));
+// Super troops are counted under their own names.
+const army = V.armyAt(r, F - 1);
+for (const k of ["sneaky_goblin", "super_wall_breaker", "electro_dragon", "ice_golem"]) assert.strictEqual(army[k].army, S.army[k], k);
+assert.strictEqual(V.FLAG_SHIELDED, 2048); assert.strictEqual(V.FLAG_IMMUNE, 4096);
+
+// A replay from before town hall 11 prepares with all of that empty.
+const old = V.prepareReplay(JSON.parse(fs.readFileSync(process.argv[3] + "/old.json", "utf8")));
+assert.deepStrictEqual([old._banners.length, old._bannerArt.length, old._eagles.length, old._iceBursts.length, old._hasChains,
+  old._auraTypes.size, old._wakeAt.size], [0, 0, 0, 0, false, 0, 0]);
+assert.deepStrictEqual(old._heroModes, {});
+assert.strictEqual(V.awakeAt(old, 0, 1), true);
+"""
+
+
+@pytest.mark.skipif(NODE is None, reason="node is not installed")
+def test_viewer_logic_reads_town_hall_11_eagle_bolts_golems_banners_and_the_warden(th11_replay, tmp_path):
+    (tmp_path / "th11.json").write_text(json.dumps(th11_replay))
+    (tmp_path / "old.json").write_text(json.dumps(OLD_FORMAT_REPLAY))
+    check = tmp_path / "check.cjs"
+    check.write_text(TH11_VIEWER_CHECK)
+    done = subprocess.run([NODE, str(check), str(web.WEB_DIR / "replay_logic.js"), str(tmp_path)],
+                          capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+
+
 @pytest.mark.skipif(NODE is None, reason="node is not installed")
 def test_viewer_logic_reads_town_hall_10_beams_burrows_clones_and_bats(th10_replay, tmp_path):
     (tmp_path / "th10.json").write_text(json.dumps(th10_replay))
@@ -1264,6 +1561,7 @@ def _agreement_cases() -> list[tuple[str, list[dict], int | None]]:
     cases += _town_hall_7_cases()
     cases += _town_hall_9_cases()
     cases += _town_hall_10_cases()
+    cases += _town_hall_11_cases()
     cases.append(("empty", [], None))
     cases.append(("only traps", [{"name": "bomb", "x": 3, "y": 3, "level": 1}, {"name": "air_bomb", "x": 4, "y": 3, "level": 1}], None))
     return cases
@@ -1422,6 +1720,59 @@ def _town_hall_10_cases() -> list[tuple[str, list[dict], int | None]]:
     return cases
 
 
+def _town_hall_11_cases() -> list[tuple[str, list[dict], int | None]]:
+    """What town hall 11 adds: the eagle artillery, the crafting station, the
+    tornado trap and hero banners (2x2, a cap of their own, no building), and a
+    hero hall with the Grand Warden in it. Only layouts the simulator judges
+    the way the validators do: see test_simulator_refuses_every_banner_overlap."""
+    cases = []
+    base = json.loads((ROOT / "bases" / "th11_turtle.json").read_text())
+    size = {d["name"]: stats.building(d["name"]).size for d in base}
+    size["hero_banner"] = stats.building("hero_banner").size
+    taken = {(d["x"] + i, d["y"] + j) for d in base for i in range(size[d["name"]]) for j in range(size[d["name"]])}
+    at = {name: next(i for i, d in enumerate(base) if d["name"] == name) for name in size if any(d["name"] == name for d in base)}
+    assert {"eagle_artillery", "crafting_station", "tornado_trap", "hero_hall"} <= set(at)
+    assert "hero_banner" not in at and base[at["hero_hall"]]["level"] == 5
+    patch = _free_patch(taken, 4)
+    cap = layouts.building_caps(11)["hero_banner"]
+    cannon = base[at["cannon"]]
+    # A free 2x2 right beside a building (touching its left side).
+    beside = next((d["x"] - 2, d["y"]) for d in base if size[d["name"]] >= 3 and d["x"] >= 2
+                  and all((d["x"] - 2 + i, d["y"] + j) not in taken for i in range(2) for j in range(2)))
+
+    def variant(name, change, th=None):
+        layout = [dict(d) for d in base]
+        change(layout)
+        cases.append((f"th11: {name}", layout, th))
+
+    def banners(n):        # n banners, side by side in the free patch
+        return lambda L: L.extend({"name": "hero_banner", "x": patch[0] + 2 * (k % 2), "y": patch[1] + 2 * (k // 2), "level": 1}
+                                  for k in range(n))
+
+    def add(name, level=1):
+        return lambda L: L.append({"name": name, "x": patch[0], "y": patch[1], "level": level})
+
+    variant("banners up to the cap", banners(cap))
+    variant("one hero_banner too many", banners(cap + 1))
+    variant("a banner beside a building", lambda L: L.append({"name": "hero_banner", "x": beside[0], "y": beside[1], "level": 1}))
+    variant("a banner on a cannon", lambda L: L.append({"name": "hero_banner", "x": cannon["x"], "y": cannon["y"], "level": 1}))
+    variant("a banner half off the map", lambda L: L.append({"name": "hero_banner", "x": 43, "y": patch[1], "level": 1}))
+    variant("a banner above its highest level", lambda L: L.append({"name": "hero_banner", "x": patch[0], "y": patch[1],
+                                                                    "level": stats.max_level("building", "hero_banner") + 1}))
+    variant("banners checked as town hall 10", banners(2), th=10)
+    for name in ("eagle_artillery", "crafting_station", "tornado_trap"):
+        variant(f"one {name} too many", add(name))
+    variant("eagle artillery above the town hall's level",
+            lambda L: L[at["eagle_artillery"]].update(level=stats.max_level("building", "eagle_artillery")))
+    hall = at["hero_hall"]
+    variant("hero hall with the Warden", lambda L: (L[hall].update(troops=["barbarian_king", "archer_queen", "grand_warden"]),
+                                                    banners(3)(L)))
+    variant("hero hall with four heroes", lambda L: L[hall].update(
+        troops=["barbarian_king", "archer_queen", "grand_warden", "minion_prince"]))
+    variant("hero hall with only the Warden, at level 1", lambda L: L[hall].update(level=1, troops=[["grand_warden", 1]]))
+    return cases
+
+
 AGREEMENT_CHECK = r"""
 const fs = require("node:fs");
 const L = require(process.argv[2]);
@@ -1514,6 +1865,21 @@ def test_editor_validation_agrees_with_validate_layout(tmp_path):
     assert th7("facing on a cannon") == ([], 0, 1) and th7("troops on a trap") == ([], 0, 1)
     assert set(th7("options and an overlap")[0]) == {"overlap"} and th7("options and an overlap")[1:] == (0, 0)
 
+    # Town hall 11: banners have a cap of their own and take room like a building; the eagle, the crafting
+    # station and the tornado trap are capped too; the Warden may defend.
+    def th11(name):
+        row = editor[f"th11: {name}"]
+        return row["kinds"], row["optionErrors"], row["optionWarnings"]
+    for name in ("banners up to the cap", "a banner beside a building", "hero hall with the Warden",
+                 "hero hall with only the Warden, at level 1"):
+        assert th11(name) == ([], 0, 0), name
+    for name in ("hero_banner", "eagle_artillery", "crafting_station", "tornado_trap"):
+        assert th11(f"one {name} too many") == (["cap"], 0, 0), name
+    assert th11("a banner on a cannon")[0] == ["overlap"] and th11("a banner half off the map")[0] == ["bounds"]
+    assert "level_sim" in th11("a banner above its highest level")[0]
+    assert {"cap", "th_mismatch"} <= set(th11("banners checked as town hall 10")[0])
+    assert th11("hero hall with four heroes")[1] == 1
+
     # Town hall 9: the caps, and the modes and hero slots the simulator checks.
     def th9(name):
         row = editor[f"th9: {name}"]
@@ -1603,9 +1969,10 @@ def test_replay_script_explains_what_is_wrong_instead_of_crashing(tmp_path, monk
 
 
 @pytest.mark.skipif(NODE is None, reason="node is not installed")
-def test_built_pages_are_valid_javascript(replay, th5_replay, th9_replay, th10_replay, tmp_path):
+def test_built_pages_are_valid_javascript(replay, th5_replay, th9_replay, th10_replay, th11_replay, tmp_path):
     pages = {
-        "viewer": write_viewer([replay, th5_replay, th9_replay, th10_replay, OLD_FORMAT_REPLAY], tmp_path / "v.html"),
+        "viewer": write_viewer([replay, th5_replay, th9_replay, th10_replay, th11_replay, OLD_FORMAT_REPLAY],
+                               tmp_path / "v.html"),
         "editor": web.build_editor(tmp_path / "e.html", OPTIONS_LAYOUT, "x.json"),
     }
     for name, page in pages.items():

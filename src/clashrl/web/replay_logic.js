@@ -13,6 +13,8 @@ const FLAG_FLYING = 1, FLAG_BOOSTED = 2, FLAG_SUMMONED = 4;
 const FLAG_HASTED = 8, FLAG_FROZEN = 16, FLAG_POISONED = 32, FLAG_HIDDEN = 64, FLAG_SLOWED = 128, FLAG_TANTRUM = 256;
 // Town hall 10: a miner underground, a clone spell's copy.
 const FLAG_UNDER = 512, FLAG_CLONE = 1024;
+// Town hall 11: life gem hit points from a Grand Warden's aura, his eternal tome.
+const FLAG_SHIELDED = 2048, FLAG_IMMUNE = 4096;
 // What a unit that was not dropped from the army comes out of, for replays
 // whose "summons" do not say ("by"); the troop table's own links come first.
 const SUMMONED_BY = { golemite: "golem", lava_pup: "lava_hound", skeleton: "witch", spell_skeleton: "skeleton_spell",
@@ -355,6 +357,48 @@ function prepareReplay(r) {
   r._burrows = burrows;
   r._burrowAt = bucket(burrows, (e) => e.frame, nF);
 
+  // ---- town hall 11: eagle artilleries waking, electro dragon bolts, ice
+  // golems freezing as they fall, hero banners and hero modes.
+  r._banners = Array.isArray(S.banners) ? S.banners : [];
+  // Each banner as a building-like record the page can draw ({hero}: who stands there).
+  r._bannerArt = r._banners.map((bn) => ({ id: bn.id, name: bn.name || "hero_banner", category: "banner", x: bn.x, y: bn.y,
+    size: bn.size || 2, hero: bn.hero || "" }));
+  r._heroModes = S.hero_modes || {};
+  r._eagles = B.filter((b) => b.activation > 0);
+  r._eagleShock = (r._eagles[0] || {}).shock_radius || 3;
+  // Troop type index -> the reach of its aura (the Grand Warden's).
+  r._auraTypes = new Map();
+  (S.troop_types || []).forEach((name, i) => { const info = r._info[name]; if (info && info.aura > 0) r._auraTypes.set(i, info.aura); });
+  r._wakeAt = new Map();
+  frames.forEach((f, i) => { for (const id of f.aw || []) if (!r._wakeAt.has(id)) r._wakeAt.set(id, i); });
+  // A replay without "aw": an eagle is awake from its first shot.
+  for (const b of B) if (b.activation > 0 && !r._wakeAt.has(b.id)) {
+    const i = frames.findIndex((f) => f.fd.some((row) => row[0] === b.id));
+    if (i >= 0) r._wakeAt.set(b.id, i);
+  }
+  const chains = [];
+  frames.forEach((f, i) => { for (const [id, ...ids] of f.ch || []) chains.push({ frame: i, id, ids }); });
+  r._hasChains = chains.length > 0;
+  r._chainAt = bucket(chains, (e) => e.frame, nF);
+  // Ice golems freezing what is around them as they fall (not when thrown out).
+  const bursts = [];
+  frames.forEach((f, i) => {
+    for (const d of deaths[i] || []) {
+      const info = r._info[d.kind] || {};
+      if (info.freeze > 0 && !(d.flags & DEATH_EJECTED))
+        bursts.push({ frame: i, x: d.x, y: d.y, radius: info.freeze_radius || 0, seconds: info.freeze, defender: false });
+    }
+    for (const d of r._defDeaths[i] || []) {
+      const info = r._info[d.kind] || {};
+      if (info.freeze_defense > 0)
+        bursts.push({ frame: i, x: d.x, y: d.y, radius: info.freeze_radius_defense || 0, seconds: info.freeze_defense, defender: true });
+    }
+  });
+  for (const e of bursts) e.until = e.frame + Math.round(e.seconds / tick);
+  r._iceBursts = bursts;
+  // A golem's freeze holds defenses the way a freeze spell does (it is not one of the base's).
+  for (const e of bursts) if (!e.defender) r._freezes.push({ frame: e.frame, until: e.until, x: e.x, y: e.y, radius: e.radius, golem: true });
+
   r._prep = true;
   return r;
 }
@@ -391,6 +435,19 @@ function frozenAt(r, f, b) {
     if (dx * dx + dy * dy <= s.radius * s.radius) return true;
   }
   return false;
+}
+
+// Is eagle artillery `id` awake at frame f? (Not an eagle: always.)
+function awakeAt(r, f, id) {
+  const b = r._byId[id];
+  if (!b || !(b.activation > 0)) return true;
+  const at = r._wakeAt.get(id);
+  return at !== undefined && at <= f;
+}
+// The hero who stands at a banner (by its id), or "".
+function bannerHero(r, id) {
+  const b = r._banners.find((x) => x.id === id);
+  return (b && b.hero) || "";
 }
 
 // The row of troop `id` in frame f (null if it is not on the field). Rows are
@@ -511,8 +568,8 @@ function defendersAt(r, f) {
 if (typeof module !== "undefined" && module.exports) {
   module.exports = { prepareReplay, unpackReplay, typeName, troopInfo, isFlying, isBoosted, isSummoned, isSpell, hpAt,
     trapStateAt, trapPosAt, stunnedAt, hiddenAt, lastingAt, trapEventAt, armyAt, defendersAt, shotProgress, shotOrigin,
-    troopFlag, defenderFlag, summonerOf, jumpedAt, frozenAt, sinceHit, rowAt, beamsAt,
-    TRAP_ARMED, TRAP_TRIGGERED, TRAP_SPENT, DEATH_EJECTED, DEATH_EXPLODED, DEATH_VANISHED, FLAG_FLYING, FLAG_BOOSTED,
+    troopFlag, defenderFlag, summonerOf, jumpedAt, frozenAt, sinceHit, rowAt, beamsAt, awakeAt, bannerHero,
+    FLAG_SHIELDED, FLAG_IMMUNE, TRAP_ARMED, TRAP_TRIGGERED, TRAP_SPENT, DEATH_EJECTED, DEATH_EXPLODED, DEATH_VANISHED, FLAG_FLYING, FLAG_BOOSTED,
     FLAG_SUMMONED, FLAG_HASTED, FLAG_FROZEN, FLAG_POISONED, FLAG_HIDDEN, FLAG_SLOWED, FLAG_TANTRUM, FLAG_UNDER, FLAG_CLONE,
     HEAL_MOVING, HEAL_ON, HEAL_PULSE, HIT_DEFENDER, HIT_TROOP };
 }
