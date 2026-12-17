@@ -1,13 +1,15 @@
 """One command from a screenshot of a base to an attack on it.
 
     uv run python scripts/attack.py base.jpg
+    uv run python scripts/attack.py base.jpg --th 4                  # the town hall was misread
     uv run python scripts/attack.py --layout bases/th4_turtle.json   # skip the parsing
 
 What it does:
   1. reads the screenshot into a layout (the map grid is found automatically),
      says what it found and what looks wrong, and drops or caps what the
      simulator cannot load
-  2. picks the full army for the town hall it sees
+  2. picks the full army for the town hall it sees (the town hall's level
+     decides the army: if the parser read it wrong, say so with --th)
   3. searches for a 3-star attack in the simulator. The defender's traps are
      invisible in a real screenshot, so by default the search runs on random
      plausible trap placements, never on traps written in the layout
