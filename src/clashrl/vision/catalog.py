@@ -33,10 +33,6 @@ EXTRA_BUILDINGS: dict[str, tuple[int, int, str]] = {
     "air_bomb": (1, 12, "trap"),
     "giant_bomb": (2, 11, "trap"),
     "seeking_air_mine": (1, 7, "trap"),
-    # the red banner with a crown on a small plinth seen from Town Hall 7 on
-    # (where a hero stands since the hero hall; two once a second hero is
-    # unlocked); 2x2 as its plinth sits in the screenshots
-    "hero_banner": (2, 1, "other"),
     # red-roofed cottage with a crown sign (the dark barracks' house without
     # its skulls and water wheel), seen in a Town Hall 6 picture where no
     # dark barracks can stand yet; the tables put the helper hut at TH9+,
@@ -44,9 +40,12 @@ EXTRA_BUILDINGS: dict[str, tuple[int, int, str]] = {
     "helper_hut": (3, 1, "other"),
 }
 
-# Footprints the screenshots contradict: the hero hall stands on a 3x3 patch
-# between a 3x3 laboratory and an army camp in the Town Hall 7 pictures (the
-# simulator's buildings.toml says 4).
+# Sprite footprints the screenshots contradict: the hero hall's sprite stands
+# on a 3x3 patch in the Town Hall 7-10 pictures, in three of the six Town Hall
+# 7 labels with labelled buildings on every side of that patch so that no 4x4
+# fits there. The simulator (and the wiki) say 4x4. The parser matches and
+# labels the sprite at 3x3, and hands the simulator a 4x4 footprint
+# (`rules.to_simulator_footprints`).
 SIZE_OVERRIDES: dict[str, int] = {"hero_hall": 3}
 
 
@@ -92,14 +91,15 @@ class Catalog:
                    tuple(int(m) for m in d["max_levels"]), tuple(d["categories"]))
 
 
-def building_catalog() -> Catalog:
+def building_catalog(simulator_sizes: bool = False) -> Catalog:
     """Every building type known to the simulator, in file order, followed by
-    the EXTRA_BUILDINGS the simulator does not define yet."""
+    the EXTRA_BUILDINGS the simulator does not define yet. Footprints are the
+    sprites' (SIZE_OVERRIDES), or with `simulator_sizes` the simulator's."""
     names, sizes, levels, cats = [], [], [], []
     for name in _all_building_names():
         st = stats.building(name, 1)
         names.append(name)
-        sizes.append(SIZE_OVERRIDES.get(name, int(st.size)))
+        sizes.append(int(st.size) if simulator_sizes else SIZE_OVERRIDES.get(name, int(st.size)))
         levels.append(int(stats.max_level("building", name)))
         cats.append(st.category)
     for name, (size, top, cat) in EXTRA_BUILDINGS.items():

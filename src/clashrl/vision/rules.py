@@ -68,16 +68,57 @@ TH_SPREAD = 0.2          # town hall levels whose sprite matches within this of 
 TH_SEEN = 0.4            # ... when the best one matches at least this well (else every level does)
 
 
-# Caps for the vision catalog's own buildings (the simulator's tables do not
-# list them): the hero banner marks where a hero stands, from Town Hall 7 (one
-# hero) and two once a second hero is unlocked.
-EXTRA_CAPS = {"hero_banner": lambda th: 0 if th < 7 else (1 if th < 9 else 2)}
+# Caps for the vision catalog's own buildings, for names the simulator's
+# tables do not list (none at the moment: the hero banner is the simulator's now).
+EXTRA_CAPS: dict = {}
 
 
 def simulated(layout: list[Placement]) -> list[Placement]:
     """The placements the simulator can load (drops the vision catalog's own types)."""
     known = set(_simulator_names())
     return [p for p in layout if p.name in known]
+
+
+def to_simulator_footprints(layout: list[Placement]) -> tuple[list[Placement], list[str]]:
+    """The layout with every building whose sprite footprint differs from the
+    simulator's (the hero hall: 3x3 in the pictures, 4x4 in the simulator)
+    re-anchored to the simulator's size: of the anchors whose footprint
+    covers the sprite's, the one that overlaps the fewest other buildings
+    (ties: the one nearest the map's centre). Notes say where none fits."""
+    from .catalog import building_catalog
+    sprite, sim = building_catalog(), building_catalog(simulator_sizes=True)
+    odd = {n for n in sim.names if n in sprite and sim.size(n) != sprite.size(n)}
+    if not any(p.name in odd for p in layout):
+        return list(layout), []
+    occ = np.zeros((N, N), dtype=int)
+    for p in layout:
+        if p.name not in odd and p.name in sim:
+            s = sim.size(p.name)
+            occ[max(p.x, 0):p.x + s, max(p.y, 0):p.y + s] += 1
+    out, notes = [], []
+    for p in layout:
+        if p.name not in odd:
+            out.append(p)
+            continue
+        small, big = sprite.size(p.name), sim.size(p.name)
+        options = []
+        for ax in range(p.x - (big - small), p.x + 1):
+            for ay in range(p.y - (big - small), p.y + 1):
+                if 0 <= ax and 0 <= ay and ax + big <= N and ay + big <= N:
+                    clash = int(occ[ax:ax + big, ay:ay + big].sum())
+                    centre = abs(ax + big / 2 - N / 2) + abs(ay + big / 2 - N / 2)
+                    options.append((clash, centre, ax, ay))
+        if not options:
+            out.append(p)
+            continue
+        clash, _, ax, ay = min(options)
+        q = Placement(p.name, ax, ay, p.level, facing=p.facing, troops=p.troops, mode=p.mode)
+        occ[ax:ax + big, ay:ay + big] += 1
+        out.append(q)
+        if clash:
+            notes.append(f"{p.name} at ({p.x}, {p.y}): its sprite stands on {small}x{small} tiles; no "
+                         f"{big}x{big} footprint around it is free of other buildings")
+    return out, notes
 
 
 def _simulator_names() -> list[str]:
@@ -420,5 +461,6 @@ def judge_levels(dec: Decoded, maps: MatchMaps, sizes: dict[str, int], margin: f
 
 def check_layout(layout: list[Placement], th: int | None = None) -> list[str]:
     """`clashrl.layouts.validate_layout`'s problems for the part of a parsed
-    layout the simulator knows (see `simulated`)."""
-    return layouts.validate_layout(simulated(layout), th)
+    layout (sprite footprints, as decoded) the simulator knows (see
+    `simulated`), at the simulator's footprints (`to_simulator_footprints`)."""
+    return layouts.validate_layout(simulated(to_simulator_footprints(layout)[0]), th)
