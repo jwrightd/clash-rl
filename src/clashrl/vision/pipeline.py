@@ -143,6 +143,30 @@ def corner_error_tiles(corners, true_corners) -> float:
     return float(np.abs(b.pixel_to_tile(a.tile_to_pixel(pts)) - pts).max())
 
 
+def grid_checkpoint_errors(path: str | Path, image_dirs=()) -> list[dict]:
+    """The grid detector against hand-measured points (`data/labels/
+    grid_checkpoints.json`: pixel positions, read by eye from the raw
+    screenshots, of spots whose tile coordinates are known). One row per
+    point: the image, what it is, its kind ("corner" or "border"), the error
+    in tiles (largest over the known coordinates) and the tolerance."""
+    from .labels import find_image
+    spec = json.loads(Path(path).read_text())
+    tolerance = spec.get("tolerance_tiles", {})
+    rows = []
+    for name, points in sorted(spec["images"].items()):
+        file = find_image(name, Path(path).parent, image_dirs)
+        if file is None:
+            continue
+        geometry = MapGeometry(detect_grid(Image.open(file).convert("RGB")).corners)
+        for point in points:
+            found = geometry.pixel_to_tile(np.array([point["pixel"]], dtype=np.float64))[0]
+            errors = [abs(float(f) - t) for f, t in zip(found, point["tile"]) if t is not None]
+            kind = "corner" if None not in point["tile"] else "border"
+            rows.append({"image": name, "what": point["what"], "kind": kind, "error": max(errors),
+                         "tolerance": float(tolerance.get(kind, 0.25)), "found": [float(v) for v in found]})
+    return rows
+
+
 def layout_to_json(layout: list[Placement]) -> list[dict]:
     return [{"name": p.name, "x": int(p.x), "y": int(p.y), "level": int(p.level)} for p in layout]
 

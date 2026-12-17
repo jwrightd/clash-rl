@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import sys
 import time
+from pathlib import Path
 
 import torch
 
@@ -32,7 +33,7 @@ from clashrl.vision.grid import detect_grid
 from clashrl.vision.labels import load_labels
 from clashrl.vision.metrics import LayoutScore, score_layout
 from clashrl.vision.model import Detector, DetectorConfig, train
-from clashrl.vision.pipeline import corner_error_tiles
+from clashrl.vision.pipeline import corner_error_tiles, grid_checkpoint_errors
 from clashrl.vision.rules import LEVEL_MARGIN, check_layout, level_scores, parse_with_rules
 
 
@@ -77,7 +78,6 @@ def leave_one_out(labels, library: ExemplarLibrary, labels_dir: str, images: str
     """Leave-one-out over the labelled screenshots: per picture and overall."""
     import concurrent.futures
     import tempfile
-    from pathlib import Path
 
     Path("models").mkdir(exist_ok=True)
     with tempfile.NamedTemporaryFile(dir="models", suffix=".loo.pt", delete=False) as handle:
@@ -196,6 +196,19 @@ def main(argv=None) -> int:
             print("leave-one-out (each picture parsed without its own exemplars; grid found automatically, "
                   "town hall level read from the picture; '!' = level read wrong):")
             print(leave_one_out(labels, library, args.labels, args.images, args.jobs, args.verbose).summary())
+        checkpoints = Path(args.labels) / "grid_checkpoints.json"
+        if args.leave_one_out and checkpoints.is_file():
+            rows = grid_checkpoint_errors(checkpoints, [args.images])
+            if rows:
+                print(f"grid detector against {len(rows)} hand-measured points in "
+                      f"{len({r['image'] for r in rows})} pictures ({checkpoints}):")
+                for r in rows:
+                    print(f"  {r['image']:22s} {r['what']:38s} error {r['error']:.2f} tiles"
+                          + ("" if r["error"] <= r["tolerance"] else f"   OVER {r['tolerance']}"))
+                for kind in ("corner", "border"):
+                    errs = [r["error"] for r in rows if r["kind"] == kind]
+                    if errs:
+                        print(f"  {kind} points: mean {sum(errs) / len(errs):.2f}, worst {max(errs):.2f} tiles")
         if args.exemplars:
             library.save(args.exemplars)
             print(f"exemplar library written to {args.exemplars} (contains game art: do not commit)")
