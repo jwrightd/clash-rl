@@ -900,6 +900,18 @@ Rules followed:
   space, 11 spell space, 3 hero slots, 3 hero banners, clan castle 40 + 1
   siege machine).
 
+Level of units summoned outside the army (checked 2026-12-17, no change):
+the puppets' barbarians and archers are "of the level the attacker has
+researched" (wiki `Barbarian_Puppet` 623371, `Archer_Puppet` 621670), the
+henchmen and the witch's skeletons have a level of their own in the data, and
+yetimites take their yeti's level. The World reads the attacker's research from
+`troop_levels` and, for a troop it is not given, assumes the best the
+attacker's town hall allows; the env passes a level for every deployable
+troop: the same best level by default (equal for every troop at town halls
+1-12), or `troop_level` when that is set, which stands for an attacker who
+researched everything to that level. The two follow the same rule; they differ
+only in what they are told, so neither was changed and no digest moved.
+
 Simplified or assumed (UNVERIFIED unless a source is named):
 
 - The Giga Tesla's blast delay (1 s, the bomb tower's) and its first-shot
