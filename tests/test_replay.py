@@ -521,8 +521,9 @@ def test_editor_keeps_facing_and_troops_of_an_embedded_layout(tmp_path):
             editor.main(["--layout", str(src), "--out", str(tmp_path / "bad.html"), "--no-open"])
 
 
-@pytest.mark.parametrize("base", ["th6_spread", "th7_compartment", "th7_funnel"])
-def test_editor_script_embeds_the_town_hall_6_and_7_bases(base, tmp_path):
+@pytest.mark.parametrize("base", ["th6_spread", "th7_compartment", "th7_funnel", "th8_compartment", "th9_compartment",
+                                  "th9_funnel"])
+def test_editor_script_embeds_the_town_hall_6_to_9_bases(base, tmp_path):
     path = ROOT / "bases" / f"{base}.json"
     out = _script_module("editor").main(["--layout", str(path), "--out", str(tmp_path / "e.html"), "--no-open"])
     data = _embedded(out.read_text(), "DATA")
@@ -592,6 +593,38 @@ def test_editor_offers_what_town_hall_6_and_7_add():
     for th in data["caps"]:
         assert opts["guards"][th] == [n for n in stats.hero_names() if stats.hero_defends(n, int(th))]
     assert opts["guards"]["7"] == ["barbarian_king"] and opts["guards"]["5"] == []
+
+
+def test_editor_offers_what_town_hall_8_and_9_add():
+    data = web.editor_data()
+    assert {8, 9} <= set(data["ths"])
+    for th in (8, 9):
+        assert data["caps"][str(th)] == layouts.building_caps(th)
+    assert data["caps"]["9"]["x_bow"] >= 1 and data["caps"]["8"].get("x_bow", 0) == 0
+    sizes = {b["name"]: b["size"] for b in data["catalog"]}
+    for name in ("x_bow", "bomb_tower", "helper_hut", "dark_spell_factory", "skeleton_trap"):
+        assert sizes[name] == stats.building(name).size
+    assert data["levels"]["9"]["hero_hall"] == 3
+    opts = data["options"]
+    xbow = stats.building("x_bow")
+    assert opts["modes"]["x_bow"] == {
+        "modes": list(xbow.modes), "default": xbow.mode,
+        "ranges": {m: stats.building("x_bow", 1, m).range for m in xbow.modes},
+        "air": {m: stats.building("x_bow", 1, m).hits_air for m in xbow.modes}}
+    assert opts["modes"]["skeleton_trap"]["modes"] == ["ground", "air"]
+    assert set(opts["modes"]) == {"x_bow", "skeleton_trap"}
+    assert opts["slots"] == {"hero_hall": [stats.building("hero_hall", lv).slots
+                                           for lv in range(1, stats.max_level("building", "hero_hall") + 1)]}
+    assert opts["slots"]["hero_hall"][2] == 2
+    # The heroes that may defend a town hall 9 base (the hall picks up to its slots of them).
+    assert opts["guards"]["9"] == [n for n in stats.hero_names() if stats.hero_defends(n, 9)]
+    assert {"archer_queen", "minion_prince"} <= set(opts["guards"]["9"])
+    # The page names the heroes an empty hero hall gets: as many of those as the hall has slots at the town hall.
+    for th in data["ths"]:
+        top = data["levels"][str(th)].get("hero_hall", 0)
+        if top and hasattr(stats, "default_guards"):
+            assert opts["guards"][str(th)][:max(1, opts["slots"]["hero_hall"][top - 1])] == stats.default_guards(th), th
+    assert opts["units"]["minion_prince"]["hero"] and opts["units"]["archer_queen"]["hero"]
 
 
 def test_editor_options_survive_a_simulator_without_them(monkeypatch):
@@ -1031,6 +1064,7 @@ def _agreement_cases() -> list[tuple[str, list[dict], int | None]]:
     variant("checked as its own level", lambda L: None, th=5)
     variant("town hall 3 building, checked as 5", lambda L: L[L.index(hall)].update(level=3), th=5)
     cases += _town_hall_7_cases()
+    cases += _town_hall_9_cases()
     cases.append(("empty", [], None))
     cases.append(("only traps", [{"name": "bomb", "x": 3, "y": 3, "level": 1}, {"name": "air_bomb", "x": 4, "y": 3, "level": 1}], None))
     return cases
@@ -1110,6 +1144,51 @@ def _town_hall_7_cases() -> list[tuple[str, list[dict], int | None]]:
     return cases
 
 
+def _town_hall_9_cases() -> list[tuple[str, list[dict], int | None]]:
+    """What town halls 8 and 9 add: their caps, and the X-Bow's and the
+    skeleton trap's modes and the level 3 hero hall's two slots, which the
+    simulator checks when it builds the base."""
+    cases = []
+    base = json.loads((ROOT / "bases" / "th9_compartment.json").read_text())
+    eighth = json.loads((ROOT / "bases" / "th8_compartment.json").read_text())
+    size = {d["name"]: stats.building(d["name"]).size for d in base + eighth}
+    taken = {(d["x"] + i, d["y"] + j) for d in base for i in range(size[d["name"]]) for j in range(size[d["name"]])}
+    at = {name: next(i for i, d in enumerate(base) if d["name"] == name) for name in size if any(d["name"] == name for d in base)}
+    assert {"x_bow", "bomb_tower", "skeleton_trap", "helper_hut", "hero_hall", "dark_spell_factory"} <= set(at)
+    assert base[at["hero_hall"]]["level"] == 3
+    patch = _free_patch(taken, 4)
+    xbow, trap, hall = at["x_bow"], at["skeleton_trap"], at["hero_hall"]
+
+    def variant(name, change, th=None, source=base):
+        layout = [dict(d) for d in source]
+        change(layout)
+        cases.append((f"th9: {name}", layout, th))
+
+    def add(name, level=1, **extra):
+        return lambda L: L.append({"name": name, "x": patch[0], "y": patch[1], "level": level, **extra})
+
+    for name in ("x_bow", "bomb_tower", "helper_hut", "skeleton_trap"):
+        variant(f"one {name} too many", add(name))
+    variant("checked as town hall 8", lambda L: None, th=8)
+    variant("a town hall 8 base with an X-Bow", lambda L: L.append({"name": "x_bow", "x": patch[0], "y": patch[1], "level": 1,
+                                                                    "mode": "ground_and_air"}), source=eighth)
+    variant("X-Bow set to ground and air", lambda L: L[xbow].update(mode="ground_and_air"))
+    variant("X-Bow set to ground", lambda L: L[xbow].update(mode="ground"))
+    variant("X-Bow without a mode", lambda L: L[xbow].pop("mode", None))
+    variant("X-Bow set to air", lambda L: L[xbow].update(mode="air"))
+    variant("mode on a cannon", lambda L: L[at["cannon"]].update(mode="ground"))
+    variant("mode on a bomb", lambda L: L[at["bomb"]].update(mode="air"))
+    variant("skeleton trap set to air", lambda L: L[trap].update(mode="air"))
+    variant("skeleton trap without a mode", lambda L: L[trap].pop("mode", None))
+    variant("skeleton trap set to flying", lambda L: L[trap].update(mode="flying"))
+    variant("hero hall with the queen and the prince", lambda L: L[hall].update(troops=["archer_queen", ["minion_prince", 2]]))
+    variant("hero hall with three heroes", lambda L: L[hall].update(troops=["barbarian_king", "archer_queen", "minion_prince"]))
+    variant("level 2 hero hall with two heroes", lambda L: L[hall].update(level=2, troops=["barbarian_king", "archer_queen"]))
+    variant("hero hall with a witch", lambda L: L[hall].update(troops=["witch"]))
+    variant("castle with a golem", lambda L: L[at["clan_castle"]].update(troops=["golem"]))
+    return cases
+
+
 AGREEMENT_CHECK = r"""
 const fs = require("node:fs");
 const L = require(process.argv[2]);
@@ -1161,8 +1240,8 @@ def test_editor_validation_agrees_with_validate_layout(tmp_path):
         # What the simulator itself accepts: a World can be built exactly when nothing overlaps or leaves
         # the map and the editor has no error about a facing or troops.
         if not {"unknown"} & set(expected) and layout:
-            placements = [Placement(d["name"], d["x"], d["y"], max(1, d["level"]), d.get("facing"), d.get("troops"))
-                          for d in layout]
+            placements = [Placement(d["name"], d["x"], d["y"], max(1, d["level"]), d.get("facing"), d.get("troops"),
+                                    d.get("mode")) for d in layout]
             if {"overlap", "bounds"} & set(expected) or editor[name]["optionErrors"]:
                 with pytest.raises(ValueError):
                     World(placements, {})
@@ -1201,6 +1280,24 @@ def test_editor_validation_agrees_with_validate_layout(tmp_path):
         assert th7(name) == ([], 1, 0), name
     assert th7("facing on a cannon") == ([], 0, 1) and th7("troops on a trap") == ([], 0, 1)
     assert set(th7("options and an overlap")[0]) == {"overlap"} and th7("options and an overlap")[1:] == (0, 0)
+
+    # Town hall 9: the caps, and the modes and hero slots the simulator checks.
+    def th9(name):
+        row = editor[f"th9: {name}"]
+        return row["kinds"], row["optionErrors"], row["optionWarnings"]
+    for name in ("x_bow", "bomb_tower", "helper_hut", "skeleton_trap"):
+        assert th9(f"one {name} too many") == (["cap"], 0, 0), name
+    assert th9("a town hall 8 base with an X-Bow") == (["cap"], 0, 0)
+    assert "cap" in th9("checked as town hall 8")[0]
+    for name in ("X-Bow set to ground and air", "X-Bow set to ground", "X-Bow without a mode", "skeleton trap set to air",
+                 "skeleton trap without a mode", "hero hall with the queen and the prince", "castle with a golem"):
+        assert th9(name) == ([], 0, 0), name
+    for name in ("X-Bow set to air", "mode on a cannon", "mode on a bomb", "skeleton trap set to flying",
+                 "hero hall with three heroes", "level 2 hero hall with two heroes", "hero hall with a witch"):
+        assert th9(name) == ([], 1, 0), name
+    # The modes the shipped bases set are written back out and reach the simulator.
+    xbows = [d.get("mode") for d in editor["th9: X-Bow set to ground and air"]["written"] if d["name"] == "x_bow"]
+    assert "ground_and_air" in xbows
 
 
 # ---------------------------------------------------------------- scripts/replay.py
@@ -1269,3 +1366,6 @@ def test_built_pages_are_valid_javascript(replay, th5_replay, th9_replay, tmp_pa
         js.write_text(_page_scripts(page.read_text()))
         done = subprocess.run([NODE, "--check", str(js)], capture_output=True, text=True)
         assert done.returncode == 0, f"{name}: {done.stderr}"
+        # A second top-level function of the same name silently replaces the first.
+        names = re.findall(r"^function (\w+)\(", js.read_text(), re.M)
+        assert not {n for n in names if names.count(n) > 1}, name

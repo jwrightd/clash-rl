@@ -226,7 +226,7 @@ kbd { font: 11px ui-monospace, monospace; background: var(--panel-2); border: 1p
       <kbd>Esc</kbd> select · <kbd>T</kbd> screenshot/art · <kbd>0</kbd> fit view · <kbd>B</kbd> building list ·
       <kbd>D</kbd> this panel.
       Traps may touch buildings but not share a tile with anything (a giant bomb takes 2×2 tiles, the others one).
-      Select an air sweeper to set where it points, a clan castle or hero hall to set who defends it.
+      Select an air sweeper to set where it points, a clan castle or hero hall to set who defends it, an X-Bow or a skeleton trap to set its mode.
       Work is saved in this browser automatically.
     </p>
   </aside>
@@ -445,7 +445,7 @@ function setFacing(i, facing) {
   commit();
 }
 // A building's or trap's mode: null = the simulator's default (no "mode" key written).
-function setMode(i, mode) {
+function setPlacementMode(i, mode) {
   const it = ed.items[i]; if (!it || !MODES[it.name]) return;
   if (mode === null) delete it.mode; else it.mode = mode;
   commit();
@@ -466,6 +466,13 @@ function applyTroopsText() {
   else it.troops = got.troops;
   commit();
 }
+// The heroes that defend a hero hall left empty at town hall `th`: the ones
+// that may, as many as the hall has slots at its highest level there
+// (stats.default_guards).
+function usualGuards(th) {
+  const may = OPTIONS.guards[th] || [], slots = SLOTS.hero_hall, top = LEVELS && LEVELS[th] ? LEVELS[th].hero_hall : 0;
+  return slots && slots.length && top > 0 ? may.slice(0, Math.max(1, slots[clamp(top, 1, slots.length) - 1])) : may;
+}
 // What the line under the troops field says for `text` on item `it`.
 function troopsNote(it, text) {
   const got = parseTroops(text), heroes = HOLDERS[it.name] === "heroes";
@@ -475,7 +482,7 @@ function troopsNote(it, text) {
   if (problem) return { bad: true, text: problem.msg.replace(/^[^:]*: /, "") };
   if (heroes) {
     if (got.troops === null) {
-      const usual = check.th !== null && OPTIONS.guards ? OPTIONS.guards[check.th] || [] : null;
+      const usual = check.th !== null && OPTIONS.guards ? usualGuards(check.th) : null;
       return { text: "empty = the usual heroes of the town hall" +
         (usual ? ` (TH${check.th}: ${usual.length ? usual.map(NICE).join(", ") : "none"})` : "") + " · none = no heroes defend" };
     }
@@ -1317,7 +1324,7 @@ $("t-grid").onchange = (e) => { ed.grid = e.target.checked; save(); requestDraw(
 $("t-levels").onchange = (e) => { ed.levels = e.target.checked; save(); requestDraw(); };
 $("sel-level").onchange = (e) => setLevel(ed.sel, +e.target.value);
 $("sel-facing").onchange = (e) => setFacing(ed.sel, e.target.value === "auto" ? null : +e.target.value);
-$("sel-mode").onchange = (e) => setMode(ed.sel, e.target.value === "default" ? null : e.target.value);
+$("sel-mode").onchange = (e) => setPlacementMode(ed.sel, e.target.value === "default" ? null : e.target.value);
 $("sel-troops").onfocus = () => { troopsTarget = ed.items[ed.sel] || null; };
 $("sel-troops").oninput = () => { if (troopsTarget) showTroopsNote(troopsTarget); };
 $("sel-troops").onchange = applyTroopsText;
