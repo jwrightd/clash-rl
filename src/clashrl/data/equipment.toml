@@ -95,3 +95,41 @@ levels = [
   { duration = 5.4, shot_damage = 1020, hp = 300, blacksmith = 1 },
   { duration = 6, shot_damage = 1120, hp = 340, blacksmith = 1 },
 ]
+
+# henchmen_puppet: the ability summons `summoned` henchmen of `summon_level`
+#   (the puppet's own level decides theirs) and makes the prince invisible for
+#   `invisible_hero` seconds.
+# dark_orb: the ability sends an orb straight ahead of the prince (toward his
+#   target); everything of the base it passes within `orb_radius` tiles of
+#   (buildings and the base's units) takes `orb_damage` once and is slowed by
+#   `slow` percent (speed and time between hits) for `slow_duration` seconds.
+[henchmen_puppet]
+hero = "minion_prince"
+summons = "henchman"
+invisible_hero = 1.0
+levels = [
+  { summoned = 2, summon_level = 1, dps = 33, hp = 500, recovery = 176 },
+  { summoned = 2, summon_level = 1, dps = 38, hp = 500, recovery = 193, blacksmith = 1 },
+  { summoned = 2, summon_level = 2, dps = 46, hp = 500, recovery = 209, blacksmith = 1 },
+  { summoned = 2, summon_level = 2, dps = 51, hp = 500, recovery = 226, blacksmith = 1 },
+  { summoned = 2, summon_level = 2, dps = 56, hp = 500, recovery = 242, blacksmith = 1 },
+  { summoned = 2, summon_level = 3, dps = 64, hp = 500, recovery = 259, blacksmith = 1 },
+  { summoned = 2, summon_level = 3, dps = 71, hp = 500, recovery = 275, blacksmith = 1 },
+  { summoned = 2, summon_level = 3, dps = 78, hp = 500, recovery = 292, blacksmith = 1 },
+  { summoned = 2, summon_level = 4, dps = 92, hp = 500, recovery = 308, blacksmith = 1 },
+]
+
+[dark_orb]
+hero = "minion_prince"
+orb_radius = 5.0
+levels = [
+  { orb_damage = 45, slow = 20, slow_duration = 8, dps = 10, hp = 588 },
+  { orb_damage = 45, slow = 20, slow_duration = 8, dps = 13, hp = 603, blacksmith = 1 },
+  { orb_damage = 55, slow = 25, slow_duration = 9, dps = 18, hp = 617, blacksmith = 1 },
+  { orb_damage = 55, slow = 25, slow_duration = 9, dps = 21, hp = 631, blacksmith = 1 },
+  { orb_damage = 55, slow = 25, slow_duration = 9, dps = 24, hp = 647, blacksmith = 1 },
+  { orb_damage = 65, slow = 30, slow_duration = 10, dps = 29, hp = 661, blacksmith = 1 },
+  { orb_damage = 65, slow = 30, slow_duration = 10, dps = 32, hp = 675, blacksmith = 1 },
+  { orb_damage = 65, slow = 30, slow_duration = 10, dps = 35, hp = 600, blacksmith = 1 },
+  { orb_damage = 75, slow = 35, slow_duration = 11, dps = 40, hp = 719, blacksmith = 1 },
+]

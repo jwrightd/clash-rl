@@ -25,9 +25,9 @@ class FunnelAgent:
     are dropped on the strongest defense still standing. A hero uses his
     ability once he is down to half his hit points."""
 
-    # Tanks go first. Golem and P.E.K.K.A (town hall 8) are listed so that
-    # armies without them deploy exactly as before.
-    TANKS = ["golem", "giant", "balloon", "wall_breaker", "pekka"]
+    # Tanks go first. Golem and P.E.K.K.A (town hall 8) and the lava hound
+    # (town hall 9) are listed so that armies without them deploy exactly as before.
+    TANKS = ["golem", "giant", "balloon", "wall_breaker", "pekka", "lava_hound"]
 
     def __init__(self, pause_seconds: int = 3):
         self.pause = pause_seconds

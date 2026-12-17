@@ -35,6 +35,7 @@ levels = [
   { damage = 210, lab = 2 },
   { damage = 240, lab = 3 },
   { damage = 270, lab = 6 },
+  { damage = 320, lab = 7 },
 ]
 
 
@@ -52,6 +53,7 @@ levels = [
   { heal = 25, lab = 4 },
   { heal = 30, lab = 5 },
   { heal = 35, lab = 6 },
+  { heal = 40, lab = 7 },
 ]
 
 [rage_spell]
@@ -94,6 +96,7 @@ hero_percent = 50
 levels = [
   { max_dps = 90, speed_decrease = 26, attack_rate_decrease = 35, lab = 0 },
   { max_dps = 115, speed_decrease = 30, attack_rate_decrease = 40, lab = 6 },
+  { max_dps = 145, speed_decrease = 34, attack_rate_decrease = 45, lab = 7 },
 ]
 
 # SPELL-8 [likely]. Town hall 8, dark spell. Five pulses 0.4 s apart; together
@@ -113,4 +116,61 @@ radius = 3.5
 levels = [
   { damage_percent = 14.5, radius = 3.5, lab = 0 },
   { damage_percent = 17, radius = 3.8, lab = 6 },
+  { damage_percent = 21, radius = 4.1, lab = 7 },
+]
+
+# Town hall 9 (SPELL-4, PATH-9). While it lasts, ground troops cross the wall
+# pieces inside it as if they were open ground (no wall cost, nothing to break).
+[jump_spell]
+housing = 2
+spell_factory = 4
+effect = "jump"
+radius = 3.5
+levels = [
+  { duration = 20, lab = 0 },
+  { duration = 40, lab = 5 },
+]
+
+# Town hall 9 (SPELL-5). Defenses and the base's units inside it when it is
+# cast stop for `freeze` seconds. A hidden tesla that has not shown itself is
+# not frozen.
+[freeze_spell]
+housing = 1
+spell_factory = 4
+effect = "freeze"
+radius = 3.5
+levels = [
+  { freeze = 2.5, lab = 0 },
+  { freeze = 3.0, lab = 7 },
+]
+
+# Town hall 9 (SPELL-9). Like rage without the damage: pulses refresh a speed
+# boost of `speed_increase` (shown-speed scale) for `boost_time`; heroes and
+# troops with a favorite target get half (wiki Haste_Spell, revision 626761).
+# The pulse interval and boost time are rage's (assumed); `duration` per level.
+[haste_spell]
+housing = 1
+dark_spell_factory = 3
+effect = "haste"
+radius = 4.0
+pulse_interval = 0.3
+boost_time = 1.0
+hero_percent = 50
+levels = [
+  { speed_increase = 28, duration = 10, lab = 0 },
+  { speed_increase = 34, duration = 15, lab = 7 },
+]
+
+# Town hall 9 (SPELL-10). `count` skeletons (spell_skeleton in troops.toml) come
+# out one after another over `spawn_time` seconds, on open tiles inside the
+# radius; on walls and buildings none can.
+[skeleton_spell]
+housing = 1
+dark_spell_factory = 4
+effect = "skeletons"
+radius = 3.5
+summons = "spell_skeleton"
+spawn_time = 12.0
+levels = [
+  { count = 12, lab = 0 },
 ]

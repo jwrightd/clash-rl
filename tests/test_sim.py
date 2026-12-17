@@ -3139,6 +3139,257 @@ def test_env_and_generator_at_town_hall_8():
     w2 = scripted_attack(load_layout(bases[0]), FULL_ARMIES[8], 8, "line", 0)
     assert world_digest(w1) == world_digest(w2)
 
+# ------------------------------------------------------------ town hall 9
+
+def th9_world(extra, army, levels=None):
+    """A town hall 9 base with the town hall and a builder hut out of the way."""
+    return World([Placement("town_hall", 2, 2, 9), Placement("builder_hut", 40, 40), *extra], army, levels or {})
+
+
+def test_town_hall_9_data():
+    assert 9 in stats.th_levels()
+    counts, traps = stats.building_counts(9), stats.trap_counts(9)
+    assert [counts[n] for n in ("cannon", "archer_tower", "mortar", "air_defense", "wizard_tower", "air_sweeper",
+                                "hidden_tesla", "bomb_tower", "x_bow", "helper_hut", "wall")] == \
+        [5, 6, 4, 4, 4, 2, 4, 1, 2, 1, 250]
+    assert traps == {"bomb": 6, "spring_trap": 6, "air_bomb": 4, "giant_bomb": 4, "seeking_air_mine": 4,
+                     "skeleton_trap": 2}
+    lv = stats.building_level_at_th
+    assert [lv(n, 9) for n in ("town_hall", "cannon", "x_bow", "hero_hall", "wall", "dark_spell_factory",
+                                "spell_factory", "army_camp", "clan_castle")] == [9, 11, 3, 3, 10, 4, 4, 7, 5]
+    assert (stats.camp_capacity(9), stats.spell_capacity(9)) == (220, 9)
+    tl = stats.troop_level_at_th
+    assert [tl(n, 9) for n in ("baby_dragon", "witch", "lava_hound", "minion_prince", "archer_queen", "barbarian_king",
+                                "jump_spell", "freeze_spell", "haste_spell", "skeleton_spell")] == \
+        [2, 2, 2, 10, 30, 30, 2, 2, 2, 1]
+    assert [tl(n, 8) for n in ("baby_dragon", "witch", "lava_hound", "minion_prince", "jump_spell", "haste_spell")] == \
+        [0] * 6
+    for name in ("skeleton", "lava_pup", "henchman", "spell_skeleton"):
+        assert name not in DEPLOY_TYPES and tl(name, 9) == 0
+    assert "minion_prince" in HERO_TYPES
+    for army in (FULL_ARMIES[9], CHALLENGE_ARMIES[9]):
+        assert stats.army_problems(army, 9) == []
+    assert stats.army_housing(FULL_ARMIES[9]) == (220, 9)
+    # X-Bow: two modes, ground by default (DEF-15).
+    xb, xa = stats.building("x_bow", 3), stats.building("x_bow", 3, "ground_and_air")
+    assert (xb.mode, xb.range, xb.hits_air, xb.attack_speed, xb.dps, xb.hp) == ("ground", 14.0, False, 0.128, 80.0, 2300.0)
+    assert (xa.mode, xa.range, xa.hits_air, xa.damage_per_hit) == ("ground_and_air", 11.5, True, pytest.approx(10.24))
+    with pytest.raises(ValueError):
+        stats.building("x_bow", 3, "air")
+    with pytest.raises(ValueError):
+        stats.building("cannon", 1, "ground")
+    bd, witch, hound, pup = (stats.troop(n, 2) for n in ("baby_dragon", "witch", "lava_hound", "lava_pup"))
+    assert (bd.housing, bd.hp, bd.damage_per_hit, bd.flying, bd.tantrum_radius, bd.tantrum_hit) == \
+        (10, 1300.0, 85.0, True, 4.5, 170.0)
+    assert (witch.housing, witch.hp, witch.summons, witch.summon, witch.summon_max, witch.summon_interval) == \
+        (12, 320.0, "skeleton", 4, 8, 7.0)
+    assert (hound.housing, hound.hp, hound.targets, hound.hits_air, hound.splits, hound.splits_defense,
+            hound.splits_into, hound.death_damage, hound.death_radius) == \
+        (30, 6500.0, "air_defense", False, 10, 9, "lava_pup", 150.0, 3.5)
+    assert (pup.hp, pup.dps, pup.flying) == (50.0, 35.0, True)
+    assert not stats.troop("skeleton", 2).triggers_traps and stats.troop("spell_skeleton", 1).hp == 30.0 + 30.0
+    jump, freeze, haste, skel = (stats.spell(n, lvl) for n, lvl in
+                                 (("jump_spell", 2), ("freeze_spell", 2), ("haste_spell", 2), ("skeleton_spell", 1)))
+    assert (jump.housing, jump.radius, jump.jump_time) == (2, 3.5, 40.0)
+    assert (freeze.housing, freeze.radius, freeze.freeze) == (1, 3.5, 3.0)
+    assert (haste.housing, haste.radius, haste.duration, haste.speed_add, haste.pulses, haste.hero_factor) == \
+        (1, 4.0, 15.0, 34 * 0.125, 51, 0.5)
+    assert (skel.housing, skel.summons, skel.count, skel.spawn_time) == (1, "spell_skeleton", 12, 12.0)
+    # Minion prince with level 1 pieces; at town hall 9 they go to level 9.
+    assert stats.equipment_level_at_th("dark_orb", 9) == 9 and stats.equipment_level_at_th("henchmen_puppet", 9) == 9
+    mp = stats.hero("minion_prince", 1, 9)
+    assert (mp.hp, mp.dps, mp.range, mp.flying, mp.hits_air) == (1288.0, 216.0, 3.5, True, True)
+    ab = stats.hero_ability("minion_prince", 1, 9)
+    assert (ab.summons, ab.summoned, ab.summon_level, ab.cloak_duration, ab.orb_damage, ab.orb_radius, ab.orb_slow,
+            ab.orb_slow_time) == ("henchman", 2, 1, 1.0, 45.0, 5.0, 0.2, 8.0)
+
+
+def test_x_bow_ground_mode_fires_fast_and_far_on_ground_only():
+    w = th9_world([Placement("x_bow", 20, 20, 3)], {"giant": 1, "minion": 1}, {"giant": 6, "minion": 5})
+    giant = pin(spawn(w, "giant", 21.5, 21.5 + 13.9))
+    minion = pin(spawn(w, "minion", 21.5, 21.5 + 5.0))
+    shots = 0
+    for _ in range(100):
+        n = w._shots_fired
+        w.step()
+        shots += w._shots_fired != n
+    # A 0.128 s period on 0.1 s ticks: 76 shots in 10 s (after the windup),
+    # not one every 0.2 s.
+    assert shots == 76
+    assert 1100.0 - giant.hp == pytest.approx(72 * 10.24)     # four still in the air
+    assert minion.hp == minion.stats.hp
+
+
+def test_x_bow_ground_and_air_mode_is_shorter():
+    w = th9_world([Placement("x_bow", 20, 20, 3, mode="ground_and_air")], {"giant": 1, "minion": 1},
+                  {"giant": 6, "minion": 5})
+    giant = pin(spawn(w, "giant", 21.5, 21.5 + 11.6))
+    minion = pin(spawn(w, "minion", 21.5, 21.5 + 11.4))
+    w.run(3.0)
+    assert not minion.alive and giant.hp == giant.stats.hp
+
+
+def test_baby_dragon_throws_a_tantrum_alone():
+    for friend, expect in ((False, [(1.1, 170.0), (1.8, 170.0), (2.5, 170.0), (3.2, 170.0), (3.9, 170.0)]),
+                           (True, [(1.1, 85.0), (2.1, 85.0), (3.1, 85.0)])):
+        w = th9_world([Placement("cannon", 20, 20, 11)], {"baby_dragon": 1, "minion": 1},
+                      {"baby_dragon": 2, "minion": 1})
+        pin(spawn(w, "baby_dragon", 21.5, 24.0))
+        if friend:
+            pin(spawn(w, "minion", 21.5, 27.5))          # another flyer within 4.5 tiles
+        cannon, hits = w.buildings[2], []
+        for _ in range(40):
+            h0 = cannon.hp
+            w.step()
+            if cannon.hp != h0:
+                hits.append((round(w.time, 1), round(h0 - cannon.hp, 3)))
+        assert hits == expect
+
+
+def test_witch_raises_skeletons_in_waves_up_to_her_cap():
+    w = th9_world([Placement("cannon", 20, 20, 1)], {"witch": 1}, {"witch": 2})
+    spawn(w, "witch", 10.5, 21.5)
+    counts = []
+    for _ in range(160):
+        w.step()
+        counts.append(sum(1 for t in w.troops if t.stats.name == "skeleton"))
+    changes = [(round((i + 1) * TICK, 1), c) for i, c in enumerate(counts) if i == 0 or c != counts[i - 1]]
+    # Four at once, four more after 7 s, then only as many as keep 8 alive.
+    assert changes == [(0.1, 4), (7.1, 8), (14.1, 9)]
+    assert sum(1 for t in w.live_troops() if t.stats.name == "skeleton") == 8
+
+
+def test_lava_hound_goes_for_air_defenses_and_bursts_into_pups():
+    w = th9_world([Placement("air_defense", 30, 30, 7), Placement("cannon", 10, 10, 11)], {"lava_hound": 1},
+                  {"lava_hound": 2})
+    hound = spawn(w, "lava_hound", 12.5, 15.0)
+    w.step()
+    assert hound.target.stats.name == "air_defense"
+    w = th9_world([Placement("cannon", 20, 20, 11), Placement("gold_mine", 24, 20, 1)], {"lava_hound": 1},
+                  {"lava_hound": 2})
+    hound = pin(spawn(w, "lava_hound", 21.5, 23.0))
+    w._damage_troop(hound, hound.hp)
+    cannon, mine = w.buildings[2], w.buildings[3]
+    assert (cannon.stats.hp - cannon.hp, mine.stats.hp - mine.hp) == (150.0, 75.0)
+    w.step()
+    pups = [t for t in w.troops if t.stats.name == "lava_pup"]
+    assert len(pups) == 10 and all(p.hp == 50.0 for p in pups)
+
+
+def test_jump_spell_lets_troops_over_walls():
+    for jump, cannon_hp in ((False, 300.0), (True, 248.0)):
+        walls = [Placement("wall", 18, y, 8) for y in range(10, 34)]
+        w = th9_world([Placement("cannon", 10, 20, 1), *walls], {"barbarian": 1, "jump_spell": 1},
+                      {"barbarian": 6, "jump_spell": 1})
+        barb = spawn(w, "barbarian", 25.5, 21.5)
+        if jump:
+            w.deploy("jump_spell", 18.5, 21.5)
+        w.run(8.0)
+        assert w.buildings[2].hp == cannon_hp
+        assert (barb.x < 18) == jump                     # over the wall, or still walking round it
+        assert all(x.hp == x.stats.hp for x in w.buildings if x.is_wall)
+        w.run(20.0)
+        assert not any(x.jumped for x in w.buildings if x.is_wall)
+
+
+def test_freeze_spell_stops_a_defense():
+    w = th9_world([Placement("cannon", 20, 20, 11)], {"giant": 1, "freeze_spell": 1}, {"giant": 6, "freeze_spell": 2})
+    pin(spawn(w, "giant", 21.5, 26.0))
+    fired = []
+    for i in range(60):
+        if i == 15:
+            w.deploy("freeze_spell", 21.5, 21.5)          # frozen from 1.5 s for 3 s
+        n = w._shots_fired
+        w.step()
+        if w._shots_fired != n:
+            fired.append(round(w.time, 1))
+    assert fired == [0.9, 4.6, 5.4]
+
+
+def test_haste_spell_adds_speed_and_less_for_giants_and_heroes():
+    w = th9_world([Placement("cannon", 20, 20, 11)],
+                  {"barbarian": 1, "giant": 1, "barbarian_king": 1, "haste_spell": 1},
+                  {"barbarian": 6, "giant": 6, "barbarian_king": 30, "haste_spell": 1})
+    barb, giant, king = spawn(w, "barbarian", 5.5, 5.5), spawn(w, "giant", 6.5, 5.5), spawn(w, "barbarian_king", 5.5, 6.5)
+    w.deploy("haste_spell", 6.0, 6.0)
+    add = 28 * 0.125
+    assert (barb.speed, giant.speed, king.speed) == pytest.approx((2.2 + add, 1.5 + add / 2, 2.0 + add / 2))
+    w.run(12.0)                                           # 10 s and the 1 s linger are over
+    assert (barb.speed, giant.speed, king.speed) == pytest.approx((2.2, 1.5, 2.0))
+
+
+def test_skeleton_spell_raises_one_skeleton_a_second():
+    w = th9_world([Placement("cannon", 20, 20, 1)], {"skeleton_spell": 1}, {"skeleton_spell": 1})
+    w.deploy("skeleton_spell", 10.0, 10.0)
+    counts = []
+    for _ in range(130):
+        counts.append(len(w.troops))
+        w.step()
+    assert [round(i * TICK, 1) for i in range(1, 130) if counts[i] != counts[i - 1]] == \
+        [0.1] + [round(0.1 + k, 1) for k in range(1, 12)]
+    assert counts[-1] == 12 and w.troops[0].hp == 60.0
+
+
+def test_minion_prince_ability_sends_henchmen_and_a_dark_orb():
+    w = th9_world([Placement("cannon", 20, 20, 11), Placement("archer_tower", 26, 20, 11),
+                   Placement("gold_mine", 34, 20, 1)], {"minion_prince": 1}, {"minion_prince": 1})
+    prince = pin(spawn(w, "minion_prince", 21.5, 30.0))
+    w.run(1.0)
+    assert prince.target.stats.name == "cannon"
+    w.use_ability("minion_prince")
+    hench = [t for t in w.troops if t.stats.name == "henchman"]
+    assert [(t.stats.level, t.hp) for t in hench] == [(1, 1600.0), (1, 1600.0)]
+    assert prince.cloak == 20                              # hidden for 1 s (until tick 20)
+    cannon, tower, mine = w.buildings[2], w.buildings[3], w.buildings[4]
+    w.run(2.5)
+    # The orb hit both defenses within 5 tiles of where it burst, and slowed them.
+    assert (cannon.stats.hp - cannon.hp, cannon.chill, tower.stats.hp - tower.hp, tower.chill) == (45.0, 0.2, 45.0, 0.2)
+    assert mine.hp == mine.stats.hp
+
+
+def test_town_hall_9_has_two_hero_slots():
+    assert (stats.hero_slots(8), stats.hero_slots(9)) == (1, 2)
+    assert stats.default_guards(9) == ["barbarian_king", "archer_queen"]
+    assert stats.army_problems({"barbarian_king": 1, "archer_queen": 1, "minion_prince": 1}, 9) == \
+        ["3 heroes, the hero hall has 2 slot(s)"]
+    w = World([Placement("town_hall", 2, 2, 9), Placement("hero_hall", 20, 20, 3), Placement("builder_hut", 40, 40)], {})
+    assert [(d.stats.name, d.stats.level, d.hp) for d in w.defenders] == \
+        [("barbarian_king", 30, 2956.0), ("archer_queen", 30, 1059.0)]
+    w = World([Placement("town_hall", 2, 2, 9), Placement("builder_hut", 40, 40),
+               Placement("hero_hall", 20, 20, 3, troops=["minion_prince", "archer_queen"])], {})
+    assert [(d.stats.name, d.hp, d.stats.flying) for d in w.defenders] == \
+        [("minion_prince", 578.0, True), ("archer_queen", 1059.0, False)]
+    with pytest.raises(ValueError):
+        World([Placement("town_hall", 2, 2, 9), Placement("builder_hut", 40, 40),
+               Placement("hero_hall", 20, 20, 3, troops=["minion_prince", "archer_queen", "barbarian_king"])], {})
+
+
+def test_env_and_generator_at_town_hall_9():
+    layout = generate_base(9, np.random.default_rng(1))
+    names = Counter(p.name for p in layout)
+    assert names["x_bow"] == 2 and names["helper_hut"] == 1 and names["hero_hall"] == 1
+    assert sorted(p.mode for p in layout if p.name == "x_bow") == ["ground", "ground_and_air"]
+    env = ClashAttackEnv(th_level=9, army=FULL_ARMIES[9])
+    check_env(env, skip_render_check=True)
+    assert env.observation_space["grid"].shape == (len(GRID_CHANNELS), 44, 44)
+    assert env.troop_levels["minion_prince"] == 10 and env.troop_levels["archer_queen"] == 30
+    for name in ("x_bow_hp", "baby_dragon", "witch", "lava_hound", "minion_prince"):
+        assert name in GRID_CHANNELS
+    for agent in (RandomAgent(seed=0), FunnelAgent()):
+        run_episode(env, agent, seed=0)
+        assert env.world.destroyed_scored > 0
+    # A skeleton spell's skeletons are drawn on the witch's layer.
+    env.reset(seed=0)
+    env.world._skeleton_spell(stats.spell("skeleton_spell", 1), 0.5, 0.5)
+    env.world.step()
+    assert env._obs()["grid"][GRID_CHANNELS.index("witch")].sum() == pytest.approx(0.2)
+    bases = sorted(Path(__file__).resolve().parents[1].glob("bases/th9_*.json"))
+    assert len(bases) == 6
+    w1 = scripted_attack(load_layout(bases[0]), FULL_ARMIES[9], 9, "line", 0)
+    w2 = scripted_attack(load_layout(bases[0]), FULL_ARMIES[9], 9, "line", 0)
+    assert world_digest(w1) == world_digest(w2)
+
+
 if __name__ == "__main__":
     import sys
     if "--record" in sys.argv:

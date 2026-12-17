@@ -154,6 +154,7 @@ air_defense = { speed = 8.0, homing = true }
 mortar = { speed = 5.0, homing = false }
 wizard_tower = { speed = 5.0, homing = false }
 bomb_tower = { speed = 8.0, homing = false }
+x_bow = { speed = 24.0, homing = true }   # DEF-4: 23 to 25
 
 [clan_castle]
 # CC-1 [unsure]: the troops inside come out when an attacking unit is within the
@@ -183,6 +184,11 @@ auto_ability = true
 # tiles around him, evenly spaced (on him, where the circle is blocked). The
 # reference does not say where they appear.
 summon_radius = 1.0
+# [sim] UNVERIFIED: the minion prince's dark orb flies straight ahead of him
+# this far, at this speed (tiles, tiles per second). The wiki (Dark_Orb,
+# revision 622302) only says it "travels forward for a short while".
+orb_range = 10.0
+orb_speed = 5.0
 
 [healer]
 # AIR-6 [likely]: several healers on one troop give less each. In the order they

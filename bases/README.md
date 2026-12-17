@@ -16,7 +16,10 @@ degrees, 0 = +x, 2 = +y; without it the sweeper points away from the middle of
 the base) and `"troops"` on a clan castle (the defending troops inside, names
 or `[name, level]` pairs; none without it). A skeleton trap (town hall 8 on)
 has `"mode"`: `"ground"` or `"air"`, the kind of attacker it lets its
-skeletons out for; the bases here set every second one to air.
+skeletons out for; the bases here set every second one to air. An X-Bow (town
+hall 9 on) has `"mode"`: `"ground"` (range 14, ground only) or
+`"ground_and_air"` (range 11.5); the bases here set every second one to
+ground and air.
 
 | File | TH | Style | Buildings | Walls | Design idea |
 |---|---|---|---|---|---|
@@ -66,6 +69,12 @@ skeletons out for; the bases here set every second one to air.
 | `th8_funnel.json` | 8 | funnel | 88 | 225 | One ring with deliberate doors that lead troops into lanes between the defenses; the town hall sits in the middle (in its own keep when walls allow). |
 | `th8_spread.json` | 8 | spread | 88 | 225 | Anti-3-star: every defense on its own walled island, the rest two tiles apart so the base is as wide as it can be, builder huts in the map corners to run out the clock. |
 | `th8_corner.json` | 8 | corner | 88 | 225 | The whole base pushed into one corner of the map with the town hall deepest, so it can only be approached from two sides. |
+| `th9_turtle.json` | 9 | turtle | 104 | 250 | Town hall in the walled core next to the splash defense, other defenses in rooms around it, storages and the rest packed outside as a shield. |
+| `th9_compartment.json` | 9 | compartment | 104 | 250 | Every defense in its own small room, rooms sharing walls, so one breach opens only one building. |
+| `th9_farming.json` | 9 | farming | 104 | 250 | Storages and the splash defense in the core, town hall left outside far from the base: gives up a star to keep the loot. |
+| `th9_funnel.json` | 9 | funnel | 104 | 250 | One ring with deliberate doors that lead troops into lanes between the defenses; the town hall sits in the middle (in its own keep when walls allow). |
+| `th9_spread.json` | 9 | spread | 104 | 250 | Anti-3-star: every defense on its own walled island, the rest two tiles apart so the base is as wide as it can be, builder huts in the map corners to run out the clock. |
+| `th9_corner.json` | 9 | corner | 104 | 250 | The whole base pushed into one corner of the map with the town hall deepest, so it can only be approached from two sides. |
 
 Town hall 1 has no walls, so the two styles that are only about walls
 (compartment, funnel) start at town hall 2.

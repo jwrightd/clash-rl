@@ -489,3 +489,92 @@ Simplified or assumed:
 - From town hall 8 the random base generator now and then runs out of room for
   the last big building; it then draws again with the same generator (town
   halls 1 to 7 never do, so their bases are unchanged).
+
+## Town hall 9
+
+Pages read (Fandom API, wikitext, one request a second): `X-Bow/Home_Village`
+626604, `Baby_Dragon/Home_Village` 627078, `Witch` 626716, `Lava_Hound` 627062,
+`Lava_Pup` 625525, `Jump_Spell/Home_Village` 626421, `Freeze_Spell` 626422,
+`Haste_Spell` 626761, `Skeleton_Spell` 626767, `Minion_Prince` 626492,
+`Henchmen_Puppet` 621392, `Henchmen_Puppet/Henchmen` 625871, `Dark_Orb` 622302,
+`Helper_Hut` 626123, `Archer_Queen` 626966, `Hero_Hall` 626892. Every number
+that the reference tables also hold is checked by `scripts/check_reference.py`
+(0 mismatches); the henchmen are not in the reference (see below).
+
+Rules followed:
+
+- **X-Bow** (DEF-15): two modes, set like the skeleton trap's
+  (`Placement.mode`, `"mode"` in a layout file): `ground` (the default), range
+  14, ground units only; `ground_and_air`, range 11.5, both. One bolt per 0.128
+  s. That period is not a whole number of 0.1 s ticks, so the part of a tick a
+  shot had to wait past its time counts toward the next one: 78 shots in 10 s,
+  not 50 (any defense slowed by a dark orb gets the same treatment). A bolt
+  flies at 24 tiles per second and follows its target.
+- **Baby dragon**: flies, splash 0.3, hits ground and air. When no other
+  attacking flyer is within 4.5 tiles (`tantrum_radius`) it throws a tantrum:
+  its level's enraged hit (170 at level 2) and a faster swing (0.7 s instead of
+  1 s), from the reference's `tantrum` ability.
+- **Witch** (summons): every 7 s she raises `summon` skeletons of her level
+  around her (4 at level 2) until `summon_max` of them are alive (8); the
+  first wave comes as she is deployed. Her skeletons do not set off traps.
+- **Lava hound, lava pup** (MISC-2, TGT-2): the hound goes for air defenses
+  first, then anything; it does not attack well (12 dps). When it dies it
+  hurts buildings within 3.5 tiles by its death damage and breaks into lava
+  pups (10 at level 2 on attack, 9 when defending, the reference's two counts),
+  which fly and hit anything.
+- **Jump spell** (SPELL-4, PATH-9): for its duration the walls inside it cost
+  nothing to path through (their path cost drops to 0), so ground troops walk
+  over them; a troop already hitting one of those walls looks for its target
+  again. When it ends the walls block again and every route is worked out anew.
+- **Freeze spell** (SPELL-5): defenses (hidden teslas still underground excepted)
+  and defending units inside stop for its time (2.5 s, 3 s at level 2): no
+  shots, no moves, their hits wait.
+- **Haste spell** (SPELL-9, SPELL-11): like rage, but speed only: +28 speed
+  (level 1, +34 at level 2) for troops in its radius of 4, pulses 0.3 s apart
+  for 10 s (15 s), each boost lasting 1 s after the last pulse that reached the
+  troop. Heroes get half (wiki: "only granting 50%"), troops with a favorite
+  target half (SPELL-11). Two hastes do not add up; a haste and a rage do.
+- **Skeleton spell** (SPELL-10): 12 skeletons of 30 hit points and 30 armor (60
+  in all), one a second over 12 s, on open tiles inside the radius, the
+  first at once. They do not set off traps.
+- **Minion Prince** (HERO-1, HERO-2): from hero hall 3 (town hall 9); flies,
+  range 3.5, hits ground and air. His default pieces: the henchmen puppet
+  summons 2 henchmen (their level from the puppet's level) and hides him 1 s;
+  the dark orb flies 10 tiles straight toward his target, and every building
+  (walls excepted) and defending unit it passes within 5 tiles of takes its
+  damage once and is slowed by its percentage for its time (longer gap between
+  shots, lower speed). He defends from town hall 9 like the other heroes.
+- **Hero slots**: two at town hall 9 (hero hall 3). Unless a layout names
+  them, the king and the queen defend.
+- **Helper hut**: a plain building (it is in the reference counts; its helpers
+  do not fight).
+
+Simplified or assumed:
+
+- X-Bow mode: ground when a layout does not say. Random bases and fixtures set
+  every second X-Bow to ground and air. Bolt speed 24 tiles a second and
+  homing: UNVERIFIED (the wiki gives none).
+- The witch's first wave comes when she is deployed (the wiki's video shows
+  one soon after; the exact delay is not given).
+- Skeleton spell: the spots are a sunflower spiral from the middle, each moved
+  to the nearest open tile; armor is added to hit points (no armor rule
+  elsewhere); the reference's radius (2.25 in the rule table, 3.5 in the
+  stats) uses the stats value. Its skeletons hit resources like anything else.
+- Haste: the 0.3 s pulse and the 1 s linger are taken from rage (the wiki gives
+  neither for haste); a haste adds to a rage's speed.
+- Freeze: a frozen defense's reload keeps running (it may fire as soon as the
+  freeze ends); a frozen defending unit's hit waits for the freeze to end.
+- Jump: walls cost 0 inside the spell, where PATH-9 reads "about one tile";
+  no 1 s linger after it ends.
+- Dark orb: it flies 5 tiles a second for 10 tiles (UNVERIFIED: neither is on
+  the wiki page); it does not hit walls. The prince's
+  invisibility does not save him, and his unused ability goes off as he falls
+  (as for the king and queen).
+- Henchmen: hit points 1600 / 1700 / 1750 / 1800 and damage 102 / 110 / 118 /
+  126 per second by level, flying, range 1, a hit every 1.1 s, from the wiki
+  only (UNVERIFIED: the reference tables do not have them).
+- Lava hound death damage: buildings only, radius 3.5 (from the page's
+  history section; UNVERIFIED).
+- The Hero Banner (where defending heroes stand) is not modeled: they stand at
+  the hero hall.
+- Baby dragon tantrum: other attacking flyers only count, the defender's do not.

@@ -667,6 +667,9 @@ class _Canvas:
         if name == "skeleton_trap":
             # Every second skeleton trap is set to air mode.
             p.mode = "air" if sum(q.name == name for q in self.out) % 2 else "ground"
+        elif name == "x_bow":
+            # Every second X-Bow hits air too.
+            p.mode = "ground_and_air" if sum(q.name == name for q in self.out) % 2 else "ground"
         self.out.append(p)
         self.centers.setdefault(name, []).append((x + s / 2, y + s / 2))
 
@@ -1258,7 +1261,7 @@ def make_base(th: int, style: str, rng: np.random.Generator | None = None) -> li
 
 # --------------------------------------------------------------------- files
 
-FIXTURE_THS = (1, 2, 3, 4, 5, 6, 7, 8)
+FIXTURE_THS = (1, 2, 3, 4, 5, 6, 7, 8, 9)
 # Styles that need walls say nothing new at TH1 (which has none).
 _NEEDS_WALLS = ("compartment", "funnel")
 BASES_DIR = Path(__file__).resolve().parents[2] / "bases"
@@ -1284,7 +1287,7 @@ def to_json(layout: Iterable[Placement]) -> str:
         if getattr(p, "troops", None):
             row["troops"] = p.troops             # clan castle
         if getattr(p, "mode", None) is not None:
-            row["mode"] = p.mode                 # skeleton trap
+            row["mode"] = p.mode                 # skeleton trap, x-bow
         rows.append(json.dumps(row))
     return "[\n " + ",\n ".join(rows) + "\n]\n"
 
@@ -1325,7 +1328,10 @@ def export(out_dir: str | Path = BASES_DIR, ths: Iterable[int] = FIXTURE_THS) ->
         "the base) and `\"troops\"` on a clan castle (the defending troops inside, names",
         "or `[name, level]` pairs; none without it). A skeleton trap (town hall 8 on)",
         "has `\"mode\"`: `\"ground\"` or `\"air\"`, the kind of attacker it lets its",
-        "skeletons out for; the bases here set every second one to air.",
+        "skeletons out for; the bases here set every second one to air. An X-Bow (town",
+        "hall 9 on) has `\"mode\"`: `\"ground\"` (range 14, ground only) or",
+        "`\"ground_and_air\"` (range 11.5); the bases here set every second one to",
+        "ground and air.",
         "",
         "| File | TH | Style | Buildings | Walls | Design idea |",
         "|---|---|---|---|---|---|",

@@ -108,7 +108,11 @@ def _generate(th_level: int, rng: np.random.Generator, wall_gap_prob: float,
         s = stats.building(name).size
         grid.take(x, y, s)
         boxes.setdefault(name, []).append((x, y, s))
-        out.append(Placement(name, x, y, level(name)))
+        p = Placement(name, x, y, level(name))
+        if name == "x_bow":
+            # Every second X-Bow hits air too.
+            p.mode = "ground_and_air" if sum(q.name == name for q in out) % 2 else "ground"
+        out.append(p)
 
     def place_near(name: str, cx: float, cy: float, spread: float, pad: int) -> None:
         """Random spot near (cx, cy); looks further out until one is free."""

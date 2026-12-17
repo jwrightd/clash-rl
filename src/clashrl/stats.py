@@ -59,6 +59,16 @@ class TroopStats:
     splits_into: str = ""      # troop it breaks into when it dies (golem: golemite) ...
     splits: int = 0            # ... and how many
     summoned_only: bool = False   # never trained: comes out of something else
+    triggers_traps: bool = True   # a summoned skeleton sets off no trap (TRAP-2)
+    splits_defense: int = 0       # lava hound: pups when it dies defending a base
+    tantrum_radius: float = 0.0   # baby dragon: no other air unit of his side this near ...
+    tantrum_hit: float = 0.0      # ... and each hit does this much ...
+    tantrum_speed: float = 0.0    # ... this many seconds apart
+    summons: str = ""             # witch: what she raises ...
+    summon: int = 0               # ... how many at a time ...
+    summon_max: int = 0           # ... at most this many of hers alive ...
+    summon_level: int = 1         # ... of this level ...
+    summon_interval: float = 0.0  # ... every this many seconds
 
     @property
     def is_spell(self) -> bool:
@@ -80,6 +90,11 @@ class HeroAbility:
     summon_cloak: float = 0.0  # seconds the summoned troops cannot be seen (archer puppet)
     cloak_duration: float = 0.0   # seconds the hero cannot be seen (invisibility vial) ...
     cloak_bonus: float = 0.0      # ... and the damage added to each of her hits meanwhile
+    summon_level: int = 0         # level of the summoned troops (0 = what the attacker researched)
+    orb_damage: float = 0.0       # dark orb: damage to everything it passes ...
+    orb_radius: float = 0.0       # ... within this many tiles ...
+    orb_slow: float = 0.0         # ... which is slowed by this share ...
+    orb_slow_time: float = 0.0    # ... for this many seconds
 
 
 @dataclass(frozen=True)
@@ -107,6 +122,11 @@ class SpellStats:
     slow_speed: float = 0.0      # poison: share of its speed a unit loses
     slow_attack: float = 0.0     # poison: share added to the time between a unit's hits
     percent: float = 0.0         # earthquake: share of a building's hit points, in percent
+    freeze: float = 0.0          # freeze: seconds the defenses and the base's units inside stop
+    jump_time: float = 0.0       # jump: seconds the walls inside are open ground
+    summons: str = ""            # skeleton spell: the unit it brings ...
+    count: int = 0               # ... how many ...
+    spawn_time: float = 0.0      # ... one after another over this many seconds
 
     @property
     def is_spell(self) -> bool:
@@ -163,6 +183,8 @@ class BuildingStats:
     spawn_interval: float = 0.0  # ... one every this many seconds
     air_speed: float = 0.0       # skeleton trap: tiles per second of a skeleton in air mode
     slots: int = 0               # hero hall: heroes that may attack, and that defend
+    modes: tuple = ()            # x-bow: the modes a layout may name ...
+    mode: str = ""               # ... and the one this is (its range and hits_air)
 
     @property
     def is_defense(self) -> bool:
@@ -223,6 +245,8 @@ class Mechanics:
     # [heroes]
     hero_auto_ability: bool = True
     hero_summon_radius: float = 1.0
+    orb_range: float = 10.0
+    orb_speed: float = 5.0
     # [healer]
     heal_stack: tuple[float, ...] = (1.0,)
     healer_switch_factor: float = 1.5
@@ -306,6 +330,8 @@ def mechanics() -> Mechanics:
         alert_unit_radius=float(cc.get("unit_radius", 7.0)),
         hero_auto_ability=bool(heroes.get("auto_ability", True)),
         hero_summon_radius=float(heroes.get("summon_radius", 1.0)),
+        orb_range=float(heroes.get("orb_range", 10.0)),
+        orb_speed=float(heroes.get("orb_speed", 5.0)),
         heal_stack=tuple(float(v) / 100.0 for v in healer.get("stack_percent", (100,))),
         healer_switch_factor=float(healer.get("switch_factor", 1.5)),
         healer_area=float(healer.get("area", 3.0)),
@@ -339,8 +365,12 @@ def summoned_names() -> list[str]:
 
 
 def summoner(name: str) -> str:
-    """What a summoned-only unit comes out of ("" for any other unit)."""
-    return str(_load("troops.toml").get(name, {}).get("summoned_by", ""))
+    """The unit a summoned-only unit is drawn as: what it comes out of (the
+    hero, for a piece of equipment), or its entry's `layer`; "" for any other
+    unit."""
+    raw = _load("troops.toml").get(name, {})
+    src = str(raw.get("layer", raw.get("summoned_by", "")))
+    return str(_load("equipment.toml").get(src, {}).get("hero", src))
 
 
 def hero_names() -> list[str]:
@@ -443,7 +473,12 @@ def hero_ability(name: str, level: int = 1, th: int | None = None, gear: tuple =
         if g.get("summons"):
             out.update(summons=g["summons"], summoned=int(g["summoned"]), summon_mult=mult,
                        summon_speed=speed, summon_duration=float(g.get("rage_duration", 0.0)),
-                       summon_cloak=float(g.get("invisible", 0.0)))
+                       summon_cloak=float(g.get("invisible", 0.0)), summon_level=int(g.get("summon_level", 0)))
+            if "invisible_hero" in g:
+                out.update(cloak_duration=float(g["invisible_hero"]))
+        elif "orb_damage" in g:
+            out.update(orb_damage=float(g["orb_damage"]), orb_radius=float(g["orb_radius"]),
+                       orb_slow=float(g["slow"]) / 100.0, orb_slow_time=float(g["slow_duration"]))
         elif "shot_damage" in g:
             out.update(cloak_duration=float(g["duration"]), cloak_bonus=float(g["shot_damage"]))
         elif "damage_increase" in g:
@@ -487,7 +522,7 @@ def troop(name: str, level: int = 1) -> TroopStats:
     return TroopStats(
         name=name,
         level=level,
-        hp=float(lv["hp"]),
+        hp=float(lv["hp"]) + float(lv.get("armor", 0.0)),
         dps=dps,
         housing=int(raw["housing"]),
         speed=raw["speed_internal"] * INTERNAL_SPEED_TO_TILES,
@@ -520,6 +555,16 @@ def troop(name: str, level: int = 1) -> TroopStats:
         splits_into=str(raw.get("splits_into", "")),
         splits=int(lv.get("splits", 0)),
         summoned_only=bool(raw.get("summoned_only", False)),
+        triggers_traps=bool(raw.get("triggers_traps", True)),
+        splits_defense=int(lv.get("splits_defense", lv.get("splits", 0))),
+        tantrum_radius=float(raw.get("tantrum_radius", 0.0)),
+        tantrum_hit=float(lv.get("tantrum_hit", 0.0)),
+        tantrum_speed=float(lv["tantrum_hit"]) / float(lv["tantrum_dps"]) if "tantrum_hit" in lv else 0.0,
+        summons=str(raw.get("summons", "")),
+        summon=int(lv.get("summon", 0)),
+        summon_max=int(lv.get("summon_max", 0)),
+        summon_level=int(lv.get("summon_level", 1)),
+        summon_interval=float(raw.get("summon_interval", 0.0)),
     )
 
 
@@ -540,6 +585,10 @@ def spell(name: str, level: int = 1) -> SpellStats:
     level = max(1, min(level, len(raw["levels"])))
     lv = raw["levels"][level - 1]
     poison = raw["effect"] == "poison"
+    interval = float(raw.get("pulse_interval", 0.0))
+    pulses = int(raw.get("pulses", 1))
+    if "duration" in lv and interval > 0.0 and raw["effect"] == "haste":
+        pulses = int(float(lv["duration"]) / interval + 1e-9) + 1   # a pulse every interval, from the cast on
     return SpellStats(
         name=name,
         level=level,
@@ -551,8 +600,8 @@ def spell(name: str, level: int = 1) -> SpellStats:
         spell_factory=int(raw.get("spell_factory", 1)),
         lab=int(lv.get("lab", 0)),
         heal=float(lv.get("heal", 0.0)),
-        pulses=int(raw.get("pulses", 1)),
-        pulse_interval=float(raw.get("pulse_interval", 0.0)),
+        pulses=pulses,
+        pulse_interval=interval,
         hero_factor=float(raw.get("hero_percent", 100.0)) / 100.0,
         # The listed percentage is an increase: 130 means 2.3 times the damage.
         damage_mult=1.0 + float(lv.get("damage_percent", 0.0)) / 100.0 if raw["effect"] == "rage" else 1.0,
@@ -565,6 +614,11 @@ def spell(name: str, level: int = 1) -> SpellStats:
         slow_speed=float(lv.get("speed_decrease", 0.0)) / 100.0 if poison else 0.0,
         slow_attack=float(lv.get("attack_rate_decrease", 0.0)) / 100.0 if poison else 0.0,
         percent=float(lv.get("damage_percent", 0.0)) if raw["effect"] == "quake" else 0.0,
+        freeze=float(lv.get("freeze", 0.0)),
+        jump_time=float(lv.get("duration", 0.0)) if raw["effect"] == "jump" else 0.0,
+        summons=str(raw.get("summons", "")),
+        count=int(lv.get("count", 0)),
+        spawn_time=float(raw.get("spawn_time", 0.0)),
     )
 
 
@@ -573,8 +627,18 @@ def unit(name: str, level: int = 1) -> TroopStats | SpellStats:
 
 
 @cache
-def building(name: str, level: int = 1) -> BuildingStats:
+def building(name: str, level: int = 1, mode: str | None = None) -> BuildingStats:
+    """A building's stats. `mode`: for a building with modes (the X-Bow) the
+    one it is set to (None: its default)."""
     raw = _load("buildings.toml")[name]
+    modes = raw.get("modes", {})
+    if modes:
+        mode = mode or raw["default_mode"]
+        if mode not in modes:
+            raise ValueError(f"a {name}'s mode is one of {sorted(modes)}, not {mode!r}")
+        raw = {**raw, **modes[mode]}
+    elif mode is not None:
+        raise ValueError(f"a {name} has no mode")
     level = max(1, min(level, len(raw["levels"])))
     lv = raw["levels"][level - 1]
     dps = float(lv.get("dps", 0.0))
@@ -624,6 +688,8 @@ def building(name: str, level: int = 1) -> BuildingStats:
         spawn_interval=float(raw.get("spawn_interval", 0.0)),
         air_speed=float(raw.get("air_speed", 0.0)) * SHOWN_SPEED_TO_TILES,
         slots=int(lv.get("slots", 0)),
+        modes=tuple(modes),
+        mode=mode or "",
     )
 
 

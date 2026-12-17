@@ -33,6 +33,7 @@ levels = [
   { hp = 2800, th = 6 },
   { hp = 3300, th = 7 },
   { hp = 3900, th = 8 },
+  { hp = 4600, th = 9 },
 ]
 
 # Level 2: the level table says town hall 1, but a note on the Town Hall page says that
@@ -57,6 +58,7 @@ levels = [
   { hp = 800, dps = 48, th = 7 },
   { hp = 880, dps = 56, th = 8 },
   { hp = 960, dps = 64, th = 8 },
+  { hp = 1060, dps = 74, th = 9 },
 ]
 
 [archer_tower]
@@ -79,6 +81,7 @@ levels = [
   { hp = 690, dps = 48, th = 7 },
   { hp = 750, dps = 56, th = 8 },
   { hp = 810, dps = 63, th = 8 },
+  { hp = 890, dps = 70, th = 9 },
 ]
 
 [mortar]
@@ -97,6 +100,7 @@ levels = [
   { hp = 550, dps = 7, th = 6 },
   { hp = 600, dps = 9, th = 7 },
   { hp = 650, dps = 11, th = 8 },
+  { hp = 700, dps = 15, th = 9 },
 ]
 
 [air_defense]
@@ -115,6 +119,7 @@ levels = [
   { hp = 950, dps = 160, th = 6 },
   { hp = 1000, dps = 190, th = 7 },
   { hp = 1050, dps = 230, th = 8 },
+  { hp = 1100, dps = 280, th = 9 },
 ]
 
 [wizard_tower]
@@ -133,6 +138,7 @@ levels = [
   { hp = 730, dps = 20, th = 7 },
   { hp = 840, dps = 24, th = 8 },
   { hp = 960, dps = 32, th = 8 },
+  { hp = 1200, dps = 40, th = 9 },
 ]
 
 # Does no damage: every `attack_speed` seconds it blows the air troops in a narrow
@@ -158,6 +164,7 @@ levels = [
   { hp = 800, push = 2.0, th = 6 },
   { hp = 850, push = 2.4, th = 7 },
   { hp = 900, push = 2.8, th = 8 },
+  { hp = 950, push = 3.2, th = 9 },
 ]
 
 # DEF-12 [likely]: hidden, and then nothing can target or damage it, until an
@@ -181,6 +188,7 @@ levels = [
   { hp = 690, dps = 55, th = 8 },
   { hp = 730, dps = 64, th = 8 },
   { hp = 770, dps = 75, th = 8 },
+  { hp = 810, dps = 87, th = 9 },
 ]
 
 # DEF-14 [likely]. Town hall 8. A splash defense for ground troops, like a
@@ -202,7 +210,32 @@ death_delay = 1.0
 levels = [
   { hp = 650, dps = 24, death_damage = 150, th = 8 },
   { hp = 700, dps = 28, death_damage = 180, th = 8 },
+  { hp = 750, dps = 32, death_damage = 220, th = 9 },
 ]
+
+# Town hall 9 (DEF-15). The defender sets it to one of two modes: ground only at
+# range 14, or ground and air at range 11.5; the damage is the same. A layout
+# names the mode (`"mode": "ground"` or `"ground_and_air"`); left out it is
+# `default_mode` (an assumption: no source says which mode a new X-Bow has).
+# 8 bolts a second (0.128 s); the ammunition (1500 bolts, 192 s) outlasts a
+# battle, so it is not counted.
+[x_bow]
+category = "defense"
+size = 3
+range = 14.0
+min_range = 0.0
+attack_speed = 0.128
+splash_radius = 0.0
+hits_ground = true
+hits_air = false
+default_mode = "ground"
+modes = { ground = { range = 14.0, hits_air = false }, ground_and_air = { range = 11.5, hits_air = true } }
+levels = [
+  { hp = 1500, dps = 60, th = 9 },
+  { hp = 1900, dps = 70, th = 9 },
+  { hp = 2300, dps = 80, th = 9 },
+]
+
 
 [wall]
 category = "wall"
@@ -216,6 +249,8 @@ levels = [
   { hp = 1800, th = 6 },
   { hp = 2400, th = 7 },
   { hp = 3000, th = 8 },
+  { hp = 3500, th = 9 },
+  { hp = 4000, th = 9 },
 ]
 
 [gold_mine]
@@ -264,6 +299,9 @@ levels = [
   { hp = 800, th = 7 },
   { hp = 860, th = 7 },
   { hp = 920, th = 7 },
+  { hp = 980, th = 9 },
+  { hp = 1060, th = 9 },
+  { hp = 1160, th = 9 },
 ]
 
 [dark_elixir_storage]
@@ -277,6 +315,8 @@ levels = [
   { hp = 2200, th = 7 },
   { hp = 2400, th = 8 },
   { hp = 2600, th = 8 },
+  { hp = 2900, th = 9 },
+  { hp = 3200, th = 9 },
 ]
 
 [dark_barracks]
@@ -287,6 +327,8 @@ levels = [
   { hp = 550, th = 7 },
   { hp = 600, th = 8 },
   { hp = 650, th = 8 },
+  { hp = 700, th = 9 },
+  { hp = 750, th = 9 },
 ]
 
 [gold_storage]
@@ -345,6 +387,7 @@ levels = [
   { hp = 575, th = 6 },
   { hp = 650, th = 7 },
   { hp = 730, th = 8 },
+  { hp = 810, th = 9 },
 ]
 
 # capacity = troop housing space per camp
@@ -358,6 +401,7 @@ levels = [
   { hp = 250, capacity = 40, th = 4 },
   { hp = 300, capacity = 45, th = 5 },
   { hp = 330, capacity = 50, th = 6 },
+  { hp = 400, capacity = 55, th = 9 },
 ]
 
 [laboratory]
@@ -370,6 +414,7 @@ levels = [
   { hp = 650, th = 6 },
   { hp = 700, th = 7 },
   { hp = 750, th = 8 },
+  { hp = 830, th = 9 },
 ]
 
 # capacity = spell housing space
@@ -380,6 +425,7 @@ levels = [
   { hp = 425, capacity = 2, th = 5 },
   { hp = 470, capacity = 4, th = 6 },
   { hp = 520, capacity = 6, th = 7 },
+  { hp = 600, capacity = 8, th = 9 },
 ]
 
 # Town hall 8. capacity = spell housing it adds (it shares one pool with the
@@ -390,6 +436,8 @@ size = 3
 levels = [
   { hp = 600, capacity = 1, th = 8 },
   { hp = 660, capacity = 1, th = 8 },
+  { hp = 720, capacity = 1, th = 9 },
+  { hp = 780, capacity = 1, th = 9 },
 ]
 
 # Town hall 8 (added with the November 16, 2026 update). In a battle it is a
@@ -399,6 +447,7 @@ category = "other"
 size = 3
 levels = [
   { hp = 500, th = 8 },
+  { hp = 560, th = 9 },
 ]
 
 # Town hall 8. In a battle a plain building; its level caps the attacker's
@@ -408,7 +457,17 @@ category = "other"
 size = 3
 levels = [
   { hp = 700, th = 8 },
+  { hp = 800, th = 9 },
 ]
+
+# Town hall 9: houses the helpers (lab assistant and so on). A plain building in a battle.
+[helper_hut]
+category = "other"
+size = 3
+levels = [
+  { hp = 500, th = 9 },
+]
+
 
 # Counted as unlocked at town hall 3 (it can only be rebuilt earlier with bought elixir).
 # trigger_radius: defending troops inside come out when an attacker is this close
@@ -425,6 +484,7 @@ levels = [
   { hp = 1200, capacity = 15, th = 4 },
   { hp = 1800, capacity = 20, th = 6 },
   { hp = 2600, capacity = 25, th = 8 },
+  { hp = 3000, capacity = 30, th = 9 },
 ]
 
 # Moved from town hall 7 to town hall 4 in the May 26, 2026 update.
@@ -436,6 +496,7 @@ size = 4
 levels = [
   { hp = 800, slots = 1, th = 4 },
   { hp = 1600, slots = 1, th = 8 },
+  { hp = 2400, slots = 2, th = 9 },
 ]
 
 [builder_hut]
@@ -464,6 +525,7 @@ levels = [
   { damage = 29, th = 5 },
   { damage = 35, th = 7 },
   { damage = 42, th = 8 },
+  { damage = 54, th = 9 },
 ]
 
 # Ejects ONE troop: the one with the most housing space inside the trigger radius,
@@ -488,6 +550,7 @@ levels = [
   { capacity = 10, damage = 0, th = 4 },
   { capacity = 12, damage = 250, th = 7 },
   { capacity = 14, damage = 300, th = 8 },
+  { capacity = 16, damage = 350, th = 9 },
 ]
 
 # A 2x2 trap. delay: the game data fuse of TRAP-3 [likely] (the wiki gives none).
@@ -520,6 +583,7 @@ hits_ground = false
 hits_air = true
 levels = [
   { damage = 1500, th = 7 },
+  { damage = 1800, th = 9 },
 ]
 
 # Rises and flies at the air troop that set it off, then explodes.
@@ -538,6 +602,7 @@ levels = [
   { damage = 100, th = 5 },
   { damage = 120, th = 5 },
   { damage = 144, th = 7 },
+  { damage = 173, th = 9 },
 ]
 
 # Town hall 8 (TRAP-3 [likely]). Set off by an attacking unit of the layer its
@@ -560,4 +625,5 @@ air_speed = 17.6
 levels = [
   { spawned = 2, skeleton_level = 1, th = 8 },
   { spawned = 3, skeleton_level = 1, th = 8 },
+  { spawned = 4, skeleton_level = 1, th = 9 },
 ]

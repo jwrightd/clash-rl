@@ -137,6 +137,12 @@ class Building:
         self.guards: tuple | None = None       # hero hall: the heroes that defend it (None = the usual ones)
         self.is_wall = self.stats.category == "wall"
         self.quakes: tuple = ()                # earthquakes that reached it, in order (SPELL-8)
+        self.jumped = 0                        # wall: jump spells over it right now (PATH-9)
+        self.chill = 0.0                       # defense: a dark orb's slow ...
+        self.chill_until = 0                   # ... until this tick
+        # Its attack period is not a whole number of ticks (the X-Bow).
+        per = self.stats.attack_speed / TICK
+        self.carry = per > 0 and abs(per - round(per)) > 1e-6
         half = self.stats.size / 2
         self.cx = self.x + half
         self.cy = self.y + half
@@ -241,6 +247,16 @@ class Troop:
     poison_dps: float = 0.0
     poison_until: int = 0
     slow_attack: float = 0.0
+    # Town hall 9: a haste boost (adds to a rage's), a freeze (the base's
+    # units), a dark orb's slow (the base's units), a witch's next wave and
+    # the skeletons she raised.
+    haste_add: float = 0.0
+    haste_until: int = 0
+    frozen: int = 0
+    chill: float = 0.0
+    chill_until: int = 0
+    summon_tick: int = -1
+    raised: list | None = None
 
     def _ticks_played(self) -> int:
         if self.hp <= 0:
@@ -275,8 +291,9 @@ class Troop:
 
     @property
     def speed(self) -> float:
-        """Tiles per second right now, a boost included."""
-        return self.stats.speed + self.speed_add
+        """Tiles per second right now, boosts and slows included."""
+        v = self.stats.speed + self.speed_add + self.haste_add
+        return v * (1.0 - self.chill) if self.chill else v
 
 
 @dataclass(eq=False)
@@ -373,7 +390,8 @@ class Placement:
                                  # hero hall: the heroes that defend it, the same way; None =
                                  # every hero the base's town hall has, at his highest level
                                  # there; [] = none (asleep or being upgraded)
-    mode: str | None = None      # skeleton trap: "ground" (None means the same) or "air"
+    mode: str | None = None      # skeleton trap: "ground" (None means the same) or "air";
+                                 # x-bow: "ground" (None means the same) or "ground_and_air"
 
 
 @dataclass
@@ -503,6 +521,12 @@ class World:
         self._poisoned: list[Troop] = []           # defending units poison is working on
         self._quakes = 0                           # earthquakes cast so far
         self._quaking = 0                          # earthquakes still shaking
+        self._later: list[tuple] = []              # (tick, x, y, stats): skeleton spell skeletons to come
+        self._jumps: list[tuple] = []              # (end tick, walls): jump spells in force
+        self._hasted: list[Troop] = []             # units with a running haste boost
+        self._chilled: list = []                   # units and defenses a dark orb slowed
+        self._orbs: list[list] = []                # dark orbs in flight: [x, y, dx, dy, left, ability, hit]
+        self._witches: list[Troop] = []            # units that raise skeletons (both sides)
         self.army_left: dict[str, int] = dict(army)
         self.army_total: dict[str, int] = dict(army)
         self.troop_levels = troop_levels or {}
@@ -611,6 +635,7 @@ class World:
         self._walls = [b for b in self.buildings if b.is_wall]   # standing wall pieces
         self._defenses = [b for b in self._scored if b.stats.is_defense]
         self._resources = [b for b in self._scored if b.stats.resource_target]
+        self._air_defenses = [b for b in self._defenses if b.stats.name == "air_defense"]
         for b in self._defenses + self._hidden:
             b.pools = ((self._ground,) if b.stats.hits_ground else ()) + \
                       ((self._air,) if b.stats.hits_air else ())
@@ -713,10 +738,13 @@ class World:
         if not stats.is_spell(name):
             return True
         sp = stats.spell(name)
-        return sp.damage > 0 or sp.effect in ("poison", "quake")
+        return sp.damage > 0 or sp.effect in ("poison", "quake", "skeletons")
 
     def _add_building(self, p: Placement) -> None:
         st = stats.building(p.name, p.level)
+        mode = getattr(p, "mode", None)
+        if st.modes or mode is not None:
+            st = stats.building(p.name, p.level, mode)   # DEF-15: an X-Bow's mode
         s = st.size
         if p.x < 0 or p.y < 0 or p.x + s > MAP_SIZE or p.y + s > MAP_SIZE:
             raise ValueError(f"{p.name} at ({p.x}, {p.y}) is off the map")
@@ -788,6 +816,8 @@ class World:
         if wall.selected_until > self.time:
             health *= 1.0 - m.wall_selected_discount
         cost = (m.wall_cost_base + health + wall.cost_noise) / _SUB
+        if wall.jumped:
+            cost = 0.0                  # under a jump spell: open ground (PATH-9)
         for mult, extra in zip(self._wall_mults, self._extras):
             c = cost * mult
             for i in wall.cells:
@@ -919,7 +949,7 @@ class World:
         # Unused spells keep the battle going even with every troop dead, and
         # so does an earthquake that is still shaking.
         if self._hand == 0 and self._fighters == 0 and not self._summons and not self._splits \
-                and not self._quaking:
+                and not self._quaking and not self._later:
             return True
         return False
 
@@ -1003,7 +1033,11 @@ class World:
         self._alive += 1
         if st.dps > 0:
             self._fighters += 1
-        self._trip_traps(t)   # dropped right on top of one
+        if st.summon:
+            self._witches.append(t)      # a witch: her first wave comes at once
+            t.summon_tick = self._tick
+        if st.triggers_traps:
+            self._trip_traps(t)   # dropped right on top of one
         return t
 
     # -------------------------------------------------------------- heroes
@@ -1037,6 +1071,8 @@ class World:
             hero.cloak_bonus = ab.cloak_bonus
             self._hide(hero, ab.cloak_duration)
         self._summon(hero.x, hero.y, ab)
+        if ab.orb_damage > 0.0:
+            self._send_orb(hero, ab)
         self.abilities_used.append((name, self.time))
         return True
 
@@ -1044,7 +1080,7 @@ class World:
         """The summoned troops of an ability appear on a circle around the hero."""
         if not ab.summons or ab.summoned <= 0:
             return
-        level = self.troop_levels.get(ab.summons)
+        level = ab.summon_level or self.troop_levels.get(ab.summons)   # henchmen: the puppet's level
         if level is None:
             th = self.attacker_th
             level = max(1, stats.troop_level_at_th(ab.summons, th)) if th else 1
@@ -1123,8 +1159,12 @@ class World:
         self._clock[0] = tick + 1
         if self._boosted:
             self._expire_boosts(tick)
+        if self._hasted or self._chilled or self._jumps:
+            self._expire_th9(tick)
         if self._spells:
             self._pulse_spells(tick)
+        if self._witches:
+            self._raise_skeletons(tick)
         update = self._update_troop
         for t in self._live:
             # A troop that is only waiting is skipped until its `wake` tick.
@@ -1163,6 +1203,10 @@ class World:
             waiting, self._splits = self._splits, []
             for item in waiting:
                 self._split(*item)
+        if self._later and tick >= self._later[0][0]:
+            self._spawn_later(tick)
+        if self._orbs:
+            self._fly_orbs()
         self._tick = tick + 1
         self.time = round(self.time + TICK, 6)
 
@@ -1225,6 +1269,8 @@ class World:
             pool = self._defenses
         elif pref == "resources":
             pool = self._resources
+        elif pref == "air_defense":
+            pool = self._air_defenses      # TGT-2: a lava hound, air defenses only
         pool = pool or self._scored
         if st.flying:
             # Air troops take the single nearest (TGT-4).
@@ -1588,13 +1634,13 @@ class World:
             victim = t.blocking_wall or target
 
         if st.flying:
-            self._step_toward(t, target.cx, target.cy, (st.speed + t.speed_add) * TICK)
+            self._step_toward(t, target.cx, target.cy, (st.speed + t.speed_add + t.haste_add) * TICK)
             grid = self._air_trap_grid
         else:
             self._walk(t, victim)
             grid = self._ground_trap_grid
         # Traps are only looked at where a troop has just moved to.
-        if grid is not None:
+        if grid is not None and st.triggers_traps:
             traps = grid[int(t.x + RING) * _TS + int(t.y + RING)]
             if traps is not None:
                 self._check_traps(t, traps)
@@ -1609,7 +1655,7 @@ class World:
     def _walk(self, t: Troop, victim: Building) -> None:
         """Move a ground troop one tick along its path, then straight at what
         it wants to hit."""
-        budget = (t.stats.speed + t.speed_add) * TICK
+        budget = (t.stats.speed + t.speed_add + t.haste_add) * TICK
         path = t.path
         r = t.stats.range
         r2 = r * r
@@ -1719,6 +1765,8 @@ class World:
     def _troop_attack(self, t: Troop, victim: Building) -> None:
         st = t.stats
         dmg = st.damage_per_hit
+        if st.tantrum_radius:
+            dmg = self._tantrum(t)
         if t.damage_mult != 1.0:
             dmg *= t.damage_mult
         if t.cloak_bonus and t.cloak > self._tick:
@@ -1804,6 +1852,8 @@ class World:
                 self._defenses.remove(b)
             if b.stats.resource_target:
                 self._resources.remove(b)
+            if b in self._air_defenses:
+                self._air_defenses.remove(b)
             if b.stats.category == "town_hall":
                 self.town_hall_destroyed = True
             if b.stats.death_damage > 0.0:
@@ -1899,7 +1949,9 @@ class World:
             if now + _EPS < b.release_at:
                 continue
             cx, cy, r2 = b.cx, b.cy, b.stats.trigger_radius ** 2
-            ground = any(t.hp > 0 and (t.x - cx) ** 2 + (t.y - cy) ** 2 <= r2 for t in self._ground)
+            # CC-1: summoned skeletons do not bring them out.
+            ground = any(t.hp > 0 and (t.x - cx) ** 2 + (t.y - cy) ** 2 <= r2 and t.stats.triggers_traps
+                         for t in self._ground)
             air = any(t.hp > 0 and (t.x - cx) ** 2 + (t.y - cy) ** 2 <= r2 for t in self._air)
             if not (ground or air):
                 continue
@@ -1912,6 +1964,9 @@ class World:
                     d.cooldowns, d.windups = self._countdowns(st)
                     self.defenders.append(d)
                     self._out.append(d)
+                    if st.summon:
+                        self._witches.append(d)
+                        d.summon_tick = self._tick
                     b.release_at = now + self.mechanics.cc_release_interval
                     break
         if emptied:
@@ -1922,6 +1977,8 @@ class World:
         and within its own search radius, over walls, and walks back to the
         castle when there is nothing in reach."""
         st = d.stats
+        if d.frozen > tick:
+            return                      # SPELL-5: frozen, neither moves nor attacks
         home = d.home
         foe = d.foe
         if foe is not None and (foe.hp <= 0 or not self._in_reach(d, foe)):
@@ -1958,6 +2015,8 @@ class World:
                 if d.slow_attack:
                     # Poisoned: a lower attack rate (SPELL-7).
                     wait = int(round(wait / (1.0 - d.slow_attack)))
+                if d.chill:
+                    wait = int(round(wait / (1.0 - d.chill)))    # a dark orb's slow
                 d.fire_tick = tick + wait
                 self._alert(foe)
             return
@@ -1986,7 +2045,7 @@ class World:
         """One hit of a unit on an enemy unit. Splash reaches the enemy units
         of the same layer around the victim."""
         st = u.stats
-        dmg = st.damage_per_hit * u.damage_mult
+        dmg = (self._tantrum(u) if st.tantrum_radius else st.damage_per_hit) * u.damage_mult
         if u.cloak_bonus and u.cloak > self._tick:
             dmg += u.cloak_bonus
         if st.splash_radius > 0:
@@ -2122,7 +2181,7 @@ class World:
             return
         self._step_toward(t, foe.x, foe.y, t.speed * TICK)
         grid = self._air_trap_grid if st.flying else self._ground_trap_grid
-        if grid is not None:
+        if grid is not None and st.triggers_traps:
             traps = grid[int(t.x + RING) * _TS + int(t.y + RING)]
             if traps is not None:
                 self._check_traps(t, traps)
@@ -2130,7 +2189,7 @@ class World:
     # ------------------------------------------------------------ defenses
 
     def _update_defense(self, b: Building) -> None:
-        cd = b.cooldown - TICK
+        raw = cd = b.cooldown - TICK
         if cd < _EPS:
             cd = 0.0
         b.cooldown = cd
@@ -2183,7 +2242,8 @@ class World:
             return
 
         w = b.windup
-        if w > 0.0:
+        wound = w > 0.0
+        if wound:
             w -= TICK
             if w > _EPS:
                 b.windup = w
@@ -2192,7 +2252,13 @@ class World:
         elif cd > 0.0:
             return
         self._fire(b, tgt)
-        b.cooldown = st.attack_speed
+        period = st.attack_speed / (1.0 - b.chill) if b.chill else st.attack_speed
+        if (b.carry or b.chill) and not wound and raw < 0.0:
+            # A period that is not a whole number of ticks (the X-Bow's 0.128 s,
+            # a slowed defense): the part of the last tick it had to wait past
+            # its time counts toward the next shot, so the rate comes out right.
+            period += max(raw, -TICK)
+        b.cooldown = period
 
     def _update_sweeper(self, b: Building, cd: float) -> None:
         """DEF-11: an air sweeper turns, within its cone, to the nearest air
@@ -2431,6 +2497,8 @@ class World:
     # --------------------------------------------------------------- traps
 
     def _trip_traps(self, t: Troop) -> None:
+        if not t.stats.triggers_traps:
+            return
         grid = self._air_trap_grid if t.stats.flying else self._ground_trap_grid
         if grid is not None:
             traps = grid[int(t.x + RING) * _TS + int(t.y + RING)]
@@ -2597,9 +2665,31 @@ class World:
                         else:
                             self._boost(u, sp.damage_mult, sp.speed_add if st.targets == "any" else half,
                                         sp.boost_time)
+        elif sp.effect == "haste":
+            # SPELL-9: like rage, speed only; a hero and a troop with a
+            # favorite target get half. It adds to a rage's speed (an
+            # assumption); two hastes do not add up (SPELL-11).
+            r2 = sp.radius * sp.radius
+            until = self._tick + int(round(sp.boost_time / TICK))
+            for pool in (self._ground, self._air):
+                for u in pool:
+                    if u.hp > 0 and (u.x - px) ** 2 + (u.y - py) ** 2 <= r2:
+                        st = u.stats
+                        add = sp.speed_add * (sp.hero_factor if st.hero else
+                                              1.0 if st.targets == "any" else self.mechanics.rage_favorite_speed)
+                        if u.haste_until <= self._tick:
+                            self._hasted.append(u)
+                            u.haste_add = add
+                        elif add > u.haste_add:
+                            u.haste_add = add
+                        u.haste_until = until
 
     def _cast(self, sp: SpellStats, px: float, py: float) -> None:
-        self.spells_cast.append(SpellCast(sp.name, sp.level, px, py, self.time, sp.radius, sp.duration))
+        self.spells_cast.append(SpellCast(sp.name, sp.level, px, py, self.time, sp.radius,
+                                          sp.duration or sp.jump_time or sp.freeze or sp.spawn_time))
+        if sp.effect in ("jump", "freeze", "skeletons"):
+            {"jump": self._jump, "freeze": self._freeze, "skeletons": self._skeleton_spell}[sp.effect](sp, px, py)
+            return
         if sp.pulses > 1:
             # A lasting spell: the first pulse at once (like lightning, it
             # lands the moment it is cast), the rest from the step loop.
@@ -2700,11 +2790,11 @@ class World:
         self._blasts = keep
 
     def _split(self, x: float, y: float, st: TroopStats, parent: Troop | None) -> None:
-        """MISC-2: a golem that dies breaks into golemites of its level, on a
-        small circle around where it fell (UNVERIFIED placement). A defending
-        golem's golemites defend like it did."""
+        """MISC-2: a golem that dies breaks into golemites of its level (a lava
+        hound into lava pups), on a small circle around where it fell
+        (UNVERIFIED placement). A defending golem's golemites defend like it did."""
         child = stats.troop(st.splits_into, st.level)
-        n = st.splits
+        n = st.splits if parent is None else st.splits_defense   # a lava hound has fewer pups on defense
         r = 0.5
         for k in range(n):
             a = 2.0 * math.pi * k / n
@@ -2720,3 +2810,236 @@ class World:
                 d.cooldowns, d.windups = self._countdowns(child)
                 self.defenders.append(d)
                 self._out.append(d)
+
+
+    # ------------------------------------------------------- town hall 9
+
+    def _expire_th9(self, tick: int) -> None:
+        """Haste boosts, dark orb slows and jump spells that ran out."""
+        if self._hasted:
+            keep = []
+            for t in self._hasted:
+                if t.haste_until > tick and t.hp > 0:
+                    keep.append(t)
+                else:
+                    t.haste_add = 0.0
+            self._hasted = keep
+        if self._chilled:
+            keep = []
+            for u in self._chilled:
+                if u.chill_until > tick and u.hp > 0:
+                    keep.append(u)
+                else:
+                    u.chill = 0.0
+            self._chilled = keep
+        if self._jumps and tick >= self._jumps[0][0]:
+            keep = []
+            for end, walls in self._jumps:
+                if end > tick:
+                    keep.append((end, walls))
+                    continue
+                for wall in walls:
+                    wall.jumped -= 1
+                    if wall.jumped == 0 and wall.hp > 0:
+                        for i in wall.cells:
+                            self._terr[i] = pathing.WALL
+                        self._set_wall_cost(wall)
+                # Walls are in the way again: the one change fields cannot
+                # catch up with.
+                self._fields.clear()
+                self._path_log.clear()
+                self._clear_cache.clear()
+                self._jump_retarget()
+            self._jumps = keep
+
+    def _jump(self, sp: SpellStats, px: float, py: float) -> None:
+        """SPELL-4, PATH-9: for a while the wall pieces inside are open ground
+        to ground troops (any part of a piece's footprint inside counts)."""
+        walls = [b for b in self._buildings_near(px, py, sp.radius) if b.is_wall]
+        opened = []
+        for wall in walls:
+            wall.jumped += 1
+            if wall.jumped == 1:
+                for i in wall.cells:
+                    self._terr[i] = pathing.FREE
+                for extra in self._extras:
+                    for i in wall.cells:
+                        extra[i] = 0.0
+                opened.extend(wall.cells)
+        if opened:
+            self._path_log.append((pathing.CHEAPER, opened))
+            self._clear_cache.clear()
+        end = self._tick + int(round(sp.jump_time / TICK))
+        self._jumps.append((end, walls))
+        self._jumps.sort(key=lambda item: item[0])
+        self._jump_retarget()
+
+    def _jump_retarget(self) -> None:
+        """TGT-7: a jump spell that starts or stops makes the ground troops
+        that are walking or breaking a wall look again."""
+        for t in self._ground:
+            if t.hp > 0 and t.foe is None and t.search_at is None and not t.stats.jumps \
+                    and t.stats.targets != "walls" and (t.blocking_wall is not None or t.engaged is None):
+                self._search_after(t, 0.0)
+
+    def _freeze(self, sp: SpellStats, px: float, py: float) -> None:
+        """SPELL-5: defenses (any part of the footprint inside) and the base's
+        units (center inside) stop for a while. A hidden tesla that has not
+        shown itself is not frozen. The time to a defense's next shot runs on."""
+        n = int(round(sp.freeze / TICK))
+        for b in self._buildings_near(px, py, sp.radius):
+            if b.stats.is_defense and not b.hidden:
+                b.stun = max(b.stun, sp.freeze)
+        r2 = sp.radius * sp.radius
+        until = self._tick + n
+        for d in self._out:
+            if d.hp > 0 and (d.x - px) ** 2 + (d.y - py) ** 2 <= r2:
+                if d.frozen < until:
+                    d.fire_tick += until - max(d.frozen, self._tick)   # its next hit waits too
+                    d.frozen = until
+
+    def _skeleton_spell(self, sp: SpellStats, px: float, py: float) -> None:
+        """SPELL-10: `count` skeletons one after another over `spawn_time`
+        seconds, on open tiles inside the radius (none if there is no open
+        tile). Spots: a sunflower spiral from the middle, each moved to the
+        nearest open tile center (UNVERIFIED: the game picks at random)."""
+        r = sp.radius
+        open_tiles = []
+        for x in range(int(math.floor(px - r)), int(math.floor(px + r)) + 1):
+            for y in range(int(math.floor(py - r)), int(math.floor(py + r)) + 1):
+                cx, cy = x + 0.5, y + 0.5
+                if (cx - px) ** 2 + (cy - py) ** 2 > r * r:
+                    continue
+                if not (-RING <= x < MAP_SIZE + RING and -RING <= y < MAP_SIZE + RING):
+                    continue
+                if 0 <= x < MAP_SIZE and 0 <= y < MAP_SIZE and self.occupant[x, y] >= 0 \
+                        and self.buildings[self.occupant[x, y]].hp > 0:
+                    continue
+                open_tiles.append((cx, cy))
+        if not open_tiles:
+            return
+        unit = stats.troop(sp.summons, 1)
+        n = sp.count
+        step = sp.spawn_time / n
+        for k in range(n):
+            a = k * 2.399963229728653
+            rr = r * math.sqrt((k + 0.5) / n)
+            gx, gy = px + rr * math.cos(a), py + rr * math.sin(a)
+            x, y = min(open_tiles, key=lambda c: ((c[0] - gx) ** 2 + (c[1] - gy) ** 2, c))
+            self._later.append((self._tick_at(self.time + k * step), x, y, unit))
+        self._later.sort(key=lambda item: item[0])
+
+    def _spawn_later(self, tick: int) -> None:
+        while self._later and self._later[0][0] <= tick:
+            _, x, y, unit = self._later.pop(0)
+            t = self._spawn(unit, x, y)
+            t.summoned = True
+
+    def _tantrum(self, u: Troop) -> float:
+        """A baby dragon's hit: in a tantrum (no other flying unit of his side
+        within `tantrum_radius`) it is stronger and the next one comes sooner."""
+        st = u.stats
+        r2 = st.tantrum_radius ** 2
+        pool = [d for d in self._out if d.stats.flying] if u.defender else self._air
+        alone = not any(o is not u and o.hp > 0 and (o.x - u.x) ** 2 + (o.y - u.y) ** 2 <= r2 for o in pool)
+        if alone:
+            u.cooldowns = self._timers.get(("tantrum", st.tantrum_speed))
+            if u.cooldowns is None:
+                u.cooldowns = self._timers[("tantrum", st.tantrum_speed)] = _countdown(st.tantrum_speed, False)
+            return st.tantrum_hit
+        u.cooldowns = self._countdowns(st)[0]
+        return st.damage_per_hit
+
+    def _raise_skeletons(self, tick: int) -> None:
+        """A witch raises `summon` skeletons every `summon_interval` seconds
+        (the first wave when she comes out, UNVERIFIED), never more than
+        `summon_max` of hers alive at once. They appear on a circle around her
+        and fight for her side (a defending witch's defend like her)."""
+        keep = []
+        for w in self._witches:
+            if w.hp <= 0:
+                continue
+            keep.append(w)
+            if tick < w.summon_tick:
+                continue
+            st = w.stats
+            w.summon_tick = tick + int(round(st.summon_interval / TICK))
+            mine = w.raised = [s for s in (w.raised or []) if s.hp > 0]
+            n = min(st.summon, st.summon_max - len(mine))
+            if n <= 0:
+                continue
+            unit = stats.troop(st.summons, st.summon_level)
+            r = self.mechanics.hero_summon_radius
+            for k in range(n):
+                a = 2.0 * math.pi * k / n
+                x, y = w.x + r * math.cos(a), w.y + r * math.sin(a)
+                if not self._open_cell(x, y):
+                    x, y = w.x, w.y
+                if w.defender:
+                    s = Troop(id=len(self.defenders), stats=unit, x=x, y=y, hp=unit.hp,
+                              deployed_at=self.time, search_at=self.time, clock=self._clock, defender=True,
+                              home=w.home, leash2=w.leash2, sight2=w.sight2)
+                    s.cooldowns, s.windups = self._countdowns(unit)
+                    self.defenders.append(s)
+                    self._out.append(s)
+                else:
+                    s = self._spawn(unit, x, y)
+                    s.summoned = True
+                mine.append(s)
+        self._witches = keep
+
+    def _send_orb(self, hero: Troop, ab: stats.HeroAbility) -> None:
+        """The minion prince's dark orb: it flies straight ahead of him (toward
+        what he is after; toward the middle of the map if nothing)."""
+        if hero.foe is not None:
+            gx, gy = hero.foe.x, hero.foe.y
+        elif hero.target is not None:
+            gx, gy = hero.target.cx, hero.target.cy
+        else:
+            gx = gy = MAP_SIZE / 2
+        dx, dy = gx - hero.x, gy - hero.y
+        d = math.hypot(dx, dy)
+        if d < _EPS:
+            dx, dy, d = 1.0, 0.0, 1.0
+        self._orbs.append([hero.x, hero.y, dx / d, dy / d, self.mechanics.orb_range, ab, set()])
+        self._orb_hits(self._orbs[-1])
+
+    def _fly_orbs(self) -> None:
+        step = self.mechanics.orb_speed * TICK
+        keep = []
+        for orb in self._orbs:
+            move = min(step, orb[4])
+            orb[0] += orb[2] * move
+            orb[1] += orb[3] * move
+            orb[4] -= move
+            self._orb_hits(orb)
+            if orb[4] > _EPS:
+                keep.append(orb)
+        self._orbs = keep
+
+    def _orb_hits(self, orb: list) -> None:
+        """Everything of the base the orb passes near takes its damage once
+        and is slowed (buildings: walls left out; units: the base's)."""
+        x, y, ab, hit = orb[0], orb[1], orb[5], orb[6]
+        r = ab.orb_radius
+        until = self._tick + int(round(ab.orb_slow_time / TICK))
+        for b in self._buildings_near(x, y, r):
+            if b.is_wall or b.hidden or b.id in hit:
+                continue
+            hit.add(b.id)
+            self._damage_building(b, ab.orb_damage)
+            if b.hp > 0 and b.stats.is_defense:
+                if b.chill_until <= self._tick:
+                    self._chilled.append(b)
+                b.chill = max(b.chill, ab.orb_slow)
+                b.chill_until = max(b.chill_until, until)
+        r2 = r * r
+        for d in tuple(self._out):
+            if d.hp > 0 and ("u", d.id) not in hit and (d.x - x) ** 2 + (d.y - y) ** 2 <= r2:
+                hit.add(("u", d.id))
+                self._hurt(d, ab.orb_damage)
+                if d.hp > 0:
+                    if d.chill_until <= self._tick:
+                        self._chilled.append(d)
+                    d.chill = max(d.chill, ab.orb_slow)
+                    d.chill_until = max(d.chill_until, until)
