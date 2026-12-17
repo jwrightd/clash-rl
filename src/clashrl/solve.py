@@ -36,7 +36,14 @@ and means its center. A spell is a deploy like any other, with the spell's
 name as "troop". "troop_level" is either one number for the whole army
 (clipped to what each unit has) or a dict of unit name -> level; the solver
 writes the dict when it used the env's default levels, which differ per unit.
-`solve` adds one extra key, "solver", with how the plan was found.
+`solve` adds one extra key, "solver", with how the plan was found: among
+others "army" (the label of the army it chose, e.g. "air" or "mixed +1" for
+one change to the mixed army), "armies" (every army it tried), the flags for
+what it was not allowed to look at ("hidden_traps", "hidden_teslas",
+"unknown_castle", "tap_error"), and the checks on further sim seeds
+"robustness" (the layout as it is), "robustness_random_traps",
+"robustness_random_hidden", "robustness_castle", "robustness_taps" and
+"robustness_everything", each with its "three_star_rate".
 
 Hero abilities are a second list, "abilities", left out when it is empty:
 
