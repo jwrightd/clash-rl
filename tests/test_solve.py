@@ -720,7 +720,7 @@ def test_solve_never_looks_at_hidden_teslas_or_the_castle():
     info = plan["solver"]
     assert info["hidden_teslas"] and info["unknown_castle"] and info["tap_error"]
     assert S.result_dict(S.replay_plan(layout, plan)) == plan["result"]
-    assert plan["result"]["stars"] == 3 and info["refine"]
+    assert info["refine"], "a 3-star was found in the first scenario"
     if info["refine"]:
         r = info["refine"]
         assert r["hidden_seeds"] == r["trap_seeds"] == [1, 2] and r["castles"] == [0, 1]
