@@ -12,8 +12,10 @@
 The town hall level is read from the layout. Without --army the solver tries
 several armies that fill the camps and the spell factory of that town hall
 (the env's full army, and ones built around ground troops, fliers, hog
-riders, miners and so on) and keeps the one whose plan holds up best; --army pins
-one. Troop levels default to the env's for the town hall.
+riders, miners and so on; from town hall 10 also lava-loon, queen charge and
+bowler-witch, at town hall 11 electro dragons) and keeps the one whose plan
+holds up best; --army pins one. Troop levels default to the env's for the
+town hall. The Grand Warden flies with an army of fliers.
 
 By default the solver sees everything the layout file says. --hidden-traps,
 --hidden-teslas and --unknown-castle (or --hidden for all three) make it plan

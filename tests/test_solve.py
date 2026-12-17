@@ -933,6 +933,7 @@ def test_the_grand_warden_flies_with_an_air_army_and_the_plan_says_so():
                        abilities=[{"t": 5.0, "hero": "grand_warden"}],
                        hero_modes=S.default_hero_modes(air))
     assert plan["hero_modes"] == {"grand_warden": "air"}
+    assert "set grand_warden to air mode" in S.describe_plan(plan)[0]
     # The viewer's env plays it with the Warden in the air too, to the same result.
     env = S.plan_env(layout, plan)
     env.reset(seed=0)

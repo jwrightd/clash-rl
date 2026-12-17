@@ -55,6 +55,14 @@ below the share `hp_below` of his full hit points, whichever comes first"
 it as soon as he is; one who has fallen already never does (the simulator's
 own rule then decides what his unused ability still does).
 
+A hero who can be set to another mode is named in a third entry,
+"hero_modes", left out when every hero is in his usual one:
+
+    "hero_modes": {"grand_warden": "air"}
+
+(the Grand Warden flies with the army instead of walking; the solver sets
+him to air with an army of fliers, `default_hero_modes`).
+
 A drop the game refuses, because the point turned out to be too close to a
 building nobody could see, goes to the nearest point where it is allowed
 (what a person does when a tap is refused). `replay_plan(strict=True)` raises
@@ -157,6 +165,8 @@ def describe_plan(plan: dict) -> list[str]:
     to (c, d)" when they are spread evenly between two tiles."""
     lines = []          # (seconds, order written, text)
     deploys = plan["deploys"]
+    for hero, mode in plan.get("hero_modes", {}).items():
+        lines.append((-1.0, -1, f"before:  set {hero} to {mode} mode"))
     for a in plan.get("abilities", ()):
         text = f"{a['t']:6.1f}s  {a['hero']}: use the ability"
         if a.get("hp_below", 0) > 0:
@@ -2710,9 +2720,11 @@ def mutate_army(army: dict[str, int], th_level: int, rng: np.random.Generator) -
 # --------------------------------------------------------------- solve
 
 
-# Share of the army time (`solve`'s army_s) the halving of the armies may
-# use; the rest goes to changes to the best army (`mutate_army`).
-_HALVING_SHARE = 0.65
+# Share of the army time (`solve`'s army_s) that changes to the best army
+# (`mutate_army`) get after the halving of the armies at least: the halving
+# can use up the army time (town hall 10) and it is worth more, but the
+# changes should get a turn.
+_MUTATE_SHARE = 0.3
 
 
 @dataclass
@@ -2922,18 +2934,17 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
                 # lucky plan can make a weak army look best. So the better
                 # half of the armies with a 3-star are tuned on, longer each
                 # round, until one is left or one holds up everywhere.
-                # The halving stops with a share of the army time left for
-                # changes to the winner.
+                # It also stops as soon as the best holds up everywhere: the
+                # ones that do are told apart by their score.
                 alive = [tr for tr in tries if tr.found_at is not None and tr.screen is not None]
                 more, halvings = look, 0
                 while len(alive) > 1 and (halvings < 1 if max_evals is not None else True):
                     alive.sort(key=standing, reverse=True)
-                    if alive[0].screen[1] >= refine_seeds > alive[1].screen[1]:
+                    if alive[0].screen[1] >= refine_seeds:
                         break
                     alive = alive[:(len(alive) + 1) // 2]
                     more *= 1.5
-                    if len(alive) < 2 or time.time() - t0 + len(alive) * more > (
-                            budget_s if max_evals is not None else _HALVING_SHARE * army_s):
+                    if len(alive) < 2 or time.time() - t0 + len(alive) * more > budget_s:
                         break
                     halvings += 1
                     for tr in alive:
@@ -2944,11 +2955,14 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
                     find(best, budget_s - (time.time() - t0), again=True)
                 rng = np.random.default_rng([seed, 77])
                 rounds = 0
-                # Changes to the best army, while its plan still fails somewhere.
+                # Changes to the best army, while its plan still fails
+                # somewhere: until the army time is up, and for a share of it
+                # after the halving in any case.
+                until = max(army_s, time.time() - t0 + _MUTATE_SHARE * army_s)
                 while (best.found_at is not None and best.screen is not None
                        and 0 < best.screen[1] < refine_seeds
                        and (rounds < 1 if max_evals is not None
-                            else time.time() - t0 < army_s - 2 * look)):
+                            else time.time() - t0 < until - 2 * look)):
                     rounds += 1
                     units = mutate_army(best.army, th, rng)
                     if units is None:
