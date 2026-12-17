@@ -2892,6 +2892,232 @@ def test_many_troops_on_one_tile_saturate_their_layer():
     assert values[:4] == pytest.approx([0.2, 0.4, 0.6, 0.8]) and values[4:] == [1.0] * 4
 
 
+
+# ------------------------------------------------------------ town hall 8
+
+def th8_world(extra, army, levels=None):
+    """A town hall 8 base with the town hall and a builder hut out of the way."""
+    return World([Placement("town_hall", 2, 2, 8), Placement("builder_hut", 40, 40), *extra], army, levels or {})
+
+
+def test_town_hall_8_data():
+    assert 8 in stats.th_levels()
+    counts, traps = stats.building_counts(8), stats.trap_counts(8)
+    assert [counts[n] for n in ("cannon", "archer_tower", "mortar", "air_defense", "wizard_tower", "hidden_tesla",
+                                "bomb_tower", "wall", "dark_spell_factory", "blacksmith", "squad_barracks")] == \
+        [5, 5, 4, 3, 3, 3, 1, 225, 1, 1, 1]
+    assert traps == {"bomb": 6, "spring_trap": 6, "air_bomb": 4, "giant_bomb": 3, "seeking_air_mine": 2,
+                     "skeleton_trap": 2}
+    lv = stats.building_level_at_th
+    assert [lv(n, 8) for n in ("town_hall", "cannon", "hidden_tesla", "bomb_tower", "skeleton_trap", "wall",
+                                "hero_hall", "dark_spell_factory", "spring_trap")] == [8, 10, 6, 2, 2, 8, 2, 2, 3]
+    assert stats.camp_capacity(8) == 200 and stats.spell_capacity(8) == 7 and stats.spell_capacity(7) == 6
+    tl = stats.troop_level_at_th
+    assert [tl(n, 8) for n in ("pekka", "valkyrie", "golem", "archer_queen", "barbarian_king", "poison_spell",
+                                "earthquake_spell", "lightning_spell", "golemite", "trap_skeleton")] == \
+        [3, 2, 2, 10, 20, 2, 2, 5, 0, 0]
+    assert [tl(n, 7) for n in ("pekka", "golem", "archer_queen", "poison_spell")] == [0, 0, 0, 0]
+    assert "golemite" not in DEPLOY_TYPES and "trap_skeleton" not in DEPLOY_TYPES
+    assert "archer_queen" in HERO_TYPES
+    for army in (FULL_ARMIES[8], CHALLENGE_ARMIES[8]):
+        assert stats.army_problems(army, 8) == []
+    assert stats.army_housing(FULL_ARMIES[8]) == (200, 7)
+    # Equipment: level 9 with the blacksmith of town hall 8, level 1 before.
+    assert stats.equipment_level_at_th("archer_puppet", 8) == 9 and stats.equipment_level_at_th("rage_vial", 7) == 1
+    queen = stats.hero("archer_queen", 10, 8, (9, 9))
+    assert (queen.hp, queen.dps, queen.range, queen.hits_air) == (699.0 + 340.0, 169.0 + 99.0, 5.0, True)
+    ab = stats.hero_ability("archer_queen", 10, 8, (9, 9))
+    assert (ab.recovery, ab.summons, ab.summoned, ab.summon_cloak, ab.cloak_duration, ab.cloak_bonus) == \
+        (145.0 + 308.0, "archer", 20, 5.0, 6.0, 1120.0)
+    king = stats.hero("barbarian_king", 20, 8, (9, 9))
+    assert (king.hp, king.dps) == (2309.0 + 1045.0, 148.0 + 60.0)
+    assert stats.hero_ability("barbarian_king", 20, 8, (9, 9)).summoned == 30
+    assert stats.hero("archer_queen", 1, 8).hp == 580.0 + 80.0         # level 1 pieces
+    pekka, valk, golem, mite = (stats.troop(n, 2) for n in ("pekka", "valkyrie", "golem", "golemite"))
+    assert (pekka.housing, pekka.hp, pekka.damage_per_hit) == (25, 3500.0, 522.0)
+    assert (valk.housing, valk.damage_per_hit, valk.splash_radius, valk.splash_around) == (8, 106.0 * 1.8, 1.0, True)
+    assert (golem.housing, golem.hp, golem.death_damage, golem.death_radius, golem.splits, golem.splits_into) == \
+        (30, 5400.0, 400.0, 1.5, 2, "golemite")
+    assert (mite.hp, mite.dps, mite.targets) == (1080.0, 8.0, "defenses")
+    bt = stats.building("bomb_tower", 2)
+    assert (bt.hp, bt.damage_per_hit, bt.range, bt.hits_air, bt.death_damage, bt.death_radius, bt.death_delay) == \
+        (700.0, 28.0 * 1.1, 6.0, False, 180.0, 2.75, 1.0)
+    quake, poison = stats.spell("earthquake_spell", 2), stats.spell("poison_spell", 1)
+    assert (quake.percent, quake.radius, quake.pulses, quake.damage_mult) == (17.0, 3.8, 5, 1.0)
+    assert (poison.max_dps, poison.slow_speed, poison.slow_attack, poison.linger) == (90.0, 0.26, 0.35, 6.0)
+
+
+def test_bomb_tower_hits_ground_only_and_blows_up_when_destroyed():
+    w = th8_world([Placement("bomb_tower", 20, 20, 2)], {"giant": 1, "minion": 1}, {"giant": 5, "minion": 4})
+    minion = pin(spawn(w, "minion", 21.5, 25.0))
+    w.run(3.0)
+    assert minion.hp == minion.stats.hp                       # never shoots air units
+    giant = pin(spawn(w, "giant", 21.5, 26.0))
+    hits = []
+    for _ in range(40):
+        before = giant.hp
+        w.step()
+        if giant.hp != before:
+            hits.append((round(w.time, 1), round(before - giant.hp, 6)))
+    assert hits[:3] == [(4.7, 30.8), (5.8, 30.8), (6.9, 30.8)]   # 28 x 1.1 a bomb, one every 1.1 s
+
+    w = th8_world([Placement("bomb_tower", 20, 20, 2)], {"giant": 2, "minion": 1}, {"giant": 5, "minion": 4})
+    near = pin(spawn(w, "giant", 21.5, 24.0))              # 2.5 from its center
+    far = pin(spawn(w, "giant", 21.5, 24.3))               # 2.8
+    air = pin(spawn(w, "minion", 21.5, 22.0))
+    tower = next(b for b in w.buildings if b.stats.name == "bomb_tower")
+    w._damage_building(tower, tower.hp)
+    w.run(1.0)
+    assert near.hp == 900.0
+    w.step()                                               # one second after it fell
+    assert (near.hp, far.hp, air.hp) == (900.0 - 180.0, 900.0, air.stats.hp)
+
+
+def test_skeleton_trap_lets_out_skeletons_of_its_mode():
+    w = th8_world([Placement("skeleton_trap", 20, 20, 2), Placement("skeleton_trap", 30, 30, 2, mode="air")],
+                  {"barbarian": 1, "minion": 1}, {"barbarian": 5, "minion": 4})
+    ground, air = w.traps
+    assert ground.sets_off(False) and not ground.sets_off(True) and air.sets_off(True) and not air.sets_off(False)
+    barb = pin(spawn(w, "barbarian", 20.5, 24.0))          # 3.5 tiles away: inside its 5
+    w._trip_traps(barb)
+    minion = pin(spawn(w, "minion", 34.0, 30.5))
+    w._trip_traps(minion)
+    assert ground.state == air.state == "triggered"
+    out = []
+    for _ in range(27):
+        w.step()
+        out.append(len(w.defenders))
+    # 2.14 s to the first one, then one every 0.15 s, three each at level 2.
+    assert out[20:26] == [0, 0, 2, 4, 4, 6]
+    walkers = [d for d in w.defenders if not d.stats.flying]
+    floaters = [d for d in w.defenders if d.stats.flying]
+    assert len(walkers) == len(floaters) == 3
+    assert all(d.stats.hits_air and not d.stats.hits_ground and d.stats.speed == pytest.approx(2.2) for d in floaters)
+    assert all(not d.stats.hits_air and d.stats.speed == 3.0 for d in walkers)
+    assert all(d.foe is barb for d in walkers) and all(d.foe is minion for d in floaters)
+    with pytest.raises(ValueError, match="mode"):
+        th8_world([Placement("bomb", 20, 20, 1, mode="air")], {})
+    with pytest.raises(ValueError, match="mode"):
+        th8_world([Placement("skeleton_trap", 20, 20, 1, mode="sky")], {})
+
+
+def test_valkyrie_hits_everything_around_her():
+    w = th8_world([Placement("builder_hut", 10, 10), Placement("builder_hut", 12, 10)], {"valkyrie": 1},
+                  {"valkyrie": 2})
+    pin(spawn(w, "valkyrie", 11.9, 11.0))                  # in range of the first, a tenth of a tile from the second
+    first, second = w.buildings[2], w.buildings[3]
+    while first.hp == first.stats.hp:
+        w.step()
+    assert first.stats.hp - first.hp == second.stats.hp - second.hp == pytest.approx(106.0 * 1.8)
+
+
+def test_golem_blows_up_and_splits_into_golemites():
+    w = th8_world([Placement("cannon", 20, 20, 10)], {"golem": 1}, {"golem": 2})
+    golem = pin(spawn(w, "golem", 19.5, 21.0))
+    w._damage_troop(golem, golem.hp)
+    assert w.buildings[2].hp == 960.0 - 400.0               # its blast
+    assert not w.done                                      # the golemites are on their way
+    w.step()
+    mites = [t for t in w.troops if t.stats.name == "golemite"]
+    assert [(t.stats.level, t.hp, t.stats.dps) for t in mites] == [(2, 1080.0, 8.0)] * 2
+    assert sorted((t.x, t.y) for t in mites) == [(19.0, 21.0), (20.0, 21.0)]
+
+
+def test_pekka_is_too_heavy_for_a_spring_trap():
+    w = th8_world([Placement("spring_trap", 20, 20, 3)], {"pekka": 1}, {"pekka": 3})
+    pekka = pin(spawn(w, "pekka", 20.5, 20.5))
+    w._trip_traps(pekka)
+    w.run(1.0)
+    assert (pekka.alive, pekka.hp, w.traps[0].state) == (True, 4000.0 - 300.0, "spent")
+
+
+def test_archer_queen_ability_hides_her_and_her_archers():
+    w = th8_world([Placement("cannon", 20, 20, 10)], {"archer_queen": 1}, {"archer_queen": 1})
+    queen = pin(spawn(w, "archer_queen", 26.0, 21.5))
+    cannon = w.buildings[2]
+    w.run(2.0)
+    assert (queen.stats.hp, cannon.target, cannon.hp) == (580.0 + 80.0, queen, 960.0 - 2 * 123.0)
+    assert w.use_ability("archer_queen")
+    assert cannon.target is None and len(w.troops) == 6          # 5 archers come with her ability
+    assert [t.cloak for t in w.troops] == [20 + 42] + [20 + 35] * 5   # 4.2 s for her, 3.5 s for the archers
+    before = cannon.hp
+    while cannon.hp == before:
+        w.step()
+    assert before - cannon.hp == 123.0 + 340.0                   # her stronger shot while invisible
+
+    w = th8_world([Placement("cannon", 20, 20, 10)], {"archer_queen": 1}, {"archer_queen": 1})
+    queen = pin(spawn(w, "archer_queen", 28.5, 21.5))              # in the cannon's range, out of hers
+    cannon = w.buildings[2]
+    w.run(2.0)
+    w.use_ability("archer_queen")
+    seen = []
+    for _ in range(40):
+        w.step()
+        name = cannon.target.stats.name if cannon.target else None
+        if not seen or seen[-1][1] != name:
+            seen.append((round(w.time, 1), name))
+    assert seen == [(2.1, None), (5.6, "archer")]                  # nobody to shoot until the archers show
+
+
+def test_heroes_defend_town_hall_8_without_equipment():
+    w = guard_world({}, th=8)
+    assert [(d.stats.name, d.stats.level, d.hp, d.stats.dps, d.stats.hits_air) for d in w.defenders] == \
+        [("barbarian_king", 20, 2309.0, 148.0, False), ("archer_queen", 10, 699.0, 169.0, True)]
+
+
+def test_poison_ramps_up_on_defending_units_and_slows_them():
+    w = guard_world({"barbarian": 1, "poison_spell": 1}, th=8)
+    pin(spawn(w, "barbarian", 40.0, 5.0))
+    king = w.defenders[0]
+    w.deploy("poison_spell", 22.0, 22.0)
+    w.run(1.2)
+    # Pulses every 0.4 s: 4.5, then 9, then 13.5 damage per second (a hero
+    # takes half of 90 x time in it / 4 s), 4 ticks each.
+    assert king.hp == pytest.approx(2309.0 - 0.4 * (4.5 + 9.0 + 13.5))
+    assert (king.speed, king.slow_attack) == (pytest.approx(2.0 * 0.74), 0.35)
+    w.run(4.0)
+    assert king.poison_dps == 45.0                         # the most it does to a hero
+    assert all(b.hp == b.stats.hp for b in w.buildings)    # never touches buildings
+
+
+def test_earthquake_takes_a_share_of_the_most_hit_points():
+    w = th8_world([Placement("cannon", 20, 20, 10), Placement("wall", 23, 21, 8), Placement("gold_storage", 20, 24, 11)],
+                  {"earthquake_spell": 4, "barbarian": 1}, {"earthquake_spell": 1})
+    pin(spawn(w, "barbarian", 42.0, 2.0))
+    cannon, wall, storage = w.buildings[2:5]
+    took = []
+    for _ in range(4):
+        c0, w0 = cannon.hp, wall.hp
+        w.deploy("earthquake_spell", 22.0, 22.5)
+        w.run(2.0)
+        took.append((c0 - cannon.hp, w0 - wall.hp))
+    # 14.5% of 960, then a third, a fifth, a seventh of it; a wall piece (3000)
+    # 1/n of 14.5% plus 5 (n - 1)^2 percent, so the fourth always breaks it.
+    assert [c for c, _ in took] == pytest.approx([139.2, 46.4, 27.84, 139.2 / 7])
+    assert [x for _, x in took[:3]] == pytest.approx([435.0, 367.5, 745.0])
+    assert not wall.alive and storage.hp == storage.stats.hp
+
+
+def test_env_and_generator_at_town_hall_8():
+    layout = generate_base(8, np.random.default_rng(1))
+    names = Counter(p.name for p in layout)
+    assert names["bomb_tower"] == 1 and names["skeleton_trap"] == 2 and names["dark_spell_factory"] == 1
+    assert sorted(p.mode for p in layout if p.name == "skeleton_trap") == ["air", "ground"]
+    env = ClashAttackEnv(th_level=8, army=FULL_ARMIES[8])
+    check_env(env, skip_render_check=True)
+    assert env.troop_levels["archer_queen"] == 10 and env.troop_levels["archer_puppet"] == 9
+    assert env.troop_levels["poison_spell"] == 2
+    for name in ("bomb_tower_hp", "pekka", "valkyrie", "golem", "archer_queen"):
+        assert name in GRID_CHANNELS
+    for agent in (RandomAgent(seed=0), FunnelAgent()):
+        run_episode(env, agent, seed=0)
+        assert env.world.destroyed_scored > 0
+    bases = sorted(Path(__file__).resolve().parents[1].glob("bases/th8_*.json"))
+    assert len(bases) == 6
+    w1 = scripted_attack(load_layout(bases[0]), FULL_ARMIES[8], 8, "line", 0)
+    w2 = scripted_attack(load_layout(bases[0]), FULL_ARMIES[8], 8, "line", 0)
+    assert world_digest(w1) == world_digest(w2)
+
 if __name__ == "__main__":
     import sys
     if "--record" in sys.argv:

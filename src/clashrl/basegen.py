@@ -80,6 +80,20 @@ def generate_base(
     max level in the data). `traps=False` leaves the traps out.
     """
     rng = rng or np.random.default_rng()
+    # From town hall 8 the map is so full that a draw now and then leaves no
+    # room for the last big building: draw again (with the same generator, so
+    # the result still depends on its state alone).
+    for attempt in range(20):
+        try:
+            return _generate(th_level, rng, wall_gap_prob, building_level, traps)
+        except RuntimeError:
+            if attempt == 19:
+                raise
+    raise AssertionError("unreachable")
+
+
+def _generate(th_level: int, rng: np.random.Generator, wall_gap_prob: float,
+              building_level: int | None, traps: bool) -> list[Placement]:
     preset = TH_PRESETS[th_level]
     grid = _Grid()
     out: list[Placement] = []

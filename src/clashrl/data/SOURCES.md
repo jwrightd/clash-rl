@@ -29,6 +29,8 @@ not typed by hand. Anything that could not be confirmed there is marked
 | Giant bomb fuse, hero share of a healing spell, healer rules | `reference/mechanics.md` TRAP-3, SPELL-2, AIR-4 to AIR-7 (game data) |
 | Town hall 7: hidden tesla (hit points, damage, range, period, trigger radius), seeking air mine (damage, trigger radius, size), dark elixir drill, dark elixir storage, dark barracks, dragon, minion, hog rider, rage spell (damage percent, speed increase, pulses, interval, radius, time a boost lasts), king levels 2 to 10 with his recovery times, level 2 spring trap (capacity 12, damage 250), level 7 town hall and the higher levels of everything else, counts and level caps | taken from the project's reference tables `reference/stats/defenses.json`, `traps.json`, `troops.json`, `spells.json`, `buildings.json`, `heroes.json`, `town_halls.json` (wiki pages `Hidden_Tesla`, `Seeking_Air_Mine`, `Dragon`, `Minion`, `Hog_Rider`, `Rage_Spell`, `Dark_Elixir_Drill`, `Dark_Elixir_Storage`, `Dark_Barracks`, `Barbarian_King`, `Town_Hall` and the building pages above, as pinned there), accessed 2026-12-17 |
 | Hidden tesla rules, seeking air mine rules, who ignores walls, rage and its stacking, defending heroes | `reference/mechanics.md` DEF-12, DEF-13, TRAP-5, TRAP-6, PATH-10, SPELL-3, SPELL-11, HERO-3 (game data) |
+| Town hall 8: bomb tower (hit points, damage, range, period, splash, death damage, its radius and delay), skeleton trap (skeletons per level, their level, trigger radius, the skeletons' numbers in both modes), dark spell factory, squad barracks, blacksmith, P.E.K.K.A, valkyrie, golem and golemite (death damage, radius, golemites per level), poison spell (max damage per second, slowing, radius, duration, lingering), earthquake spell (percent and radius per level), Archer Queen levels 1 to 10, king levels 11 to 20, archer puppet and invisibility vial, equipment levels 2 to 9 with the blacksmith level they need, level 8 town hall and the higher levels of everything else, counts and level caps | taken from the project's reference tables `reference/stats/*.json` (wiki pages `Bomb_Tower/Home_Village`, `Skeleton_Trap`, `P.E.K.K.A`, `Valkyrie`, `Golem`, `Poison_Spell`, `Earthquake_Spell`, `Archer_Queen`, `Archer_Puppet`, `Invisibility_Vial`, `Hero_Hall`, `Town_Hall`, as pinned there), accessed 2026-12-17 |
+| Town hall 8 rules: bomb tower blast, skeleton trap fuse, death effects, poison, earthquake, queen | `reference/mechanics.md` DEF-4, DEF-14, TRAP-3, MISC-2, SPELL-7, SPELL-8, HERO-1, HERO-2; wiki page text read on 2026-12-17: `Poison_Spell` (revision 626766), `Earthquake_Spell` (626760), `Bomb_Tower/Home_Village` (626587), `Skeleton_Trap` (626915), `Golem` (627111), `Valkyrie` (626712), `P.E.K.K.A` (627020), `Archer_Queen` (626966), `Invisibility_Vial` (626503), `Archer_Puppet` (621670), `Hero_Hall` (626892) |
 
 ## Check against the project's reference tables
 
@@ -41,7 +43,9 @@ count and maximum level of every building, trap, troop and spell and the camp an
 spell capacity. Since 2026-12-16 `scripts/check_reference.py` makes the same
 comparison by itself, town hall 6 included: trap numbers, the hero and his
 equipment, healing numbers, the level each thing needs, and per town hall the
-counts, level caps and capacities. They agree, except where this file
+counts, level caps and capacities; since 2026-12-17 town hall 8 too (1868
+values: death blasts, skeleton trap modes, golemites, dark spells, the queen and
+equipment levels 1 to 9). They agree, except where this file
 deliberately differs:
 
 | Value | Here | Reference | Why |
@@ -132,6 +136,11 @@ These are easy to get wrong from memory or from old guides.
 | Dragon `range = 3.0` | `troops.toml` | The reference stat table (wiki) says 3, AIR-3 (game data) 2.5 "(3.0 in 2017)". The stat table is used; the wiki page `Dragon` (revision 626977) still says 3 tiles. |
 | Defending king `search_radius = 9` | `troops.toml` | The reference hero table gives the king 9 tiles; HERO-3 (game data) says 10 for defending heroes in general. The hero table is used; the wiki page `Barbarian_King` (revision 627123) says "Search Radius 9 tiles". |
 | A spring trap that springs on nobody stays armed | `world.py` | No source says whether it is spent. |
+| Poison `ramp_seconds = 4` and `hero_percent = 50` | `spells.toml` | `Poison_Spell` (revision 626766) says only that the damage "slowly ramps up the longer a unit stays poisoned" and that it "deals much less damage against Heroes"; no formula or number in the reference or the spec. A straight ramp to the most damage in 4 s and half for heroes are guesses. |
+| Poison slowing read as "speed x (1 - 26 %)" and "time between hits / (1 - 35 %)" | `world.py` | The reference gives "speed decrease 26 %" and "attack rate decrease 35 %" without saying of what. |
+| Trap skeletons look for attackers within 9 tiles of themselves (`[clan_castle] search_radius`) | `world.py` | `Skeleton_Trap` (revision 626915) says they "attack nearby troops" of their mode; no radius anywhere. The clan castle troops' radius is used. |
+| Golemites appear half a tile from where the golem fell, evenly around it | `world.py` | No source gives where they appear. |
+| Invisibility bonus added after rage | `world.py` | `Invisibility_Vial` gives "damage per shot increase"; whether a rage multiplies it is not said. Here it is added to the enraged hit. |
 
 No longer flagged (settled from `reference/mechanics.md` on 2026-12-16, and from the wiki text on 2026-12-17):
 
@@ -356,8 +365,7 @@ Simplified or assumed:
   `reference/stats/troops.json` has no projectile speed for any troop, the
   spec's DEF-4 table covers defenses only, and the wiki pages of the Archer,
   Wizard, Minion and Dragon give none. Nothing to implement it from.
-- **Not modeled**: defending heroes (they only defend from town hall 7), the
-  30 s scouting timer, loot.
+- **Not modeled**: the 30 s scouting timer, loot.
 - **Town hall 7, simplest readings** where the spec is silent:
   - *Hidden tesla*: it is solid while hidden (troops walk around it; one
     dropped on top of it walks straight off); the observation leaves it out of
@@ -372,10 +380,102 @@ Simplified or assumed:
     the spell is cast; summoned barbarians are boosted like any troop;
     defenders are not.
   - *Defending king*: he does not patrol (HERO-3 says within 3 tiles), stands
-    still until someone comes near, has the same hit points and damage as the
-    attacking king of that level (his default equipment's bonus included),
-    and lightning hurts him. He never fights air troops (he cannot hit them).
+    still until someone comes near, has the hit points and damage of his
+    level without any equipment (since 2026-12-17: `Archer_Queen`, revision
+    626966, "does not use any Hero Equipment when defending", and the
+    reference hero table: abilities "attack only; none when defending"; it
+    used to add his equipment's bonus), and lightning hurts him. He never fights air troops (he cannot hit them).
     A layout made for a town hall below 7 has no defending king; a town hall 7
     layout without a hero hall has none either.
   - *Random bases and fixtures*: teslas are placed like other defenses, the
     seeking air mine like other traps.
+
+## Town hall 8
+
+Rules followed:
+
+- **Bomb tower** (DEF-4, DEF-14): a splash defense for ground units only,
+  range 6, a bomb every 1.1 s with a 1.5-tile blast, flying at 8 tiles per
+  second to where the target stood (not homing). When it is destroyed it
+  blows up one second later (`death_delay`) and hurts every attacking ground
+  unit within 2.75 tiles of its center by its level's `death_damage`. Air
+  units are not touched (`Bomb_Tower/Home_Village`, revision 626587).
+- **Skeleton trap** (TRAP-3): set off by an attacking unit of its mode within 5
+  tiles: ground (the default) or air (`Placement.mode = "air"`, `"mode"` in a
+  layout file). The first skeleton comes out 2.14 s later (1.54 s + 0.6 s),
+  then one every 0.15 s, on the next tick each time: 2 at level 1, 3 at level 2.
+  Skeletons are defending units with no home: 30 hit points, 25 damage per
+  second, a hit every 0.7 s, range 0.4; on the ground 3 tiles per second and
+  only ground units as targets, in air mode they float, move 2.2 tiles per
+  second and fight air units only (the reference's two modes). The trap's
+  skeletons are `trap_skeleton` in `troops.toml`; the witch's skeletons are
+  another unit (they hit once a second). Troops with a favorite target ignore
+  them, the others take them on by the usual rules (TGT-5, TGT-8).
+- **P.E.K.K.A**: a heavy ground troop with no favorite target; 25 housing
+  space, so no spring trap of town hall 8 can throw her: she takes its damage.
+- **Valkyrie**: her swing hits every building and wall piece whose footprint
+  is within 1 tile of her (and, against units, every enemy unit of her layer
+  within 1 tile of her), her target always included (`splash_around`;
+  `Valkyrie`, revision 626712: she spins "attack multiple targets around them
+  at once").
+- **Golem, golemite** (MISC-2): a golem goes for defenses. When it dies it
+  blows up (its level's death damage to buildings and walls within 1.5 tiles,
+  and to enemy ground units there) and breaks into 2 golemites of its level
+  (`splits`; `Golem`, revision 627111), which go for defenses too and blow up
+  when they die (1.2 tiles). A golem thrown off by a spring trap does not
+  split (none can be: it is too heavy). A defending golem's golemites defend
+  like it did.
+- **Archer Queen** (HERO-1, HERO-2): from town hall 8 (hero hall level 2). Ranged
+  (5 tiles), hits air. Her ability comes from her two default pieces of
+  equipment: the invisibility vial makes her invisible for its duration (no
+  defense or defending unit picks her as a target; any that had her lets her
+  go; shots already on the way, splash and traps still hurt her) and adds its
+  damage to each of her hits meanwhile; the archer puppet summons archers of
+  the level the attacker has researched, invisible for their own (shorter)
+  time (`Invisibility_Vial`, revision 626503; `Archer_Puppet`, revision
+  621670). She defends the base from town hall 8 like the king, with her
+  search radius of 10, and fights air units too.
+- **Equipment levels**: from town hall 8 the blacksmith raises them (level 9 at
+  blacksmith 1). A World reads a piece's level from `troop_levels` under the
+  piece's name (1 if it is not there); the environment and `scripted_attack`
+  give every hero's pieces the highest level of the attacker's town hall.
+  Heroes that defend carry no equipment.
+- **Poison spell** (SPELL-7): touches defending units only (clan castle troops,
+  heroes, skeletons), never buildings. 41 pulses 0.4 s apart (16 s), radius 4.
+  See the UNVERIFIED table for how the damage grows; it lingers 6 s after the
+  last pulse that reached the unit, which moves 26 % slower and hits 35 % less
+  often meanwhile (level 1). Several clouds add up faster but not higher.
+- **Earthquake spell** (SPELL-8): 5 pulses 0.4 s apart that together take 14.5 %
+  (level 1, 17 % at level 2) of the maximum hit points of every building and
+  wall piece within the radius (3.5, 3.8 at level 2), the town hall and the clan
+  castle included. Storages (`quake_immune`) and hidden teslas still
+  underground are not hurt. The n-th earthquake to reach a building does
+  1 / (2n - 1) of the first; on a wall piece 1 / n of it plus 5 (n - 1)^2
+  percent of its hit points, so four always break a wall and three never do
+  (`Earthquake_Spell`, revision 626760). No damage to units (that comes at
+  level 6).
+- **Spell space**: the dark spell factory adds its capacity to the spell
+  factory's (6 + 1 = 7 at town hall 8). Poison and earthquake are unlocked by
+  the dark spell factory (levels 1 and 2).
+- **End of the battle** (MAP-13): poison and earthquake spells in the hand keep
+  the battle going like lightning; an earthquake that is still shaking keeps
+  it going too.
+- **Squad barracks, blacksmith**: plain buildings in a battle.
+
+Simplified or assumed:
+
+- Defending troops do not run out of a poison cloud (the wiki says idle
+  ones do since 2016).
+- A valkyrie does not look for a spot between two buildings (the 2017 rework
+  of her targeting); she picks targets like any troop with no favorite.
+- The archer puppet's archers all appear at once on the summon circle (the
+  game brings out 5 a second).
+- A hero's unused ability still goes off as she falls, the summoned archers
+  outlive her, and her own invisibility does not save her (the same reading as
+  for the king).
+- Random bases and fixtures set every second skeleton trap to air mode.
+- Earthquake boots, giant arrow and the other pieces a hero can switch to are
+  not modeled: heroes always carry their two default pieces.
+- From town hall 8 the random base generator now and then runs out of room for
+  the last big building; it then draws again with the same generator (town
+  halls 1 to 7 never do, so their bases are unchanged).
