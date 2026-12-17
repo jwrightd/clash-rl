@@ -19,8 +19,11 @@ this repository, and screenshots stay out of it (`data/screenshots/` is ignored)
 uv sync                                                  # install (Python 3.12)
 uv run pytest                                            # all tests
 
-# attack a base
-uv run python scripts/solve.py --layout bases/th3_spread.json --army full
+# screenshot to attack, one command (build the parser's examples once first, see below)
+uv run python scripts/attack.py data/screenshots/base.jpg
+
+# attack a base from a layout file
+uv run python scripts/solve.py --layout bases/th3_spread.json
 uv run python scripts/replay.py --agent random --layout bases/th5_compartment.json --army full
 
 # build or fix a base by hand in the browser
@@ -40,6 +43,10 @@ uv run python scripts/check_reference.py                 # sim data vs reference
 uv run python -m clashrl.layouts check bases/*.json      # are these legal bases?
 ```
 
+- **`scripts/attack.py`** reads a screenshot, rebuilds the base, picks the full
+  army for its town hall, plans against traps it cannot see, and writes the
+  overlay to check, the layout, the plan and a replay into `renders/attack_NAME/`.
+  Pass `--th N` if it misreads the town hall level.
 - **`scripts/solve.py`** searches for a 3-star attack on one base and writes
   `plan.json` (every drop, replayable exactly), the layout and a replay into
   `renders/solve_NAME/`.
@@ -58,7 +65,7 @@ uv run python -m clashrl.layouts check bases/*.json      # are these legal bases
 |---|---|
 | Simulator | Town Hall 1-5: 7 troops, lightning spell, 5 defenses, 3 traps, air units. All 311 compared stats match the reference tables (`scripts/check_reference.py`, enforced by a test). Rules follow `reference/mechanics.md`; `src/clashrl/data/SOURCES.md` lists each rule and how sure it is. Heroes and clan castle troops are not in yet. |
 | Screenshot parser | Works end to end on real screenshots with no clicks. On 7 labelled Town Hall 3-5 screenshots, each tested with its own examples held out: 90% of buildings found on the right tile with the right type, 95% of what it reports is right. The target is 95% found. |
-| Solver | Finds and replays 3-star plans by search. Its measurements predate the latest rule changes, which made attacks harder, and are being redone. |
+| Solver | With a full army, search 3-stars all 28 fixture bases within seconds; after refining, each plan holds on at least 19 of 20 other sim seeds and at least 18 of 20 unseen trap placements. With the small challenge army most Town Hall 3-5 bases stay at 1-2 stars. On 7 real screenshots run through `scripts/attack.py` it found a 3-star plan each time. |
 | General RL attacker | Trained on random bases it barely beats random play on bases it has not seen (see below). The plan is to use it as a starting point for the per-base solver, not as the solver. |
 
 ## Layout

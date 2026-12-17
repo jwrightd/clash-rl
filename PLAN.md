@@ -18,11 +18,11 @@ screenshot ──► base parser ──► layout.json ──► simulator ◄�
 
 | Stage | What it has to do | State today |
 |---|---|---|
-| Base parser | Find every building, its level and its tile position in a screenshot | nothing yet |
-| Layout | One plain-data format every stage agrees on | exists (`Placement` list) |
-| Simulator | Behave like the real game: stats, targeting, pathing, air, traps, spells, heroes | TH1-4 ground only, approximate stats |
-| Solver | Find a 3-star attack on *this* base, with *this* army | PPO 3-stars one fixed base in ~300k steps |
-| Output | Deploy plan a human can follow, plus the replay viewer | viewer exists |
+| Base parser | Find every building, its level and its tile position in a screenshot | works with no clicks on real TH3-5 screenshots; about 90% of buildings found on the right tile, target 95% (`scripts/parse_screenshot.py`) |
+| Layout | One plain-data format every stage agrees on | exists (`Placement` list), checked by `clashrl.layouts` |
+| Simulator | Behave like the real game: stats, targeting, pathing, air, traps, spells, heroes | TH1-5, every compared stat matches the reference; no heroes or clan castle troops yet |
+| Solver | Find a 3-star attack on *this* base, with *this* army | search 3-stars all 28 fixture bases with a full army in seconds, and holds under other seeds and unseen trap placements (`scripts/solve.py`) |
+| Output | Deploy plan a human can follow, plus the replay viewer | `scripts/attack.py IMAGE` runs the whole chain and writes the overlay, layout, plan and replay |
 
 Two facts shape the design:
 
@@ -59,6 +59,8 @@ exactly. `x, y` is where the unit is dropped: a whole number names a tile (its
 center), a decimal is the exact point. `t` is seconds from start. A spell is a
 deploy whose `troop` is the spell's name. `troop_level` is one level for all
 units or a `{name: level}` table. `sim_seed` is the simulator's seed.
+The solver adds a `solver` entry: how the plan was found and how often it
+still 3-stars under other seeds and other trap placements.
 
 ```json
 {"army": {"giant": 4, "archer": 20}, "troop_level": 3, "sim_seed": 0,
