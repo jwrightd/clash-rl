@@ -29,6 +29,7 @@ COLORS = {
     "hp": (88, 220, 88),
     "text": (245, 245, 245),
     "hud": (30, 34, 40),
+    "banner": (200, 60, 120),
 }
 TROOP_COLORS = {
     "barbarian": (250, 210, 60),
@@ -59,15 +60,22 @@ TROOP_COLORS = {
     "miner": (160, 120, 70),
     "bowler": (70, 90, 200),
     "bat": (60, 40, 90),
+    "electro_dragon": (90, 160, 255),
+    "ice_golem": (170, 220, 255),
+    "grand_warden": (230, 200, 90),
+    "sneaky_goblin": (40, 120, 40),
+    "super_wall_breaker": (200, 120, 60),
+    "super_archer": (230, 80, 160),
 }
 DEFENDER_COLOR = (150, 60, 200)      # clan castle troops
 TROOP_RADIUS = {"giant": 5, "balloon": 6, "healer": 5, "barbarian_king": 6, "dragon": 7, "hog_rider": 4,
                 "pekka": 6, "valkyrie": 4, "golem": 8, "golemite": 5, "archer_queen": 6,
                 "baby_dragon": 5, "witch": 4, "lava_hound": 8, "minion_prince": 6, "henchman": 5,
-                "miner": 4, "bowler": 5, "bat": 2}
+                "miner": 4, "bowler": 5, "bat": 2, "electro_dragon": 7, "ice_golem": 7, "grand_warden": 6,
+                "super_wall_breaker": 4, "super_archer": 4}
 DEFENSE_LABEL = {"cannon": "C", "archer_tower": "A", "mortar": "M", "air_defense": "AD",
                  "wizard_tower": "W", "air_sweeper": "AS", "hidden_tesla": "T", "bomb_tower": "BT",
-                 "x_bow": "X", "inferno_tower": "IT"}
+                 "x_bow": "X", "inferno_tower": "IT", "eagle_artillery": "EA", "crafting_station": "CS"}
 HIDDEN_COLOR = (95, 115, 80)         # a hidden tesla that has not shown itself yet
 TRAP_COLORS = {"armed": (70, 70, 70), "triggered": (255, 200, 0), "spent": (60, 100, 50)}
 SPELL_FLASH = 0.6  # seconds a spell stays drawn
@@ -121,6 +129,11 @@ class Renderer:
             if frac < 1 and not b.stats.is_wall:
                 pygame.draw.rect(s, COLORS["hp_bg"], (r.x, r.y - 4, r.w, 3))
                 pygame.draw.rect(s, COLORS["hp"], (r.x, r.y - 4, int(r.w * frac), 3))
+
+        # Hero banners: posts for the defending heroes, never targeted.
+        for b in getattr(w, "banners", ()):
+            r = pygame.Rect(o + b.x * TILE + 3, o + b.y * TILE + 3, b.size * TILE - 6, b.size * TILE - 6)
+            pygame.draw.rect(s, COLORS["banner"], r, 2)
 
         # Traps: this is the developer's view, so hidden (armed) ones are drawn too.
         for trap in w.traps:
