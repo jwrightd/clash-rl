@@ -380,9 +380,11 @@ def test_editor_data_comes_from_the_real_layouts_module():
         assert data["caps"][str(th)] == layouts.building_caps(th)
         for name in _catalog_names():
             assert data["levels"][str(th)][name] == layouts.max_building_level(name, th)
-    # Traps are ordinary catalog entries: one tile, category "trap", capped per town hall.
+    # Traps are ordinary catalog entries: category "trap", capped per town hall,
+    # with the size the sim gives them (the giant bomb is 2x2, the rest one tile).
     traps = {b["name"]: b for b in data["catalog"] if b["category"] == "trap"}
-    assert set(traps) == set(stats.trap_names()) and all(b["size"] == 1 for b in traps.values())
+    assert set(traps) == set(stats.trap_names())
+    assert all(b["size"] == stats.building(n).size for n, b in traps.items())
     assert data["caps"]["5"]["air_bomb"] == stats.trap_counts(5)["air_bomb"] and data["caps"]["2"]["bomb"] == 0
     assert not set(data["real_sizes"]) & set(_catalog_names())
     json.dumps(data)
