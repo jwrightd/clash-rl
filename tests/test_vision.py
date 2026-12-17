@@ -125,7 +125,7 @@ def test_catalog_comes_from_stats_and_knows_real_extras():
 
 # These seeds include small-tile views, where the comb used to
 # be read at the end of its range instead of at a peak.
-@pytest.mark.parametrize("seed", [1, 2, 6, 8])
+@pytest.mark.parametrize("seed", [1, 2, 4, 5])
 def test_grid_detection_on_game_like_view(seed):
     ex = synth.make_example([5, seed], size=(1600, 900), game_view=True)
     assert min(ex.corners[0, 1], ex.corners[3, 0]) < 0          # corners really are off screen

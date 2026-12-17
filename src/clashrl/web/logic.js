@@ -92,6 +92,10 @@ function parseLayoutJSON(data) {
       if (!Array.isArray(d.troops)) throw new Error(`entry ${i} (${d.name}): "troops" must be a list`);
       item.troops = JSON.parse(JSON.stringify(d.troops));   // kept as written; checked by optionIssues
     }
+    if (d.mode != null) {
+      if (typeof d.mode !== "string") throw new Error(`entry ${i} (${d.name}): "mode" must be a string`);
+      item.mode = d.mode;   // x-bow, skeleton trap: kept as written; the simulator checks it
+    }
     return item;
   });
   return { layout, image, corners };
@@ -102,13 +106,14 @@ function parseLayoutJSON(data) {
 const troopsSet = (it) => Array.isArray(it.troops) && (it.troops.length > 0 || it.name === "hero_hall");
 
 // Exactly the shared layout format: a list of {name, x, y, level}, plus
-// `facing` and `troops` on the entries that have them set (the same rule as
+// `facing`, `troops` and `mode` on the entries that have them set (the same rule as
 // clashrl.layouts.to_json, except that a hero hall keeps an empty list).
 function serializeLayout(items) {
   return items.map((it) => {
     const d = { name: it.name, x: it.x, y: it.y, level: it.level };
     if (Number.isFinite(it.facing)) d.facing = it.facing;
     if (troopsSet(it)) d.troops = JSON.parse(JSON.stringify(it.troops));
+    if (typeof it.mode === "string") d.mode = it.mode;
     return d;
   });
 }
