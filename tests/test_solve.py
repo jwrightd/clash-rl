@@ -251,7 +251,7 @@ def test_refine_keeps_three_stars_on_the_plan_seed():
     assert plan["result"]["stars"] == 3
     # Tuned on 2 sim seeds, then on twice as many each time it held up in all.
     seeds = plan["solver"]["refine"]["sim_seeds"]
-    assert seeds == list(range(len(seeds))) and len(seeds) in (2, 4, 8)
+    assert seeds == list(range(len(seeds))) and len(seeds) in (2, 4, 8, 16, 32)
 
 
 def test_solve_defaults_to_the_full_army():
@@ -746,3 +746,16 @@ def test_solve_chooses_among_armies():
     # Without choose_army the full army is used, as before.
     assert S.solve(layout, method="search", max_evals=3, workers=1, refine_s=0,
                    check_seeds=0)["army"] == S.full_army(3)
+
+
+def test_sampled_traps_go_deep_into_the_base():
+    # Defenders hide traps inside the base, not around its edge.
+    for name in ("th5_turtle", "th6_funnel", "th7_spread"):
+        layout = fixture(name)
+        buildings = [p for p in S.strip_traps(layout) if not stats.building(p.name).is_wall]
+        core = S._core(buildings)
+        assert core.max() <= 1.05 + 1e-9 and core.min() == pytest.approx(0.05)
+        depth = lambda ps: np.mean([core[p.x, p.y] for p in ps])
+        traps = [p for s in range(4) for p in S.sample_traps(layout, s)
+                 if stats.building(p.name).is_trap]
+        assert depth(traps) > depth(buildings) + 0.1

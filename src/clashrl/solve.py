@@ -538,8 +538,8 @@ def trap_caps(th_level: int) -> dict[str, tuple[int, int]]:
 def _trap_weights(base: list[Placement]) -> np.ndarray:
     """How likely a defender is to hide a trap on each tile of a base without
     traps: 0 where something stands or nothing is near, more next to
-    buildings, in the lanes troops are squeezed through, and close to the
-    defenses and the town hall."""
+    buildings, in the lanes troops are squeezed through, close to the
+    defenses and the town hall, and far more deep inside the base (`_core`)."""
     n = MAP_SIZE
     taken = np.zeros((n, n), dtype=bool)   # buildings and walls
     solid = np.zeros((n, n), dtype=bool)   # buildings only
@@ -557,11 +557,33 @@ def _trap_weights(base: list[Placement]) -> np.ndarray:
     lane = np.zeros((n, n), dtype=bool)
     lane[1:-1, :] |= taken[:-2, :] & taken[2:, :]
     lane[:, 1:-1] |= taken[:, :-2] & taken[:, 2:]
-    weight = weight * (1.0 + 2.0 * lane) * (1.0 + 2.0 * hot)
+    weight = weight * (1.0 + 2.0 * lane) * (1.0 + 2.0 * hot) * _core(base) ** 4
     weight[taken] = 0.0
     if not weight.any():
         weight = (~taken).astype(float)
     return weight
+
+
+def _core(base: list[Placement]) -> np.ndarray:
+    """How deep inside the base each tile is: 1.05 at the middle of its
+    buildings, 0.05 at the farthest building and beyond.
+
+    Traps go deep: on the hand-made fixture bases (TH4-7) traps sit at 0.42
+    of the way from the middle to the farthest building on average, giant
+    bombs too; trap weights without this factor put them at 0.65 (giant
+    bombs at 0.86), with its fourth power at 0.45 (giant bombs at 0.50)."""
+    centers = []
+    for p in base:
+        st = stats.building(p.name, p.level)
+        if not st.is_wall and not st.is_trap:
+            centers.append((p.x + st.size / 2, p.y + st.size / 2))
+    if not centers:
+        return np.ones((MAP_SIZE, MAP_SIZE))
+    pts = np.array(centers)
+    cx, cy = pts.mean(0)
+    reach = float(np.hypot(pts[:, 0] - cx, pts[:, 1] - cy).max()) + 1.0
+    xs, ys = np.meshgrid(np.arange(MAP_SIZE) + 0.5, np.arange(MAP_SIZE) + 0.5, indexing="ij")
+    return 0.05 + np.clip(1.0 - np.hypot(xs - cx, ys - cy) / reach, 0.0, 1.0)
 
 
 def sample_traps(layout: list[Placement], seed: int, th_level: int | None = None) -> list[Placement]:
@@ -2353,7 +2375,7 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
              up in `refine_seeds` scenarios (see `Scenario`: other sim seeds
              and whatever the flags below make uncertain). When a plan holds
              up in all of them the number of scenarios is doubled, and
-             refining ends when one holds up in eight times `refine_seeds`.
+             refining ends when one holds up in sixteen times `refine_seeds`.
              0 to skip.
     check_seeds  replay the final plan under this many further sim seeds and
              report the 3-star rate: with the layout as it is, and with each
@@ -2577,7 +2599,7 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
                           "attacks_simulated": attacks, "used": used,
                           "three_star_on": (sum(o.stars == 3 for o in r.outcomes)
                                             if r.outcomes else 0)}
-                if (not r.solved or max_evals is not None or n_sc >= 8 * refine_seeds
+                if (not r.solved or max_evals is not None or n_sc >= 16 * refine_seeds
                         or time.time() - t_refine > refine_s - 1.0):
                     break
                 n_sc *= 2
