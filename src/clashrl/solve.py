@@ -210,10 +210,46 @@ def default_levels(th_level: int, army: dict[str, int]) -> dict[str, int]:
     return {name: int(levels.get(name, 1)) for name in army}
 
 
+def gear_levels(army: dict[str, int], troop_level: Levels, th_level: int | None) -> dict[str, int]:
+    """The levels of the equipment the army's heroes carry: as written in a
+    `troop_level` dict under each piece's name, else the best the blacksmith
+    of `th_level` allows (what the env gives them)."""
+    out = {}
+    for name in army:
+        if not stats.is_hero(name):
+            continue
+        for piece in stats.equipment_names(name):
+            if isinstance(troop_level, dict) and piece in troop_level:
+                out[piece] = int(troop_level[piece])
+            elif th_level is not None:
+                out[piece] = int(stats.equipment_level_at_th(piece, th_level))
+    return out
+
+
+_TH_OF: dict[int, tuple[list, int | None]] = {}
+
+
+def _th_of(layout: list[Placement]) -> int | None:
+    """`th_level_of`, remembered for the layouts a search keeps using."""
+    hit = _TH_OF.get(id(layout))
+    if hit is not None and hit[0] is layout:
+        return hit[1]
+    if len(_TH_OF) > 256:
+        _TH_OF.clear()
+    th = th_level_of(layout)
+    _TH_OF[id(layout)] = (layout, th)
+    return th
+
+
 def new_world(layout: list[Placement], army: dict[str, int], troop_level: Levels,
               sim_seed: int) -> World:
+    """A world for one attack. Heroes carry the equipment the env gives them
+    at the layout's town hall unless `troop_level` names its levels."""
     army = {k: v for k, v in army.items() if v > 0}
-    return World(layout, army, unit_levels(army, troop_level), seed=sim_seed)
+    levels = unit_levels(army, troop_level)
+    if any(stats.is_hero(n) for n in army):
+        levels.update(gear_levels(army, troop_level, _th_of(layout)))
+    return World(layout, army, levels, seed=sim_seed)
 
 
 def _coord(v):
@@ -492,10 +528,13 @@ class PlanRecordingEnv(ClashAttackEnv):
 def _make_env(layout: list[Placement], army: dict[str, int], troop_level: Levels,
               sim_seed: int | None = None, **kwargs) -> PlanRecordingEnv:
     army = {k: v for k, v in army.items() if v > 0}
-    e = PlanRecordingEnv(th_level=th_level_of(layout) or 1, army=army, troop_level=1,
+    th = th_level_of(layout)
+    e = PlanRecordingEnv(th_level=th or 1, army=army, troop_level=1,
                          fixed_layout=layout, sim_seed=sim_seed, **kwargs)
-    # The same levels `new_world` uses, so env episodes and replays agree.
-    e.troop_levels = {**e.troop_levels, **unit_levels(army, troop_level)}
+    # Exactly the levels `new_world` uses, so env episodes and replays agree:
+    # nothing for the units the army does not bring (the troops a hero's
+    # ability summons then come at the town hall's level, as in `new_world`).
+    e.troop_levels = {**unit_levels(army, troop_level), **gear_levels(army, troop_level, th)}
     return e
 
 
@@ -918,6 +957,10 @@ def _outcome(w: World, cut: bool = False, track: tuple = ()) -> Outcome:
                    alive / housing if housing else 0.0, standing, cut, track)
 
 
+# Equipment levels past the top of the data: read as the top level.
+_TOP_GEAR = (1 << 10,) * 4
+
+
 class _Potential(dict):
     """Unit name -> (damage per second, one-off damage): generous upper
     bounds on what one unit can still take off the base's hit points. A unit
@@ -933,7 +976,7 @@ class _Potential(dict):
             if stats.is_spell(name):
                 self.boost = max(self.boost, stats.spell(name, level).damage_mult)
             elif stats.is_hero(name):
-                ab = stats.hero_ability(name, level)
+                ab = stats.hero_ability(name, level, gear=_TOP_GEAR)
                 self.boost = max(self.boost, ab.rage_mult, ab.summon_mult)
         for name, level in levels.items():
             self[name] = self._of(name, level)
@@ -963,8 +1006,8 @@ class _Potential(dict):
                 r, o = self[other]
                 extra += k * (r + o / ATTACK_DURATION)
         if st.hero:
-            st = stats.hero(name, level)             # at full strength
-            ab = stats.hero_ability(name, level)
+            st = stats.hero(name, level, gear=_TOP_GEAR)    # at full strength
+            ab = stats.hero_ability(name, level, gear=_TOP_GEAR)
             if ab.summons and ab.summoned:
                 extra += ab.summoned * self[ab.summons][0]
         area = 1.0 if st.splash_radius <= 0 else (2.0 if st.splash_radius < 1.0 else 4.0)
