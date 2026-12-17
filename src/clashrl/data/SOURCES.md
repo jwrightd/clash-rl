@@ -647,7 +647,8 @@ Rules followed:
   The 0.128 s period carries its fraction of a tick like the X-Bow's.
 - **Miner** (PATH-10): between targets he is underground: walls are not in his
   way (`jumps_walls`), no defense or defending unit can pick him, nothing hurts
-  him (shots and blasts that reach him do nothing) and he sets off no trap.
+  him (shots and blasts that reach him do nothing), a spring trap set off by
+  someone else cannot throw him, and he sets off no trap.
   He comes up when he is in range of his target (or of the defending unit he is
   after); traps around him can go off then, and defenses can pick him. Spells
   (healing, rage, haste) still act on him underground (wiki: "still gain
@@ -701,3 +702,5 @@ Simplified or assumed:
   reaches level 12 at town hall 10) from `Henchmen_Puppet/Henchmen` 625871
   only (UNVERIFIED like the other henchmen levels).
 - Golemites stop at level 5 (one per golem level).
+- Environment threat layers count an inferno tower at its top rate (single
+  mode 1200 a second at level 3, multi mode 5 x 40), not its starting rate.

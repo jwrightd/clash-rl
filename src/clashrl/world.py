@@ -2752,7 +2752,7 @@ class World:
         r2 = st.trigger_radius ** 2
         best, best_key = None, None
         for t in self._ground:
-            if t.hp > 0:
+            if t.hp > 0 and not t.under:      # a miner underground is out of its reach
                 d = (t.x - trap.cx) ** 2 + (t.y - trap.cy) ** 2
                 if d <= r2:
                     key = (-t.stats.trap_housing, d, t.id)

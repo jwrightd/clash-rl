@@ -59,6 +59,7 @@ GRID_CHANNELS = [
     "other_hp",
     "deployable",
     "threat_ground",    # summed DPS of the defenses that can hit a ground troop there
+                        # (an inferno tower: its top rate, see _threat_maps)
     "threat_air",       # the same for an air troop
     *TROOP_TYPES,       # where the attacker's own troops are, one layer per type
     "defender",         # defending units that have come out (clan castle troops)
@@ -344,7 +345,11 @@ class ClashAttackEnv(gym.Env):
             if b.alive and b.stats.is_defense and not b.hidden:
                 cx, cy = b.center
                 d = np.hypot(gx - cx, gy - cy)
-                cover = ((d >= b.stats.min_range) & (d <= b.stats.range)) * b.stats.dps
+                st = b.stats
+                # An inferno counts with its top rate: single mode's heat
+                # (on a tank that stays), multi mode's beams together.
+                dps = max(st.dps, st.dps3, st.dps * st.max_targets)
+                cover = ((d >= st.min_range) & (d <= st.range)) * dps
                 if b.stats.hits_ground:
                     ground += cover
                 if b.stats.hits_air:
