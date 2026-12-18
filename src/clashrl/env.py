@@ -108,6 +108,14 @@ FULL_ARMIES = {
          "headhunter": 2, "super_wall_breaker": 2, "wall_wrecker": 1, "barbarian_king": 1, "archer_queen": 1,
          "grand_warden": 1, "rage_spell": 2, "freeze_spell": 2, "poison_spell": 1, "earthquake_spell": 1,
          "invisibility_spell": 1, "overgrowth_spell": 1},
+    # Town hall 13: 300 camp space, 11 spell space, four hero slots (the royal
+    # champion takes the minion prince's), the log launcher, the dragon rider,
+    # the apprentice warden and the recall spell.
+    13: {"archer": 10, "wizard": 6, "healer": 2, "bowler": 8, "electro_dragon": 1, "dragon_rider": 1,
+         "ice_golem": 1, "yeti": 4, "headhunter": 2, "super_wall_breaker": 2, "apprentice_warden": 1,
+         "log_launcher": 1, "barbarian_king": 1, "archer_queen": 1, "grand_warden": 1, "royal_champion": 1,
+         "rage_spell": 2, "freeze_spell": 2, "poison_spell": 1, "earthquake_spell": 1,
+         "invisibility_spell": 1, "recall_spell": 1},
 }
 # Deliberately under-strength so that *how* you attack matters: with a full
 # army even random deployment does well. Only TH3 is tuned so far.
@@ -133,6 +141,10 @@ CHALLENGE_ARMIES = {
     12: {"archer": 10, "wizard": 4, "healer": 1, "bowler": 6, "electro_dragon": 2, "ice_golem": 1, "yeti": 3,
          "headhunter": 1, "super_wall_breaker": 1, "wall_wrecker": 1, "rage_spell": 1, "freeze_spell": 1,
          "invisibility_spell": 1, "overgrowth_spell": 1},
+    13: {"archer": 10, "wizard": 4, "healer": 1, "bowler": 6, "electro_dragon": 2, "dragon_rider": 1,
+         "ice_golem": 1, "yeti": 3, "headhunter": 1, "super_wall_breaker": 1, "apprentice_warden": 1,
+         "siege_barracks": 1, "rage_spell": 1, "freeze_spell": 1, "invisibility_spell": 1,
+         "overgrowth_spell": 1, "recall_spell": 1},
 }
 
 
@@ -152,10 +164,14 @@ class ClashAttackEnv(gym.Env):
         render_mode: str | None = None,
         deploy_ring: bool = False,
         castle_troops: list | None = None,
+        hero_modes: dict[str, str] | None = None,
     ):
         """`castle_troops`: the attacker's clan castle troops (see World); a
         siege machine of the army carries them, else the "clan_castle"
-        action is not offered and they stay home (none by default)."""
+        action is not offered and they stay home (none by default).
+        `hero_modes`: a hero's mode for every episode, passed to World
+        ({"grand_warden": "air"}: he flies); heroes not in the army are left
+        out, and the rest keep their usual mode."""
         super().__init__()
         assert MAP_SIZE % deploy_grid == 0
         self.th_level = th_level
@@ -187,6 +203,10 @@ class ClashAttackEnv(gym.Env):
         self.star_bonus = star_bonus
         self.fixed_layout = fixed_layout
         self.castle_troops = list(castle_troops or [])
+        self.hero_modes = {k: v for k, v in (hero_modes or {}).items() if self.army.get(k)}
+        for name, mode in self.hero_modes.items():
+            if mode not in stats.hero_modes(name):
+                raise ValueError(f"{name} has no mode {mode!r} (modes: {stats.hero_modes(name)})")
         # Train on a finite set of bases: layouts from seeds 0..base_pool-1.
         # (Evaluation uses seeds 10000+, so these never overlap.)
         self.base_pool = base_pool
@@ -217,7 +237,8 @@ class ClashAttackEnv(gym.Env):
         else:
             layout = generate_base(self.th_level, self.np_random)
         self.world = w = World(layout, self.army, self.troop_levels, seed=self._world_seed(),
-                               attacker_th=self.th_level, castle_troops=self.castle_troops)
+                               attacker_th=self.th_level, castle_troops=self.castle_troops,
+                               hero_modes=self.hero_modes or None)
         # The building layers of the observation are drawn once and then kept
         # up to date from the world's list of buildings that lost hit points.
         w.damaged = []

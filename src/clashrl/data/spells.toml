@@ -58,6 +58,7 @@ levels = [
   { heal = 35, lab = 6 },
   { heal = 40, lab = 7 },
   { heal = 45, lab = 8 },
+  { heal = 50, lab = 11 },
 ]
 
 [rage_spell]
@@ -105,6 +106,7 @@ levels = [
   { max_dps = 180, speed_decrease = 38, attack_rate_decrease = 50, lab = 8 },
   { max_dps = 220, speed_decrease = 40, attack_rate_decrease = 55, lab = 9 },
   { max_dps = 260, speed_decrease = 42, attack_rate_decrease = 60, lab = 10 },
+  { max_dps = 280, speed_decrease = 44, attack_rate_decrease = 65, lab = 11 },
 ]
 
 # SPELL-8 [likely]. Town hall 8, dark spell. Five pulses 0.4 s apart; together
@@ -140,6 +142,7 @@ levels = [
   { duration = 20, lab = 0 },
   { duration = 40, lab = 5 },
   { duration = 60, lab = 8 },
+  { duration = 80, lab = 11 },
 ]
 
 # Town hall 9 (SPELL-5). Defenses and the base's units inside it when it is
@@ -197,6 +200,7 @@ levels = [
   { count = 15, lab = 9 },
   { count = 16, lab = 10 },
   { count = 17, lab = 10 },
+  { count = 18, lab = 11 },
 ]
 
 # Town hall 10 (spell factory level 5, SPELL-6). For `duration` seconds every
@@ -220,6 +224,7 @@ levels = [
   { capacity = 26, lab = 8 },
   { capacity = 28, lab = 9 },
   { capacity = 30, lab = 9 },
+  { capacity = 34, lab = 11 },
 ]
 
 # Town hall 10 (dark spell factory level 5, SPELL-10): like the skeleton spell,
@@ -260,6 +265,7 @@ levels = [
   { duration = 3.5, lab = 0 },
   { duration = 3.75, lab = 9 },
   { duration = 4, lab = 10 },
+  { duration = 4.25, lab = 11 },
 ]
 
 # Town hall 12 (dark spell factory level 6, wiki Overgrowth_Spell, revision
@@ -278,4 +284,24 @@ radius = 6.0
 levels = [
   { duration = 22, lab = 0 },
   { duration = 23, lab = 10 },
+]
+
+# Town hall 13 (spell factory 7, wiki Recall_Spell, revision 626424, SPELL-15).
+# Sends the attacker's troops and heroes within `radius` tiles back to the
+# deployment bar, with the hit points they have, up to `capacity` housing
+# space (a hero counts 25): heroes first, then the most housing space, then
+# the earliest dropped. Siege machines stay. A recalled unit is dropped again
+# like any other of its kind (the recalled ones first, highest housing first,
+# keeping their hit points; a hero keeps his ability if he had not used it).
+# Simplified: only units that came from the army are recalled (not clan
+# castle troops, clones or summoned and spawned units); it acts the moment it
+# is cast; effects on them (boosts, slows) end.
+[recall_spell]
+housing = 2
+spell_factory = 7
+effect = "recall"
+radius = 5.0
+levels = [
+  { capacity = 83, lab = 0 },
+  { capacity = 89, lab = 11 },
 ]

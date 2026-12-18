@@ -133,7 +133,8 @@ def sample_layout(rng: np.random.Generator, catalog: Catalog | None = None) -> l
     catalog = catalog or building_catalog()
     if rng.random() < 0.4:
         return random_layout(rng, catalog)
-    th = int(rng.choice(sorted(basegen.TH_PRESETS)))
+    # Town halls the parser has sprites for; later ones only change what each seed draws.
+    th = int(rng.choice([t for t in sorted(basegen.TH_PRESETS) if t <= 12]))
     layout = [p for p in basegen.generate_base(th, rng) if p.name in catalog]
     if rng.random() < 0.6:
         wall_level: dict[str, int] = {}
@@ -391,7 +392,7 @@ def make_example(seed, catalog: Catalog | None = None, size: tuple[int, int] | N
     rng = np.random.default_rng(seed)
     catalog = catalog or building_catalog()
     if game_view:
-        th = int(rng.choice(sorted(basegen.TH_PRESETS)))
+        th = int(rng.choice([t for t in sorted(basegen.TH_PRESETS) if t <= 12]))
         layout = [p for p in basegen.generate_base(th, rng) if p.name in catalog]
         size, corners = game_camera(rng, size)
     else:

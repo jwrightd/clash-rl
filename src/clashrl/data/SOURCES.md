@@ -586,10 +586,27 @@ Simplified or assumed:
   caps are in `layouts.py`, and generated bases have none, so their heroes
   stand at the hero hall as before. Added 2026-12-17 because real TH7+
   screenshots show it.
-- **Hero Hall size** stays 4x4: wiki `Hero_Hall` (revision 626892) says
-  BuildingSize 4x4, `reference/stats/buildings.json` says size 4, and the
-  game-file extract (coc.py static data) gives width 4. A 3x3 read from a
-  screenshot is a measuring error, not a different building.
+- **Hero Hall size** is 3x3 since 2026-12-18 (it was 4x4 before). Wiki
+  `Hero_Hall` (revision 626892) says BuildingSize 4x4 and the game-file
+  extract (coc.py static data, 2025-12-01) gives width 4, but real screenshots
+  of the live game rule 4x4 out. In three labelled Town Hall 7 screenshots the
+  hall stands in a gap exactly three tiles wide, and the neighbours that bound
+  it were checked by drawing every labelled footprint over the screenshot
+  (each sprite sits on its own outline, walls included):
+  `th7_farm_284` (hall at 16,37): elixir collector at 13,37 (x 13-15) and
+  spell factory at 19,37 (x 19-21), two 3x3 buildings, leave x 16-18 only;
+  `th7_defence_250` (12,28): builder's hut at 10,29 (x 10-11) and a wall
+  column at x 15, walls along y 27;
+  `th7_defence_247` (4,19): laboratory at 4,16 (y 16-18), army camp at 6,22
+  (y 22-25) and a wall column at x 7. In none of them does any 4x4 placement
+  that covers the sprite overlap nothing. The other three TH7 labels
+  (`th7_defence_248`, `th7_war_171`, `th7_war_173`) have room either way.
+  The extract is older than the 2026-05-26 rework that moved the hall to town
+  hall 4 and cut its hit points, and the wiki infobox may not have followed
+  it; the screenshots are the live game. `reference/stats/buildings.json`
+  records size 3 with these labels as its field source. ASSUMPTION: every
+  hall level has the same 3x3 footprint (only level 1, at town hall 7, was
+  seen; buildings keep their footprint across levels).
 - Baby dragon tantrum: other attacking flyers only count, the defender's do not.
 
 ## The air attack, checked (2026-12-17)
@@ -939,4 +956,102 @@ Simplified or assumed (UNVERIFIED unless a source is named):
   passing through it; tangled buildings keep their place on the env's grid.
 - Not modeled: hero equipment beyond the defaults (healer puppet, noble iron
   and the rest), the crafted defenses, siege machines donated at town hall
-  10-11, siege barracks and the town hall 13+ machines.
+  10-11. (The siege barracks and log launcher came with town hall 13, below.)
+
+## Town hall 13
+
+Numbers: every level row up to town hall 13 and laboratory 11, the
+scattershot, the level 13 town hall's Giga Inferno, the dragon rider, the
+apprentice warden, the siege barracks, the log launcher, the recall spell,
+the Royal Champion (25 levels) with the royal gem and seeking shield (15
+levels each), from the project's reference tables `reference/stats/*.json`
+(as pinned there; `scripts/check_reference.py` compares every one, 0
+mismatches). Rules, from wiki page text read 2026-12-17/18 through the API:
+
+| Rule | Wiki page, revision, date |
+|---|---|
+| DEF-23 Giga Inferno | `Town_Hall/Giga_Inferno_(TH13)` 626901, 2026-11-28 |
+| DEF-24 Scattershot | `Scattershot` 627042, 2026-12-08 |
+| HERO-6 Apprentice Warden | `Apprentice_Warden` 626782, 2026-11-26 |
+| HERO-7, TGT-12 Royal Champion | `Royal_Champion` 626494, 2026-11-18; `Seeking_Shield` 625869, 2026-11-09; `Royal_Gem` 621038 |
+| MISC-7 Siege Barracks | `Siege_Barracks` 626728, 2026-11-21 |
+| MISC-8 Log Launcher | `Log_Launcher` 626729, 2026-11-21 |
+| MISC-9 Dragon Rider | `Dragon_Rider` 627029, 2026-12-07 |
+| SPELL-15 Recall Spell | `Recall_Spell` 626424, 2026-11-17 |
+
+Rules followed:
+
+- **Giga Inferno** (DEF-23): the level 13 town hall's `weapon` row; asleep
+  and awake as the Giga Tesla. Awake: up to 4 units at once, 28.16 every
+  0.128 s each (220 a second), no ramp. When the town hall falls: 700 within
+  4 tiles, both layers, 1 s later, and every attacking unit there is slowed
+  by 50 % (movement and time between hits) for 8 s; the eternal tome keeps
+  the damage off, not the slow.
+- **Scattershot** (DEF-24): range 3 to 10, ground and air, the nearest unit, a
+  rock every 3.2 s. The target takes `damage_per_hit`; other units of the
+  target's layer within 5 tiles behind it, inside a 90 degree cone pointing
+  away from the scattershot, take splash: from `damage_per_hit` down to
+  `inner_min` over the first tile, then from `outer_max` down to `outer_min`
+  at 5 tiles.
+- **Apprentice warden** (HERO-6): every other attacking unit within 7 tiles
+  (not siege machines) gets `aura_hp` % of its hit points as extra hit points,
+  taken off first after the life gem's, gone when it leaves. Not added up
+  across wardens; with a life gem the larger of the two.
+- **Royal Champion** (TGT-12, HERO-7): goes for defenses, jumps walls, fights
+  the defending units that come at her (as a troop with no favourite target
+  does). Her ability with the seeking shield: 4 different targets, the
+  nearest defense to her first and then the nearest defense to the last one
+  hit; when the defenses run out, the nearest defending unit or other
+  building. Recovery: 400 at level 1 plus the royal gem's. Not a default
+  defender (the four hero slots at town hall 13 go to the king, queen,
+  minion prince and warden, as before; `Placement.troops` can name her).
+- **Siege barracks** (MISC-7): does not move or attack; the units come out
+  one by one, evenly over its 30 s, the first at once, at the level the
+  attacker has researched; it loses hp / 30 every second, which the eternal
+  tome does not stop. When its time is up it breaks apart (not lost) and
+  lets the clan castle troops out; destroyed earlier, they come out too.
+- **Log launcher** (MISC-8): moves straight towards the town hall at speed
+  0.7 and stops at whatever building is half a tile ahead (or in reach of the
+  town hall). The first log goes at once, then one every 3 s: point blank
+  damage to buildings (x4 to walls) and defending ground units within 1 tile,
+  then a log along the line to the town hall: every building it crosses takes
+  `damage_per_hit` (walls x4), up to 4 buildings that are not walls, or 20
+  tiles. It loses 156 hit points a second.
+- **Recall spell** (SPELL-15): the units of the attacker's own army (not
+  siege machines) in its radius, heroes first, then the largest, then the
+  earliest dropped, up to its capacity (a hero counts 25); they leave the
+  field at once (not lost) and go back to the hand; dropped again, each comes
+  back with the hit points it had (a hero with his ability used or not).
+- **Dragon rider** (MISC-9): a defense-targeting flyer; death damage 700 at
+  level 1 within 2 tiles (`death_damage_radius`).
+- **Town hall 13 counts and capacities**: from the reference (300 army camp
+  space, 11 spell space, 4 hero slots, 4 hero banners, clan castle 45 + 1
+  siege machine, 2 scattershots, 300 walls).
+
+Simplified or assumed (UNVERIFIED unless a source is named):
+
+- Scattershot: the rock flies at 5 tiles a second, homing; the fall-off is a
+  straight line; a unit standing exactly on the target counts as inside the
+  cone.
+- Giga Inferno: one share (50 %) for both movement and attack rate; the slow
+  has the damage's radius (the wiki says the frost reaches slightly further,
+  by an amount it does not give).
+- Apprentice warden: speed 250 in game units (2.5 tiles a second; the
+  reference gives 20 on the wiki's scale only); with a life gem the apprentice
+  pool is what it gives beyond the gem's, used up after the gem's. The wiki
+  page's strategy text says the aura works on siege machines; its summary
+  says it does not, which is followed.
+- Royal Champion: the shield hits at once (no flight time); among non-defense
+  targets the nearest one to the last hit comes next.
+- Siege barracks: spawn timing (lifetime / number of units apart); the units
+  come out at its center.
+- Log launcher: the log is a line of no width; walls do not count towards
+  the 4 buildings; it does not break apart at the town hall (it keeps
+  launching until its hit points run out).
+- Recall spell: units the spell takes come back through their own deploy
+  slot (the game puts them in one slot, deployed largest first); status
+  effects are not kept; summoned units are not taken (the wiki says they can
+  be).
+- Dragon rider: speed 250 in game units from the reference.
+- The env's `FULL_ARMIES[13]` and `CHALLENGE_ARMIES[13]` are made up for
+  training (valid for town hall 13), not taken from a source.

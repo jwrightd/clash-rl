@@ -108,6 +108,16 @@ class TroopStats:
     slam_max: float = 0.0         # ... its damage there ...
     slam_min: float = 0.0         # ... and at the edge ...
     slam_wall_mult: float = 1.0   # ... and the multiplier on walls
+    # Town hall 13.
+    fights_units: bool = False    # royal champion (TGT-12): takes on the base's units too
+    aura_hp: float = 0.0          # apprentice warden (HERO-6): percent more hit points in his aura
+    lifetime: float = 0.0         # siege barracks (MISC-7): seconds it lasts ...
+    spawns: tuple = ()            # ... and the (troop, how many) it lets out over that time
+    decay: float = 0.0            # hit points lost every second (log launcher; siege barracks: hp / lifetime)
+    log_range: float = 0.0        # log launcher (MISC-8): tiles a log rolls ...
+    log_hits: int = 0             # ... buildings it hits at most ...
+    point_blank: float = 0.0      # ... and the blast around the launcher with each log ...
+    point_blank_radius: float = 0.0   # ... out to this many tiles
 
     @property
     def is_spell(self) -> bool:
@@ -139,6 +149,8 @@ class HeroAbility:
     aura_hp_percent: float = 0.0  # life gem: extra hit points of a unit in the aura, percent ...
     aura_hp_cap: float = 0.0      # ... at most this many ...
     aura_housing: int = 0         # ... for at most this much housing space at a time
+    shield_damage: float = 0.0    # seeking shield (HERO-7): damage to each target ...
+    shield_targets: int = 0       # ... and how many targets
 
 
 @dataclass(frozen=True)
@@ -260,6 +272,21 @@ class BuildingStats:
     total_damage: float = 0.0
     pull: float = 0.0
     air_pull: float = 0.0
+    # Town hall 13. The Giga Inferno's blast (DEF-23) also slows the attacking
+    # units it reaches: `death_slow` off speed and attack rate for
+    # `death_slow_time` seconds.
+    death_slow: float = 0.0
+    death_slow_time: float = 0.0
+    # Scattershot (DEF-24): its shot hits the target, then a cone of
+    # `scatter_cone` degrees behind it: from the hit's damage at the target to
+    # `inner_min` `scatter_inner` tiles behind, then from `outer_max` there to
+    # `outer_min` at `scatter_outer` tiles. Only the target's layer.
+    scatter_cone: float = 0.0
+    scatter_inner: float = 0.0
+    scatter_outer: float = 0.0
+    inner_min: float = 0.0
+    outer_max: float = 0.0
+    outer_min: float = 0.0
 
     @property
     def is_defense(self) -> bool:
@@ -574,6 +601,8 @@ def hero_ability(name: str, level: int = 1, th: int | None = None, gear: tuple =
             out.update(rage_mult=mult, rage_speed=speed, rage_duration=float(g["duration"]))
         elif "tome_duration" in g:
             out.update(tome_duration=float(g["tome_duration"]), tome_linger=float(g.get("tome_linger", 0.0)))
+        elif "shield_damage" in g:
+            out.update(shield_damage=float(g["shield_damage"]), shield_targets=int(g["shield_targets"]))
         elif "aura_hp_percent" in g:
             out.update(aura_hp_percent=float(g["aura_hp_percent"]), aura_hp_cap=float(g["aura_hp_cap"]),
                        aura_housing=int(g.get("aura_housing", 0)))
@@ -699,6 +728,15 @@ def troop(name: str, level: int = 1) -> TroopStats:
         slam_max=float(lv.get("slam_max", 0.0)),
         slam_min=float(lv.get("slam_min", 0.0)),
         slam_wall_mult=float(raw.get("slam_wall_mult", 1.0)),
+        fights_units=bool(raw.get("fights_units", False)),
+        aura_hp=float(lv.get("aura_hp", 0.0)),
+        lifetime=float(raw.get("lifetime", 0.0)),
+        spawns=tuple(zip(raw.get("spawns", ()), lv.get("spawned", ()))) if raw.get("spawns") else (),
+        decay=float(raw.get("decay", 0.0)) or (float(lv["hp"]) / float(raw["lifetime"]) if raw.get("lifetime") else 0.0),
+        log_range=float(raw.get("log_range", 0.0)),
+        log_hits=int(raw.get("log_hits", 0)),
+        point_blank=float(lv.get("point_blank", 0.0)),
+        point_blank_radius=float(raw.get("point_blank_radius", 0.0)),
     )
 
 
@@ -782,7 +820,9 @@ def building(name: str, level: int = 1, mode: str | None = None) -> BuildingStat
     lv = raw["levels"][level - 1]
     weapon = raw.get("weapon")
     if weapon is not None and level >= weapon["from_level"]:
-        raw = {**raw, **weapon}     # the town hall's weapon (DEF-22: the Giga Tesla)
+        # The town hall's weapon (DEF-22: the Giga Tesla), with what its level
+        # changes (DEF-23: the Giga Inferno of level 13).
+        raw = {**raw, **weapon, **lv.get("weapon", {})}
     dps = float(lv.get("dps", 0.0))
     attack_speed = float(raw.get("attack_speed", 0.0))
     shot_speed, shot_homing = mechanics().projectile(name)
@@ -850,6 +890,14 @@ def building(name: str, level: int = 1, mode: str | None = None) -> BuildingStat
         total_damage=float(lv.get("total_damage", 0.0)),
         pull=float(raw.get("pull", 0.0)),
         air_pull=float(raw.get("air_pull", 0.0)),
+        death_slow=float(raw.get("death_slow", 0.0)),
+        death_slow_time=float(raw.get("death_slow_time", 0.0)),
+        scatter_cone=float(raw.get("scatter_cone", 0.0)),
+        scatter_inner=float(raw.get("scatter_inner", 0.0)),
+        scatter_outer=float(raw.get("scatter_outer", 0.0)),
+        inner_min=float(lv.get("inner_min", 0.0)),
+        outer_max=float(lv.get("outer_max", 0.0)),
+        outer_min=float(lv.get("outer_min", 0.0)),
     )
 
 

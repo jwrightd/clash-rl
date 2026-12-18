@@ -2099,3 +2099,192 @@ args = { level = 7 }
 expect = 300.0
 tolerance = 0.0
 status = "check"
+
+# ------------------------------------------------------------- town hall 13
+
+[[fact]]
+id = "scattershot_blind_spot"
+th = 13
+claim = "A scattershot cannot attack a unit inside its 3 tile minimum range."
+source = "wiki Scattershot (revision 627042, 2026-12-08): 'it has a blind spot and cannot attack units that are too close'; reference defenses.json scattershot min_range 3"
+scenario = "scattershot_damage"
+args = { distance = 2.0 }
+expect = 0.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "scattershot_hits_400"
+th = 13
+claim = "A level 1 scattershot's rock does 400 to the unit it is aimed at."
+source = "reference defenses.json scattershot.levels[0] damage_per_hit 400; wiki Scattershot (revision 627042)"
+scenario = "scattershot_damage"
+args = { distance = 6.0 }
+expect = 400.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "scattershot_one_layer_a_shot"
+th = 13
+claim = "A scattershot shot damages ground or air, not both: a balloon right behind the golem it hits takes nothing."
+source = "wiki Scattershot (revision 627042): 'can only damage either ground or air with each shot, not both'"
+scenario = "scatter_others"
+args = { where = "behind_air" }
+expect = 0.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "scattershot_spares_the_side"
+th = 13
+claim = "The scattershot's splash is a 90 degree cone behind the target: a unit beside the target is unharmed."
+source = "wiki Scattershot (revision 627042): 'troops next to or in front of the target will be unharmed'"
+scenario = "scatter_others"
+args = { where = "beside" }
+expect = 0.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "giga_inferno_death_blast"
+th = 13
+claim = "A level 13 town hall's Giga Inferno does 700 death damage within 4 tiles of its center."
+source = "reference buildings.json town_hall.weapon.giga_inferno_th13 (death_damage 700, death_damage_radius 4); wiki Town_Hall/Giga_Inferno_(TH13) (revision 626901, 2026-11-28)"
+scenario = "giga_inferno_blast"
+args = { distance = 3.5 }
+expect = 700.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "giga_inferno_blast_radius"
+th = 13
+claim = "Outside the 4 tile death radius the Giga Inferno's blast does no damage."
+source = "reference buildings.json town_hall.weapon.giga_inferno_th13 death_damage_radius 4"
+scenario = "giga_inferno_blast"
+args = { distance = 4.5 }
+expect = 0.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "giga_inferno_slow_beats_the_tome"
+th = 13
+claim = "The eternal tome keeps the Giga Inferno's death damage off but not its slow (half speed and attack rate)."
+source = "wiki Town_Hall/Giga_Inferno_(TH13) (revision 626901): the Eternal Tome 'will not prevent the explosion from slowing down the troops'; slow amount: reference buildings.json town_hall.weapon.giga_inferno_th13.death_effect (50 %, 8 s)"
+scenario = "giga_inferno_blast"
+args = { distance = 3.5, tome = true }
+expect = 0.5
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "log_hits_four_buildings"
+th = 13
+claim = "A log launcher's log stops after hitting four buildings, even with more in its 20 tile path."
+source = "wiki Log_Launcher (revision 626729, 2026-11-21): logs 'can continue travelling up to twenty tiles, or hit four buildings'; reference siege_machines.json log max_buildings_hit 4"
+scenario = "log_buildings_hit"
+args = { row = 6 }
+expect = 4.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "log_launcher_decays"
+th = 13
+claim = "A log launcher loses about 156 hit points a second: a level 1 one (4000) lasts about 25.6 s untouched."
+source = "wiki Log_Launcher (revision 626729): 'roughly 156 HP per second'; reference siege_machines.json log_launcher hp_decay_per_second, levels[0].hp and lifetime 25.64"
+scenario = "log_launcher_lifetime"
+args = {}
+expect = 25.64
+tolerance = 0.15
+status = "check"
+
+[[fact]]
+id = "siege_barracks_level_1_units"
+th = 13
+claim = "A level 1 siege barracks lets out one P.E.K.K.A and six wizards over its lifetime."
+source = "reference siege_machines.json siege_barracks.levels[0] spawned_pekkas 1, spawned_wizards 6; wiki Siege_Barracks (revision 626728, 2026-11-21)"
+scenario = "siege_barracks_units"
+args = { level = 1 }
+expect = 7.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "siege_barracks_level_4_units"
+th = 13
+claim = "A level 4 siege barracks lets out one P.E.K.K.A and eleven wizards in the same 30 s."
+source = "reference siege_machines.json siege_barracks.levels[3]; wiki Siege_Barracks (revision 626728): upgrading 'increases the rate of the troops spawning'"
+scenario = "siege_barracks_units"
+args = { level = 4 }
+expect = 12.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "recall_level_1_wizards"
+th = 13
+claim = "A level 1 recall spell takes back 83 housing space: 20 wizards (4 each) from a crowd of 30."
+source = "reference spells.json recall_spell.levels[0] recall_capacity 83; wiki Recall_Spell (revision 626424, 2026-11-17)"
+scenario = "recall_count"
+args = { level = 1 }
+expect = 20.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "recall_hero_counts_25"
+th = 13
+claim = "A hero counts as 25 housing space for the recall spell and is taken first: the king and 14 wizards."
+source = "wiki Recall_Spell (revision 626424): 'Heroes and Pets are considered to take up 25 and 20 housing space'; hero priority"
+scenario = "recall_count"
+args = { level = 1, king = true }
+expect = 15.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "seeking_shield_four_targets"
+th = 13
+claim = "The seeking shield hits four different targets for its fixed damage (1000 at level 1), whatever the distance."
+source = "wiki Seeking_Shield (revision 625869, 2026-11-09): 'The shield hits four different targets, dealing fixed damage to each'; reference equipment.json seeking_shield"
+scenario = "seeking_shield_total"
+args = { defenses = 6 }
+expect = 4000.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "apprentice_aura_20_percent"
+th = 13
+claim = "A level 1 apprentice warden's aura gives a unit 20 % more hit points: 1640 for an 8200 golem."
+source = "reference troops.json apprentice_warden.levels[0] aura_hp_increase_percent 20; wiki Apprentice_Warden (revision 626782, 2026-11-26)"
+scenario = "apprentice_extra_hp"
+args = { wardens = 1 }
+expect = 1640.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "apprentice_auras_do_not_stack"
+th = 13
+claim = "Two apprentice wardens' auras do not add up: still 1640 for the golem."
+source = "wiki Apprentice_Warden (revision 626782): the aura 'does not stack with ... auras from other Apprentice Wardens. The strongest aura will take priority'"
+scenario = "apprentice_extra_hp"
+args = { wardens = 2 }
+expect = 1640.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "dragon_rider_crash"
+th = 13
+claim = "A level 1 dragon rider explodes when it falls, doing 700 to buildings under it."
+source = "wiki Dragon_Rider (revision 627029, 2026-12-07): it 'will fall to the ground and explode'; reference troops.json dragon_rider.levels[0] death damage 700"
+scenario = "dragon_rider_crash"
+args = { distance = 0.0 }
+expect = 700.0
+tolerance = 0.0
+status = "check"

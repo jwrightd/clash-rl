@@ -297,7 +297,7 @@ function drawEffects(r, f) {
       const bx = b.x + b.size / 2, by = b.y + b.size / 2;
       const air = !!r._flies[tid], tz = 0.4 + (air ? FLY_Z : 0);
       const [sx, sy] = iso(bx, by, MUZZLE_Z[b.name] || 1), [ex, ey] = iso(tx, ty, tz);
-      if (r._hasBeams && b.name === "inferno_tower") continue;     // its beam is drawn from "ib"
+      if (r._beamIds.has(bid) || (r._hasBeams && b.name === "inferno_tower")) continue;   // its beam is drawn from "ib"
       if (r._projKinds.has(b.name)) {
         // The shot itself is drawn from its recorded position: only the muzzle flashes.
         if (age === 0) circle(sx, sy, U * 0.25, "rgba(255, 210, 120, .8)");
@@ -358,7 +358,12 @@ function drawEffects(r, f) {
       // Where the hit lands: the nearest point of the building.
       const hx = Math.max(b.x, Math.min(x, b.x + b.size)), hy = Math.max(b.y, Math.min(y, b.y + b.size));
       if (boom) {
-        if (age <= 8) blast(x, y, 0, info.splash || 2, age / 8, "255, 120, 30");
+        // A yetimite bursts in a puff of frost; anything else that blows itself up, in fire.
+        if (age <= 8) blast(x, y, 0, info.splash || 2, age / 8, kind === "yetimite" ? "150, 215, 255" : "255, 120, 30");
+      } else if (info.slam > 0) {
+        if (age <= 12) slammerDrop(x, y, hx, hy, info, age);
+      } else if (info.siege && !air) {
+        if (age <= 5) ramHit(x, y, hx, hy, age);
       } else if (info.chain > 1 && r._hasChains) {
         continue;                                   // its bolt is drawn from "ch"
       } else if (info.pierce > 0) {
@@ -400,6 +405,7 @@ function drawEffects(r, f) {
     for (const d of r._deaths[k] || []) {
       const info = r._info[d.kind] || {};
       if (d.flags & DEATH_EXPLODED) continue;          // its own explosion is drawn above
+      if (d.flags & DEATH_BROKE) { siegeBreak(d, info, age); continue; }
       if (d.flags & DEATH_VANISHED) {
         // A clone whose time ran out: it fades into a few cyan glints, no death.
         if (age <= 5) {
@@ -475,6 +481,7 @@ function drawEffects(r, f) {
   drawTh9Effects(r, f);
   drawTh10Effects(r, f);
   drawTh11Effects(r, f);
+  drawTh12Effects(r, f);
   // Shots in flight right now.
   for (const p of r.frames[f].pj || []) drawShot(r, r.frames[f], p);
   // Buildings collapsing: a dust cloud.
@@ -497,7 +504,7 @@ const SPELL_TINT = { heal: ["255, 220, 90", "255, 240, 170"], rage: ["190, 70, 2
   poison: ["120, 170, 40", "200, 240, 120"], haste: ["255, 110, 190", "255, 200, 235"],
   freeze: ["120, 200, 255", "225, 248, 255"], quake: ["150, 105, 60", "230, 200, 150"],
   jump: ["90, 220, 80", "200, 255, 180"], skeletons: ["90, 60, 130", "200, 180, 240"],
-  invisibility: ["150, 170, 255", "225, 232, 255"] };
+  invisibility: ["150, 170, 255", "225, 232, 255"], overgrowth: ["70, 150, 40", "190, 245, 140"] };
 // Spells whose effect is shared with another (a bat spell calls units like a
 // skeleton spell) are told apart by name; a clone has its own effect.
 const SPELL_TINT_BY_NAME = { bat_spell: ["70, 35, 110", "190, 150, 255"], clone_spell: ["80, 220, 235", "205, 252, 255"] };
@@ -569,6 +576,28 @@ function drawSpellAreas(r, f) {
         const ph = ((f - s.frame) * 0.04 + i / 3) % 1;
         groundEllipse(s.x, s.y, R * (0.2 + 0.8 * ph), null, `rgba(235, 240, 255, ${0.55 * (1 - ph) * fade})`);
       }
+    } else if (s.effect === "overgrowth") {
+      // A leafy creeper growing round the edge, tufts of grass inside.
+      const rand = rng(Math.round(s.x * 41 + s.y * 19)), grow = Math.min(1, (f - s.frame + 1) / 8), n = 28;
+      c.strokeStyle = `rgba(50, 110, 25, ${0.7 * fade})`; c.lineWidth = lw(0.07);
+      c.beginPath();
+      for (let i = 0; i <= Math.round(n * grow); i++) {
+        const a = (i / n) * Math.PI * 2, d = R * (0.93 + Math.sin(i * 2.3) * 0.04), [qx, qy] = iso(s.x + Math.cos(a) * d, s.y + Math.sin(a) * d);
+        if (i) c.lineTo(qx, qy); else c.moveTo(qx, qy);
+      }
+      c.stroke();
+      for (let i = 0; i < Math.round(n * grow); i += 2) {
+        const a = (i / n) * Math.PI * 2, d = R * 0.93, [qx, qy] = iso(s.x + Math.cos(a) * d, s.y + Math.sin(a) * d);
+        c.fillStyle = `rgba(${i % 4 ? "110, 190, 60" : "80, 150, 40"}, ${0.85 * fade})`;
+        c.beginPath(); c.ellipse(qx, qy - U * 0.05, U * 0.16, U * 0.08, a, 0, Math.PI * 2); c.fill();
+      }
+      c.strokeStyle = `rgba(70, 140, 35, ${0.6 * fade})`; c.lineWidth = lw(0.04);
+      c.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const a = rand() * Math.PI * 2, d = Math.sqrt(rand()) * R * 0.8, [qx, qy] = iso(s.x + Math.cos(a) * d, s.y + Math.sin(a) * d);
+        for (const k of [-1, 0, 1]) { c.moveTo(qx + k * U * 0.06, qy); c.lineTo(qx + k * U * 0.12, qy - U * 0.22 * grow); }
+      }
+      c.stroke();
     } else if (s.effect === "skeletons") {
       const rand = rng(Math.round(s.x * 31 + s.y * 7));
       for (let i = 0; i < 5; i++) {       // small graves
@@ -627,6 +656,14 @@ function drawSpellOverlays(r, f) {
         const [sx, sy] = iso(s.x + Math.cos(a) * d, s.y + Math.sin(a) * d, 0.3 + ph * 2.2);
         star4(sx, sy, U * 0.12, `rgba(235, 240, 255, ${0.7 * Math.sin(Math.PI * ph) * fade})`);
       }
+    } else if (s.effect === "overgrowth") {
+      // Leaves drifting up from it.
+      for (let i = 0; i < 6; i++) {
+        const a = rand() * Math.PI * 2, d = Math.sqrt(rand()) * R * 0.85, ph = (f * 0.03 + rand()) % 1;
+        const [sx, sy] = iso(s.x + Math.cos(a) * d, s.y + Math.sin(a) * d, 0.3 + ph * 2.4);
+        c.fillStyle = `rgba(${i & 1 ? "120, 200, 70" : "80, 160, 50"}, ${0.8 * (1 - ph) * fade})`;
+        c.beginPath(); c.ellipse(sx, sy, U * 0.12, U * 0.06, ph * 6 + i, 0, Math.PI * 2); c.fill();
+      }
     } else if (s.effect === "rage" || s.effect === "heal") {
       const [fill] = tintOf(s);
       for (let i = 0; i < 4; i++) {
@@ -680,7 +717,14 @@ function drawUnitState(px, py, top, flags, defender) {
     for (const k of [0.3, 0.55, 0.8]) { c.moveTo(px - U * 0.55, py - h * k); c.lineTo(px - U * 0.25, py - h * k); }
     c.stroke();
   }
-  if (flags & FLAG_POISONED) {
+  if (flags & FLAG_VENOM) {
+    // A headhunter's poison: purple drops running down and a purple haze.
+    circle(px, top + h * 0.45, U * 0.46, "rgba(150, 60, 200, .3)");
+    for (let i = 0; i < 3; i++) {
+      const ph = (animFrame * 0.08 + i / 3) % 1, dx = (i - 1) * U * 0.22, a = Math.min(1, 1.6 * (1 - ph));
+      dropGlyph(px + dx, top + h * (0.05 + ph * 0.7), U * 0.13, `rgba(185, 80, 240, ${a})`, `rgba(60, 10, 90, ${a})`);
+    }
+  } else if (flags & FLAG_POISONED) {
     for (let i = 0; i < 3; i++) {
       const ph = (animFrame * 0.08 + i / 3) % 1;
       circle(px + (i - 1) * U * 0.14, top - ph * U * 0.4, U * 0.06, `rgba(150, 220, 70, ${0.9 * (1 - ph)})`);
@@ -705,6 +749,16 @@ function drawTh9Effects(r, f) {
     // Units that were not dropped: a witch's wave, a golem's golemites, a hero's summons.
     for (const m of r._summonAt[k] || []) {
       const by = m.by || summonerOf(r, m.troop), info = r._info[by] || {};
+      if (m.castle) { castleOut(r, fr, m, age); continue; }
+      if (info.mites > 0) {
+        // Yetimites tumble out of the yeti in a puff of snow.
+        if (age > 6) continue;
+        for (let i = 0; i < (m.n || 1); i++) {
+          const row = fr.tr.find((t) => t[0] === m.id + i), x = row ? row[2] : m.x, y = row ? row[3] : m.y;
+          puff(x, y, 0.3, age / 6, "235, 248, 255", 0.3);
+        }
+        continue;
+      }
       if (info.splits_into === m.troop) {
         // It broke apart: chunks fly out from where it fell.
         if (age > 8) continue;
@@ -780,7 +834,10 @@ function drawTh9Effects(r, f) {
     }
   }
   // A fallen bomb tower blows up.
-  for (const bl of r._blasts) if (bl.frame <= f && f - bl.frame <= 10) blast(bl.x, bl.y, 0, bl.radius, (f - bl.frame) / 10, "255, 110, 30");
+  for (const bl of r._blasts) if (bl.frame <= f && f - bl.frame <= 10) {
+    if (r._byId[bl.id] && r._byId[bl.id].weapon) teslaBlast(bl, f - bl.frame);
+    else blast(bl.x, bl.y, 0, bl.radius, (f - bl.frame) / 10, "255, 110, 30");
+  }
   // Healers' beams.
   for (const [hid, pid, state] of fr.hl || []) {
     if (state === HEAL_MOVING) continue;
@@ -859,7 +916,7 @@ function drawTh10Effects(r, f) {
   // Inferno beams: from the bowl (or each of a multi tower's three) to what it burns.
   const fr = r.frames[f];
   for (const [id, heat, ...ids] of fr.ib || []) {
-    const b = r._byId[id]; if (!b) continue;
+    const b = r._byId[id]; if (!b || b.weapon) continue;     // the Giga Tesla's beams: drawTh12Effects
     const cx = b.x + b.size / 2, cy = b.y + b.size / 2, multi = b.mode === "multi";
     const starts = multi ? infernoBowls(b).map(([x, y]) => iso(x, y, 1.75)) : [iso(cx, cy, 2.3)];
     if (!heat) {        // winding up: the bowls glow
@@ -962,8 +1019,15 @@ function drawTh11Effects(r, f) {
   }
   for (let k = Math.max(1, f - 12); k <= f; k++) {
     const age = f - k;
-    // An electro dragon falling lets loose bolts around where it fell.
-    for (const d of r._deaths[k] || []) {
+    // An electro dragon falling lets loose bolts: where each one landed ("eb").
+    for (const e of r._boltAt[k] || []) {
+      if (age > 4) continue;
+      const fade = 1 - age / 5;
+      boltPath(zigzag([iso(e.x, e.y, 7), iso(e.x, e.y, 0)], e.id * 17 + Math.round(e.x * 13 + e.y * 7), U * 0.9), fade);
+      c.lineWidth = lw(0.06); groundEllipse(e.x, e.y, 0.5 + age * 0.2, `rgba(170, 220, 255, ${0.3 * fade})`, `rgba(220, 245, 255, ${0.9 * fade})`);
+    }
+    // An older replay does not say where they landed: spots around where it fell.
+    if (!r._hasDeathBolts) for (const d of r._deaths[k] || []) {
       const info = r._info[d.kind] || {};
       if (!(info.strikes > 0) || (d.flags & DEATH_EJECTED)) continue;
       const rand = rng(d.id * 53 + 11), R = info.strike_radius || 3;
@@ -1033,6 +1097,133 @@ function wardenTome(px, py) {
   poly([[px + w, py - h * 0.2], [px, py + h * 0.5], [px, py - h * 0.6], [px + w, py - h * 1.2]], "#f2e4bc");
   line(px - w, py - h * 0.2, px, py + h * 0.5, "#8a5a20", lw(0.05)); line(px, py + h * 0.5, px + w, py - h * 0.2, "#8a5a20", lw(0.05));
   circle(px, py, U * 0.5, "rgba(255, 225, 120, .18)");
+}
+
+// ================================================================ town hall 12
+// A stone slammer's drop (an "ft" hit `age` frames ago from (x, y) in the air
+// on the point (hx, hy)): the boulder falls, lands with a crash, and the second
+// blow rings out to its slam radius.
+function slammerDrop(x, y, hx, hy, info, age) {
+  if (age <= 3) {
+    const p = (age + 1) / 4, gx = lerp(x, hx, p), gy = lerp(y, hy, p), [sx, sy] = iso(gx, gy, lerp(FLY_Z - 0.4, 0.3, p * p));
+    groundEllipse(gx, gy, 0.3, "rgba(0,0,0,.25)", null);
+    boulderShape(sx, sy, U * 0.3);
+    return;
+  }
+  const a = age - 4, p = a / 8;
+  if (a <= 5) blast(hx, hy, 0, info.splash || 1, a / 5, "200, 180, 150");
+  c.lineWidth = lw(0.1 * (1 - p) + 0.03);
+  groundEllipse(hx, hy, (info.slam || 3) * (0.3 + 0.7 * p), `rgba(150, 125, 95, ${0.22 * (1 - p)})`, `rgba(240, 225, 200, ${0.9 * (1 - p)})`);
+  const rand = rng(Math.round(hx * 37 + hy * 11));
+  for (let i = 0; i < 7; i++) {                       // bits of rock flying out
+    const ang = rand() * Math.PI * 2, d = (0.4 + rand()) * (info.slam || 3) * 0.6 * p;
+    const [sx, sy] = iso(hx + Math.cos(ang) * d, hy + Math.sin(ang) * d, 0.3 + Math.sin(Math.PI * p) * (0.8 + rand()));
+    circle(sx, sy, U * (0.08 + rand() * 0.06), `rgba(120, 112, 100, ${1 - p})`);
+  }
+}
+// A wall wrecker's ram landing on what is in its way: a jolt, chips and dust.
+function ramHit(x, y, hx, hy, age) {
+  const p = age / 5, [sx, sy] = iso(lerp(x, hx, 0.8), lerp(y, hy, 0.8), 0.5);
+  if (age <= 1) star4(sx, sy, U * (0.55 - age * 0.15), "rgba(255, 245, 200, .9)");
+  const rand = rng(Math.round(hx * 53 + hy * 17));
+  for (let i = 0; i < 5; i++) {
+    const a = rand() * Math.PI * 2, d = U * (0.2 + rand() * 0.6) * (0.3 + p);
+    circle(sx + Math.cos(a) * d, sy + Math.sin(a) * d * 0.6 - p * U * 0.4, U * 0.07, `rgba(150, 135, 115, ${1 - p})`);
+  }
+  puff(hx, hy, 0.3, p, "190, 175, 150", 0.3);
+}
+// A siege machine breaking apart (at its goal, or opened): planks and wheels
+// flying off, dust, and (a battle blimp) its crash going off under it.
+function siegeBreak(d, info, age) {
+  if (age > 12) return;
+  const p = age / 12, z0 = d.flying ? FLY_Z : 0.4, rand = rng(d.id * 29 + 7);
+  for (let i = 0; i < 9; i++) {
+    const a = rand() * Math.PI * 2, sp = 0.6 + rand() * 1.4, spin = rand() * 6 + age * 0.6;
+    const gx = d.x + Math.cos(a) * sp * p * 1.5, gy = d.y + Math.sin(a) * sp * p * 1.5;
+    const z = Math.max(0, z0 + Math.sin(Math.PI * Math.min(1, p * 1.4)) * (0.8 + rand()) - (d.flying ? p * p * FLY_Z : 0));
+    const [sx, sy] = iso(gx, gy, z), L = U * (0.16 + rand() * 0.14);
+    c.strokeStyle = i % 3 ? `rgba(140, 90, 45, ${1 - p})` : `rgba(80, 82, 90, ${1 - p})`; c.lineWidth = lw(0.08);
+    c.beginPath(); c.moveTo(sx - Math.cos(spin) * L, sy - Math.sin(spin) * L * 0.6); c.lineTo(sx + Math.cos(spin) * L, sy + Math.sin(spin) * L * 0.6); c.stroke();
+  }
+  if (age <= 7) puff(d.x, d.y, z0 * 0.5, age / 7, "200, 185, 160", 0.45);
+  if (info.death_radius > 0 && age >= 2 && age <= 10) blast(d.x, d.y, 0, info.death_radius, (age - 2) / 8, "255, 120, 40");
+}
+// The attacker's clan castle troops coming out: a ring in the castle's colors
+// where they come out, and a flash on each of them.
+function castleOut(r, fr, m, age) {
+  if (age > 10) return;
+  const p = age / 10;
+  c.lineWidth = lw(0.09 * (1 - p) + 0.03);
+  groundEllipse(m.x, m.y, 0.5 + p * 1.8, `rgba(220, 70, 50, ${0.22 * (1 - p)})`, `rgba(255, 215, 90, ${1 - p})`);
+  if (age <= 5) for (let i = 0; i < (m.n || 1); i++) {
+    const row = fr.tr.find((t) => t[0] === m.id + i), x = row ? row[2] : m.x, y = row ? row[3] : m.y;
+    const [sx, sy] = iso(x, y, 0.8 + age * 0.12);
+    star4(sx, sy, U * 0.28 * (1 - age / 6), `rgba(255, 235, 150, ${1 - age / 6})`);
+  }
+}
+// A little castle pennant over the siege machine that still carries the castle troops.
+function castleBadge(px, top) {
+  const x = px + U * 0.5, y = top - U * 0.05;
+  line(x, y + U * 0.45, x, y - U * 0.25, "#4a3520", lw(0.04));
+  poly([[x, y - U * 0.25], [x + U * 0.36, y - U * 0.15], [x, y - U * 0.04]], "#d8443a");
+  poly([[x - U * 0.12, y + U * 0.12], [x + U * 0.12, y + U * 0.12], [x + U * 0.12, y + U * 0.34], [x - U * 0.12, y + U * 0.34]], "#e8d8b0");
+}
+// The Giga Tesla's blast as the town hall falls: a ring of lightning out to its radius.
+function teslaBlast(bl, age) {
+  const p = age / 10, R = bl.radius;
+  c.lineWidth = lw(0.12 * (1 - p) + 0.03);
+  groundEllipse(bl.x, bl.y, R * (0.3 + 0.7 * Math.min(1, p * 1.6)), `rgba(120, 200, 255, ${0.3 * (1 - p)})`, `rgba(230, 250, 255, ${1 - p})`);
+  if (age <= 5) {
+    const fade = 1 - age / 6, rand = rng(bl.id * 41 + age);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + rand(), d = R * (0.5 + rand() * 0.5);
+      boltPath(zigzag([iso(bl.x, bl.y, 2), iso(bl.x + Math.cos(a) * d, bl.y + Math.sin(a) * d, 0.2)], bl.id * 7 + i + age, U * 0.6), fade);
+    }
+    const [sx, sy] = iso(bl.x, bl.y, 2);
+    circle(sx, sy, U * (1.6 - age * 0.2), `rgba(220, 245, 255, ${0.7 * fade})`);
+  }
+}
+function drawTh12Effects(r, f) {
+  const fr = r.frames[f], B = r._byId;
+  // The Giga Tesla: beams of lightning from its orb to every unit it hits.
+  for (const [id, heat, ...ids] of fr.ib || []) {
+    const b = B[id]; if (!b || !b.weapon) continue;
+    const [ox, oy] = iso(b.x + b.size / 2, b.y + b.size / 2, TESLA_ORB_Z);
+    if (!heat) { circle(ox, oy, U * (0.55 + (animFrame & 1) * 0.12), "rgba(160, 225, 255, .45)"); continue; }
+    ids.forEach((tid, i) => {
+      const t = rowAt(r, f, tid); if (!t) return;
+      const [ex, ey] = iso(t[2], t[3], (isFlying(r, t) ? flyLift(t[0]) : 0) + 0.55);
+      boltPath(zigzag([[ox, oy], [ex, ey]], id * 31 + tid * 7 + (f >> 1) + i, U * 0.55), 0.95);
+      circle(ex, ey, U * 0.22, "rgba(190, 235, 255, .55)");
+    });
+  }
+  for (let k = Math.max(1, f - 12); k <= f; k++) {
+    const age = f - k;
+    // Battle blimp bombs: one falls from it and goes off on what is under it.
+    for (const e of r._dropAt[k] || []) {
+      const info = r._info[r._kind[e.id]] || {}, R = info.splash || 2;
+      if (age <= 3) fallingBomb(e.x, e.y, FLY_Z - 0.6, e.x, e.y, (age + 1) / 4);
+      else if (age <= 11) blast(e.x, e.y, 0, R, (age - 3) / 8, "255, 130, 40");
+    }
+    // The Giga Tesla waking: lightning rings out from the town hall.
+    for (const b of r._teslas) if (r._wakeAt.get(b.id) === k && age <= 12) {
+      const p = age / 12, cx = b.x + b.size / 2, cy = b.y + b.size / 2;
+      c.lineWidth = lw(0.12 * (1 - p) + 0.03);
+      groundEllipse(cx, cy, 2 + p * 5, `rgba(120, 200, 255, ${0.16 * (1 - p)})`, `rgba(200, 240, 255, ${1 - p})`);
+      if (age <= 4) { const [sx, sy] = iso(cx, cy, TESLA_ORB_Z); circle(sx, sy, U * (1.4 - age * 0.25), `rgba(220, 245, 255, ${0.8 - age * 0.18})`); }
+    }
+  }
+  // A sleeping Giga Tesla: z's float up from its town hall.
+  for (const b of r._teslas) {
+    if (hpAt(r, f, b.id) <= 0 || awakeAt(r, f, b.id)) continue;
+    const cx = b.x + b.size / 2, cy = b.y + b.size / 2;
+    c.font = `800 ${Math.max(8, U * 0.5)}px ui-sans-serif, system-ui, sans-serif`; c.textAlign = "center"; c.textBaseline = "middle";
+    for (let i = 0; i < 2; i++) {
+      const ph = ((f * 0.025) + i * 0.5) % 1, [sx, sy] = iso(cx + 0.4, cy - 0.4, 4.2 + ph * 1.6);
+      c.fillStyle = `rgba(255, 255, 255, ${0.9 * Math.sin(Math.PI * ph)})`;
+      c.fillText("z", sx + ph * U * 0.5, sy);
+    }
+  }
 }
 
 // The base's own units (castle troops, defending heroes, skeletons from a
@@ -1111,16 +1302,29 @@ function redZone(r, f) {
   for (const b of B.concat(r._bannerArt || [])) if ((b.category === "banner" || hpAt(r, f, b.id) > 0) && !(b.hidden && hiddenAt(r, f, b.id)))
     for (let x = Math.max(0, b.x - 1); x < Math.min(N, b.x + b.size + 1); x++)
       for (let y = Math.max(0, b.y - 1); y < Math.min(N, b.y + b.size + 1); y++) red[x * N + y] = 1;
+  // Runs of red tiles along each column make one strip each, and the edge
+  // pieces along a column are joined up: a few hundred path pieces, not thousands.
   const fill = new Path2D(), edge = new Path2D();
   const R = (x, y) => x >= 0 && y >= 0 && x < N && y < N && red[x * N + y];
   const seg = (p, q) => { edge.moveTo(p[0], p[1]); edge.lineTo(q[0], q[1]); };
-  for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) if (red[x * N + y]) {
-    const a = iso(x, y), b2 = iso(x + 1, y), d = iso(x + 1, y + 1), e = iso(x, y + 1);
-    fill.moveTo(a[0], a[1]); fill.lineTo(b2[0], b2[1]); fill.lineTo(d[0], d[1]); fill.lineTo(e[0], e[1]); fill.closePath();
-    if (!R(x, y - 1)) seg(a, b2);
-    if (!R(x, y + 1)) seg(e, d);
-    if (!R(x - 1, y)) seg(a, e);
-    if (!R(x + 1, y)) seg(b2, d);
+  for (let x = 0; x < N; x++) {
+    for (let y = 0; y < N; ) {
+      if (!red[x * N + y]) { y++; continue; }
+      let y1 = y; while (y1 + 1 < N && red[x * N + y1 + 1]) y1++;
+      const a = iso(x, y), b2 = iso(x + 1, y), d = iso(x + 1, y1 + 1), e = iso(x, y1 + 1);
+      fill.moveTo(a[0], a[1]); fill.lineTo(b2[0], b2[1]); fill.lineTo(d[0], d[1]); fill.lineTo(e[0], e[1]); fill.closePath();
+      seg(a, b2); seg(e, d);
+      y = y1 + 1;
+    }
+    // The sides of the column: where the neighbor column is not red, in runs.
+    for (const [side, nx] of [[x, x - 1], [x + 1, x + 1]]) {
+      for (let y = 0; y < N; ) {
+        if (!(red[x * N + y] && !R(nx, y))) { y++; continue; }
+        let y1 = y; while (y1 + 1 < N && red[x * N + y1 + 1] && !R(nx, y1 + 1)) y1++;
+        seg(iso(side, y), iso(side, y1 + 1));
+        y = y1 + 1;
+      }
+    }
   }
   redCache = { key, fill, edge };
   return redCache;
@@ -1158,11 +1362,21 @@ function fillZone(zone) {
 function drawBackdrop(r, f, showRed) {
   const zone = showRed ? redZone(r, f) : null;
   if (!cache.steady) { drawGround(); if (zone) fillZone(zone); return; }
-  const key = `${zone ? zone.key : "-"}:${c.lineJoin}:${c.lineCap}`;
+  const look = `${c.lineJoin}:${c.lineCap}`, key = `${zone ? zone.key : "-"}:${look}`;
   if (cache.backdropKey !== key) {
+    // The ground (trees and all) is kept apart: when a building falls only the
+    // no-deploy area changes, and that is quick to lay over it again.
+    if (cache.groundKey !== `${cache.view}:${look}`) {
+      const g = cache.ground = cache.ground || document.createElement("canvas");
+      g.width = board.width; g.height = board.height;
+      withContext(cacheContext(g), drawGround);
+      cache.groundKey = `${cache.view}:${look}`;
+    }
     const cv = cache.backdrop = cache.backdrop || document.createElement("canvas");
-    cv.width = board.width; cv.height = board.height;
-    withContext(cacheContext(cv), () => { drawGround(); if (zone) fillZone(zone); });
+    if (cv.width !== board.width || cv.height !== board.height) { cv.width = board.width; cv.height = board.height; }
+    const g = cacheContext(cv);
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); g.drawImage(cache.ground, 0, 0);
+    if (zone) withContext(g, () => fillZone(zone));
     cache.backdropKey = key;
   }
   c.drawImage(cache.backdrop, 0, 0);
@@ -1219,9 +1433,16 @@ function draw() {
   drawBackdrop(r, f, $("t-red").checked);
 
   if ($("t-range").checked) {
-    for (const b of B) if (b.category === "defense" && alive(b)) {
+    for (const b of B) if ((b.category === "defense" || (b.weapon && awakeAt(r, f, b.id))) && alive(b)) {
       const cx = b.x + b.size / 2, cy = b.y + b.size / 2;
       c.lineWidth = lw(0.05);
+      if (b.weapon) {
+        // The Giga Tesla's reach, in its electric blue, dashed: it hits ground and air.
+        c.setLineDash([U * 0.5, U * 0.25]); c.lineWidth = lw(0.08);
+        groundEllipse(cx, cy, b.range, "rgba(140, 210, 255, .06)", "#8fd8ff");
+        c.setLineDash([]);
+        continue;
+      }
       if (b.mode) {
         // An X-Bow's or an inferno tower's ring in the color of its mode, dashed when it also hits air.
         const col = modeColor(b.mode);
@@ -1347,15 +1568,20 @@ function draw() {
       const b = it.b, ghost = b.hidden && hiddenAt(r, f, b.id);
       const ctx = { aim: aim.get(b.id), wallE: walls.has((b.x + 1) * N + b.y), wallS: walls.has(b.x * N + b.y + 1),
         facing: b.facing, blow: blow.get(b.id) || 0, zap: zap.has(b.id), heat: beams.has(b.id) ? beams.get(b.id).heat : 0,
-        awake: b.activation > 0 ? awakeAt(r, f, b.id) : undefined };
+        awake: b.activation > 0 || b.weapon ? awakeAt(r, f, b.id) : undefined,
+        tangled: r._tangles.size > 0 && tangledAt(r, f, b.id) };
       if (ghost) { c.globalAlpha = 0.4; drawBuilding(b, ctx); c.globalAlpha = 1; }
+      else if (b.weapon && !beams.has(b.id)) {
+        // A town hall with a Giga Tesla: one picture asleep, one awake (it turns to nothing it aims at).
+        drawCached(b.id, `${ctx.awake ? "a" : ""}${ctx.tangled ? "g" : ""}`, b, () => drawBuilding(b, ctx));
+      }
       else if (b.activation > 0 && ctx.aim && !ctx.zap) {
         // An eagle artillery turns slowly and its art is heavy: a cached picture per one of 16 headings.
         const step = Math.round(Math.atan2(ctx.aim[1], ctx.aim[0]) / (Math.PI / 8)) & 15, a = (step * Math.PI) / 8;
         ctx.aim = [Math.cos(a), Math.sin(a)];
         drawCached(b.id, `${+ctx.wallE}${+ctx.wallS}a${step}`, b, () => drawBuilding(b, ctx));
       } else if (ctx.aim || ctx.zap || ctx.blow || ctx.heat || LIVE_ART.has(b.name)) drawBuilding(b, ctx);
-      else drawCached(b.id, `${+ctx.wallE}${+ctx.wallS}${ctx.awake ? "a" : ""}`, b, () => drawBuilding(b, ctx));
+      else drawCached(b.id, `${+ctx.wallE}${+ctx.wallS}${ctx.awake ? "a" : ""}${ctx.tangled ? "g" : ""}`, b, () => drawBuilding(b, ctx));
     } else if (it.bn) drawCached(`banner${it.bn.id}`, "banner", it.bn, () => drawBuilding(it.bn, { hero: it.bn.hero }));
     else if (it.v) drawTrapOnGround(it.v);
     else if (it.under) drawBurrow(r, f, it.under);
@@ -1457,7 +1683,10 @@ function drawUnit(r, t, name, ox, oy, info, z) {
   const top = troopFigure(px, py, name, info, t[4]);
   c.globalAlpha = 1;
   if (flags > 1) drawUnitState(px, py, top, flags & ~FLAG_SUMMONED, false);
+  if (t[0] === r._carrierId && castleInside(r, st.frame) > 0) castleBadge(px, top);
 }
+// How many of the attacker's clan castle troops are still inside at frame f.
+const castleInside = (r, f) => r._castleTroops.length - (r._castleOut[f] || 0);
 
 // ================================================================ timeline
 // The curve and the event marks do not change while a replay plays: they are
@@ -1521,6 +1750,32 @@ const plural = (n, name) => `${n} ${NICE(name)}${n === 1 ? "" : name.endsWith("s
 // The units something brought in, as indented lines under it.
 const broughtRows = (brought) => Object.keys(brought).map((k) =>
   `<span></span><span class="sub">${icon(k, false)}${NICE(k)}</span><b class="sub">${brought[k]} alive</b>`).join("");
+// The attacker's clan castle troops when no siege machine carries them: a group of their own.
+function castleRows(n) {
+  if (!n || !n.castle) return "";
+  const inside = n.carries ? `<span></span><span class="hint">${plural(n.carries, "troop")} inside</span><span></span>` : "";
+  return `<span class="group">castle</span>${inside}` + (n.brought ? broughtRows(n.brought) : "");
+}
+// The Giga Tesla of the base, as a line of the base's units card.
+function teslaRows(r, f) {
+  return r._teslas.map((b) => {
+    const h = hpAt(r, f, b.id), awake = awakeAt(r, f, b.id), beams = (beamsAt(r, f).get(b.id) || { ids: [] }).ids.length;
+    const state = h <= 0 ? "destroyed" : r._tangles.size && tangledAt(r, f, b.id) ? "tangled" : !awake ? "asleep"
+      : beams ? `${beams} beam${beams === 1 ? "" : "s"}` : "awake";
+    return `<img class="uicon" alt="" src="${teslaIcon()}"><span>giga tesla <span class="hint">(town hall)</span></span><b>${state}</b>`;
+  }).join("");
+}
+let _teslaIcon = "";
+function teslaIcon() {
+  if (_teslaIcon) return _teslaIcon;
+  const dpr = window.devicePixelRatio || 1, cv = document.createElement("canvas");
+  cv.width = cv.height = Math.round(22 * dpr);
+  const saved = [TW, TH, U, OX, OY];
+  TW = cv.width / 4.4; TH = TW / 2; U = TW; OX = cv.width / 2; OY = cv.height * 0.98 - 4 * TH;
+  try { withContext(cv.getContext("2d"), () => drawBuilding({ id: 0, name: "town_hall", category: "town_hall", x: 0, y: 0, size: 4, level: 12, weapon: true }, { awake: true })); }
+  finally { [TW, TH, U, OX, OY] = saved; }
+  return (_teslaIcon = cv.toDataURL());
+}
 function updatePanel() {
   const r = st.r, fr = r.frames[st.frame], last = r.frames[r.frames.length - 1];
   const clock = `${fr.t.toFixed(1)}s / ${last.t.toFixed(1)}s`;
@@ -1535,22 +1790,24 @@ function updatePanel() {
       return "";
     }
     anySpell = anySpell || n.spell;
+    if (n.castle) return "";                     // listed below, under "castle"
     const ability = n.hero && n.ability ? ` <span class="${n.ability === "ready" ? "ready" : "hint"}">· ability ${n.ability}</span>` : "";
+    const carries = n.carries ? ` <span class="hint">· carries ${plural(n.carries, "castle troop")}</span>` : "";
     const mode = r._heroModes[k] ? ` <span class="hint">(${NICE(r._heroModes[k])})</span>` : "";
     const sup = (r._info[k] || {}).super_of ? ` <span class="hint">(super)</span>` : "";
     const own = n.summoned ? ` <span class="hint">+${n.summoned} summoned</span>` : "";
-    return `${icon(k, n.spell)}<span>${NICE(k)}${mode}${sup}${ability}</span>` +
+    return `${icon(k, n.spell)}<span>${NICE(k)}${mode}${sup}${ability}${carries}</span>` +
       (n.spell ? `<b>${n.deployed} / ${n.army} cast</b>` : `<b>${n.alive} / ${n.deployed} / ${n.army}${own}</b>`) +
       (n.brought ? broughtRows(n.brought) : "");
-  }).join("") + (extra ? `<span class="group">summoned</span>${extra}` : "") +
+  }).join("") + castleRows(counts.clan_castle) + (extra ? `<span class="group">summoned</span>${extra}` : "") +
     `<span></span><span class="hint">alive / deployed / army${anySpell ? " · spells: cast / army" : ""}</span><span></span>`;
   if (html !== panel.army) $("army").innerHTML = panel.army = html;
-  if (r._hasDefenders) {
+  if (r._hasDefenders || r._teslas.length) {
     const defs = defendersAt(r, st.frame);
-    const dhtml = Object.keys(defs).map((k) => {
+    const dhtml = teslaRows(r, st.frame) + Object.keys(defs).map((k) => {
       const n = defs[k];
       return `${icon(k, false)}<span>${NICE(k)}${n.hero ? ' <span class="hint">(hero)</span>' : ""}</span><b>${n.alive} / ${n.out} / ${n.total}</b>`;
-    }).join("") + `<span></span><span class="hint">on the field / came out / in all</span><span></span>`;
+    }).join("") + (r._hasDefenders ? `<span></span><span class="hint">on the field / came out / in all</span><span></span>` : "");
     if (dhtml !== panel.defense) $("defense").innerHTML = panel.defense = dhtml;
   }
   let current = -1;
@@ -1565,6 +1822,10 @@ function logLine(e) {
   if (e.kind === "spell") return `cast ${NICE(e.troop)}`;
   if (e.kind === "ability") return `${NICE(e.troop)}: ability${e.auto ? " (as he fell)" : ""}${e.summoned ? ` · ${plural(e.summoned, e.summons)}` : ""}`;
   if (e.kind === "defender") return `${e.n}× ${NICE(e.troop)} came out`;
+  if (e.kind === "castle") {
+    const units = Object.keys(e.units).map((k) => `${e.units[k]}× ${NICE(k)}`).join(", ");
+    return e.by === "clan_castle" ? `castle troops: ${units}` : `${units} out of the ${NICE(e.by)}`;
+  }
   return `${e.n}× ${NICE(e.troop)}`;
 }
 function buildLog() {
@@ -1575,7 +1836,7 @@ function buildLog() {
     `<li data-frame="${e.frame}" class="${e.kind}">${icon(e.troop, e.kind === "spell")}` +
     `<span>${e.t.toFixed(1)}s</span><span>${logLine(e)}</span>` +
     `<span style="margin-left:auto">(${e.x}, ${e.y})</span></li>`).join("") || "<li>Nothing deployed</li>";
-  $("defense-card").hidden = !r._hasDefenders;
+  $("defense-card").hidden = !(r._hasDefenders || r._teslas.length);
   panel.defense = "";
   [...$("log").children].forEach((li) => li.addEventListener("click", () => { if (li.dataset.frame !== undefined) { pause(); setFrame(+li.dataset.frame); } }));
   const nT = r._traps.length, went = new Set(r._trapEvents.map((e) => e.trap)).size;
@@ -1637,7 +1898,8 @@ const TRAP_STATE_TEXT = ["armed (hidden from the attacker)", "set off", "spent"]
 const MODE_TEXT = { ground: "ground only", ground_and_air: "ground and air", single: "single target", multi: "multi target" };
 const STATE_NAMES = [[FLAG_BOOSTED, "enraged"], [FLAG_HASTED, "hasted"], [FLAG_FROZEN, "frozen"], [FLAG_POISONED, "poisoned"],
   [FLAG_HIDDEN, "invisible"], [FLAG_SLOWED, "slowed"], [FLAG_TANTRUM, "in a tantrum"], [FLAG_UNDER, "underground"],
-  [FLAG_CLONE, "a clone"], [FLAG_SHIELDED, "life gem (Warden's aura)"], [FLAG_IMMUNE, "immune (eternal tome)"]];
+  [FLAG_CLONE, "a clone"], [FLAG_SHIELDED, "life gem (Warden's aura)"], [FLAG_IMMUNE, "immune (eternal tome)"],
+  [FLAG_VENOM, "a headhunter's poison"]];
 const stateText = (flags) => STATE_NAMES.filter(([bit]) => flags & bit).map(([, name]) => ` · ${name}`).join("");
 board.addEventListener("pointermove", (e) => {
   if (drag && e.buttons) {
@@ -1654,7 +1916,9 @@ board.addEventListener("pointermove", (e) => {
     if (Math.hypot(px - sx, py - 0.8 * U - sy) < U * 0.7) {
       const tg = r._byId[t[5]];
       const what = t[6] >= 0 ? "breaking a wall" : tg ? `→ ${NICE(tg.name)}` : "";
-      text = `${NICE(typeName(r, t))}${isFlying(r, t) ? " (flying)" : ""} · ${(t[4] * 100).toFixed(0)}% hp ${what}${stateText(t.length > 7 ? t[7] : 0)}`; break;
+      const carry = t[0] === r._carrierId && castleInside(r, st.frame) > 0 ? ` · carries ${plural(castleInside(r, st.frame), "castle troop")}` : "";
+      const from = r._castleIds.has(t[0]) ? " · clan castle troop" : "";
+      text = `${NICE(typeName(r, t))}${isFlying(r, t) ? " (flying)" : ""} · ${(t[4] * 100).toFixed(0)}% hp ${what}${stateText(t.length > 7 ? t[7] : 0)}${carry}${from}`; break;
     }
   }
   if (!text) for (const d of fr.df || []) {
@@ -1685,7 +1949,11 @@ board.addEventListener("pointermove", (e) => {
       if (b.mode) text += ` · ${MODE_TEXT[b.mode] || NICE(b.mode)} mode`;
       if (b.hidden && hiddenAt(r, st.frame, b.id)) text += " · hidden";
       if (h > 0 && stunnedAt(r, st.frame, b.id)) text += " · stunned";
-      if (b.activation > 0 && h > 0) text += awakeAt(r, st.frame, b.id) ? " · awake" : ` · asleep (wakes once ${b.activation} housing space is down)`;
+      if (b.activation > 0 && h > 0) text += awakeAt(r, st.frame, b.id) ? " · awake"
+        : ` · asleep (wakes once ${b.activation} housing space is down${r._hasWeight ? `: ${weightAt(r, st.frame)} so far` : ""})`;
+      if (b.weapon && h > 0) text += awakeAt(r, st.frame, b.id) ? ` · Giga Tesla awake: up to ${b.max_targets || 1} beams, range ${b.range}`
+        : ` · Giga Tesla asleep (wakes when the town hall is hit${b.wake_at ? ` or at ${b.wake_at} %` : ""})`;
+      if (h > 0 && r._tangles.size && tangledAt(r, st.frame, b.id)) text += " · tangled by an overgrowth spell (out of the fight)";
       break;
     }
   }

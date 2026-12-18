@@ -456,22 +456,15 @@ def test_metrics():
     assert "walls only" in total.summary()
 
 
-def test_hero_hall_sprite_is_matched_at_3x3_and_handed_to_the_simulator_at_4x4():
+def test_hero_hall_sprite_and_simulator_footprint_are_both_3x3():
+    # The simulator sizes the hero hall 3x3 too (three real town hall 7 bases put
+    # it in a three-tile gap), so handing a layout over changes nothing.
     from clashrl.vision.rules import to_simulator_footprints
-    assert building_catalog().size("hero_hall") == 3 and building_catalog(simulator_sizes=True).size("hero_hall") == 4
-    # army camp just left of the sprite and a cannon just above it: only (20, 20) covers the sprite and is free
+    assert building_catalog().size("hero_hall") == 3 and building_catalog(simulator_sizes=True).size("hero_hall") == 3
     layout = [Placement("town_hall", 30, 30, 7), Placement("hero_hall", 20, 20, 1),
               Placement("army_camp", 16, 19, 5), Placement("cannon", 20, 17, 7)]
-    out, notes = to_simulator_footprints(layout)
-    assert out[1] == Placement("hero_hall", 20, 20, 1) and not notes
-    assert [p.name for p in out] == [p.name for p in layout] and out[2:] == layout[2:]
-    layout[1] = Placement("hero_hall", 21, 21, 1)             # room on the upper left: it grows that way
-    assert to_simulator_footprints(layout)[0][1] == Placement("hero_hall", 20, 20, 1)
+    assert to_simulator_footprints(layout) == (layout, [])
     assert not any("overlap" in p for p in check_layout(layout, 7))
-    hemmed = layout[:1] + [Placement("hero_hall", 20, 20, 1), Placement("cannon", 23, 19, 7),
-                           Placement("cannon", 17, 19, 7), Placement("cannon", 19, 23, 7)]
-    out, notes = to_simulator_footprints(hemmed)               # no free 4x4: said so
-    assert len(notes) == 1 and "no 4x4" in notes[0]
 
 
 def test_x_bow_and_inferno_modes_round_trip_and_are_read_from_their_own_templates(tmp_path):
