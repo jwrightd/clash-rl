@@ -1302,16 +1302,29 @@ function redZone(r, f) {
   for (const b of B.concat(r._bannerArt || [])) if ((b.category === "banner" || hpAt(r, f, b.id) > 0) && !(b.hidden && hiddenAt(r, f, b.id)))
     for (let x = Math.max(0, b.x - 1); x < Math.min(N, b.x + b.size + 1); x++)
       for (let y = Math.max(0, b.y - 1); y < Math.min(N, b.y + b.size + 1); y++) red[x * N + y] = 1;
+  // Runs of red tiles along each column make one strip each, and the edge
+  // pieces along a column are joined up: a few hundred path pieces, not thousands.
   const fill = new Path2D(), edge = new Path2D();
   const R = (x, y) => x >= 0 && y >= 0 && x < N && y < N && red[x * N + y];
   const seg = (p, q) => { edge.moveTo(p[0], p[1]); edge.lineTo(q[0], q[1]); };
-  for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) if (red[x * N + y]) {
-    const a = iso(x, y), b2 = iso(x + 1, y), d = iso(x + 1, y + 1), e = iso(x, y + 1);
-    fill.moveTo(a[0], a[1]); fill.lineTo(b2[0], b2[1]); fill.lineTo(d[0], d[1]); fill.lineTo(e[0], e[1]); fill.closePath();
-    if (!R(x, y - 1)) seg(a, b2);
-    if (!R(x, y + 1)) seg(e, d);
-    if (!R(x - 1, y)) seg(a, e);
-    if (!R(x + 1, y)) seg(b2, d);
+  for (let x = 0; x < N; x++) {
+    for (let y = 0; y < N; ) {
+      if (!red[x * N + y]) { y++; continue; }
+      let y1 = y; while (y1 + 1 < N && red[x * N + y1 + 1]) y1++;
+      const a = iso(x, y), b2 = iso(x + 1, y), d = iso(x + 1, y1 + 1), e = iso(x, y1 + 1);
+      fill.moveTo(a[0], a[1]); fill.lineTo(b2[0], b2[1]); fill.lineTo(d[0], d[1]); fill.lineTo(e[0], e[1]); fill.closePath();
+      seg(a, b2); seg(e, d);
+      y = y1 + 1;
+    }
+    // The sides of the column: where the neighbor column is not red, in runs.
+    for (const [side, nx] of [[x, x - 1], [x + 1, x + 1]]) {
+      for (let y = 0; y < N; ) {
+        if (!(red[x * N + y] && !R(nx, y))) { y++; continue; }
+        let y1 = y; while (y1 + 1 < N && red[x * N + y1 + 1] && !R(nx, y1 + 1)) y1++;
+        seg(iso(side, y), iso(side, y1 + 1));
+        y = y1 + 1;
+      }
+    }
   }
   redCache = { key, fill, edge };
   return redCache;
@@ -1349,11 +1362,21 @@ function fillZone(zone) {
 function drawBackdrop(r, f, showRed) {
   const zone = showRed ? redZone(r, f) : null;
   if (!cache.steady) { drawGround(); if (zone) fillZone(zone); return; }
-  const key = `${zone ? zone.key : "-"}:${c.lineJoin}:${c.lineCap}`;
+  const look = `${c.lineJoin}:${c.lineCap}`, key = `${zone ? zone.key : "-"}:${look}`;
   if (cache.backdropKey !== key) {
+    // The ground (trees and all) is kept apart: when a building falls only the
+    // no-deploy area changes, and that is quick to lay over it again.
+    if (cache.groundKey !== `${cache.view}:${look}`) {
+      const g = cache.ground = cache.ground || document.createElement("canvas");
+      g.width = board.width; g.height = board.height;
+      withContext(cacheContext(g), drawGround);
+      cache.groundKey = `${cache.view}:${look}`;
+    }
     const cv = cache.backdrop = cache.backdrop || document.createElement("canvas");
-    cv.width = board.width; cv.height = board.height;
-    withContext(cacheContext(cv), () => { drawGround(); if (zone) fillZone(zone); });
+    if (cv.width !== board.width || cv.height !== board.height) { cv.width = board.width; cv.height = board.height; }
+    const g = cacheContext(cv);
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); g.drawImage(cache.ground, 0, 0);
+    if (zone) withContext(g, () => fillZone(zone));
     cache.backdropKey = key;
   }
   c.drawImage(cache.backdrop, 0, 0);
