@@ -5,12 +5,18 @@
     uv run python scripts/replay.py --agent random --th 5 --army full --bases 3
     uv run python scripts/replay.py --agent random --agent models/my_run/final.zip:sampled
     uv run python scripts/replay.py --agent funnel --fixed-base 7 --bases 3
+    uv run python scripts/replay.py --agent funnel --layout bases/th12_spread.json --army full --castle wizard:4,valkyrie:3
 
 Each (agent, base) pair becomes one replay; pick between them in the viewer.
 With --layout (a base from the editor or from bases/) the town hall level is
 read from the layout, so --th is not needed. Writes renders/replay.html
 (self-contained, open it in any browser). Add ?replay=1&frame=300 to its URL
 to open on a given replay and tick.
+
+Clan castle troops (--castle): with --army full and a siege machine in the
+army, the castle is filled by default (valkyries and wizards; the first siege
+machine dropped carries them); --castle none leaves it empty, --castle
+TROOP:N,... picks them.
 
 A model only works with the environment it was trained on: one trained before
 the observation or the unit list changed is refused with a message saying so.
@@ -28,6 +34,7 @@ import numpy as np
 
 from clashrl.basegen import generate_base, load_layout
 from clashrl.baselines import FunnelAgent, RandomAgent
+from clashrl import stats
 from clashrl.env import CHALLENGE_ARMIES, FULL_ARMIES, ClashAttackEnv
 from clashrl.replay import record_episode, write_viewer
 
@@ -61,6 +68,39 @@ def load_model_agent(path: str, stochastic: bool, env: ClashAttackEnv):
             "Train a new one with scripts/train.py."
         )
     return agent
+
+
+# What fills the clan castle by default: these troops in turn, while they fit.
+DEFAULT_CASTLE = ("valkyrie", "wizard")
+
+
+def castle_troops(spec: str, th: int, army: dict[str, int]) -> list[str]:
+    """The attacker's clan castle troops: `spec` is "auto" (filled with
+    DEFAULT_CASTLE when the army has a siege machine to carry them), "none",
+    or "troop:n,troop:n"."""
+    spec = spec.strip().lower()
+    if spec == "none":
+        return []
+    if spec == "auto":
+        if not any(n > 0 and stats.is_siege(k) for k, n in army.items()):
+            return []
+        room, out = stats.castle_capacity(th), []
+        kinds = [k for k in DEFAULT_CASTLE if stats.troop_level_at_th(k, th) > 0]
+        while kinds:
+            fits = [k for k in kinds if stats.troop(k, 1).housing <= room]
+            if not fits:
+                break
+            k = fits[len(out) % len(fits)]
+            out.append(k)
+            room -= stats.troop(k, 1).housing
+        return out
+    out = []
+    for part in filter(None, (x.strip() for x in spec.split(","))):
+        name, _, n = part.partition(":")
+        if name not in stats.troop_names():
+            raise SystemExit(f"--castle: unknown troop {name!r}")
+        out += [name] * (int(n) if n else 1)
+    return out
 
 
 def make_agent(spec: str, stochastic: bool, env: ClashAttackEnv):
@@ -110,6 +150,9 @@ def main(argv: list[str] | None = None) -> Path:
                    help=f"town hall level (default: the level of the --layout's town hall, else {DEFAULT_TH})")
     p.add_argument("--army", choices=("challenge", "full"), default="challenge",
                    help="challenge = the under-strength army agents train with; full = camps and spell factory filled")
+    p.add_argument("--castle", default="auto", metavar="TROOP:N,...",
+                   help="the attacker's clan castle troops: auto (filled when --army full has a siege machine), "
+                        "none, or e.g. wizard:4,valkyrie:3")
     p.add_argument("--out", default="renders/replay.html")
     p.add_argument("--no-open", action="store_true")
     args = p.parse_args(argv)
@@ -134,7 +177,11 @@ def main(argv: list[str] | None = None) -> Path:
                          f"{min(armies)}-{max(armies)}" + (" (pass --th to pick one)" if args.layout else ""))
     if layout is None and args.fixed_base is not None:
         layout, base_name = generate_base(th, np.random.default_rng(args.fixed_base)), f"base {args.fixed_base}"
-    env = ClashAttackEnv(th_level=th, army=armies[th], fixed_layout=layout)
+    castle = castle_troops(args.castle if args.army == "full" or args.castle != "auto" else "none", th, armies[th])
+    try:
+        env = ClashAttackEnv(th_level=th, army=armies[th], fixed_layout=layout, castle_troops=castle)
+    except TypeError:                     # an environment without clan castle troops
+        env = ClashAttackEnv(th_level=th, army=armies[th], fixed_layout=layout)
 
     replays = []
     for spec in args.agent or ["random", "funnel"]:
