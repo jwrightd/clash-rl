@@ -719,10 +719,10 @@ function drawUnitState(px, py, top, flags, defender) {
   }
   if (flags & FLAG_VENOM) {
     // A headhunter's poison: purple drops running down and a purple haze.
-    circle(px, top + h * 0.45, U * 0.42, "rgba(150, 60, 200, .22)");
+    circle(px, top + h * 0.45, U * 0.46, "rgba(150, 60, 200, .3)");
     for (let i = 0; i < 3; i++) {
-      const ph = (animFrame * 0.1 + i / 3) % 1, dx = (i - 1) * U * 0.16;
-      dropGlyph(px + dx, top + h * (0.15 + ph * 0.6), U * 0.07, `rgba(190, 90, 240, ${0.95 * (1 - ph)})`, null);
+      const ph = (animFrame * 0.08 + i / 3) % 1, dx = (i - 1) * U * 0.22, a = Math.min(1, 1.6 * (1 - ph));
+      dropGlyph(px + dx, top + h * (0.05 + ph * 0.7), U * 0.13, `rgba(185, 80, 240, ${a})`, `rgba(60, 10, 90, ${a})`);
     }
   } else if (flags & FLAG_POISONED) {
     for (let i = 0; i < 3; i++) {
