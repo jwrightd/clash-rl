@@ -71,6 +71,9 @@
     {"id": "wiki:Furnace", "url": "https://clashofclans.fandom.com/wiki/Furnace", "revision_id": 626674, "revision_timestamp": "2026-11-21T01:52:53Z", "retrieved": "2026-12-18"},
     {"id": "wiki:Furnace/Firemite", "url": "https://clashofclans.fandom.com/wiki/Furnace/Firemite", "revision_id": 625356, "revision_timestamp": "2026-09-14T13:10:31Z", "retrieved": "2026-12-18"},
     {"id": "wiki:Root_Rider", "url": "https://clashofclans.fandom.com/wiki/Root_Rider", "revision_id": 627175, "revision_timestamp": "2026-12-16T23:49:32Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Ruin_Witch", "url": "https://clashofclans.fandom.com/wiki/Ruin_Witch", "revision_id": 626854, "revision_timestamp": "2026-11-27T19:44:24Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Ruin_Witch/Ruin_Knight", "url": "https://clashofclans.fandom.com/wiki/Ruin_Witch/Ruin_Knight", "revision_id": 626711, "revision_timestamp": "2026-11-21T15:47:47Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Thrower", "url": "https://clashofclans.fandom.com/wiki/Thrower", "revision_id": 627147, "revision_timestamp": "2026-12-15T23:51:23Z", "retrieved": "2026-12-18"},
     {"id": "coc.py:static_data", "url": "https://raw.githubusercontent.com/mathsman5133/coc.py/master/coc/static/static_data.json", "commit_date": "2025-12-01", "note": "Game-file extract; used only for the fields named in field_sources."}
   ],
   "cross_check": {
@@ -1661,6 +1664,126 @@
       "notes": [
         "Spawned by the Furnace (same level). Walks to a building, pauses, then jumps into it (untargetable during the jump): `damage` in splash_radius (ground and air) and a burning pool for flame_duration seconds, up to flame_max_dps; the Firemite is used up.",
         "housing 1 is the value used for Spring Traps and the Clone and Recall Spells (wiki). Not on the Troop Movement Speed page (no speed_internal)."
+      ]
+    },
+    "thrower": {
+      "name": "thrower",
+      "display_name": "Thrower",
+      "category": "troop",
+      "verified": true,
+      "sources": ["wiki:Thrower", "wiki:Troop_Movement_Speed", "wiki:Category:Ground_Troops"],
+      "resource": "elixir",
+      "flying": false,
+      "housing": 16,
+      "speed": 16,
+      "speed_internal": 200,
+      "speed_tiles_per_second": 2,
+      "attack_speed": 2.5,
+      "range": 6,
+      "favorite_target": "none",
+      "barracks_required": 18,
+      "unlock_town_hall": 16,
+      "damage_type": "single",
+      "splash_radius": 0,
+      "hits_ground": true,
+      "hits_air": true,
+      "levels": [
+        {"level": 1, "dps": 190, "damage_per_hit": 475, "hp": 2200, "town_hall_required": 16},
+        {"level": 2, "dps": 210, "damage_per_hit": 525, "hp": 2350, "laboratory_required": 14, "town_hall_required": 16},
+        {"level": 3, "dps": 220, "damage_per_hit": 550, "hp": 2500, "laboratory_required": 15, "town_hall_required": 17},
+        {"level": 4, "dps": 230, "damage_per_hit": 575, "hp": 2650, "laboratory_required": 16, "town_hall_required": 18},
+        {"level": 5, "dps": 240, "damage_per_hit": 600, "hp": 2800, "laboratory_required": 17, "town_hall_required": 19}
+      ],
+      "notes": ["Long-range single-target troop that hits ground and air; no favorite target."],
+      "recent_changes": [
+        {"date": "2026-01-28", "summary": "speed 16 -> 18, hp and damage raised."},
+        {"date": "2026-02-23", "summary": "level 4 hp and damage lowered."},
+        {"date": "2026-09-22", "summary": "speed 18 -> 16; levels 3-4 hp and damage lowered."},
+        {"date": "2026-11-16", "summary": "level 5 added."}
+      ],
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {"field": "hp", "level": 1, "reference": 2200, "second_source": 2100, "status": "explained", "note": "Changed on 2026-01-28, 2026-02-23 and 2026-09-22 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 2, "reference": 2350, "second_source": 2250, "status": "explained", "note": "Changed on 2026-01-28, 2026-02-23 and 2026-09-22 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 4, "reference": 2650, "second_source": 2800, "status": "explained", "note": "Changed on 2026-01-28, 2026-02-23 and 2026-09-22 (wiki history); the snapshot predates it."},
+          {"field": "dps", "level": 2, "reference": 210, "second_source": 200, "status": "explained", "note": "Changed on 2026-01-28, 2026-02-23 and 2026-09-22 (wiki history); the snapshot predates it."},
+          {"field": "dps", "level": 4, "reference": 230, "second_source": 240, "status": "explained", "note": "Changed on 2026-01-28, 2026-02-23 and 2026-09-22 (wiki history); the snapshot predates it."}
+        ]
+      }
+    },
+    "ruin_witch": {
+      "name": "ruin_witch",
+      "display_name": "Ruin Witch",
+      "category": "troop",
+      "verified": true,
+      "sources": ["wiki:Ruin_Witch", "wiki:Troop_Movement_Speed", "wiki:Category:Ground_Troops"],
+      "resource": "dark_elixir",
+      "flying": false,
+      "housing": 26,
+      "speed": 12,
+      "speed_internal": 150,
+      "speed_tiles_per_second": 1.5,
+      "range": 0.8,
+      "damage_type": "none",
+      "splash_radius": 0,
+      "hits_ground": false,
+      "hits_air": false,
+      "favorite_target": "rubble",
+      "dark_barracks_required": 13,
+      "unlock_town_hall": 16,
+      "spawns": "ruin_knight",
+      "levels": [
+        {"level": 1, "ruin_knight_level": 1, "max_ruin_knights": 10, "hp": 2300, "dps_on_defense": 25, "damage_per_hit_on_defense": 50, "laboratory_required": 14, "town_hall_required": 16},
+        {"level": 2, "ruin_knight_level": 2, "max_ruin_knights": 10, "hp": 2550, "dps_on_defense": 26, "damage_per_hit_on_defense": 52, "laboratory_required": 14, "town_hall_required": 16},
+        {"level": 3, "ruin_knight_level": 3, "max_ruin_knights": 10, "hp": 2800, "dps_on_defense": 27, "damage_per_hit_on_defense": 54, "laboratory_required": 15, "town_hall_required": 17},
+        {"level": 4, "ruin_knight_level": 4, "max_ruin_knights": 10, "hp": 3050, "dps_on_defense": 28, "damage_per_hit_on_defense": 56, "laboratory_required": 16, "town_hall_required": 18},
+        {"level": 5, "ruin_knight_level": 5, "max_ruin_knights": 10, "hp": 3300, "dps_on_defense": 29, "damage_per_hit_on_defense": 58, "laboratory_required": 17, "town_hall_required": 19}
+      ],
+      "notes": [
+        "Does not attack on offense (damage_type none). She waits until a building is destroyed, walks to its rubble (favorite_target rubble, ignoring everything else; not rubble enclosed by walls), vacuums it for 4 s, then after 2 s more summons a Ruin Knight (troops.json ruin_knight at ruin_knight_level). After max_ruin_knights summons she is destroyed.",
+        "A knight appears even if she is defeated or recalled once the rubble is cleared. Rubble cannot be used twice (invisible or overgrown rubble neither).",
+        "On defense (Clan Castle) she attacks single ground targets: dps_on_defense / damage_per_hit_on_defense (no attack speed given; the two columns imply 2 s)."
+      ],
+      "recent_changes": [
+        {"date": "2026-06-16", "summary": "added (4 levels)."},
+        {"date": "2026-08-31", "summary": "Ruin Knights per witch 8 -> 10."},
+        {"date": "2026-11-16", "summary": "level 5 added."}
+      ]
+    },
+    "ruin_knight": {
+      "name": "ruin_knight",
+      "display_name": "Ruin Knight",
+      "category": "troop",
+      "verified": true,
+      "sources": ["wiki:Ruin_Witch/Ruin_Knight", "wiki:Category:Ground_Troops"],
+      "resource": "dark_elixir",
+      "summoned_by": "ruin_witch",
+      "flying": false,
+      "housing": 18,
+      "speed": 14,
+      "attack_speed": 1,
+      "range": 0.6,
+      "favorite_target": "none",
+      "damage_type": "single",
+      "splash_radius": 0,
+      "hits_ground": true,
+      "hits_air": false,
+      "walls_damage_mult": 3,
+      "levels": [
+        {"level": 1, "dps": 240, "damage_per_hit": 240, "damage_vs_walls": 720, "hp": 2900},
+        {"level": 2, "dps": 270, "damage_per_hit": 270, "damage_vs_walls": 810, "hp": 3200},
+        {"level": 3, "dps": 300, "damage_per_hit": 300, "damage_vs_walls": 900, "hp": 3500},
+        {"level": 4, "dps": 330, "damage_per_hit": 330, "damage_vs_walls": 990, "hp": 3800},
+        {"level": 5, "dps": 360, "damage_per_hit": 360, "damage_vs_walls": 1080, "hp": 4100}
+      ],
+      "notes": [
+        "Summoned by the Ruin Witch from rubble; its level is the witch's ruin_knight_level. Melee, single target, no favorite target; triple damage against walls (damage_vs_walls).",
+        "Hits ground (melee); the page does not say it can hit air units. housing 18 is what it counts as (Spring Traps, Recall). Not on the Troop Movement Speed page (no speed_internal)."
+      ],
+      "recent_changes": [
+        {"date": "2026-08-31", "summary": "hitpoint decay removed."},
+        {"date": "2026-10-20", "summary": "hp and damage lowered at all levels; speed 16 -> 14; housing 20 -> 18."}
       ]
     }
   },

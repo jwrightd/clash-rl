@@ -707,6 +707,71 @@ Missing (Town Hall 15):
 - **Monolith** Supercharge levels (Town Hall 18): read, not recorded (as for
   every other defense).
 
+### Town Hall 16
+
+Pages read (revision, last edit; `Stun_Blaster` was fetched with the Town Hall
+15 pages):
+
+| Page | Revision | Last edited | Used in |
+| --- | --- | --- | --- |
+| `Multi-Archer_Tower` | 626590 | 2026-11-19 | defenses, town_halls |
+| `Ricochet_Cannon` | 626589 | 2026-11-19 | defenses, town_halls |
+| `Town_Hall/Giga_Inferno_(TH16)` | 626904 | 2026-11-28 | buildings (`town_hall.weapon.giga_inferno_th16`), town_halls |
+| `Thrower` | 627147 | 2026-12-15 | troops |
+| `Ruin_Witch` | 626854 | 2026-11-27 | troops |
+| `Ruin_Witch/Ruin_Knight` (also asked for as `Ruin_Knight`, a redirect) | 626711 | 2026-11-21 | troops (`ruin_knight`) |
+| `Totem_Spell` | 626323 | 2026-11-16 | spells |
+| `Troop_Launcher` | 626020 | 2026-11-13 | siege_machines |
+| `Stun_Blaster` | 627033 | 2026-12-07 | heroes (equipment) |
+| `Spirit_Fox` | 626772 | 2026-11-25 | pets |
+| `Angry_Jelly` | 626907 | 2026-11-28 | pets |
+
+Unlock levels: Thrower Barracks 18, Ruin Witch Dark Barracks 13, Totem Spell
+Spell Factory 9, Troop Launcher Workshop 8, Stun Blaster Blacksmith 9, Spirit
+Fox and Angry Jelly Pet House 9-10, Laboratory 14; all at Town Hall 16. The
+Multi-Archer Tower and Ricochet Cannon are built by merging two level 21
+Archer Towers / Cannons; the Town Hall page's counts from Town Hall 16 assume
+all merges are done (Cannons 3, Archer Towers 4), and the reference keeps
+that convention (the entry's notes give the counts before merging).
+
+Cross-check against the extract (Town Hall 16 additions and counts): 170
+values agree, 16 raw differences:
+
+| Entity | Difference | Status |
+| --- | --- | --- |
+| `thrower` | hp at levels 1, 2, 4 and dps at levels 2, 4 | explained: changed 2026-01-28, 2026-02-23 and 2026-09-22 |
+| `totem_spell` | radius 5 (extract 6) | explained: lowered 2026-02-23 |
+| Town Hall 16 counts | Cannons 3 (extract 7), Archer Towers 4 (extract 8) | explained: the extract counts the buildings before merging |
+| `multi_archer_tower` | dps 100 ... 121 (extract 60 ... 73) | unresolved: the extract's value equals the wiki's damage per hit at every level; probably a different meaning of the field |
+| `angry_jelly` | range 1.5 (extract 5) | unresolved: no history entry; the reference keeps the wiki value |
+
+Not compared: Multi-Archer Tower 5, Ricochet Cannon 5, Thrower 5, Totem
+Spell 5 and Angry Jelly 11-15 (newer than the extract); the Ruin Witch, Ruin
+Knight and Stun Blaster are not in the extract.
+
+Conflicts inside the wiki (Town Hall 16):
+
+- **Spell Factory level**: the Town Hall page's table allows Spell Factory 8
+  at Town Hall 16 (and 8, 9, 10 at Town Halls 17-19); the Spell Factory page
+  puts level 9 (which unlocks the Totem Spell) at Town Hall 16 and level 10 at
+  Town Hall 17, the Totem Spell page agrees (Spell Factory 9, Town Hall 16), and
+  so does the extract. The reference uses 9 (recorded in
+  `wiki_internal_conflicts` and the entry's notes).
+- **Building total**: stated 95, summed 96 (the Crafting Station again).
+- The Cannon and Archer Tower pages' headers count 7 and 8 at Town Hall 16
+  (before merging); not a conflict once the merges are counted.
+
+Missing (Town Hall 16):
+
+- **Totem Spell** stun duration (prose only).
+- **Troop Launcher** hitpoint loss per second while deployed (prose only).
+- **Ruin Witch** attack speed on defense (the page gives damage per second and
+  per hit only; they imply 2 s, not recorded as a field).
+- **Ruin Knight** and Firemite converted speeds (not on the Troop Movement
+  Speed page).
+- Supercharge levels of the Multi-Archer Tower and Ricochet Cannon (Town Hall
+  19): not recorded.
+
 ## Wiki text read for behavior, 2026-12-17
 
 The Fandom wiki's API (`api.php?action=query&prop=revisions&rvprop=content`)

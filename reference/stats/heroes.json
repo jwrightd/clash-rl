@@ -43,9 +43,10 @@
     {"id": "wiki:Fire_Heart", "url": "https://clashofclans.fandom.com/wiki/Fire_Heart", "revision_id": 625757, "revision_timestamp": "2026-10-21T19:31:25Z", "retrieved": "2026-12-18"},
     {"id": "wiki:Flame_Blower", "url": "https://clashofclans.fandom.com/wiki/Flame_Blower", "revision_id": 624519, "revision_timestamp": "2026-07-16T17:03:12Z", "retrieved": "2026-12-18"},
     {"id": "wiki:Haste_Vial", "url": "https://clashofclans.fandom.com/wiki/Haste_Vial", "revision_id": 621283, "revision_timestamp": "2026-02-13T13:55:28Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Stun_Blaster", "url": "https://clashofclans.fandom.com/wiki/Stun_Blaster", "revision_id": 627033, "revision_timestamp": "2026-12-07T19:18:15Z", "retrieved": "2026-12-18"},
     {"id": "coc.py:static_data", "url": "https://raw.githubusercontent.com/mathsman5133/coc.py/master/coc/static/static_data.json", "commit_date": "2025-12-01", "note": "Game-file extract; used only for the fields named in field_sources."}
   ],
-  "equipment_scope": "Only the common equipment a Town Hall 15 player can own: the default pieces plus those unlocked by Blacksmith levels 1-8. Epic (event) equipment is not included.",
+  "equipment_scope": "Only the common equipment a Town Hall 16 player can own: the default pieces plus those unlocked by Blacksmith levels 1-9. Epic (event) equipment is not included.",
   "cross_check": {
     "second_source": {"id": "coc.py:static_data", "url": "https://github.com/mathsman5133/coc.py/blob/master/coc/static/static_data.json", "commit_date": "2025-12-01", "note": "Game-file extract shipped with the coc.py library; about one year older than the wiki data."},
     "note": "Entries carry a cross_check block only where a compared value differs."
@@ -855,6 +856,41 @@
       ],
       "constants": {"damage_radius": 12},
       "notes": ["Active: a cone of fire in front of the Dragon Duke dealing ability_damage, reaching constants.damage_radius tiles; also restores hero_hp_recovery_increase hitpoints."]
+    },
+    "stun_blaster": {
+      "name": "stun_blaster",
+      "display_name": "Stun Blaster",
+      "category": "hero_equipment",
+      "verified": true,
+      "sources": ["wiki:Stun_Blaster"],
+      "hero": "dragon_duke",
+      "ability_type": "active",
+      "rarity": "common",
+      "unlock": "blacksmith_level_9",
+      "levels": [
+        {"level": 1, "ability_total_damage": 150, "stun_duration_seconds": 4.5, "hero_dps_increase": 40, "hero_hp_increase": 450, "hero_hp_recovery_increase": 150},
+        {"level": 2, "ability_total_damage": 150, "stun_duration_seconds": 4.5, "hero_dps_increase": 43, "hero_hp_increase": 650, "hero_hp_recovery_increase": 250, "blacksmith_required": 9},
+        {"level": 3, "ability_total_damage": 200, "stun_duration_seconds": 5, "hero_dps_increase": 46, "hero_hp_increase": 850, "hero_hp_recovery_increase": 350, "blacksmith_required": 9},
+        {"level": 4, "ability_total_damage": 200, "stun_duration_seconds": 5, "hero_dps_increase": 49, "hero_hp_increase": 1000, "hero_hp_recovery_increase": 450, "blacksmith_required": 9},
+        {"level": 5, "ability_total_damage": 200, "stun_duration_seconds": 5, "hero_dps_increase": 52, "hero_hp_increase": 1150, "hero_hp_recovery_increase": 550, "blacksmith_required": 9},
+        {"level": 6, "ability_total_damage": 250, "stun_duration_seconds": 5.5, "hero_dps_increase": 55, "hero_hp_increase": 1300, "hero_hp_recovery_increase": 650, "blacksmith_required": 9},
+        {"level": 7, "ability_total_damage": 250, "stun_duration_seconds": 5.5, "hero_dps_increase": 58, "hero_hp_increase": 1450, "hero_hp_recovery_increase": 750, "blacksmith_required": 9},
+        {"level": 8, "ability_total_damage": 250, "stun_duration_seconds": 5.5, "hero_dps_increase": 61, "hero_hp_increase": 1600, "hero_hp_recovery_increase": 850, "blacksmith_required": 9},
+        {"level": 9, "ability_total_damage": 300, "stun_duration_seconds": 6, "hero_dps_increase": 64, "hero_hp_increase": 1750, "hero_hp_recovery_increase": 950, "blacksmith_required": 9},
+        {"level": 10, "ability_total_damage": 300, "stun_duration_seconds": 6, "hero_dps_increase": 67, "hero_hp_increase": 1900, "hero_hp_recovery_increase": 1050, "blacksmith_required": 9},
+        {"level": 11, "ability_total_damage": 300, "stun_duration_seconds": 6, "hero_dps_increase": 70, "hero_hp_increase": 2000, "hero_hp_recovery_increase": 1100, "blacksmith_required": 9},
+        {"level": 12, "ability_total_damage": 350, "stun_duration_seconds": 6.5, "hero_dps_increase": 73, "hero_hp_increase": 2100, "hero_hp_recovery_increase": 1150, "blacksmith_required": 9},
+        {"level": 13, "ability_total_damage": 350, "stun_duration_seconds": 6.5, "hero_dps_increase": 76, "hero_hp_increase": 2200, "hero_hp_recovery_increase": 1180, "blacksmith_required": 9},
+        {"level": 14, "ability_total_damage": 350, "stun_duration_seconds": 6.5, "hero_dps_increase": 79, "hero_hp_increase": 2275, "hero_hp_recovery_increase": 1210, "blacksmith_required": 9},
+        {"level": 15, "ability_total_damage": 375, "stun_duration_seconds": 7, "hero_dps_increase": 82, "hero_hp_increase": 2325, "hero_hp_recovery_increase": 1240, "blacksmith_required": 9},
+        {"level": 16, "ability_total_damage": 375, "stun_duration_seconds": 7, "hero_dps_increase": 85, "hero_hp_increase": 2375, "hero_hp_recovery_increase": 1270, "blacksmith_required": 9},
+        {"level": 17, "ability_total_damage": 375, "stun_duration_seconds": 7, "hero_dps_increase": 88, "hero_hp_increase": 2400, "hero_hp_recovery_increase": 1290, "blacksmith_required": 9},
+        {"level": 18, "ability_total_damage": 400, "stun_duration_seconds": 7.5, "hero_dps_increase": 90, "hero_hp_increase": 2400, "hero_hp_recovery_increase": 1300, "blacksmith_required": 9}
+      ],
+      "constants": {"damage_radius": 8},
+      "notes": [
+        "Active: a shockwave around the Dragon Duke (constants.damage_radius) that deals ability_total_damage (in several quick hits, like the Earthquake Spell Tower) and stuns defending troops and buildings for stun_duration_seconds; also restores hero_hp_recovery_increase hitpoints."
+      ]
     }
   },
   "entries": {
@@ -1577,7 +1613,7 @@
         {"date": "2026-07-14", "summary": "Royal Rampage trap damage reduction 40% -> 20%."},
         {"date": "2026-11-16", "summary": "levels 26-30 added."}
       ],
-      "equipment": ["fire_heart", "flame_blower"]
+      "equipment": ["fire_heart", "flame_blower", "stun_blaster"]
     }
   }
 }

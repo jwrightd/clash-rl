@@ -19,21 +19,21 @@ uv run python scripts/check_reference.py --all    # every compared value
 
 | File | Contents |
 | --- | --- |
-| `defenses.json` | Cannon, Archer Tower, Mortar, Air Defense, Wizard Tower, Air Sweeper, Hidden Tesla, Bomb Tower, X-Bow, Inferno Tower, Eagle Artillery, Scattershot, Spell Tower, Monolith, Crafting Station |
+| `defenses.json` | Cannon, Archer Tower, Mortar, Air Defense, Wizard Tower, Air Sweeper, Hidden Tesla, Bomb Tower, X-Bow, Inferno Tower, Eagle Artillery, Scattershot, Spell Tower, Monolith, Multi-Archer Tower, Ricochet Cannon, Crafting Station |
 | `traps.json` | Bomb, Spring Trap, Giant Bomb, Air Bomb, Seeking Air Mine, Skeleton Trap, Tornado Trap |
-| `buildings.json` | Town Hall (with its Town Hall 12-15 weapons: the Giga Tesla and the Town Hall 13, 14 and 15 Giga Inferno), Wall, resource collectors and storages, army buildings (including the Workshop and the Pet House), Clan Castle, huts and every other non-defense building available by Town Hall 15 |
-| `troops.json` | Elixir and dark elixir troops unlockable by Town Hall 15, plus the units they spawn or turn into (golemite, skeleton, lava pup, bat, spell skeleton, yetimite, bear, firemite); a second object, `super_troops`, with the 17 super troops |
-| `spells.json` | Elixir and dark spells unlockable by Town Hall 15 |
-| `heroes.json` | Barbarian King, Archer Queen, Minion Prince, Grand Warden, Royal Champion, Dragon Duke, and their common equipment obtainable by Town Hall 15 |
-| `siege_machines.json` | Siege machines available by Town Hall 15: Wall Wrecker, Battle Blimp, Stone Slammer, Siege Barracks, Log Launcher, Flame Flinger, Battle Drill |
-| `pets.json` | Pets available by Town Hall 15 (Pet House levels 1-8): L.A.S.S.I, Electro Owl, Mighty Yak, Unicorn, Frosty, Diggy, Poison Lizard, Phoenix |
-| `town_halls.json` | Per Town Hall 1-15: building, wall and trap counts; max level of every building, trap, troop, spell, hero, siege machine, equipment and pet; army, spell and Clan Castle capacity |
+| `buildings.json` | Town Hall (with its Town Hall 12-16 weapons: the Giga Tesla and the Town Hall 13-16 Giga Inferno), Wall, resource collectors and storages, army buildings (including the Workshop and the Pet House), Clan Castle, huts and every other non-defense building available by Town Hall 16 |
+| `troops.json` | Elixir and dark elixir troops unlockable by Town Hall 16, plus the units they spawn or turn into (golemite, skeleton, lava pup, bat, spell skeleton, yetimite, bear, firemite, ruin knight); a second object, `super_troops`, with the 17 super troops |
+| `spells.json` | Elixir and dark spells unlockable by Town Hall 16 |
+| `heroes.json` | Barbarian King, Archer Queen, Minion Prince, Grand Warden, Royal Champion, Dragon Duke, and their common equipment obtainable by Town Hall 16 |
+| `siege_machines.json` | Siege machines available by Town Hall 16: Wall Wrecker, Battle Blimp, Stone Slammer, Siege Barracks, Log Launcher, Flame Flinger, Battle Drill, Troop Launcher |
+| `pets.json` | Pets available by Town Hall 16 (Pet House levels 1-10): L.A.S.S.I, Electro Owl, Mighty Yak, Unicorn, Frosty, Diggy, Poison Lizard, Phoenix, Spirit Fox, Angry Jelly |
+| `town_halls.json` | Per Town Hall 1-16: building, wall and trap counts; max level of every building, trap, troop, spell, hero, siege machine, equipment and pet; army, spell and Clan Castle capacity |
 | `constants.json` | Battle timer, star rules, destruction percentage, unit conversions, map size |
 
-Scope: entities available at Town Hall 15 or lower. For those entities every
+Scope: entities available at Town Hall 16 or lower. For those entities every
 level the source lists is recorded (so a cannon has all its levels, each tagged
-with the Town Hall it needs); the per-Town-Hall tables stop at Town Hall 15.
-Entities that first appear above Town Hall 15 are not included. Supercharge
+with the Town Hall it needs); the per-Town-Hall tables stop at Town Hall 16.
+Entities that first appear above Town Hall 16 are not included. Supercharge
 levels (temporary extra levels some defenses get at Town Hall 18) are not
 recorded. Super troops
 (boostable from Town Hall 11) are recorded with their base troop, boost
@@ -104,7 +104,7 @@ timestamp in `sources` pin down exactly which page version was read.
 | `damage_type` | `single`, `splash`, `multi_target`, `heal_splash`, `chain` (Electro Dragon, see `chain`) or `none` |
 | `splash_radius` | Splash radius in tiles; `0` for single-target |
 | `hits_ground`, `hits_air` | What it can attack |
-| `favorite_target` | `none`, `defenses`, `walls`, `resources`, `air_defense`, `highest_housing_space`, `heroes` (Headhunter), `town_hall` (Wall Wrecker, Battle Blimp) |
+| `favorite_target` | `none`, `defenses`, `walls`, `resources`, `air_defense`, `highest_housing_space`, `heroes` (Headhunter), `town_hall` (Wall Wrecker, Battle Blimp), `rubble` (Ruin Witch: the remains of destroyed buildings) |
 | `favorite_target_damage_mult` | Damage multiplier against the favorite target, where one exists |
 | per level: `dps` | Damage per second |
 | per level: `damage_per_hit` | Damage of one attack (= `dps` x `attack_speed`; for a defense that fires in bursts, = `dps` x `time_between_bursts` / `shots_per_burst`). Where the source's own two columns do not agree, the entry has `damage_per_hit_matches_dps: false` and a `conflicts` line (Flame Flinger) |
@@ -150,7 +150,11 @@ tile, outer 5 tiles; `splash_radius` is the outer reach); per level
 behind it), `outer_splash_damage_max` / `_min` (1 and 5 tiles behind).
 Spell Tower: see Modes; per level `unlocks` (the mode it adds). Monolith: per
 level `bonus_damage_percent_of_target_max_hp` (added to `damage_per_hit` on
-every shot).
+every shot). Merged defenses (Multi-Archer Tower, Ricochet Cannon) have
+`merged_from` (which building, how many, at what level). Multi-Archer Tower:
+`max_targets` (three archers; `dps` is per archer). Ricochet Cannon:
+`damage_type: chain` with `chain` (`max_targets` 2, `damage_decay_percent`,
+`chain_distance`) and per level `chain_damage` (the ricochet's damage).
 
 **Traps**: `size`, `trigger_radius`, `damage_radius` (constant or per level),
 `hits_ground`, `hits_air`; per level `damage`, `spring_capacity` (Spring Trap,
@@ -164,8 +168,9 @@ in housing space), `spawned_units` (Skeleton Trap), `min_target_housing`
 `hero_slots`, `hero_level_caps`, `siege_machine_storage` (Workshop). The Town
 Hall's defensive weapon is under `weapon` and only exists from Town Hall 12:
 `weapon.giga_tesla` (Town Hall 12), `weapon.giga_inferno_th13`,
-`weapon.giga_inferno_th14` and `weapon.giga_inferno_th15` (the Giga Inferno
-has a different stat line at each Town Hall). Each is one stat line: `town_hall_level`, attack fields plus
+`weapon.giga_inferno_th14`, `weapon.giga_inferno_th15` and
+`weapon.giga_inferno_th16` (the Giga Inferno has a different stat line at each
+Town Hall). Each is one stat line: `town_hall_level`, attack fields plus
 `max_targets`, `death_damage`, `death_damage_radius`, `hp` (the Town Hall's at
 that level), `activates_when`; the Giga Inferno also has `death_effect`
 (slow at Town Hall 13, poison at 14: `speed_decrease_percent`,
@@ -174,7 +179,7 @@ that level), `activates_when`; the Giga Inferno also has `death_effect`
 Hut becomes a defense at higher levels (`dps`, `repair_per_second`); below that
 it is a plain building. Pet House: per level `unlocks` (the pet) and
 `pet_level_caps` (highest level of each pet that level allows, as the wiki's
-table gives it, including pets above Town Hall 15).
+table gives it, including pets above Town Hall 16).
 
 **Troops**: `resource` (`elixir` / `dark_elixir`), `flying`, `housing`, `speed`,
 `speed_internal`, `speed_tiles_per_second`, `barracks_required` /
@@ -198,7 +203,11 @@ Furnace: does not move or attack (`speed` 0, `damage_type: none`,
 `hits_ground` / `hits_air` false, no `attack_speed` / `range`), `lifetime`,
 `spawns`, per level `firemites_spawned`. Firemite (`summoned_by` the Furnace):
 `suicide` (it is used up by its jump attack), `flame_duration`, per level
-`damage`, `flame_max_dps_offense` / `_defense`.
+`damage`, `flame_max_dps_offense` / `_defense`. Ruin Witch: no attack on
+offense (`damage_type: none`, `favorite_target: rubble`), `spawns`, per level
+`ruin_knight_level`, `max_ruin_knights`, `dps_on_defense` /
+`damage_per_hit_on_defense`. Ruin Knight (`summoned_by` the Ruin Witch):
+`walls_damage_mult`, per level `damage_vs_walls`.
 
 `troops.json` also has `super_troop_rules` and `super_troops`. A super troop
 entry has `base_troop`, `base_level_required` (base-troop level needed to boost
@@ -216,6 +225,8 @@ troop's level (starting at `base_level_required`, not at 1).
 (housing space a hero / pet counts as). Revive Spell: `radius` is the
 trigger radius, per level `hero_heal_percent`. Angry Spell: per level
 `anger_duration` (how long units keep targeting defenses) and `duration`.
+Totem Spell: `totem_hp_decay_per_second`, `totem_counts_as_housing`,
+`totem_eagle_activation_housing`, per level `totem_hp`.
 `no_damage_to` lists buildings a damaging spell cannot hurt.
 
 **Heroes**: troop-like constants plus `search_radius`; per level `hp`, `dps`,
@@ -247,7 +258,11 @@ that fires in bursts (Flame Flinger) has `time_between_bursts` and
 `shots_per_burst` instead of `attack_speed`. Others: `lifetime` (Siege
 Barracks), `hp_decay_per_second`, `walls_damage_mult`, `point_blank_radius` and
 `log` (Log Launcher), `fire_area_duration` (Flame Flinger), `abilities.burrows`
-(Battle Drill).
+(Battle Drill). Troop Launcher: no attack (`damage_type: none`), `heal` (a
+small heal splash: `heal_per_second`, `heal_per_hit`, `attack_speed`,
+`radius`, targets), per level `lifetime`, `barrels` and per barrel
+`barrel_barbarians` / `_archers` / `_giants` / `_wall_breakers` at
+`barrel_troop_level`.
 
 **Pets** (`pets.json`): troop-like constants (`flying`, `speed`,
 `speed_internal`, `speed_tiles_per_second`, `attack_speed`, `range`,
@@ -261,12 +276,14 @@ pet-specific values (`damage_vs_walls`). `chain` (Electro Owl),
 `summon_cooldown`, per level `frostmites_per_summon` / `max_frostmites`
 (Frosty); per level `stun_duration` (Diggy); per level `poison_max_dps`,
 `poison_speed_decrease_percent`, `poison_attack_rate_decrease_percent` (Poison
-Lizard); per level `revive_duration` (Phoenix). The
+Lizard); per level `revive_duration` (Phoenix); `invisibility_cooldown`, per level
+`invisibility_duration` (Spirit Fox); per level `brainwash_duration` (Angry
+Jelly). The
 file-level `pet_rules` says how pets are unlocked and used.
 
 ## town_halls.json
 
-`entries` is keyed by Town Hall level as a string (`"1"` ... `"15"`):
+`entries` is keyed by Town Hall level as a string (`"1"` ... `"16"`):
 
 ```
 {
@@ -286,14 +303,18 @@ level allowed; the Crafting Station itself has one level) and
 `super_troops_boostable` (super troops whose base troop can reach the boost
 level at that Town Hall); from Town Hall 12: `town_hall_weapon`
 (`{name, level}`, `name` is a key of `buildings.json` `town_hall.weapon`:
-`giga_tesla`, `giga_inferno_th13`, `giga_inferno_th14`; the weapon is not
-counted as a separate building); from Town Hall 14: `max_levels.pets`. `totals.buildings` is the sum of `counts.buildings` (everything that counts
+`giga_tesla`, `giga_inferno_th13` ... `giga_inferno_th16`; the weapon is not
+counted as a separate building); from Town Hall 14: `max_levels.pets`. From
+Town Hall 16 the counts of Cannons and Archer Towers are those left after all
+merges (the wiki table's convention; the entry's `notes` give the count before
+merging), so they can drop from one Town Hall to the next. `totals.buildings` is the sum of `counts.buildings` (everything that counts
 toward destruction); `totals.wiki_*` is the total the source states, kept so the
 two can be compared. The file-level `wiki_internal_conflicts` and
 `second_source_differences` lists record every place they or the sources
 disagree; `source_markup_notes` lists cells of the wiki's tables whose markup
 was broken and how they were read. An entry's `notes` say where a value was
-taken from another source than the Town Hall page's table (Town Hall 13 walls).
+taken from another source than the Town Hall page's table (Town Hall 13 walls;
+the Spell Factory level from Town Hall 16, see `wiki_internal_conflicts`).
 
 ## constants.json
 

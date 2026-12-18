@@ -43,7 +43,8 @@ FILES = {
 }
 BUILDING_CATEGORIES = {"town_hall", "wall", "resource", "other"}
 DAMAGE_TYPES = {"single", "splash", "multi_target", "none", "heal_splash", "chain"}
-FAVORITE_TARGETS = {"none", "defenses", "walls", "resources", "air_defense", "highest_housing_space", "heroes", "town_hall"}
+FAVORITE_TARGETS = {"none", "defenses", "walls", "resources", "air_defense", "highest_housing_space", "heroes", "town_hall",
+                    "rubble"}
 NUM = (int, float)
 
 
@@ -410,6 +411,9 @@ def check_town_halls(c: Checker, doc: dict, docs: dict) -> None:
               "spells": known.get("spells.json", {}), "heroes": known.get("heroes.json", {}),
               "siege_machines": known.get("siege_machines.json", {}), "pets": known.get("pets.json", {})}
     weapons = known.get("buildings.json", {}).get("town_hall", {}).get("weapon", {})
+    # buildings that are merged into another (merged_from, e.g. two Cannons into a Ricochet Cannon) may drop in count
+    merged_into = {src: tgt for tgt, ent in structures.items() if isinstance(ent, dict)
+                   for src in (ent.get("merged_from") or {}) if src in structures}
     prev = None
     for k in keys:
         e = entries[k]
@@ -447,6 +451,8 @@ def check_town_halls(c: Checker, doc: dict, docs: dict) -> None:
             pw = f"town_halls[{k}] vs [{int(k) - 1}]"
             for part in ("buildings", "traps"):
                 for name, n in prev["counts"].get(part, {}).items():
+                    if name in merged_into and counts.get("buildings", {}).get(merged_into[name], 0) > 0:
+                        continue
                     c.ok(counts.get(part, {}).get(name, 0) >= n, f"{pw}: count of {name} drops")
             c.ok(counts.get("walls", 0) >= prev["counts"].get("walls", 0), f"{pw}: wall count drops")
             for part in groups:

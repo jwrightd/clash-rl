@@ -18,10 +18,12 @@
     {"id": "wiki:Pet_House", "url": "https://clashofclans.fandom.com/wiki/Pet_House", "revision_id": 626628, "revision_timestamp": "2026-11-19T15:51:52Z", "retrieved": "2026-12-17"},
     {"id": "wiki:Troop_Movement_Speed", "url": "https://clashofclans.fandom.com/wiki/Troop_Movement_Speed", "revision_id": 625858, "revision_timestamp": "2026-11-07T17:30:10Z", "retrieved": "2026-12-17"},
     {"id": "wiki:Unicorn", "url": "https://clashofclans.fandom.com/wiki/Unicorn", "revision_id": 626773, "revision_timestamp": "2026-11-25T14:07:15Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Angry_Jelly", "url": "https://clashofclans.fandom.com/wiki/Angry_Jelly", "revision_id": 626907, "revision_timestamp": "2026-11-28T00:21:39Z", "retrieved": "2026-12-18"},
     {"id": "wiki:Diggy", "url": "https://clashofclans.fandom.com/wiki/Diggy", "revision_id": 625907, "revision_timestamp": "2026-11-11T22:59:51Z", "retrieved": "2026-12-18"},
     {"id": "wiki:Frosty", "url": "https://clashofclans.fandom.com/wiki/Frosty", "revision_id": 626769, "revision_timestamp": "2026-11-25T14:05:21Z", "retrieved": "2026-12-18"},
     {"id": "wiki:Phoenix", "url": "https://clashofclans.fandom.com/wiki/Phoenix", "revision_id": 626784, "revision_timestamp": "2026-11-26T09:54:26Z", "retrieved": "2026-12-18"},
     {"id": "wiki:Poison_Lizard", "url": "https://clashofclans.fandom.com/wiki/Poison_Lizard", "revision_id": 627038, "revision_timestamp": "2026-12-07T19:59:43Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Spirit_Fox", "url": "https://clashofclans.fandom.com/wiki/Spirit_Fox", "revision_id": 626772, "revision_timestamp": "2026-11-25T14:06:51Z", "retrieved": "2026-12-18"},
     {"id": "coc.py:static_data", "url": "https://github.com/mathsman5133/coc.py/blob/master/coc/static/static_data.json"}
   ],
   "cross_check": {
@@ -34,7 +36,7 @@
     "notes": [
       "A pet is assigned to one hero before the battle and is deployed with that hero. Pets help on attack only; they do not defend.",
       "Pets are not upgraded in the Laboratory: each level needs a Pet House level (pet_house_required); town_hall_required is the Town Hall that Pet House level needs.",
-      "Only the pets available by Town Hall 15 (Pet House levels 1-8) are recorded."
+      "Only the pets available by Town Hall 16 (Pet House levels 1-10) are recorded."
     ],
     "source": "wiki:Pet_House"
   },
@@ -465,6 +467,94 @@
       "recent_changes": [
         {"date": "2026-11-16", "summary": "hero revival changed (history: revives without having to be knocked out first with a delay)."}
       ]
+    },
+    "spirit_fox": {
+      "name": "spirit_fox",
+      "display_name": "Spirit Fox",
+      "category": "pet",
+      "verified": true,
+      "sources": ["wiki:Spirit_Fox", "wiki:Troop_Movement_Speed", "wiki:Pet_House", "wiki:Category:Ground_Troops"],
+      "flying": false,
+      "speed": 24,
+      "speed_internal": 300,
+      "speed_tiles_per_second": 3,
+      "pet_house_required": 9,
+      "unlock_town_hall": 16,
+      "attack_speed": 1.6,
+      "range": 2.5,
+      "damage_type": "single",
+      "splash_radius": 0,
+      "hits_ground": true,
+      "hits_air": false,
+      "favorite_target": "none",
+      "target_rule": {"targets_within_tiles_of_hero": 4.5},
+      "invisibility_cooldown": 6,
+      "levels": [
+        {"level": 1, "dps": 108, "damage_per_hit": 172.8, "invisibility_duration": 3, "hp": 1900, "pet_house_required": 9, "town_hall_required": 16},
+        {"level": 2, "dps": 116, "damage_per_hit": 185.6, "invisibility_duration": 3, "hp": 2000, "pet_house_required": 9, "town_hall_required": 16},
+        {"level": 3, "dps": 124, "damage_per_hit": 198.4, "invisibility_duration": 3, "hp": 2100, "pet_house_required": 9, "town_hall_required": 16},
+        {"level": 4, "dps": 132, "damage_per_hit": 211.2, "invisibility_duration": 3, "hp": 2200, "pet_house_required": 9, "town_hall_required": 16},
+        {"level": 5, "dps": 140, "damage_per_hit": 224, "invisibility_duration": 3.5, "hp": 2300, "pet_house_required": 9, "town_hall_required": 16},
+        {"level": 6, "dps": 148, "damage_per_hit": 236.8, "invisibility_duration": 3.5, "hp": 2400, "pet_house_required": 9, "town_hall_required": 16},
+        {"level": 7, "dps": 156, "damage_per_hit": 249.6, "invisibility_duration": 3.5, "hp": 2500, "pet_house_required": 9, "town_hall_required": 16},
+        {"level": 8, "dps": 164, "damage_per_hit": 262.4, "invisibility_duration": 3.5, "hp": 2600, "pet_house_required": 9, "town_hall_required": 16},
+        {"level": 9, "dps": 172, "damage_per_hit": 275.6, "invisibility_duration": 3.5, "hp": 2700, "pet_house_required": 9, "town_hall_required": 16},
+        {"level": 10, "dps": 180, "damage_per_hit": 288, "invisibility_duration": 4, "hp": 2800, "pet_house_required": 9, "town_hall_required": 16}
+      ],
+      "notes": [
+        "Attacks ground targets within 4.5 tiles of its hero. On deployment it turns itself and its hero invisible for invisibility_duration seconds, again after each invisibility_cooldown seconds (not changed by attack-speed effects), only while it is on the field; alone if the hero is down."
+      ]
+    },
+    "angry_jelly": {
+      "name": "angry_jelly",
+      "display_name": "Angry Jelly",
+      "category": "pet",
+      "verified": true,
+      "sources": ["wiki:Angry_Jelly", "wiki:Troop_Movement_Speed", "wiki:Pet_House", "wiki:Category:Air_Troops"],
+      "flying": true,
+      "speed": 16,
+      "speed_internal": 200,
+      "speed_tiles_per_second": 2,
+      "pet_house_required": 10,
+      "unlock_town_hall": 16,
+      "attack_speed": 0.75,
+      "range": 1.5,
+      "damage_type": "single",
+      "splash_radius": 0,
+      "hits_ground": true,
+      "hits_air": true,
+      "favorite_target": "none",
+      "target_rule": {"attacks_hero_target": true},
+      "levels": [
+        {"level": 1, "dps": 112, "damage_per_hit": 84, "brainwash_duration": 25, "hp": 1450, "pet_house_required": 10, "town_hall_required": 16},
+        {"level": 2, "dps": 121, "damage_per_hit": 90.75, "brainwash_duration": 25, "hp": 1525, "pet_house_required": 10, "town_hall_required": 16},
+        {"level": 3, "dps": 130, "damage_per_hit": 97.5, "brainwash_duration": 25, "hp": 1600, "pet_house_required": 10, "town_hall_required": 16},
+        {"level": 4, "dps": 139, "damage_per_hit": 104.25, "brainwash_duration": 25, "hp": 1675, "pet_house_required": 10, "town_hall_required": 16},
+        {"level": 5, "dps": 148, "damage_per_hit": 111, "brainwash_duration": 30, "hp": 1750, "pet_house_required": 10, "town_hall_required": 16},
+        {"level": 6, "dps": 157, "damage_per_hit": 117.75, "brainwash_duration": 30, "hp": 1825, "pet_house_required": 10, "town_hall_required": 16},
+        {"level": 7, "dps": 166, "damage_per_hit": 124.5, "brainwash_duration": 30, "hp": 1900, "pet_house_required": 10, "town_hall_required": 16},
+        {"level": 8, "dps": 175, "damage_per_hit": 131.25, "brainwash_duration": 30, "hp": 1975, "pet_house_required": 10, "town_hall_required": 16},
+        {"level": 9, "dps": 184, "damage_per_hit": 138, "brainwash_duration": 30, "hp": 2050, "pet_house_required": 10, "town_hall_required": 16},
+        {"level": 10, "dps": 193, "damage_per_hit": 144.75, "brainwash_duration": 35, "hp": 2125, "pet_house_required": 10, "town_hall_required": 16},
+        {"level": 11, "dps": 202, "damage_per_hit": 151.5, "brainwash_duration": 35, "hp": 2200, "pet_house_required": 12, "town_hall_required": 18},
+        {"level": 12, "dps": 211, "damage_per_hit": 158.25, "brainwash_duration": 35, "hp": 2275, "pet_house_required": 12, "town_hall_required": 18},
+        {"level": 13, "dps": 220, "damage_per_hit": 165, "brainwash_duration": 35, "hp": 2350, "pet_house_required": 12, "town_hall_required": 18},
+        {"level": 14, "dps": 229, "damage_per_hit": 171.75, "brainwash_duration": 35, "hp": 2425, "pet_house_required": 12, "town_hall_required": 18},
+        {"level": 15, "dps": 238, "damage_per_hit": 178.5, "brainwash_duration": 40, "hp": 2500, "pet_house_required": 12, "town_hall_required": 18}
+      ],
+      "notes": [
+        "For brainwash_duration seconds after deployment (or until the hero falls) its hero targets defenses first, counterattacking defending troops and heroes that hit it (like the Royal Champion); meanwhile the Jelly stays above the hero, attacks defenses in range and cannot be targeted by defenses or traps.",
+        "Afterwards it is an ordinary flying ranged unit (Seeking Air Mines can hit it) that attacks its hero's target, or a defense attacking its hero."
+      ],
+      "recent_changes": [
+        {"date": "2026-11-16", "summary": "levels 11-15 added."}
+      ],
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {"field": "range", "reference": 1.5, "second_source": 5.0, "status": "unresolved", "note": "No wiki history entry explains this; the wiki and the game-file snapshot may measure range differently for this unit. Treat range as uncertain until checked in game."}
+        ]
+      }
     }
   }
 }

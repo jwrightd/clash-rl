@@ -24,6 +24,8 @@
     {"id": "wiki:Eagle_Artillery", "url": "https://clashofclans.fandom.com/wiki/Eagle_Artillery", "revision_id": 626348, "revision_timestamp": "2026-11-16T16:33:25Z", "retrieved": "2026-12-17"},
     {"id": "wiki:Scattershot", "url": "https://clashofclans.fandom.com/wiki/Scattershot", "revision_id": 627042, "revision_timestamp": "2026-12-08T07:12:16Z", "retrieved": "2026-12-17"},
     {"id": "wiki:Monolith", "url": "https://clashofclans.fandom.com/wiki/Monolith", "revision_id": 626321, "revision_timestamp": "2026-11-16T08:23:14Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Multi-Archer_Tower", "url": "https://clashofclans.fandom.com/wiki/Multi-Archer_Tower", "revision_id": 626590, "revision_timestamp": "2026-11-19T15:01:34Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Ricochet_Cannon", "url": "https://clashofclans.fandom.com/wiki/Ricochet_Cannon", "revision_id": 626589, "revision_timestamp": "2026-11-19T14:58:33Z", "retrieved": "2026-12-18"},
     {"id": "wiki:Spell_Tower", "url": "https://clashofclans.fandom.com/wiki/Spell_Tower", "revision_id": 626656, "revision_timestamp": "2026-11-21T01:33:21Z", "retrieved": "2026-12-18"},
     {"id": "coc.py:static_data", "url": "https://raw.githubusercontent.com/mathsman5133/coc.py/master/coc/static/static_data.json", "commit_date": "2025-12-01", "note": "Game-file extract; used only for the fields named in field_sources."}
   ],
@@ -795,6 +797,113 @@
       "recent_changes": [
         {"date": "2025-03-25", "summary": "level 4 added."},
         {"date": "2026-06-16", "summary": "level 5 added."}
+      ]
+    },
+    "multi_archer_tower": {
+      "name": "multi_archer_tower",
+      "display_name": "Multi-Archer Tower",
+      "category": "defense",
+      "verified": true,
+      "sources": ["wiki:Multi-Archer_Tower"],
+      "size": 3,
+      "range": 10,
+      "min_range": 0,
+      "attack_speed": 0.6,
+      "damage_type": "multi_target",
+      "splash_radius": 0,
+      "hits_ground": true,
+      "hits_air": true,
+      "favorite_target": "none",
+      "max_targets": 3,
+      "merged_from": {"archer_tower": 2, "archer_tower_level": 21},
+      "levels": [
+        {"level": 1, "dps": 100, "damage_per_hit": 60, "hp": 5000, "town_hall_required": 16},
+        {"level": 2, "dps": 108, "damage_per_hit": 65, "hp": 5200, "town_hall_required": 16},
+        {"level": 3, "dps": 116, "damage_per_hit": 70, "hp": 5400, "town_hall_required": 17},
+        {"level": 4, "dps": 121, "damage_per_hit": 73, "hp": 5500, "town_hall_required": 18},
+        {"level": 5, "dps": 136, "damage_per_hit": 82, "hp": 5900, "town_hall_required": 19}
+      ],
+      "unlock_town_hall": 16,
+      "notes": [
+        "Three archers, each dealing dps (damage_per_hit every attack_speed seconds). With three or more units in range each archer takes a different target; with two, two archers shoot the closer one; with one, all three shoot it.",
+        "Built by merging two level 21 Archer Towers (merged_from); the merge cannot be undone and a geared-up Archer Tower cannot be merged.",
+        "Supercharge levels (Town Hall 19) are not recorded."
+      ],
+      "recent_changes": [
+        {"date": "2026-01-28", "summary": "attack speed 0.5 s -> 0.6 s."},
+        {"date": "2026-11-16", "summary": "level 5 added."}
+      ],
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {
+            "field": "dps",
+            "level": 1,
+            "reference": 100,
+            "second_source": 60,
+            "status": "unresolved",
+            "note": "The snapshot's dps equals the wiki's damage per hit at every compared level (per archer, 0.6 s apart); the field probably means something else there. The reference keeps the wiki's per-second value."
+          },
+          {
+            "field": "dps",
+            "level": 2,
+            "reference": 108,
+            "second_source": 65,
+            "status": "unresolved",
+            "note": "The snapshot's dps equals the wiki's damage per hit at every compared level (per archer, 0.6 s apart); the field probably means something else there. The reference keeps the wiki's per-second value."
+          },
+          {
+            "field": "dps",
+            "level": 3,
+            "reference": 116,
+            "second_source": 70,
+            "status": "unresolved",
+            "note": "The snapshot's dps equals the wiki's damage per hit at every compared level (per archer, 0.6 s apart); the field probably means something else there. The reference keeps the wiki's per-second value."
+          },
+          {
+            "field": "dps",
+            "level": 4,
+            "reference": 121,
+            "second_source": 73,
+            "status": "unresolved",
+            "note": "The snapshot's dps equals the wiki's damage per hit at every compared level (per archer, 0.6 s apart); the field probably means something else there. The reference keeps the wiki's per-second value."
+          }
+        ]
+      }
+    },
+    "ricochet_cannon": {
+      "name": "ricochet_cannon",
+      "display_name": "Ricochet Cannon",
+      "category": "defense",
+      "verified": true,
+      "sources": ["wiki:Ricochet_Cannon"],
+      "size": 3,
+      "range": 9,
+      "min_range": 0,
+      "attack_speed": 0.8,
+      "damage_type": "chain",
+      "splash_radius": 0,
+      "hits_ground": true,
+      "hits_air": false,
+      "favorite_target": "none",
+      "chain": {"max_targets": 2, "damage_decay_percent": 30, "chain_distance": 3.5},
+      "merged_from": {"cannon": 2, "cannon_level": 21},
+      "levels": [
+        {"level": 1, "dps": 360, "damage_per_hit": 288, "chain_damage": 201.6, "hp": 5400, "town_hall_required": 16},
+        {"level": 2, "dps": 390, "damage_per_hit": 312, "chain_damage": 218.4, "hp": 5700, "town_hall_required": 16},
+        {"level": 3, "dps": 405, "damage_per_hit": 324, "chain_damage": 226.8, "hp": 6000, "town_hall_required": 17},
+        {"level": 4, "dps": 412, "damage_per_hit": 329.6, "chain_damage": 230.72, "hp": 6100, "town_hall_required": 18},
+        {"level": 5, "dps": 440, "damage_per_hit": 352, "chain_damage": 246.4, "hp": 6500, "town_hall_required": 19}
+      ],
+      "unlock_town_hall": 16,
+      "notes": [
+        "Each shot hits its target for damage_per_hit, then ricochets to one more ground unit within chain.chain_distance tiles of it (which may be outside the cannon's range) for chain_damage (30% less). No ricochet if there is no second target.",
+        "Built by merging two level 21 Cannons (merged_from); the merge cannot be undone and a geared-up Cannon cannot be merged.",
+        "Supercharge levels are not recorded."
+      ],
+      "recent_changes": [
+        {"date": "2026-01-28", "summary": "ricochet reach 4.5 -> 3.5 tiles; ricochet deals 30% less than the primary shot."},
+        {"date": "2026-11-16", "summary": "level 5 added."}
       ]
     },
     "crafting_station": {

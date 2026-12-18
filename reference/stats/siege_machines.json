@@ -22,6 +22,7 @@
     {"id": "wiki:Log_Launcher", "url": "https://clashofclans.fandom.com/wiki/Log_Launcher", "revision_id": 626729, "revision_timestamp": "2026-11-21T16:31:14Z", "retrieved": "2026-12-17"},
     {"id": "wiki:Siege_Barracks", "url": "https://clashofclans.fandom.com/wiki/Siege_Barracks", "revision_id": 626728, "revision_timestamp": "2026-11-21T16:28:52Z", "retrieved": "2026-12-17"},
     {"id": "wiki:Battle_Drill", "url": "https://clashofclans.fandom.com/wiki/Battle_Drill", "revision_id": 626726, "revision_timestamp": "2026-11-21T16:22:00Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Troop_Launcher", "url": "https://clashofclans.fandom.com/wiki/Troop_Launcher", "revision_id": 626020, "revision_timestamp": "2026-11-13T23:13:51Z", "retrieved": "2026-12-18"},
     {"id": "coc.py:static_data", "url": "https://github.com/mathsman5133/coc.py/blob/master/coc/static/static_data.json"}
   ],
   "cross_check": {
@@ -373,6 +374,42 @@
           {"field": "hp", "level": 5, "reference": 6300, "second_source": 5800, "status": "explained", "note": "Changed on 2026-01-12 (wiki history); the snapshot predates it."}
         ]
       }
+    },
+    "troop_launcher": {
+      "name": "troop_launcher",
+      "display_name": "Troop Launcher",
+      "category": "siege_machine",
+      "verified": true,
+      "sources": ["wiki:Troop_Launcher", "wiki:Troop_Movement_Speed", "wiki:Workshop", "wiki:Category:Ground_Troops"],
+      "resource": "elixir",
+      "flying": false,
+      "housing": 1,
+      "speed": 0,
+      "speed_internal": 0,
+      "speed_tiles_per_second": 0,
+      "damage_type": "none",
+      "splash_radius": 0,
+      "hits_ground": false,
+      "hits_air": false,
+      "favorite_target": "none",
+      "heal": {"heal_per_second": 1, "heal_per_hit": 6, "attack_speed": 6, "radius": 1, "hits_ground": true, "hits_air": false},
+      "workshop_required": 8,
+      "unlock_town_hall": 16,
+      "levels": [
+        {"level": 1, "hp": 2000, "lifetime": 80, "barrels": 5, "barrel_barbarians": 2, "barrel_archers": 3, "barrel_giants": 1, "barrel_wall_breakers": 1, "barrel_troop_level": 9, "town_hall_required": 16},
+        {"level": 2, "hp": 2200, "lifetime": 88, "barrels": 5, "barrel_barbarians": 2, "barrel_archers": 3, "barrel_giants": 1, "barrel_wall_breakers": 2, "barrel_troop_level": 10, "laboratory_required": 14, "town_hall_required": 16},
+        {"level": 3, "hp": 2400, "lifetime": 96, "barrels": 6, "barrel_barbarians": 2, "barrel_archers": 4, "barrel_giants": 1, "barrel_wall_breakers": 2, "barrel_troop_level": 11, "laboratory_required": 14, "town_hall_required": 16},
+        {"level": 4, "hp": 2600, "lifetime": 104, "barrels": 7, "barrel_barbarians": 2, "barrel_archers": 4, "barrel_giants": 1, "barrel_wall_breakers": 2, "barrel_troop_level": 12, "laboratory_required": 15, "town_hall_required": 17}
+      ],
+      "notes": [
+        "Does not move or deal damage. It throws barrels toward the attacking group with the most housing space (no range limit; recalculated each barrel); each barrel holds barrel_barbarians Barbarians, barrel_archers Archers, barrel_giants Giants and barrel_wall_breakers Wall Breakers at barrel_troop_level (the launcher's level, not the player's research), plus one Clan Castle troop while any remain (lowest housing first). The Giant comes out first.",
+        "It needs a unit of 2+ housing space (or two 1-housing units close together; not spell Skeletons or Bats, Furnaces or Firemites; heroes count) to start. After `barrels` barrels, or when destroyed or when its lifetime ends, it is gone and drops the remaining Clan Castle troops where it stands. It loses hitpoints slowly while deployed (no rate given).",
+        "A Troop Launcher can be received from clanmates once the Clan Castle is level 10 (Town Hall 14+); the player's own needs Workshop 8 (Town Hall 16).",
+        "heal: a hidden stat on the wiki (not in the game's info screen): it heals ground units within 1 tile for heal_per_hit every attack_speed seconds."
+      ],
+      "recent_changes": [
+        {"date": "2025-02-10", "summary": "added (4 levels)."}
+      ]
     }
   }
 }
