@@ -557,6 +557,17 @@ Facts that apply to every defense first, then one line per defense.
   `outer_splash_damage_max` to `outer_splash_damage_min` over tiles 1 to 5.
   Units beside or in front of the target are not hit. Source: wiki
   `Scattershot` (revision 627042, 2026-12-08).
+- **DEF-25 [likely]** Builder's Hut (Town Hall 14, levels 2 and up): becomes
+  a defense (targeted by defense-seeking troops) with a small turret, 80 to
+  120 damage per second at levels 2-4 in shots every 0.4 s; its builder
+  repairs (MISC-10). Range 7, single target, ground and air come from a table
+  the page source keeps commented out [unsure]. Source: wiki `Builder's_Hut`
+  (revision 626797, 2026-11-26).
+- **DEF-26 [likely]** Giga Inferno (Town Hall 14): DEF-23 with 280 damage per
+  second per target and a 900 blast; the frost lasts 12 s and leaves a poison
+  cloud that hurts attacking units up to 180 a second. Source: wiki
+  `Town_Hall/Giga_Inferno_(TH14)` (revision 626902, 2026-11-28);
+  `reference/stats/buildings.json` town_hall.weapon.giga_inferno_th14.
 - **DEF-21 [likely]** Ice Golem (Town Hall 11): its hits slow the defense or
   unit it attacks to half the fire rate for 2 s; when it dies it freezes the
   defenses and units in a large radius (7.5 tiles attacking, smaller and
@@ -712,6 +723,13 @@ Unlock levels in this table are from memory and belong to the stats tables.
   capacity (83 housing at level 1, a hero counting 25 and taken first), to be
   deployed again with the hit points they had. Source: wiki `Recall_Spell`
   (revision 626424, 2026-11-17).
+- **SPELL-16 [likely]** Ice Block (Town Hall 14, dark, 1 housing): radius 5;
+  friendly units inside when it lands are frozen in place for 7 s (no moving,
+  no attacking) and take 86 % less damage (88 % at level 2); later arrivals,
+  siege machines and burrowed units are not affected; it does not stack with
+  other damage reduction (the Eternal Tome counts as 100 %); air sweepers and
+  tornado traps still move frozen units. Source: wiki `Ice_Block_Spell`
+  (revision 626763, 2026-11-25).
 
 ## 10. Clan castle and heroes
 
@@ -816,6 +834,40 @@ Unlock levels in this table are from memory and belong to the stats tables.
 - **MISC-9 [likely]** Dragon Rider (Town Hall 13): a defense-targeting flyer
   that explodes when it falls (700 at level 1, 2 tiles). Source: wiki
   `Dragon_Rider` (revision 627029, 2026-12-07).
+- **MISC-10 [likely]** Battle Builder (Town Hall 14): each armed Builder's Hut
+  has a builder who repairs damaged buildings within 7 tiles of the hut
+  (never walls or destroyed buildings), repair_per_hit every 0.75 s, walking
+  at speed 20; once on a building he stays until it is destroyed or full;
+  attackers cannot hurt him; he retreats when his hut falls; several builders
+  on one building lose up to 10 %. Freeze stops him, poison slows him,
+  lightning stuns him. Source: wiki `Builder's_Hut` (revision 626797).
+- **MISC-11 [likely]** Pets (Town Hall 14, Pet House): each hero can bring one
+  pet, deployed with him; pets help on attack only. L.A.S.S.I attacks targets
+  within 2.5 tiles of her hero and jumps walls; the Electro Owl flies, attacks
+  its hero's target and chains to a second target at 80 %, and sets off no
+  traps; the Mighty Yak stays within 7 tiles of its hero, does 20 times damage
+  to walls and rages for 8 s when its hero is knocked out (not when he is
+  recalled); the Unicorn heals its hero (ground or air) and jumps walls. Each
+  pet retargets when its hero is knocked out. Sources: wiki `Pet_House`
+  (626628), `L.A.S.S.I` (622251), `Electro_Owl` (626768), `Mighty_Yak`
+  (627039), `Unicorn` (626773).
+- **MISC-12 [likely]** Electro Titan (Town Hall 14): a slow ground tank whose
+  whip hits ground and air; her aura hits every building (not walls) and enemy
+  unit within 3.5 tiles every 0.4 s. Source: wiki `Electro_Titan` (revision
+  627177, 2026-12-17).
+- **MISC-13 [likely]** Druid (Town Hall 14): heals friendly ground and air
+  units (not siege machines) with a heal that bounces to up to 4 units, heroes
+  at a higher rate, with the Healer's stacking table; jumps walls; after 30 s,
+  or when his hit points run out, he turns into a Bear (not if a spring trap
+  takes him) that goes for defenses and cannot jump walls. Sources: wiki
+  `Druid` (revision 627121, 2026-12-12), `Druid/Bear` (626999; its 25 s is
+  older than the Druid page's 30 s).
+- **MISC-14 [likely]** Flame Flinger (Town Hall 14 siege machine): goes for
+  defenses, stays back at range 11 and lobs bursts of 3 fire spirits every
+  5 s; each hit splashes and sets the ground on fire for 22 s, burning
+  buildings and enemy ground units (more to walls); loses 17 hit points a
+  second. Splash and fire radius are not given [unsure]. Source: wiki
+  `Flame_Flinger` (revision 626727, 2026-11-21).
 
 ---
 

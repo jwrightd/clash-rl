@@ -4724,8 +4724,8 @@ class World:
                 marks = u.healers
                 if marks is None:
                     marks = u.healers = {}
-                for k in [k for k, last in marks.items() if tick - last > stale]:
-                    del marks[k]
+                for key in [key for key, last in marks.items() if tick - last > stale]:
+                    del marks[key]
                 marks[t.id] = tick
                 rank = list(marks).index(t.id)
                 share = stack[rank] if rank < len(stack) else stack[-1]

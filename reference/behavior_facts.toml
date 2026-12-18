@@ -2288,3 +2288,190 @@ args = { distance = 0.0 }
 expect = 700.0
 tolerance = 0.0
 status = "check"
+
+[[fact]]
+id = "builder_repairs_37_5_a_hit"
+th = 14
+claim = "A level 2 builder's hut's builder repairs 37.5 hit points a hit (50 a second, a hit every 0.75 s)."
+source = "wiki Builder's_Hut (revision 626797, 2026-11-26): Repair per Hit 37.5 at level 2, Repair Speed 0.75s; reference buildings.json builder_hut.levels[1]"
+scenario = "builder_repair"
+args = { what = "first" }
+expect = 37.5
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "builder_leaves_walls"
+th = 14
+claim = "A builder does not repair walls."
+source = "wiki Builder's_Hut (revision 626797): 'The Builder cannot repair Walls or any buildings that are completely destroyed'"
+scenario = "builder_repair"
+args = { what = "wall" }
+expect = 0.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "builder_reach_7_tiles"
+th = 14
+claim = "A builder only repairs buildings within 7 tiles of his hut: one 9 tiles away gets nothing."
+source = "wiki Builder's_Hut (revision 626797): Builder Statistics, Range 7"
+scenario = "builder_repair"
+args = { what = "total", distance = 9 }
+expect = 0.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "giga_inferno_14_blast"
+th = 14
+claim = "A level 14 town hall's Giga Inferno does 900 death damage within 4 tiles."
+source = "reference buildings.json town_hall.weapon.giga_inferno_th14 (death_damage 900, death_damage_radius 4); wiki Town_Hall/Giga_Inferno_(TH14) (revision 626902, 2026-11-28)"
+scenario = "giga_inferno_14"
+args = { what = "blast" }
+expect = 900.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "giga_inferno_14_poison_180"
+th = 14
+claim = "The level 14 Giga Inferno's poison cloud reaches 180 damage a second on a unit that stays in it."
+source = "reference buildings.json town_hall.weapon.giga_inferno_th14.death_effect.poison_max_dps 180; wiki Town_Hall/Giga_Inferno_(TH14) (revision 626902)"
+scenario = "giga_inferno_14"
+args = { what = "poison" }
+expect = 180.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "electro_titan_aura_30"
+th = 14
+claim = "A level 1 electro titan's aura hits buildings around her for 30 every 0.4 s (75 a second)."
+source = "reference troops.json electro_titan (aura radius 3.5, attack_speed 0.4, levels[0] aura_damage_per_hit 30); wiki Electro_Titan (revision 627177, 2026-12-17)"
+scenario = "titan_aura"
+args = { seconds = 0.35 }
+expect = 30.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "electro_titan_aura_one_second"
+th = 14
+claim = "Over its first second (pulses at 0, 0.4 and 0.8 s) a level 1 electro titan's aura does 90."
+source = "reference troops.json electro_titan aura (attack_speed 0.4, aura_damage_per_hit 30); wiki Electro_Titan (revision 627177)"
+scenario = "titan_aura"
+args = { seconds = 1.0 }
+expect = 90.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "druid_heals_heroes_84"
+th = 14
+claim = "A level 1 druid heals a hero 84 a heal (once a second)."
+source = "reference troops.json druid.levels[0] heal_per_second_heroes 84, attack_speed 1; wiki Druid (revision 627121, 2026-12-12)"
+scenario = "druid_heal"
+args = { patient = "hero" }
+expect = 84.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "druid_heals_troops_80"
+th = 14
+claim = "A level 1 druid heals a troop 80 a heal."
+source = "reference troops.json druid.levels[0] heal_per_second 80; wiki Druid (revision 627121)"
+scenario = "druid_heal"
+args = { patient = "troop" }
+expect = 80.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "druid_becomes_bear_after_30_s"
+th = 14
+claim = "A druid turns into a bear 30 seconds after he is dropped."
+source = "wiki Druid (revision 627121): 'The 30-second timer ... When this bar fills, the Druid transforms into a Bear' (the Bear page's 25 s is older)"
+scenario = "druid_transform"
+args = { what = "time" }
+expect = 30.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "bear_hp_1900"
+th = 14
+claim = "A level 1 druid's bear has 1900 hit points."
+source = "reference troops.json bear.levels[0] hp 1900; wiki Druid/Bear (revision 626999)"
+scenario = "druid_transform"
+args = { what = "hp" }
+expect = 1900.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "ice_block_cuts_86_percent"
+th = 14
+claim = "A level 1 ice block spell cuts the damage its units take by 86 %."
+source = "reference spells.json ice_block_spell.levels[0] damage_reduction_percent 86; wiki Ice_Block_Spell (revision 626763, 2026-11-25)"
+scenario = "ice_block_share"
+args = { level = 1 }
+expect = 0.14
+tolerance = 1e-9
+status = "check"
+
+[[fact]]
+id = "flame_flinger_lasts_100_s"
+th = 14
+claim = "A level 1 flame flinger (1700 hit points) lasts 100 s with nothing shooting it: it loses 17 a second."
+source = "reference siege_machines.json flame_flinger (hp_decay_per_second 17, levels[0] lifetime 100); wiki Flame_Flinger (revision 626727, 2026-11-21)"
+scenario = "flinger_lifetime"
+args = { level = 1 }
+expect = 100.0
+tolerance = 0.1
+status = "check"
+
+[[fact]]
+id = "mighty_yak_walls_20x"
+th = 14
+claim = "The mighty yak does 20 times its damage to walls."
+source = "reference pets.json mighty_yak (walls_damage_mult 20; levels[0] damage_vs_walls 2520 = 20 x 126); wiki Mighty_Yak (revision 627039, 2026-12-07)"
+scenario = "yak"
+args = { what = "walls" }
+expect = 20.0
+tolerance = 1e-9
+status = "check"
+
+[[fact]]
+id = "mighty_yak_rages_8_s"
+th = 14
+claim = "When its hero is knocked out the mighty yak is enraged for 8 seconds."
+source = "wiki Mighty_Yak (revision 627039): 'When the Hero it is assigned to is knocked out, the Mighty Yak will temporarily be raged ... for 8 seconds'"
+scenario = "yak"
+args = { what = "rage" }
+expect = 8.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "unicorn_heals_50"
+th = 14
+claim = "A level 1 unicorn heals its hero 50 a pulse (one pulse a second)."
+source = "reference pets.json unicorn.levels[0] heal_per_pulse 50, attack_speed 1; wiki Unicorn (revision 626773, 2026-11-25)"
+scenario = "unicorn_heal"
+args = { level = 1 }
+expect = 50.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "electro_owl_chain_80_percent"
+th = 14
+claim = "The electro owl's lightning jumps to a second target at 80 % of the first hit."
+source = "reference pets.json electro_owl chain (max_targets 2, damage_decay_percent 20); wiki Electro_Owl (revision 626768, 2026-11-25)"
+scenario = "owl_chain"
+args = {}
+expect = 0.8
+tolerance = 1e-9
+status = "check"

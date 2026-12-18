@@ -1019,6 +1019,149 @@ def dragon_rider_crash(distance):
     return hp - cannon.hp
 
 
+
+# ------------------------------------------------------------- town hall 14
+
+def th14(buildings, army, levels=None, hall=(36, 36), pets=None):
+    """A town hall 14 base, the town hall out of the way; the attacker is
+    town hall 14 and brings no pets unless asked."""
+    army = dict(army)
+    army["goblin"] = army.get("goblin", 0) + 1
+    return World([Placement("town_hall", hall[0], hall[1], 14), *buildings], army, levels or {}, seed=0,
+                 attacker_th=14, pets=pets or {})
+
+
+@scenario
+def builder_repair(what="first", distance=3):
+    """A level 2 builder's hut and a damaged building `distance` tiles from it:
+    the first repair hit (`first`), or what was repaired in 10 s (`total`, or
+    `wall` for a damaged wall piece)."""
+    name = "wall" if what == "wall" else "gold_storage"
+    w = th14([Placement("builder_hut", 20, 20, 2), Placement(name, 22 + distance, 20, 14)], {})
+    b = first(w, name)
+    b.hp -= 500.0
+    w.run(10.0)
+    if what == "first":
+        return w.repairs[0][3] if w.repairs else 0.0
+    return 500.0 - (b.stats.hp - b.hp)
+
+
+@scenario
+def giga_inferno_14(what):
+    """A level 14 town hall falls with a golem 3.5 tiles from its center: the
+    blast (`blast`) or the cloud's damage a second 6 s later (`poison`)."""
+    w = th14([Placement("builder_hut", 2, 2)], {"golem": 1}, {"golem": 11}, hall=(20, 20))
+    g = put(w, "golem", 22.0, 25.5)
+    w._damage_building(w._hall, 1e9)
+    for _ in range(10):
+        w.step()
+    if what == "blast":
+        hp = g.hp
+        w._update_blasts(w._tick)            # the blast alone, before the cloud's first pulse
+        return hp - g.hp
+    w.run(6.0)
+    return g.poison_dps
+
+
+@scenario
+def titan_aura(seconds=0.35, level=1):
+    """Damage an electro titan's aura does to a gold mine 2 tiles from her (out of her whip's reach)."""
+    w = th14([Placement("gold_mine", 20, 20, 15)], {"electro_titan": 1}, {"electro_titan": level})
+    mine = first(w, "gold_mine")
+    put(w, "electro_titan", 25.0, 21.5)
+    w.run(seconds)
+    return mine.stats.hp - mine.hp
+
+
+@scenario
+def druid_heal(patient="hero"):
+    """What one heal of a level 1 druid gives a hurt hero (or troop) next to him."""
+    name, level = ("barbarian_king", 85) if patient == "hero" else ("pekka", 1)
+    w = th14([], {name: 1, "druid": 1}, {name: level, "druid": 1})
+    u = put(w, name, 10.0, 10.0)
+    u.hp -= 500.0
+    put(w, "druid", 10.0, 12.0)
+    w.step()
+    return 500.0 - (u.stats.hp - u.hp)
+
+
+@scenario
+def druid_transform(what="time"):
+    """When a level 1 druid becomes a bear (seconds after his drop), or the bear's hit points."""
+    w = th14([], {"druid": 1}, {"druid": 1})
+    d = put(w, "druid", 10.0, 10.0)
+    while d.hp > 0:
+        w.step()
+    return w.transforms[0][0] * 0.1 if what == "time" else w.troops[-1].hp
+
+
+@scenario
+def ice_block_share(level=1):
+    """Damage a pinned golem in an ice block takes from a cannon in 5 s, as a
+    share of what the same golem takes without one."""
+    taken = []
+    for cast in (True, False):
+        w = th14([Placement("cannon", 20, 20, 20)], {"golem": 1, "ice_block_spell": 1},
+                 {"golem": 11, "ice_block_spell": level})
+        g = put(w, "golem", 21.5, 26.0)
+        if cast:
+            w.deploy("ice_block_spell", 21.5, 26.0)
+        w.run(5.0)
+        taken.append(g.stats.hp - g.hp)
+    return taken[0] / taken[1]
+
+
+@scenario
+def flinger_lifetime(level=1):
+    """Seconds a flame flinger lasts with nothing shooting it."""
+    w = th14([], {"flame_flinger": 1}, {"flame_flinger": level})
+    ff = put(w, "flame_flinger", 5.0, 5.0)
+    while ff.hp > 0:
+        w.step()
+    return w.time
+
+
+@scenario
+def yak(what):
+    """A level 1 mighty yak with a barbarian king: its ram on a wall piece as a
+    multiple of its hit on a building (`walls`), or how long it rages after
+    the king is knocked out (`rage`)."""
+    w = th14([Placement("wall", 20, 20, 15), Placement("gold_mine", 30, 20, 15)], {"barbarian_king": 1},
+             {"barbarian_king": 1, "mighty_yak": 1}, pets={"barbarian_king": "mighty_yak"})
+    put(w, "barbarian_king", 2.0, 2.0)              # (moves the pet, the last one down)
+    king, pet = w.troops[0], w.troops[1]
+    if what == "rage":
+        w._damage_troop(king, 1e9)
+        return (pet.boost_until - w._tick) * 0.1
+    wall, mine = first(w, "wall"), first(w, "gold_mine")
+    w._troop_attack(pet, wall)
+    w._troop_attack(pet, mine)
+    return (wall.stats.hp - wall.hp) / (mine.stats.hp - mine.hp)
+
+
+@scenario
+def unicorn_heal(level=1):
+    """What a unicorn gives its hurt hero in one pulse."""
+    w = th14([], {"archer_queen": 1}, {"archer_queen": 85, "unicorn": level}, pets={"archer_queen": "unicorn"})
+    put(w, "archer_queen", 10.0, 11.0)             # (moves the pet, the last one down)
+    q = w.troops[0]
+    q.x, q.y = 10.0, 10.0
+    q.hp -= 500.0
+    w.step()
+    return 500.0 - (q.stats.hp - q.hp)
+
+
+@scenario
+def owl_chain():
+    """An electro owl's bolt on a second building, as a share of the first."""
+    w = th14([Placement("gold_mine", 20, 20, 15), Placement("elixir_collector", 24, 20, 15)], {"grand_warden": 1},
+             {"grand_warden": 1, "electro_owl": 1}, pets={"grand_warden": "electro_owl"})
+    put(w, "grand_warden", 2.0, 2.0)
+    owl = w.troops[1]
+    a, b = first(w, "gold_mine"), first(w, "elixir_collector")
+    w._troop_attack(owl, a)
+    return (b.stats.hp - b.hp) / (a.stats.hp - a.hp)
+
 def _params():
     out = []
     for fact in FACTS:
@@ -1040,7 +1183,7 @@ def test_the_facts_file_is_well_formed():
     assert len(ids) == len(set(ids)) and len(ids) >= 40
     for f in FACTS:
         assert set(f) <= {"id", "th", "claim", "source", "scenario", "args", "expect", "tolerance", "status", "note"}
-        assert f["scenario"] in SCENARIOS and f["claim"] and f["source"] and 1 <= f["th"] <= 13
+        assert f["scenario"] in SCENARIOS and f["claim"] and f["source"] and 1 <= f["th"] <= 14
         assert f.get("status", "check") in ("check", "info")
         assert f.get("status", "check") == "check" or f.get("note"), "an informational fact says why"
     assert {f["th"] for f in FACTS} >= set(range(1, 8))

@@ -36,6 +36,12 @@
 # beam hit every 0.128 s and no ramp. Its blast also slows the attacking units
 # it reaches: `death_slow` off their speed and their attack rate for
 # `death_slow_time` seconds (the eternal tome stops the damage, not the slow).
+# At level 14 (wiki Town_Hall/Giga_Inferno_(TH14), revision 626902, DEF-26) the
+# blast also leaves a poison cloud of its radius for `death_slow_time` seconds:
+# the attacking units in it (ground and air) are poisoned like the base's units
+# in a poison spell (SPELL-7: the damage climbs to `death_poison` a second over
+# the spell's ramp, a hero takes the spell's share, it lingers after they leave)
+# and slowed by `death_slow` while the poison works.
 [town_hall]
 category = "town_hall"
 size = 4
@@ -815,13 +821,18 @@ levels = [
 
 # From level 2 (town hall 14) a builder's hut is a defense (DEF-25, wiki
 # Builder's_Hut, revision 626797): a small crossbow, range 7, one bolt every
-# 0.4 s at one unit, ground and air; `weapon` applies from `from_level` like the
+# 0.4 s at one unit, ground and air (range and targets UNVERIFIED: a table the
+# page source keeps commented out; 0.4 s also follows from the shown damage per
+# shot / damage per second); `weapon` applies from `from_level` like the
 # town hall's, and makes it a defense. Its builder (MISC-10) repairs damaged
 # buildings within `repair_range` tiles of the hut: he walks to one at
 # `builder_speed` (the game's speed number) and gives it `repair` x
 # `repair_speed` hit points every `repair_speed` seconds until it is whole or
 # destroyed; walls and destroyed buildings are never repaired; he stops for
-# good when his hut falls. He cannot be hit.
+# good when his hut falls. He cannot be hit. Simplified: he walks straight
+# (no path), starts at his hut, picks the damaged building nearest him (the
+# game's choice is not given), and several builders on one building each give
+# their full repair (the wiki: up to 10 % less together).
 [builder_hut]
 category = "other"
 size = 2
