@@ -8,6 +8,8 @@
 
 const TRAP_ARMED = 0, TRAP_TRIGGERED = 1, TRAP_SPENT = 2;
 const DEATH_EJECTED = 1, DEATH_EXPLODED = 2, DEATH_VANISHED = 4;
+// Town hall 12: a siege machine that broke apart at its goal (or was opened), not destroyed.
+const DEATH_BROKE = 8;
 const FLAG_FLYING = 1, FLAG_BOOSTED = 2, FLAG_SUMMONED = 4;
 // Town hall 8-9 states on a unit row (see clashrl/replay.py).
 const FLAG_HASTED = 8, FLAG_FROZEN = 16, FLAG_POISONED = 32, FLAG_HIDDEN = 64, FLAG_SLOWED = 128, FLAG_TANTRUM = 256;
@@ -15,10 +17,12 @@ const FLAG_HASTED = 8, FLAG_FROZEN = 16, FLAG_POISONED = 32, FLAG_HIDDEN = 64, F
 const FLAG_UNDER = 512, FLAG_CLONE = 1024;
 // Town hall 11: life gem hit points from a Grand Warden's aura, his eternal tome.
 const FLAG_SHIELDED = 2048, FLAG_IMMUNE = 4096;
+// Town hall 12: the poison on a unit is a headhunter's.
+const FLAG_VENOM = 8192;
 // What a unit that was not dropped from the army comes out of, for replays
 // whose "summons" do not say ("by"); the troop table's own links come first.
 const SUMMONED_BY = { golemite: "golem", lava_pup: "lava_hound", skeleton: "witch", spell_skeleton: "skeleton_spell",
-  henchman: "minion_prince", trap_skeleton: "skeleton_trap", bat: "bat_spell" };
+  henchman: "minion_prince", trap_skeleton: "skeleton_trap", bat: "bat_spell", yetimite: "yeti" };
 const HEAL_MOVING = 0, HEAL_ON = 1, HEAL_PULSE = 2;
 const HIT_DEFENDER = 0, HIT_TROOP = 1;
 // A stun shorter than this many frames would be invisible while playing.
@@ -140,10 +144,22 @@ function prepareReplay(r) {
     }
     return best;
   };
+  // The attacker's clan castle troops (town hall 12): by the siege machine that
+  // carried them, or "clan_castle" when they were dropped without one.
+  r._castleIds = new Set();
   for (const m of r._summons) {
-    const by = m.by || summonerOf(r, m.troop) || heroAt(m);
+    const by = m.by || (m.castle ? "clan_castle" : "") || summonerOf(r, m.troop) || heroAt(m);
     if (by) for (let k = 0; k < (m.n || 1); k++) r._summonedBy[m.id + k] = by;
+    if (m.castle) for (let k = 0; k < (m.n || 1); k++) r._castleIds.add(m.id + k);
   }
+  r._castleTroops = Array.isArray(S.castle_troops) ? S.castle_troops : [];
+  // How many of them are out by each frame.
+  r._castleOut = new Int32Array(nF);
+  for (const m of r._summons) if (m.castle && m.frame >= 0 && m.frame < nF) r._castleOut[m.frame] += m.n || 1;
+  for (let i = 1; i < nF; i++) r._castleOut[i] += r._castleOut[i - 1];
+  // The siege machine that carries them: the first one dropped (-1: none, or nothing to carry).
+  const carrier = r._castleTroops.length ? r.deploys.find((d) => !d.spell && r._info[d.troop] && r._info[d.troop].siege) : null;
+  r._carrierId = carrier && carrier.id !== undefined ? carrier.id : -1;
   for (const d of r.deploys) if (d.summoned && d.id !== undefined) r._summonedBy[d.id] = summonerOf(r, d.troop) || d.troop;
   r._abilityAt = bucket(r._abilities, (a) => a.frame, nF);
   r._summonAt = bucket(r._summons, (m) => m.frame, nF);
@@ -236,7 +252,18 @@ function prepareReplay(r) {
       log.push(lastOut);
     }
   }
-  const order = { deploy: 0, spell: 0, ability: 1, defender: 2 };
+  // The attacker's clan castle troops coming out (of a siege machine, or dropped), one line per frame.
+  const castleOut = new Map();
+  for (const m of r._summons) if (m.castle) {
+    let e = castleOut.get(m.frame);
+    if (!e) {
+      e = { kind: "castle", frame: m.frame, t: m.t, troop: m.troop, n: 0, x: Math.floor(m.x), y: Math.floor(m.y),
+        by: m.by || "clan_castle", units: {} };
+      castleOut.set(m.frame, e); log.push(e);
+    }
+    e.n += m.n || 1; e.units[m.troop] = (e.units[m.troop] || 0) + (m.n || 1);
+  }
+  const order = { deploy: 0, spell: 0, ability: 1, castle: 1, defender: 2 };
   log.forEach((e, i) => (e.i = i));
   log.sort((a, b) => a.frame - b.frame || order[a.kind] - order[b.kind] || a.i - b.i);
   r._log = log;
@@ -371,11 +398,21 @@ function prepareReplay(r) {
   (S.troop_types || []).forEach((name, i) => { const info = r._info[name]; if (info && info.aura > 0) r._auraTypes.set(i, info.aura); });
   r._wakeAt = new Map();
   frames.forEach((f, i) => { for (const id of f.aw || []) if (!r._wakeAt.has(id)) r._wakeAt.set(id, i); });
-  // A replay without "aw": an eagle is awake from its first shot.
-  for (const b of B) if (b.activation > 0 && !r._wakeAt.has(b.id)) {
-    const i = frames.findIndex((f) => f.fd.some((row) => row[0] === b.id));
+  // A replay without "aw": an eagle (or a Giga Tesla) is awake from its first shot.
+  for (const b of B) if ((b.activation > 0 || b.weapon) && !r._wakeAt.has(b.id)) {
+    const i = frames.findIndex((f) => f.fd.some((row) => row[0] === b.id) || (f.ib || []).some((row) => row[0] === b.id));
     if (i >= 0) r._wakeAt.set(b.id, i);
   }
+  // What the eagle artillery has counted so far, per frame ("wt"; 0 until something is down).
+  r._weight = new Int32Array(nF);
+  let wt = 0;
+  frames.forEach((f, i) => { if (typeof f.wt === "number") wt = f.wt; r._weight[i] = wt; });
+  r._hasWeight = frames.some((f) => typeof f.wt === "number");
+  // Where the bolts of a falling electro dragon landed ("eb"; older replays: not known).
+  const bolts = [];
+  frames.forEach((f, i) => { for (const [id, x, y] of f.eb || []) bolts.push({ frame: i, id, x, y }); });
+  r._hasDeathBolts = bolts.length > 0;
+  r._boltAt = bucket(bolts, (e) => e.frame, nF);
   const chains = [];
   frames.forEach((f, i) => { for (const [id, ...ids] of f.ch || []) chains.push({ frame: i, id, ids }); });
   r._hasChains = chains.length > 0;
@@ -398,6 +435,35 @@ function prepareReplay(r) {
   r._iceBursts = bursts;
   // A golem's freeze holds defenses the way a freeze spell does (it is not one of the base's).
   for (const e of bursts) if (!e.defender) r._freezes.push({ frame: e.frame, until: e.until, x: e.x, y: e.y, radius: e.radius, golem: true });
+
+  // ---- town hall 12: the Giga Tesla, siege machines, overgrowth.
+  r._teslas = B.filter((b) => b.weapon);
+  // Buildings whose fire is a beam ("ib": inferno towers, the Giga Tesla): their shots are not drawn apart.
+  r._beamIds = new Set();
+  for (const f of frames) for (const row of f.ib || []) r._beamIds.add(row[0]);
+  // Tangled buildings: [from, to) frame spans per building id.
+  r._tangles = new Map();
+  frames.forEach((f, i) => {
+    for (const [id, n] of f.og || []) {
+      const spans = r._tangles.get(id) || [];
+      const last = spans[spans.length - 1];
+      if (last && i <= last[1]) last[1] = Math.max(last[1], i + n); else spans.push([i, i + n]);
+      r._tangles.set(id, spans);
+    }
+  });
+  // How many buildings are tangled at each frame (a cheap key for cached pictures).
+  r._nTangled = new Int32Array(nF);
+  for (const spans of r._tangles.values()) for (const [a, b] of spans) for (let i = a; i < Math.min(b, nF); i++) r._nTangled[i]++;
+  // Battle blimp bombs.
+  const drops = [];
+  frames.forEach((f, i) => { for (const [id, x, y] of f.sb || []) drops.push({ frame: i, id, x, y }); });
+  r._dropAt = bucket(drops, (e) => e.frame, nF);
+  // Siege machines that broke apart: where, and the castle troops that came out there.
+  r._breaks = [];
+  frames.forEach((f, i) => {
+    for (const d of deaths[i] || []) if (d.flags & DEATH_BROKE) r._breaks.push({ frame: i, id: d.id, x: d.x, y: d.y, kind: d.kind,
+      castle: r._summons.filter((m) => m.castle && m.from === d.id).reduce((n, m) => n + (m.n || 1), 0) });
+  });
 
   r._prep = true;
   return r;
@@ -437,13 +503,22 @@ function frozenAt(r, f, b) {
   return false;
 }
 
-// Is eagle artillery `id` awake at frame f? (Not an eagle: always.)
+// Is eagle artillery (or Giga Tesla) `id` awake at frame f? (Neither: always.)
 function awakeAt(r, f, id) {
   const b = r._byId[id];
-  if (!b || !(b.activation > 0)) return true;
+  if (!b || !(b.activation > 0 || b.weapon)) return true;
   const at = r._wakeAt.get(id);
   return at !== undefined && at <= f;
 }
+// Is building `id` tangled by an overgrowth spell at frame f?
+function tangledAt(r, f, id) {
+  const spans = r._tangles && r._tangles.get(id);
+  if (!spans) return false;
+  for (const [a, b] of spans) if (f >= a && f < b) return true;
+  return false;
+}
+// What the eagle artillery has counted by frame f (0 when the replay does not say).
+const weightAt = (r, f) => (r._weight && r._weight[f]) || 0;
 // The hero who stands at a banner (by its id), or "".
 function bannerHero(r, id) {
   const b = r._banners.find((x) => x.id === id);
@@ -538,7 +613,13 @@ function armyAt(r, f) {
   for (const d of r.deploys) if (d.frame <= f && !d.summoned) row(d.troop).deployed++;
   for (const t of r.frames[f].tr) {
     const k = typeName(r, t), by = r._summonedBy[t[0]];
-    if (by && by in army) {
+    if (r._castleIds && r._castleIds.has(t[0]) && !(by in army)) {
+      // Clan castle troops dropped without a siege machine: under the castle.
+      const n = row("clan_castle");
+      n.castle = true;
+      n.brought = n.brought || {};
+      n.brought[k] = (n.brought[k] || 0) + 1;
+    } else if (by && by in army) {
       const n = row(by);
       n.brought = n.brought || {};
       n.brought[k] = (n.brought[k] || 0) + 1;
@@ -547,6 +628,16 @@ function armyAt(r, f) {
       n.summoned = (n.summoned || 0) + 1;
       if (by) n.by = by;
     } else row(k).alive++;
+  }
+  // The castle troops still inside: on the siege machine that carries them (the
+  // first one dropped), or in the castle when the army has none.
+  const inside = r._castleTroops.length - (r._castleOut ? r._castleOut[f] : 0);
+  if (inside > 0) {
+    const first = r.deploys.find((d) => d.frame <= f && !d.spell && r._info[d.troop] && r._info[d.troop].siege);
+    const carrier = first ? first.troop : Object.keys(army).find((k) => army[k] > 0 && r._info[k] && r._info[k].siege);
+    const n = row(carrier || "clan_castle");
+    if (!carrier) n.castle = true;
+    n.carries = inside;
   }
   for (const k of Object.keys(out)) if (r._info[k] && r._info[k].hero) {
     out[k].hero = true;
@@ -569,6 +660,7 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports = { prepareReplay, unpackReplay, typeName, troopInfo, isFlying, isBoosted, isSummoned, isSpell, hpAt,
     trapStateAt, trapPosAt, stunnedAt, hiddenAt, lastingAt, trapEventAt, armyAt, defendersAt, shotProgress, shotOrigin,
     troopFlag, defenderFlag, summonerOf, jumpedAt, frozenAt, sinceHit, rowAt, beamsAt, awakeAt, bannerHero,
+    tangledAt, weightAt, FLAG_VENOM, DEATH_BROKE,
     FLAG_SHIELDED, FLAG_IMMUNE, TRAP_ARMED, TRAP_TRIGGERED, TRAP_SPENT, DEATH_EJECTED, DEATH_EXPLODED, DEATH_VANISHED, FLAG_FLYING, FLAG_BOOSTED,
     FLAG_SUMMONED, FLAG_HASTED, FLAG_FROZEN, FLAG_POISONED, FLAG_HIDDEN, FLAG_SLOWED, FLAG_TANTRUM, FLAG_UNDER, FLAG_CLONE,
     HEAL_MOVING, HEAL_ON, HEAL_PULSE, HIT_DEFENDER, HIT_TROOP };

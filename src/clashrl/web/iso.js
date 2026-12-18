@@ -64,6 +64,8 @@ const TROOP_COLORS = { barbarian: "#f5c93a", archer: "#ee5cb6", giant: "#f08c32"
   miner: "#a8743a", bowler: "#6a7fc0", bat: "#6a4a9a",
   grand_warden: "#e8c860", electro_dragon: "#3f7fe0", ice_golem: "#8fd8f0", sneaky_goblin: "#3f8a3a",
   super_wall_breaker: "#c8c8d0", super_archer: "#3aa0c8", invisibility_spell: "#b8c4ff",
+  wall_wrecker: "#8a6a4a", battle_blimp: "#d8503a", stone_slammer: "#7a7a86", yeti: "#e8f0f8", yetimite: "#9fd8f0",
+  headhunter: "#8a3ab0", overgrowth_spell: "#5aa83a",
   lightning_spell: "#7fd4ff", healing_spell: "#ffe066", rage_spell: "#c04be0",
   poison_spell: "#9ad04a", earthquake_spell: "#c8935a", jump_spell: "#6fe05a", freeze_spell: "#9fe6ff",
   haste_spell: "#ff7ac8", skeleton_spell: "#b8b4c8", clone_spell: "#5ee0e8", bat_spell: "#8a5ac0" };
@@ -290,7 +292,7 @@ const TOPZ = { town_hall: 4.6, cannon: 1.6, archer_tower: 4.1, mortar: 1.5, wall
   air_sweeper: 2.1, hidden_tesla: 3.3, dark_elixir_drill: 3.0, dark_elixir_storage: 2.7, dark_barracks: 2.5,
   seeking_air_mine: 2.0, bomb_tower: 3.6, x_bow: 2.4, helper_hut: 2.6, dark_spell_factory: 2.0, blacksmith: 2.6,
   squad_barracks: 2.3, skeleton_trap: 0.9, inferno_tower: 3.4, bob_hut: 2.5, eagle_artillery: 4.6,
-  crafting_station: 2.4, tornado_trap: 0.6, hero_banner: 6.8 };
+  crafting_station: 2.4, tornado_trap: 0.6, hero_banner: 6.8, workshop: 3.4 };
 const MUZZLE_Z = { cannon: 0.9, archer_tower: 3.0, mortar: 1.0, air_defense: 2.2, wizard_tower: 3.9,
   hidden_tesla: 2.75, air_sweeper: 1.3, bomb_tower: 2.9, x_bow: 1.45, inferno_tower: 2.2, eagle_artillery: 3.8 };
 // A building's mode, as a color: its range ring and the marks on it (an X-Bow's
@@ -300,7 +302,11 @@ const modeColor = (mode) => MODE_COLORS[mode] || MODE_COLORS.ground;
 const xbowModeColor = modeColor;
 const genericHeight = (b) => (b.category === "trap" ? 0.25 : (b.size || 1) <= 1 ? 0.7 : 0.7 + 0.25 * b.size);
 // Height at which to float a health bar (or a label) above a building.
-const topZ = (b) => TOPZ[b.name] || genericHeight(b) + 1;
+// A town hall with a weapon (level 12: the Giga Tesla) is taller.
+const hasWeapon = (b) => b.name === "town_hall" && (!!b.weapon || b.level >= 12);
+const topZ = (b) => (hasWeapon(b) ? 5.9 : TOPZ[b.name] || genericHeight(b) + 1);
+// Where the Giga Tesla's beams start: the orb on top of its coil.
+const TESLA_ORB_Z = 5.15;
 
 function plate(b) {
   const s = b.size, x = b.x, y = b.y;
@@ -367,7 +373,8 @@ function pointing(ctx) {
 }
 
 const BUILDING_ART = {
-  town_hall(b) {
+  town_hall(b, ctx) {
+    if (hasWeapon(b)) { gigaHall(b, ctx); return; }
     const x = b.x, y = b.y, s = b.size, cx = x + s / 2, cy = y + s / 2;
     plate(b);
     box(x + 0.25, y + 0.25, s - 0.5, s - 0.5, 0, 0.6, P.stone);
@@ -933,6 +940,43 @@ const BUILDING_ART = {
     box(cx + 0.35, y + 1.5, 0.22, 0.2, 0.85, 0.14, P.iron);
     sphere(x + 0.75, y + s - 0.45, 0.45, 0.22, "#ffe6a0", "#c07a20");                       // a crafted bit, glowing
   },
+  // ---- town hall 12
+  // The workshop: a stone and timber shed with a slanted roof, a ram being
+  // built in its open front and a big cart wheel leaning on its side.
+  workshop(b) {
+    const x = b.x, y = b.y, s = b.size, cx = x + s / 2;
+    plate(b);
+    box(x + 0.2, y + 0.2, s - 0.4, s - 0.4, 0, 0.3, P.stone);                              // the floor
+    box(x + 0.35, y + 0.35, s - 0.7, 1.2, 0.3, 1.7, P.stone);                              // the back wall
+    for (const [px, py] of [[x + 0.35, y + s - 0.65], [x + s - 0.65, y + s - 0.65], [x + s - 0.65, y + 1.4]])
+      box(px, py, 0.3, 0.3, 0.3, 1.5, P.wood);                                             // posts
+    // The roof slants down to the front: from the back wall's top to the front posts'.
+    const zb = 2.15, zf = 1.75, x0 = x + 0.2, x1 = x + s - 0.2, y0 = y + 0.2, y1 = y + s - 0.2;
+    poly([iso(x0, y0, zb), iso(x1, y0, zb), iso(x1, y1, zf), iso(x0, y1, zf)], P.plank.top);
+    poly([iso(x1, y0, zb), iso(x1, y1, zf), iso(x1, y1, zf - 0.18), iso(x1, y0, zb - 0.18)], P.plank.right);
+    poly([iso(x0, y1, zf), iso(x1, y1, zf), iso(x1, y1, zf - 0.18), iso(x0, y1, zf - 0.18)], P.plank.left);
+    c.strokeStyle = "rgba(90, 55, 25, .6)"; c.lineWidth = Math.max(0.6, U * 0.03);    // the boards
+    for (let k = 1; k < 5; k++) {
+      const q = k / 5, [ax, ay] = iso(lerp(x0, x1, q), y0, zb), [bx, by] = iso(lerp(x0, x1, q), y1, zf);
+      c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.stroke();
+    }
+    // A ram on trestles in the open front: a log with an iron head.
+    box(x + 0.9, y + 2.2, 0.2, 0.2, 0.3, 0.55, P.wood); box(x + s - 1.1, y + 2.2, 0.2, 0.2, 0.3, 0.55, P.wood);
+    const [l0x, l0y] = iso(x + 0.7, y + 2.3, 0.95), [l1x, l1y] = iso(x + s - 0.9, y + 2.3, 0.95);
+    c.lineCap = "round";
+    c.strokeStyle = "#7a4a22"; c.lineWidth = U * 0.34; c.beginPath(); c.moveTo(l0x, l0y); c.lineTo(l1x, l1y); c.stroke();
+    c.lineCap = "butt";
+    circle(l1x, l1y, U * 0.24, "#4a4d55", OUTLINE);
+    // The big wheel leaning on the right side.
+    const [wx, wy] = iso(x + s - 0.1, y + 1.1, 0.75), R = U * 0.55;
+    circle(wx, wy, R, "#8a5a2a", OUTLINE); circle(wx, wy, R * 0.72, "#b07a40");
+    c.strokeStyle = "#6b4220"; c.lineWidth = Math.max(1, U * 0.06); c.beginPath();
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI; c.moveTo(wx - Math.cos(a) * R * 0.7, wy - Math.sin(a) * R * 0.7); c.lineTo(wx + Math.cos(a) * R * 0.7, wy + Math.sin(a) * R * 0.7); }
+    c.stroke(); circle(wx, wy, R * 0.18, "#43464e");
+    // A gear sign over the front.
+    const [gx, gy] = iso(cx, y + 0.5, 2.6);
+    gearShape(gx, gy, U * 0.38, "#c9a040");
+  },
   // A post with its hero's banner. ctx.hero: who stands there (the cloth takes his color).
   hero_banner(b, ctx) {
     const x = b.x, y = b.y, s = b.size, cx = x + 0.6, cy = y + 0.6;
@@ -1042,6 +1086,108 @@ const HELPER_ROOF = pal("#4f9a4a"), COFFIN = pal("#6b5040");
 const INFERNO_DRUM = pal("#7a3a2a"), BOB_ROOF = pal("#3f9a84");
 const EAGLE_RING = pal("#8a7a62"), EAGLE_GOLD = pal("#c89a3a");
 
+const GIGA_WALL = pal("#6a7c9c"), GIGA_TRIM = pal("#d8b048"), GIGA_ROOF = pal("#3a4258");
+// A cog of radius R (pixels) centered on (x, y).
+function gearShape(x, y, R, fill) {
+  c.beginPath();
+  for (let i = 0; i < 20; i++) { const a = (i / 20) * Math.PI * 2, rr = i % 2 ? R : R * 0.78; c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
+  c.closePath(); c.fillStyle = fill; c.fill(); c.strokeStyle = OUTLINE; c.lineWidth = Math.max(0.6, U * 0.03); c.stroke();
+  circle(x, y, R * 0.35, "#5a4a2a");
+}
+// Town hall 12: a steel-blue keep with gold trim and four copper pylons, and
+// the Giga Tesla on its roof. ctx.awake: false = asleep (shut in its dome),
+// true = awake (the coil out, its orb crackling); not given (the editor): the
+// coil shown out, calm. ctx.heat > 0: its beams are on (the orb blazes).
+function gigaHall(b, ctx) {
+  const x = b.x, y = b.y, s = b.size, cx = x + s / 2, cy = y + s / 2;
+  const awake = ctx && ctx.awake, asleep = awake === false, firing = !!(ctx && ctx.heat);
+  plate(b);
+  box(x + 0.15, y + 0.15, s - 0.3, s - 0.3, 0, 0.6, P.darkStone);
+  box(x + 0.55, y + 0.55, s - 1.1, s - 1.1, 0.6, 1.55, GIGA_WALL);
+  box(x + 0.5, y + 0.5, s - 1.0, s - 1.0, 2.15, 0.16, GIGA_TRIM);
+  // The door on the front face, windows glowing on the right one.
+  poly([iso(x + 1.55, y + s - 0.55, 0.6), iso(x + 2.45, y + s - 0.55, 0.6), iso(x + 2.45, y + s - 0.55, 1.6),
+        iso(x + 1.55, y + s - 0.55, 1.6)], "#3a2a1a");
+  for (const wy of [1.15, 2.25])
+    poly([iso(x + s - 0.55, y + wy, 1.2), iso(x + s - 0.55, y + wy + 0.55, 1.2), iso(x + s - 0.55, y + wy + 0.55, 1.75),
+          iso(x + s - 0.55, y + wy, 1.75)], asleep ? "#4a7a9a" : "#9ff0ff");
+  // The four pylons at the corners: stone posts with copper coils.
+  for (const [px, py] of [[x + 0.2, y + 0.2], [x + s - 0.65, y + 0.2], [x + 0.2, y + s - 0.65], [x + s - 0.65, y + s - 0.65]]) {
+    box(px, py, 0.45, 0.45, 0.6, 1.0, P.darkStone);
+    cylinder(px + 0.225, py + 0.225, 0.17, 1.6, 0.75, P.copper);
+    sphere(px + 0.225, py + 0.225, 2.5, 0.14, asleep ? "#9ab8c8" : "#e8fbff", asleep ? "#4a6070" : "#3aa6e0");
+  }
+  pyramid(x + 0.55, y + 0.55, s - 1.1, s - 1.1, 2.31, 0.75, GIGA_ROOF);
+  if (asleep) {
+    // Shut in: a riveted dome on the roof, the coil's tip just showing.
+    cylinder(cx, cy, 0.7, 2.9, 0.25, P.iron);
+    sphere(cx, cy, 3.35, 0.62, "#8a93a4", "#2c313a");
+    sphere(cx, cy, 3.95, 0.13, "#9ab8c8", "#3a5a70");
+    return;
+  }
+  // Out: a column, copper rings stacked up it and the orb on top.
+  cylinder(cx, cy, 0.52, 2.9, 0.3, P.iron);
+  cylinder(cx, cy, 0.22, 3.2, 1.6, P.iron);
+  for (let k = 0; k < 4; k++) cylinder(cx, cy, 0.5 - k * 0.07, 3.35 + k * 0.38, 0.14, P.copper);
+  const [ox, oy] = iso(cx, cy, TESLA_ORB_Z);
+  if (awake) circle(ox, oy, U * (firing ? 0.95 : 0.7), firing ? "rgba(150, 225, 255, .5)" : "rgba(120, 200, 255, .32)");
+  sphere(cx, cy, TESLA_ORB_Z, 0.42, firing ? "#ffffff" : "#e8fbff", "#3aa6e0");
+  if (awake) {
+    // Sparks crawling over the orb (a new shape every other frame).
+    const rand = rng(b.id * 7 + (animFrame >> 1) + 1), join = c.lineJoin;
+    c.strokeStyle = firing ? "#ffffff" : "#bfefff"; c.lineWidth = Math.max(1, U * 0.05); c.lineJoin = "round";
+    c.beginPath();
+    for (let i = 0; i < 3; i++) {
+      const a = rand() * Math.PI * 2;
+      let px = ox + Math.cos(a) * U * 0.3, py = oy + Math.sin(a) * U * 0.3;
+      c.moveTo(px, py);
+      for (let k = 1; k <= 3; k++) {
+        px = ox + Math.cos(a) * U * (0.3 + k * 0.17) + (rand() - 0.5) * U * 0.25;
+        py = oy + Math.sin(a) * U * (0.3 + k * 0.17) + (rand() - 0.5) * U * 0.25;
+        c.lineTo(px, py);
+      }
+    }
+    c.stroke(); c.lineJoin = join;
+  }
+}
+
+// Vines over a building an overgrowth spell tangled: creepers climbing its two
+// front faces with leaves and a few flowers, a green mat at its foot, so it
+// reads as out of the fight.
+function tangleVines(b) {
+  const x = b.x, y = b.y, s = b.size || 1, h = Math.min(topZ(b) * 0.75, 3.2);
+  const rand = rng(b.id * 131 + 17), join = c.lineJoin, cap = c.lineCap;
+  c.lineJoin = "round"; c.lineCap = "round";
+  poly([iso(x + 0.05, y + 0.05), iso(x + s - 0.05, y + 0.05), iso(x + s - 0.05, y + s - 0.05), iso(x + 0.05, y + s - 0.05)],
+    "rgba(60, 120, 30, .35)", null);
+  const n = 2 + Math.round(s * 1.2);
+  for (let i = 0; i < n; i++) {
+    // Up one of the front faces (east or south), wobbling along it.
+    const east = i % 2 === 0, q = (i + 0.5 + (rand() - 0.5) * 0.6) / n, top = h * (0.55 + rand() * 0.45);
+    const fx = east ? x + s - 0.1 : x + 0.1 + q * (s - 0.2), fy = east ? y + 0.1 + q * (s - 0.2) : y + s - 0.1;
+    const pts = [];
+    for (let k = 0; k <= 6; k++) {
+      const p = k / 6, wob = Math.sin(p * 7 + i * 1.7) * 0.14;
+      pts.push(iso(east ? fx : fx + wob, east ? fy + wob : fy, top * p));
+    }
+    c.strokeStyle = "#2f6a1e"; c.lineWidth = Math.max(1.2, U * 0.1);
+    c.beginPath(); pts.forEach(([px, py], k) => (k ? c.lineTo(px, py) : c.moveTo(px, py))); c.stroke();
+    c.strokeStyle = "#5aa83a"; c.lineWidth = Math.max(0.7, U * 0.045);
+    c.beginPath(); pts.forEach(([px, py], k) => (k ? c.lineTo(px, py) : c.moveTo(px, py))); c.stroke();
+    for (let k = 1; k < pts.length; k++) {                                            // leaves
+      const [px, py] = pts[k], d = k % 2 ? 1 : -1;
+      c.fillStyle = k % 3 ? "#6cc040" : "#4f9a2e";
+      c.beginPath(); c.ellipse(px + d * U * 0.11, py, U * 0.12, U * 0.065, d * 0.6, 0, Math.PI * 2); c.fill();
+    }
+    if (i % 2 === 1) {                                                                 // a flower at the tip
+      const [px, py] = pts[pts.length - 1];
+      for (let k = 0; k < 5; k++) { const a = (k / 5) * Math.PI * 2; circle(px + Math.cos(a) * U * 0.07, py + Math.sin(a) * U * 0.05, U * 0.055, "#f0a0d0"); }
+      circle(px, py, U * 0.045, "#ffe060");
+    }
+  }
+  c.lineJoin = join; c.lineCap = cap;
+}
+
 // Where a multi-mode inferno tower's three bowls stand (their beams start there).
 function infernoBowls(b) {
   const cx = b.x + b.size / 2, cy = b.y + b.size / 2;
@@ -1084,8 +1230,9 @@ function genericBuilding(b) {
 
 function drawBuilding(b, ctx) {
   const art = BUILDING_ART[b.name];
-  if (!art) { genericBuilding(b); return; }
-  art(b, ctx || {});
+  if (!art) genericBuilding(b);
+  else art(b, ctx || {});
+  if (ctx && ctx.tangled) tangleVines(b);
 }
 
 function drawRubble(b) {
@@ -1146,11 +1293,14 @@ const TROOP_SIZE = { giant: [1.15, 0.9], balloon: [1.0, 0.6], wizard: [1.0, 0.6]
   trap_skeleton: [0.66, 0.55], lava_hound: [1.2, 1.5], lava_pup: [0.6, 0.6], minion_prince: [1.16, 1.3],
   henchman: [1.0, 1.1], miner: [0.95, 0.85], bowler: [1.36, 1.1], bat: [0.5, 0.72],
   grand_warden: [1.36, 1.1], electro_dragon: [1.3, 1.6], ice_golem: [1.3, 1.3], sneaky_goblin: [0.7, 0.66],
-  super_wall_breaker: [0.9, 0.86], super_archer: [0.86, 0.8] };
+  super_wall_breaker: [0.9, 0.86], super_archer: [0.86, 0.8],
+  wall_wrecker: [1.0, 1.45], battle_blimp: [1.56, 1.5], stone_slammer: [1.6, 1.6], yeti: [1.36, 1.3], yetimite: [0.52, 0.56],
+  headhunter: [0.92, 0.8] };
 const LARGE_TROOPS = new Set(["giant", "dragon", "barbarian_king", "pekka", "golem", "archer_queen", "lava_hound",
-  "minion_prince", "bowler", "grand_warden", "electro_dragon", "ice_golem"]);
+  "minion_prince", "bowler", "grand_warden", "electro_dragon", "ice_golem", "wall_wrecker", "battle_blimp", "stone_slammer",
+  "yeti"]);
 const MEDIUM_TROOPS = new Set(["balloon", "hog_rider", "healer", "valkyrie", "golemite", "baby_dragon", "witch", "henchman",
-  "miner", "super_wall_breaker", "super_archer"]);
+  "miner", "super_wall_breaker", "super_archer", "headhunter"]);
 const isLargeTroop = (name, info) => LARGE_TROOPS.has(name) || (!TROOP_ART[name] && !!info && (info.housing >= 5 || !!info.hero));
 function troopShadow(x, y, name, info, flying) {
   const [gx, gy] = iso(x, y, 0), u = U * 1.8;
@@ -1614,7 +1764,134 @@ const TROOP_ART = {
     c.beginPath(); c.moveTo(px + 0.2 * u, py - 0.69 * u); c.lineTo(px + 0.2 * u, py - 0.11 * u); c.stroke();
     return py - 0.78 * u;
   },
+  // ---- town hall 12
+  // A wall wrecker: a plank cart on four wheels pushing a spiked iron roller.
+  wall_wrecker(px, py, u) {
+    const turn = (animFrame * 0.6) % (Math.PI * 2);
+    for (const [dx, dy] of [[-0.42, -0.02], [0.16, 0.04]]) {                         // the back wheels
+      circle(px + dx * u, py + dy * u - 0.14 * u, 0.15 * u, "#4a3018", OUTLINE);
+    }
+    poly([[px - 0.6 * u, py - 0.2 * u], [px + 0.3 * u, py - 0.2 * u], [px + 0.36 * u, py - 0.62 * u],
+          [px - 0.52 * u, py - 0.62 * u]], "#9c6232");                                // the cart
+    c.strokeStyle = "#6b4220"; c.lineWidth = Math.max(0.8, 0.03 * u);
+    c.beginPath(); for (const k of [0.32, 0.47]) { c.moveTo(px - 0.56 * u, py - k * u); c.lineTo(px + 0.33 * u, py - k * u); } c.stroke();
+    c.fillStyle = "#5a5e68"; c.fillRect(px - 0.58 * u, py - 0.66 * u, 0.94 * u, 0.06 * u);   // an iron band
+    // A little pennant and a gear on its side.
+    c.strokeStyle = "#4a3520"; c.lineWidth = Math.max(1, 0.03 * u);
+    c.beginPath(); c.moveTo(px - 0.44 * u, py - 0.62 * u); c.lineTo(px - 0.44 * u, py - 0.98 * u); c.stroke();
+    poly([[px - 0.44 * u, py - 0.98 * u], [px - 0.2 * u, py - 0.92 * u], [px - 0.44 * u, py - 0.85 * u]], "#d8503a");
+    for (const [dx, dy] of [[-0.3, 0.06], [0.26, 0.1]]) {                            // the front wheels
+      const wx = px + dx * u, wy = py + dy * u - 0.14 * u;
+      circle(wx, wy, 0.16 * u, "#6b4220", OUTLINE);
+      c.strokeStyle = "#3a2410"; c.lineWidth = Math.max(0.8, 0.03 * u);
+      c.beginPath(); c.moveTo(wx + Math.cos(turn) * 0.13 * u, wy + Math.sin(turn) * 0.13 * u);
+      c.lineTo(wx - Math.cos(turn) * 0.13 * u, wy - Math.sin(turn) * 0.13 * u); c.stroke();
+    }
+    // The roller: an iron drum with spikes, at the front.
+    const rx = px + 0.5 * u, ry = py - 0.34 * u;
+    c.fillStyle = "#3a3d44";
+    for (let i = 0; i < 6; i++) {
+      const a = turn + (i / 6) * Math.PI * 2;
+      c.beginPath(); c.moveTo(rx + Math.cos(a) * 0.36 * u, ry + Math.sin(a) * 0.36 * u);
+      c.lineTo(rx + Math.cos(a + 0.35) * 0.24 * u, ry + Math.sin(a + 0.35) * 0.24 * u);
+      c.lineTo(rx + Math.cos(a - 0.35) * 0.24 * u, ry + Math.sin(a - 0.35) * 0.24 * u); c.closePath(); c.fill();
+    }
+    circle(rx, ry, 0.26 * u, "#6a6e78", OUTLINE);
+    circle(rx - 0.06 * u, ry - 0.06 * u, 0.1 * u, "#9aa0aa");
+    return py - 1.0 * u;
+  },
+  // A battle blimp: a striped gas bag with a fin, a plank gondola under it with bombs.
+  battle_blimp(px, py, u) {
+    const by = py - 1.0 * u;
+    c.strokeStyle = "#5a3a1e"; c.lineWidth = Math.max(0.8, 0.025 * u);              // the ropes
+    c.beginPath(); for (const d of [-0.28, 0.28]) { c.moveTo(px + d * u, by + 0.2 * u); c.lineTo(px + d * 0.8 * u, py - 0.42 * u); } c.stroke();
+    poly([[px - 0.36 * u, py - 0.44 * u], [px + 0.36 * u, py - 0.44 * u], [px + 0.28 * u, py - 0.2 * u],
+          [px - 0.28 * u, py - 0.2 * u]], "#9c6232");                                 // the gondola
+    for (const d of [-0.16, 0, 0.16]) circle(px + d * u, py - 0.14 * u, 0.07 * u, "#1d1d22");   // bombs
+    poly([[px - 0.78 * u, by - 0.06 * u], [px - 1.0 * u, by - 0.32 * u], [px - 0.94 * u, by + 0.06 * u],
+          [px - 1.0 * u, by + 0.3 * u], [px - 0.72 * u, by + 0.08 * u]], "#8a2a1e");       // the fin
+    c.beginPath(); c.ellipse(px, by, 0.8 * u, 0.34 * u, 0, 0, Math.PI * 2);
+    c.fillStyle = "#d8503a"; c.fill(); c.strokeStyle = OUTLINE; c.lineWidth = Math.max(0.6, U * 0.03); c.stroke();
+    c.save(); c.beginPath(); c.ellipse(px, by, 0.8 * u, 0.34 * u, 0, 0, Math.PI * 2); c.clip();
+    c.fillStyle = "#f2e4c4";
+    for (const d of [-0.48, 0.0, 0.48]) c.fillRect(px + (d - 0.1) * u, by - 0.4 * u, 0.2 * u, 0.8 * u);   // stripes
+    c.fillStyle = "rgba(255, 255, 255, .25)"; c.fillRect(px - 0.8 * u, by - 0.3 * u, 1.6 * u, 0.1 * u);
+    c.restore();
+    // A spinning propeller at the back.
+    const ph = (animFrame & 1) ? 0.3 : -0.3;
+    c.strokeStyle = "#cfc6b0"; c.lineWidth = Math.max(1, 0.05 * u);
+    c.beginPath(); c.moveTo(px + 0.84 * u, by - (0.18 + ph * 0.2) * u); c.lineTo(px + 0.84 * u, by + (0.18 + ph * 0.2) * u); c.stroke();
+    return by - 0.36 * u;
+  },
+  // A stone slammer: two balloons holding up a timber frame with a big boulder slung under it.
+  stone_slammer(px, py, u) {
+    const top = py - 1.26 * u;
+    for (const d of [-1, 1]) {
+      c.strokeStyle = "#5a3a1e"; c.lineWidth = Math.max(0.8, 0.025 * u);
+      c.beginPath(); c.moveTo(px + d * 0.36 * u, top + 0.3 * u); c.lineTo(px + d * 0.3 * u, py - 0.62 * u); c.stroke();
+      sphere2(px + d * 0.36 * u, top, 0.32 * u, d < 0 ? "#9a9aa8" : "#8a8a98", "#4a4a58");
+    }
+    poly([[px - 0.5 * u, py - 0.7 * u], [px + 0.5 * u, py - 0.7 * u], [px + 0.42 * u, py - 0.56 * u],
+          [px - 0.42 * u, py - 0.56 * u]], "#7a4a22");                                // the frame
+    c.strokeStyle = "#3a2410"; c.lineWidth = Math.max(1, 0.03 * u);
+    c.beginPath(); c.moveTo(px - 0.2 * u, py - 0.56 * u); c.lineTo(px - 0.1 * u, py - 0.42 * u);
+    c.moveTo(px + 0.2 * u, py - 0.56 * u); c.lineTo(px + 0.1 * u, py - 0.42 * u); c.stroke();   // chains
+    boulderShape(px, py - 0.26 * u, 0.26 * u);
+    return top - 0.34 * u;
+  },
+  // A yeti: a big white furry brute with a blue face, a bundle of yetimites on his back.
+  yeti(px, py, u) {
+    for (const d of [-1, 1]) circle(px + d * 0.16 * u, py - 0.12 * u, 0.13 * u, "#dfe8f0", OUTLINE);   // feet
+    for (const d of [-0.22, 0, 0.22]) circle(px + d * u, py - 0.98 * u, 0.12 * u, "#9fd8f0", OUTLINE);   // the bundle
+    circle(px, py - 0.56 * u, 0.4 * u, "#f2f6fa", OUTLINE);                            // body
+    for (const d of [-1, 1]) {                                                          // long arms
+      c.beginPath(); c.ellipse(px + d * 0.42 * u, py - 0.42 * u, 0.13 * u, 0.28 * u, d * 0.2, 0, Math.PI * 2);
+      c.fillStyle = "#e8eff6"; c.fill(); c.strokeStyle = OUTLINE; c.lineWidth = Math.max(0.6, U * 0.03); c.stroke();
+    }
+    c.fillStyle = "#cfdbe6"; c.beginPath(); c.ellipse(px, py - 0.5 * u, 0.24 * u, 0.2 * u, 0, 0, Math.PI * 2); c.fill();   // belly fur
+    circle(px, py - 0.9 * u, 0.22 * u, "#f2f6fa", OUTLINE);                            // head
+    c.fillStyle = "#6a9ac8"; c.beginPath(); c.ellipse(px, py - 0.86 * u, 0.15 * u, 0.12 * u, 0, 0, Math.PI * 2); c.fill();   // the face
+    circle(px - 0.06 * u, py - 0.9 * u, 0.03 * u, "#1d2a3a"); circle(px + 0.06 * u, py - 0.9 * u, 0.03 * u, "#1d2a3a");
+    c.fillStyle = "#1d2a3a"; c.fillRect(px - 0.06 * u, py - 0.82 * u, 0.12 * u, 0.03 * u);
+    return py - 1.12 * u;
+  },
+  // A yetimite: a small round ball of blue-white fur with big eyes.
+  yetimite(px, py, u) {
+    const hop = (animFrame & 2) ? 0.03 * u : 0;
+    circle(px, py - 0.2 * u - hop, 0.16 * u, "#cdeefc", OUTLINE);
+    for (const d of [-1, 1]) poly([[px + d * 0.06 * u, py - 0.32 * u - hop], [px + d * 0.16 * u, py - 0.44 * u - hop], [px + d * 0.14 * u, py - 0.28 * u - hop]], "#9fd8f0");
+    circle(px - 0.05 * u, py - 0.23 * u - hop, 0.04 * u, "#fff"); circle(px + 0.05 * u, py - 0.23 * u - hop, 0.04 * u, "#fff");
+    circle(px - 0.05 * u, py - 0.23 * u - hop, 0.02 * u, "#1d2a3a"); circle(px + 0.05 * u, py - 0.23 * u - hop, 0.02 * u, "#1d2a3a");
+    return py - 0.46 * u;
+  },
+  // A headhunter: a slim figure in a purple coat and a white mask, a green-tipped knife in each hand.
+  headhunter(px, py, u) {
+    poly([[px - 0.16 * u, py - 0.02 * u], [px + 0.16 * u, py - 0.02 * u], [px + 0.13 * u, py - 0.5 * u],
+          [px - 0.13 * u, py - 0.5 * u]], "#5a2a7a");                                 // the coat
+    c.fillStyle = "#2a1a3a"; c.fillRect(px - 0.13 * u, py - 0.3 * u, 0.26 * u, 0.05 * u);   // a belt
+    for (const d of [-1, 1]) {                                                          // the knives
+      c.strokeStyle = "#d8dce6"; c.lineWidth = Math.max(1, 0.035 * u);
+      c.beginPath(); c.moveTo(px + d * 0.2 * u, py - 0.36 * u); c.lineTo(px + d * 0.36 * u, py - 0.58 * u); c.stroke();
+      circle(px + d * 0.37 * u, py - 0.6 * u, 0.03 * u, "#7ae04a");
+      circle(px + d * 0.19 * u, py - 0.36 * u, 0.05 * u, "#e0b890", OUTLINE);
+    }
+    c.fillStyle = "#3a1a50"; c.beginPath(); c.arc(px, py - 0.64 * u, 0.17 * u, Math.PI * 0.95, Math.PI * 0.05); c.fill();   // hood
+    c.beginPath(); c.moveTo(px - 0.12 * u, py - 0.66 * u); c.quadraticCurveTo(px, py - 0.82 * u, px + 0.12 * u, py - 0.66 * u);
+    c.lineTo(px + 0.08 * u, py - 0.5 * u); c.lineTo(px - 0.08 * u, py - 0.5 * u); c.closePath();
+    c.fillStyle = "#efe8dc"; c.fill(); c.strokeStyle = OUTLINE; c.lineWidth = Math.max(0.6, U * 0.025); c.stroke();   // the mask
+    circle(px - 0.045 * u, py - 0.62 * u, 0.025 * u, "#9a3ad0"); circle(px + 0.045 * u, py - 0.62 * u, 0.025 * u, "#9a3ad0");
+    poly([[px - 0.04 * u, py - 0.78 * u], [px, py - 0.9 * u], [px + 0.04 * u, py - 0.78 * u]], "#9a3ad0");   // a crest
+    return py - 0.9 * u;
+  },
 };
+
+// A ball shaded from light (top left) to dark, radius R pixels, at screen (x, y).
+function sphere2(x, y, R, light, dark) {
+  const g = c.createRadialGradient(x - R * 0.35, y - R * 0.4, R * 0.1, x, y, R);
+  g.addColorStop(0, light); g.addColorStop(1, dark);
+  c.beginPath(); c.arc(x, y, R, 0, Math.PI * 2); c.fillStyle = g; c.fill();
+  c.strokeStyle = OUTLINE; c.lineWidth = Math.max(0.6, U * 0.03); c.stroke();
+}
 
 // A boulder centered on (x, y), radius R pixels: a lumpy gray rock with a crack.
 function boulderShape(x, y, R) {
@@ -1758,7 +2035,24 @@ const SPELL_ART = {
     batGlyph(px, cy, R * 0.8, "#1a0d2a");
     return cy - R;
   },
+  overgrowth_spell(px, py, u) {
+    const cy = py - 0.42 * u, R = 0.36 * u;
+    spellOrb(px, cy, R, "#d8f8b0", "#2a6a1a");
+    vineGlyph(px, cy, R * 0.75, "#eaffd0", "#1d4a12");
+    return cy - R;
+  },
 };
+// A curling sprout with two leaves (overgrowth), about 2r tall.
+function vineGlyph(x, y, r, fill, stroke) {
+  c.strokeStyle = fill; c.lineWidth = Math.max(1, r * 0.18); c.lineCap = "round";
+  c.beginPath(); c.moveTo(x, y + r); c.quadraticCurveTo(x - r * 0.5, y + r * 0.1, x, y - r * 0.3);
+  c.quadraticCurveTo(x + r * 0.45, y - r * 0.75, x + r * 0.05, y - r); c.stroke(); c.lineCap = "butt";
+  for (const [lx, ly, a] of [[-0.45, 0.2, -0.6], [0.42, -0.25, 0.5]]) {
+    c.beginPath(); c.ellipse(x + lx * r, y + ly * r, r * 0.42, r * 0.2, a, 0, Math.PI * 2);
+    c.fillStyle = fill; c.fill();
+    if (stroke) { c.strokeStyle = stroke; c.lineWidth = Math.max(0.5, r * 0.08); c.stroke(); }
+  }
+}
 // Two figures, one behind the other (clone), about 2r across.
 function cloneGlyph(x, y, r, fill, stroke) {
   const man = (ox, oy, k, col) => {
@@ -1890,6 +2184,7 @@ function spellGlyph(name, x, y, r, fill, stroke) {
   else if (name === "clone_spell") cloneGlyph(x, y, r * 0.8, fill, stroke);
   else if (name === "bat_spell") batGlyph(x, y, r * 0.9, fill);
   else if (name === "invisibility_spell") veilGlyph(x, y, r * 0.85, fill, stroke);
+  else if (name === "overgrowth_spell") vineGlyph(x, y, r * 0.85, fill, stroke);
   else boltGlyph(x, y, r, fill, stroke);
 }
 // A lightning-bolt shape centered on (x, y), about 2r tall.

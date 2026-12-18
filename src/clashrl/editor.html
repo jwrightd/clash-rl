@@ -718,7 +718,7 @@ function drawArt() {
     const sweeper = ghostSweeper(ghost);
     const moved = ghost.moving !== undefined ? ed.items[ghost.moving] : null;
     drawBuilding({ id: 0, name: ghost.name, category: categoryOf(ghost.name), x: ghost.x, y: ghost.y, size: ghost.size,
-      level: moved ? moved.level : 1, mode: moved ? modeOf(moved) : modeOf({ name: ghost.name }) },
+      level: moved ? moved.level : levelFor(ghost.name), mode: moved ? modeOf(moved) : modeOf({ name: ghost.name }) },
       sweeper ? { facing: (sweeper.step * Math.PI) / 4 } : {});
     c.globalAlpha = 1;
   } else if (ed.tool.kind === "erase" && ed.hover) {
@@ -813,15 +813,25 @@ function updateBanner() {
 
 // ================================================================ panels
 const palEls = {};
+// The palette's town hall shows the level picked (town hall 12 carries the Giga Tesla).
+const iconLevel = (name) => (name === "town_hall" ? levelFor(name) : undefined);
 function drawIcon(cv, b) {
   const dpr = window.devicePixelRatio || 1;
   cv.width = Math.round(52 * dpr); cv.height = Math.round(44 * dpr);
   const saved = [TW, TH, U, OX, OY];
-  const s = b.size, h = topZ(b) + 0.2;
+  const level = iconLevel(b.name), s = b.size, h = topZ({ name: b.name, size: s, level }) + 0.2;
   TW = Math.min((cv.width * 0.94) / s, (cv.height * 0.92 * 2) / (s + h)); TH = TW / 2; U = TW;
   OX = cv.width / 2; OY = cv.height * 0.97 - s * TH;
-  try { withContext(cv.getContext("2d"), () => drawBuilding({ id: 0, name: b.name, category: b.category, x: 0, y: 0, size: s }, {})); }
+  try { withContext(cv.getContext("2d"), () => drawBuilding({ id: 0, name: b.name, category: b.category, x: 0, y: 0, size: s, level }, {})); }
   finally { [TW, TH, U, OX, OY] = saved; }
+  cv.dataset.level = level === undefined ? "" : String(level);
+}
+// Redraw the palette's town hall when the level it would get changes.
+function refreshHallIcon() {
+  const el = palEls.town_hall, b = CATALOG.town_hall;
+  if (!el || !b) return;
+  const cv = el.btn.querySelector("canvas");
+  if (cv && cv.dataset.level !== String(iconLevel("town_hall"))) drawIcon(cv, b);
 }
 function buildPalette() {
   const groups = new Map();
@@ -861,6 +871,7 @@ function setTool(tool) {
 }
 function refreshPanels() {
   const caps = activeCaps(), counts = check.counts, th = check.th;
+  refreshHallIcon();
   for (const [name, el] of Object.entries(palEls)) {
     const have = counts[name] || 0, cap = caps ? caps[name] : undefined, b = CATALOG[name];
     el.n.textContent = caps ? `${have} / ${cap === undefined ? "–" : cap}` : String(have);
