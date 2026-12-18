@@ -634,12 +634,14 @@ def trap_caps(th_level: int) -> dict[str, tuple[int, int]]:
 # labels of 23 real town hall 4-7 bases (`data/labels`, traps and teslas
 # marked where they really were) were scored under these weights:
 #
-# - Each trap on its own: the weights below put a real trap on a tile about
-#   5x likelier than a uniform guess does (log-likelihood -4.8 against -6.4 a
-#   trap); a log-linear model fit to the same labels (13 features, left one
-#   base out) did no better. Giant bombs: 3x likelier on a tile next to a
-#   wall (-3.40 -> -3.18). Air traps near air defenses: no gain beyond "near
-#   a defense" (the bases put every kind of trap there).
+# - Each trap on its own: the weights below put a real bomb or spring trap
+#   on a tile about 5x likelier than a uniform guess over the free tiles does
+#   (log-likelihood -4.8 against -6.4 a trap). A log-linear model fit to the
+#   same labels (13 features, one base left out at a time) did a little
+#   better on those (-4.5) and no better on the other traps or on the
+#   fixtures. Giant bombs: 3x likelier on a tile next to a wall (-3.40 ->
+#   -3.18). Air traps near air defenses: no gain beyond "near a defense"
+#   (the bases put every kind of trap there).
 # - A base has a style: real bases keep all their traps tight in the core or
 #   spread them out, far more than drawing each trap on its own allows (the
 #   real traps' mean depth fell outside the middle 80 % of independent draws
