@@ -58,6 +58,7 @@ levels = [
   { heal = 35, lab = 6 },
   { heal = 40, lab = 7 },
   { heal = 45, lab = 8 },
+  { heal = 50, lab = 11 },
 ]
 
 [rage_spell]
@@ -105,6 +106,7 @@ levels = [
   { max_dps = 180, speed_decrease = 38, attack_rate_decrease = 50, lab = 8 },
   { max_dps = 220, speed_decrease = 40, attack_rate_decrease = 55, lab = 9 },
   { max_dps = 260, speed_decrease = 42, attack_rate_decrease = 60, lab = 10 },
+  { max_dps = 280, speed_decrease = 44, attack_rate_decrease = 65, lab = 11 },
 ]
 
 # SPELL-8 [likely]. Town hall 8, dark spell. Five pulses 0.4 s apart; together
@@ -140,6 +142,7 @@ levels = [
   { duration = 20, lab = 0 },
   { duration = 40, lab = 5 },
   { duration = 60, lab = 8 },
+  { duration = 80, lab = 11 },
 ]
 
 # Town hall 9 (SPELL-5). Defenses and the base's units inside it when it is
@@ -197,6 +200,7 @@ levels = [
   { count = 15, lab = 9 },
   { count = 16, lab = 10 },
   { count = 17, lab = 10 },
+  { count = 18, lab = 11 },
 ]
 
 # Town hall 10 (spell factory level 5, SPELL-6). For `duration` seconds every
@@ -220,6 +224,7 @@ levels = [
   { capacity = 26, lab = 8 },
   { capacity = 28, lab = 9 },
   { capacity = 30, lab = 9 },
+  { capacity = 34, lab = 11 },
 ]
 
 # Town hall 10 (dark spell factory level 5, SPELL-10): like the skeleton spell,
@@ -260,6 +265,7 @@ levels = [
   { duration = 3.5, lab = 0 },
   { duration = 3.75, lab = 9 },
   { duration = 4, lab = 10 },
+  { duration = 4.25, lab = 11 },
 ]
 
 # Town hall 12 (dark spell factory level 6, wiki Overgrowth_Spell, revision

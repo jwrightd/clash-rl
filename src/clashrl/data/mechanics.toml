@@ -158,6 +158,10 @@ x_bow = { speed = 24.0, homing = true }   # DEF-4: 23 to 25
 # DEF-19 [sim] UNVERIFIED: the eagle artillery's shells. The reference has no
 # number for how fast they fly; they land on the spot aimed at, not on a unit.
 eagle_artillery = { speed = 10.0, homing = false }
+# DEF-24 [sim] UNVERIFIED: the scattershot's rock. The reference has no speed;
+# a mortar's is used. It follows its target, so the target always takes the
+# hit and the cone opens behind wherever the target is when it lands.
+scattershot = { speed = 5.0, homing = true }
 
 [clan_castle]
 # CC-1 [unsure]: the troops inside come out when an attacking unit is within the

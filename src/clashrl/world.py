@@ -413,6 +413,8 @@ class Projectile:
     both: bool = False
     shock_radius: float = 0.0
     shock: float = 0.0
+    # Scattershot rock (DEF-24): the target takes the hit, then a cone behind it.
+    cone: bool = False
 
 
 @dataclass
@@ -582,7 +584,7 @@ class World:
         self.gusts: list[tuple[float, int, float]] = []   # (time, air sweeper id, direction), for replays
         self._summons: list[tuple] = []            # summoned troops waiting to appear
         self._splits: list[tuple] = []             # units a dying golem breaks into, waiting to appear
-        self._blasts: list[tuple] = []             # (tick, x, y, radius^2, damage): a bomb tower's death blast
+        self._blasts: list[tuple] = []             # (tick, x, y, radius^2, damage, air, slow, slow seconds): a death blast
         self._poisoned: list[Troop] = []           # defending units poison is working on
         self._quakes = 0                           # earthquakes cast so far
         self._quaking = 0                          # earthquakes still shaking
@@ -1401,6 +1403,9 @@ class World:
         time counts toward the next one, so a dragon breathes 8 times in
         10 s, not 7.7 times."""
         table = u.cooldowns
+        if u.chill and not u.defender:
+            # DEF-23: slowed by the Giga Inferno's blast: hits further apart.
+            return tick + max(1, int(round((len(table) - 1) / (1.0 - u.chill))))
         p = _fraction(table[0])        # a cooldown table starts at the period
         if not p:
             return tick + len(table) - 1
@@ -1839,7 +1844,10 @@ class World:
             victim = t.blocking_wall or target
 
         if st.flying:
-            self._step_toward(t, target.cx, target.cy, (st.speed + t.speed_add + t.haste_add) * TICK)
+            v = st.speed + t.speed_add + t.haste_add
+            if t.chill:
+                v *= 1.0 - t.chill          # DEF-23
+            self._step_toward(t, target.cx, target.cy, v * TICK)
             grid = self._air_trap_grid
         else:
             if st.burrows and not t.under:
@@ -1863,6 +1871,8 @@ class World:
         """Move a ground troop one tick along its path, then straight at what
         it wants to hit."""
         budget = (t.stats.speed + t.speed_add + t.haste_add) * TICK
+        if t.chill:
+            budget *= 1.0 - t.chill         # DEF-23: slowed by the Giga Inferno's blast
         path = t.path
         r = t.stats.range
         r2 = r * r
@@ -2100,7 +2110,8 @@ class World:
                 # DEF-14: a bomb tower blows up a moment after it falls.
                 st = b.stats
                 self._blasts.append((self._tick_at(self.time + st.death_delay), b.cx, b.cy,
-                                     st.death_radius ** 2, st.death_damage, st.death_air))
+                                     st.death_radius ** 2, st.death_damage, st.death_air,
+                                     st.death_slow, st.death_slow_time))
             tesla = self._tesla
             if tesla is not None and not tesla.awake and tesla.hp > 0 \
                     and self.destruction_percent >= tesla.stats.wake_at:
@@ -3053,7 +3064,7 @@ class World:
             target_x=tgt.x, target_y=tgt.y, speed=st.projectile_speed,
             damage=st.damage_per_hit, splash=st.splash_radius,
             homing=st.projectile_homing, target=tgt, air=tgt.stats.flying,
-            source=b, fired_at=self.time,
+            source=b, fired_at=self.time, cone=st.scatter_cone > 0.0,
         )
         if p.speed <= 0.0:
             self._impact(p)       # no travel time: it lands now
@@ -3094,6 +3105,9 @@ class World:
             self._damage_troop(p.target, p.damage)
             return
         px, py, r2, dmg = p.target_x, p.target_y, r * r, p.damage
+        if p.cone:
+            self._scatter(p)
+            return
         if p.both:
             # An eagle artillery shell: both layers, and the shockwave around.
             s2, shock = p.shock_radius ** 2, p.shock
@@ -3109,6 +3123,40 @@ class World:
         for t in (self._air if p.air else self._ground):
             if t.hp > 0 and (t.x - px) ** 2 + (t.y - py) ** 2 <= r2:
                 self._damage_troop(t, dmg)
+
+    def _scatter(self, p: Projectile) -> None:
+        """DEF-24: a scattershot's rock lands. Its target takes the full hit;
+        the units of the same layer in the cone behind the target (seen from
+        the scattershot) take less the further back they are: from the full
+        hit down to `inner_min` over the first `scatter_inner` tiles, then
+        from `outer_max` down to `outer_min` at `scatter_outer` tiles. A unit
+        exactly where the target is counts as in the cone (ASSUMPTION)."""
+        st = p.source.stats
+        px, py, full = p.target_x, p.target_y, p.damage
+        tgt = p.target
+        if tgt is not None and tgt.hp > 0:
+            self._damage_troop(tgt, full)
+        ux, uy = px - p.source.cx, py - p.source.cy
+        n = math.hypot(ux, uy)
+        if n < _EPS:
+            return
+        ux, uy = ux / n, uy / n
+        cos_half = math.cos(math.radians(st.scatter_cone / 2.0))
+        inner, outer = st.scatter_inner, st.scatter_outer
+        for t in tuple(self._air if p.air else self._ground):
+            if t is tgt or t.hp <= 0:
+                continue
+            dx, dy = t.x - px, t.y - py
+            d = math.sqrt(dx * dx + dy * dy)
+            if d > outer + _EPS:
+                continue
+            if d > _EPS and dx * ux + dy * uy < d * cos_half - _EPS:
+                continue                  # beside or in front of the target
+            if d <= inner:
+                dmg = full + (st.inner_min - full) * d / inner
+            else:
+                dmg = st.outer_max + (st.outer_min - st.outer_max) * (d - inner) / (outer - inner)
+            self._damage_troop(t, dmg)
 
     # --------------------------------------------------------------- traps
 
@@ -3458,12 +3506,23 @@ class World:
             if item[0] > tick:
                 keep.append(item)
                 continue
-            _, bx, by, r2, dmg, air = item
+            _, bx, by, r2, dmg, air, slow, slow_time = item
             for pool in (self._ground, self._air) if air else (self._ground,):
                 for t in tuple(pool):
                     if t.hp > 0 and (t.x - bx) ** 2 + (t.y - by) ** 2 <= r2:
                         self._damage_troop(t, dmg)
+                        if slow and t.hp > 0:
+                            self._slow_troop(t, slow, slow_time)    # DEF-23
         self._blasts = keep
+
+    def _slow_troop(self, t: Troop, share: float, seconds: float) -> None:
+        """DEF-23: the Giga Inferno's blast: an attacking unit moves and hits
+        `share` slower for a while (the eternal tome does not stop it)."""
+        until = self._tick + int(round(seconds / TICK))
+        if t.chill_until <= self._tick:
+            self._chilled.append(t)
+        t.chill = max(t.chill, share)
+        t.chill_until = max(t.chill_until, until)
 
     def _split(self, x: float, y: float, st: TroopStats, parent: Troop | None) -> None:
         """MISC-2: a golem that dies breaks into golemites of its level (a lava

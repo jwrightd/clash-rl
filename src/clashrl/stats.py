@@ -260,6 +260,21 @@ class BuildingStats:
     total_damage: float = 0.0
     pull: float = 0.0
     air_pull: float = 0.0
+    # Town hall 13. The Giga Inferno's blast (DEF-23) also slows the attacking
+    # units it reaches: `death_slow` off speed and attack rate for
+    # `death_slow_time` seconds.
+    death_slow: float = 0.0
+    death_slow_time: float = 0.0
+    # Scattershot (DEF-24): its shot hits the target, then a cone of
+    # `scatter_cone` degrees behind it: from the hit's damage at the target to
+    # `inner_min` `scatter_inner` tiles behind, then from `outer_max` there to
+    # `outer_min` at `scatter_outer` tiles. Only the target's layer.
+    scatter_cone: float = 0.0
+    scatter_inner: float = 0.0
+    scatter_outer: float = 0.0
+    inner_min: float = 0.0
+    outer_max: float = 0.0
+    outer_min: float = 0.0
 
     @property
     def is_defense(self) -> bool:
@@ -782,7 +797,9 @@ def building(name: str, level: int = 1, mode: str | None = None) -> BuildingStat
     lv = raw["levels"][level - 1]
     weapon = raw.get("weapon")
     if weapon is not None and level >= weapon["from_level"]:
-        raw = {**raw, **weapon}     # the town hall's weapon (DEF-22: the Giga Tesla)
+        # The town hall's weapon (DEF-22: the Giga Tesla), with what its level
+        # changes (DEF-23: the Giga Inferno of level 13).
+        raw = {**raw, **weapon, **lv.get("weapon", {})}
     dps = float(lv.get("dps", 0.0))
     attack_speed = float(raw.get("attack_speed", 0.0))
     shot_speed, shot_homing = mechanics().projectile(name)
@@ -850,6 +867,14 @@ def building(name: str, level: int = 1, mode: str | None = None) -> BuildingStat
         total_damage=float(lv.get("total_damage", 0.0)),
         pull=float(raw.get("pull", 0.0)),
         air_pull=float(raw.get("air_pull", 0.0)),
+        death_slow=float(raw.get("death_slow", 0.0)),
+        death_slow_time=float(raw.get("death_slow_time", 0.0)),
+        scatter_cone=float(raw.get("scatter_cone", 0.0)),
+        scatter_inner=float(raw.get("scatter_inner", 0.0)),
+        scatter_outer=float(raw.get("scatter_outer", 0.0)),
+        inner_min=float(lv.get("inner_min", 0.0)),
+        outer_max=float(lv.get("outer_max", 0.0)),
+        outer_min=float(lv.get("outer_min", 0.0)),
     )
 
 

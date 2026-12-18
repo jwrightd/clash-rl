@@ -674,6 +674,14 @@ def compare_buildings(docs: dict, rep: Report) -> list[str]:
                         "ref = 2 x rotation_each_side_degrees")
             if "gust_arc" in s:
                 rep.add("building", name, "gust_arc", s["gust_arc"], r.get("gust_arc_degrees"))
+            # Scattershot (DEF-24): its cone behind the target.
+            if "scatter_cone" in s:
+                shape = r.get("splash_shape", {})
+                rep.add("building", name, "scatter_cone", s["scatter_cone"], shape.get("cone_degrees"))
+                rep.add("building", name, "scatter_inner", s.get("scatter_inner"), shape.get("inner_hitbox_tiles"))
+                rep.add("building", name, "scatter_outer", s.get("scatter_outer"), shape.get("outer_hitbox_tiles"))
+                rep.add("building", name, "one layer per shot", True, r.get("damages_one_layer_per_shot"),
+                        "sim: World._scatter hits the target's layer")
         if s.get("category") == "trap":
             for key in ("trigger_radius", "hits_ground", "hits_air"):
                 if key in s:
@@ -738,11 +746,37 @@ def compare_buildings(docs: dict, rep: Report) -> list[str]:
                       "spawned": ("spawned_units",), "skeleton_level": ("skeleton_level",),
                       "slots": ("hero_slots",), "siege": ("siege_capacity",),
                       "max_targets": ("max_targets",),
+                      "inner_min": ("inner_splash_damage_min",), "outer_max": ("outer_splash_damage_max",),
+                      "outer_min": ("outer_splash_damage_min",),
                       "capacity": ("spring_capacity", "troop_capacity", "spell_capacity")}
         for i, lv in enumerate(s.get("levels", []), start=1):
             rl = ref_levels[i - 1] if i <= len(ref_levels) else None
             if rl is not None and i in ref_weapons:
                 rl = {**ref_weapons[i], **rl}      # the town hall's weapon at this level
+            if weapon is not None and i >= weapon["from_level"]:
+                # What a level changes in the weapon (DEF-23: the Giga Inferno).
+                rw = ref_weapons.get(i)
+                eff = {**weapon, **lv.get("weapon", {})}
+                if rw is not None and i != weapon["from_level"]:
+                    for key in ("range", "attack_speed", "hits_ground", "hits_air"):
+                        rep.add("building", name, f"L{i} weapon {key}", eff.get(key), rw.get(key))
+                    rep.add("building", name, f"L{i} weapon death_radius", eff.get("death_radius"),
+                            rw.get("death_damage_radius"))
+                    rep.add("building", name, f"L{i} weapon multi", eff.get("multi"),
+                            rw.get("damage_type") == "multi_target")
+                    rep.add("building", name, f"L{i} weapon wake_at", eff.get("wake_at"),
+                            rw.get("activates_when", {}).get("destruction_percent"))
+                if rw is not None:
+                    effect = rw.get("death_effect", {})
+                    slow = effect.get("speed_decrease_percent")
+                    rep.add("building", name, f"L{i} weapon death_slow", eff.get("death_slow", 0.0),
+                            (slow or 0) / 100.0, "ref in percent; no death_effect: 0")
+                    if effect:
+                        rep.add("building", name, f"L{i} weapon death_slow (attack)", eff.get("death_slow", 0.0),
+                                (effect.get("attack_rate_decrease_percent") or 0) / 100.0,
+                                "sim: one share for speed and attack rate")
+                        rep.add("building", name, f"L{i} weapon death_slow_time", eff.get("death_slow_time"),
+                                effect.get("duration"))
             for key, ref_keys in level_keys.items():
                 if key in lv and ref_keys:
                     ref_v = None if rl is None else next((rl[k] for k in ref_keys if k in rl), None)
