@@ -997,3 +997,153 @@ def test_openers_for_lava_loon_and_queen_charge():
             assert charges
             for p in charges:
                 assert first(p, "healer") < first(p, "hog_rider") and first(p, "healer") < first(p, "miner")
+
+
+# ------------------------------------------------- town hall 12, robustness
+
+
+def test_castle_for_fills_the_castle_at_the_best_level():
+    for th in (10, 11, 12):
+        room = stats.castle_capacity(th)
+        for label, army in S.army_candidates(th):
+            castle = S.castle_for(army, th)
+            used = sum(stats.troop(name, level).housing for name, level in castle)
+            assert room - 4 <= used <= room, (th, label)
+            for name, level in castle:
+                assert not stats.is_siege(name) and not stats.is_hero(name)
+                assert level == stats.troop_level_at_th(name, th)
+    edrag = dict(S.army_candidates(12))["edrag"]
+    assert S.castle_for(edrag, 12)[0][0] == "electro_dragon"   # the army's main troop first
+    assert S.castle_for(S.full_army(3), 1) == []
+
+
+def test_town_hall_12_armies_bring_one_siege_machine():
+    th = 12
+    cands = dict(S.army_candidates(th))
+    for label in ("full", "edrag", "edrag_loon", "lavaloon", "air", "hybrid", "yeti", "bowitch"):
+        assert label in cands, label
+    sieges = {label: [n for n in army if stats.is_siege(n)] for label, army in cands.items()}
+    assert all(len(v) == 1 for v in sieges.values()), sieges
+    assert sieges["edrag"] == ["battle_blimp"] and sieges["edrag_loon"] == ["stone_slammer"]
+    assert sieges["hybrid"] == ["wall_wrecker"] and sieges["yeti"] == ["wall_wrecker"]
+    camp = stats.camp_capacity(th)
+    rng = np.random.default_rng(12)
+    swapped = 0
+    for label, army in cands.items():
+        assert stats.army_problems(army, th) == [], label
+        assert camp - 5 < stats.army_housing(army)[0] <= camp, label
+        for _ in range(30):
+            other = S.mutate_army(army, th, rng)
+            if other is not None:
+                assert stats.army_problems(other, th) == []
+                machines = [n for n in other if stats.is_siege(n)]
+                assert len(machines) == 1
+                swapped += machines != sieges[label]
+    assert swapped > 0
+    # Below town hall 12 nothing changes: no siege machine, no castle troops.
+    assert not any(stats.is_siege(n) for _, a in S.army_candidates(11) for n in a)
+
+
+def blimp_world(release: float | None, share: float = 0.0):
+    layout = fixture("th12_spread")
+    army = {"electro_dragon": 2, "battle_blimp": 1}
+    levels = S.default_levels(12, army)
+    plan = S.make_plan(army, levels, 0, [
+        # The town hall is at the west edge: the blimp crosses the base.
+        {"t": 0.0, "troop": "battle_blimp", "x": 45.5, "y": 22.0},
+        {"t": 0.0, "troop": "electro_dragon", "x": 45.5, "y": 20.0},
+        {"t": 0.1, "troop": "electro_dragon", "x": 45.5, "y": 24.0}],
+        castle_troops=[["electro_dragon", 3]],
+        castle_release=None if release is None else {"t": release, "hp_below": share})
+    return layout, plan
+
+
+def test_castle_release_is_a_plan_event_that_replays_exactly():
+    layout, plan = blimp_world(release=3.0)
+    assert plan["castle_troops"] == [["electro_dragon", 3]]
+    assert plan["castle_release"] == {"t": 3.0, "hp_below": 0.0}
+    assert any(e[1] == S.CASTLE and e[2] is None for e in S._plan_events(plan))
+    assert S._events_to_abilities(S._plan_events(plan)) == []
+    w = S.new_world(layout, plan["army"], plan["troop_level"], 0, castle_troops=plan["castle_troops"])
+    events = S._plan_events(plan)
+    drops = [e for e in events if e[2] is not None]
+    for tick in range(40):
+        for e in drops:
+            if e[0] == tick:
+                w.deploy(e[1], e[2], e[3])
+        w.step()
+    assert sum(t.stats.name == "electro_dragon" for t in w.troops) == 2   # still inside
+    S._use_abilities(w, [(30, S.CASTLE, 0.0)], 40, {})
+    w.step()
+    assert sum(t.stats.name == "electro_dragon" for t in w.troops) == 3   # out at 3 s
+    # The same through replay_plan and through the env the viewer records.
+    res = S.result_dict(S.replay_plan(layout, plan))
+    rec = S.record_plan(layout, plan)
+    assert (rec["result"]["stars"], rec["result"]["destruction"]) == (res["stars"], res["destruction"])
+    assert any("open the siege machine" in line for line in S.describe_plan(plan))
+    # Opening it at 3 s is not what letting it reach the town hall does.
+    late = S.replay_plan(layout, blimp_world(release=None)[1])
+    assert S.result_dict(late) != res or late.troops_deployed != S.replay_plan(layout, plan).troops_deployed
+
+
+def test_castle_troops_without_a_siege_machine_have_a_drop_of_their_own():
+    layout = fixture("th11_spread")
+    army = {"electro_dragon": 2}
+    levels = S.default_levels(11, army)
+    castle = [["electro_dragon", 2]]
+    w = S.new_world(layout, army, levels, 0, castle_troops=castle)
+    tiles = S._Tiles(w, army)
+    assert tiles.castle_drop and tiles.carrier is None and S.CASTLE in tiles.zone
+    groups = S._random_groups(tiles.units(army), tiles, np.random.default_rng(0))
+    assert sum(g.troop == S.CASTLE for g in groups) == 1
+    groups = [g for g in groups if g.troop != S.CASTLE]
+    assert sum(g.troop == S.CASTLE for g in S._with_abilities(groups, tiles)) == 1
+    plan = S.plan_from_events(army, levels, 0, S._decode(S._with_abilities(groups, tiles), tiles),
+                              castle_troops=castle)
+    assert sum(d["troop"] == S.CASTLE for d in plan["deploys"]) == 1
+    res = S.replay_plan(layout, plan, strict=True)
+    assert res.troops_deployed == 3
+    rec = S.record_plan(layout, plan)
+    assert rec["result"]["stars"] == res.stars and rec["result"]["destruction"] == res.destruction
+
+
+def test_hopeless_counts_the_castle_troops_still_inside():
+    layout, plan = blimp_world(release=None)
+    pot = S._potential(plan["army"], plan["troop_level"])
+    w = S.new_world(layout, plan["army"], plan["troop_level"], 0, castle_troops=plan["castle_troops"])
+    alone = S.new_world(layout, plan["army"], plan["troop_level"], 0)
+    scored = [b for b in w.buildings if not b.stats.is_wall]
+    # Both still have everything in hand; with the castle the army can do more.
+    rate, once = pot["electro_dragon"]
+    assert rate > 0 and len(getattr(w, "_castle_left", ())) == 1
+    assert not S._hopeless(w, scored, pot) or S._hopeless(alone, [b for b in alone.buildings
+                                                                  if not b.stats.is_wall], pot)
+
+
+def test_solve_at_town_hall_12_brings_castle_troops_and_picks_on_new_scenarios():
+    layout = fixture("th12_spread")
+    army = dict(S.army_candidates(12))["edrag"]
+    plan = S.solve(layout, army, method="search", max_evals=12, workers=1, refine_s=20,
+                   refine_seeds=2, check_seeds=2, hidden_traps=True, unknown_castle=True,
+                   pick_plans=3, pick_seeds=2)
+    assert plan["castle_troops"] == S.castle_for(army, 12)
+    assert S.result_dict(S.replay_plan(layout, plan, strict=False)) == plan["result"]
+    info = plan["solver"]
+    if info["refine"] and info["refine"]["used"]:
+        pick = info["pick"]
+        assert pick["scenarios"] == 2 and len(pick["three_star_on"]) == pick["plans"] <= 3
+    r = info["robustness_everything"]
+    lo, hi = r["three_star_interval"]
+    assert 0.0 <= lo <= r["three_star_rate"] <= hi <= 1.0
+    assert len(r["stars"]) == 2
+    none = S.solve(layout, army, method="search", max_evals=4, workers=1, refine_s=0, check_seeds=0,
+                   castle_troops=None)
+    assert "castle_troops" not in none
+
+
+def test_wilson_interval():
+    assert S.wilson(20, 20)[1] == 1.0 and S.wilson(0, 20)[0] == 0.0
+    lo, hi = S.wilson(19, 20)
+    assert 0.75 < lo < 0.95 < hi
+    a, b = S.wilson(38, 40)
+    assert b - a < hi - lo        # more runs, a tighter interval

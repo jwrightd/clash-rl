@@ -643,6 +643,16 @@ class PlanRecordingEnv(ClashAttackEnv):
         w.deploy, w.use_ability = deploy, use_ability
         return out
 
+    # Set by `plan_env` when the plan opens the siege machine at a moment of
+    # its own: the env must not play the attack out once the army is down
+    # while the clan castle troops still wait inside.
+    hold_castle = False
+
+    def _advance(self, ticks: int | None) -> None:
+        if ticks is None and self.hold_castle and getattr(self.world, "_castle_left", None):
+            return      # one wait at a time until the machine is opened
+        super()._advance(ticks)
+
     def step(self, action):
         obs, reward, terminated, truncated, info = super().step(action)
         if terminated or truncated:
@@ -676,9 +686,11 @@ def _make_env(layout: list[Placement], army: dict[str, int], troop_level: Levels
 def plan_env(layout: list[Placement], plan: dict) -> PlanRecordingEnv:
     """An env set up to play `plan` back with a `PlanAgent`: the plan's army,
     levels and sim seed, and one sim tick per wait action."""
-    return _make_env(layout, plan["army"], plan["troop_level"], sim_seed=plan["sim_seed"],
-                     hero_modes=plan.get("hero_modes"), castle_troops=plan.get("castle_troops"),
-                     wait_seconds=TICK)
+    e = _make_env(layout, plan["army"], plan["troop_level"], sim_seed=plan["sim_seed"],
+                  hero_modes=plan.get("hero_modes"), castle_troops=plan.get("castle_troops"),
+                  wait_seconds=TICK)
+    e.hold_castle = bool(plan.get("castle_troops") and plan.get("castle_release"))
+    return e
 
 
 def record_plan(layout: list[Placement], plan: dict, label: str = "plan") -> dict:
@@ -3005,6 +3017,10 @@ def mutate_army(army: dict[str, int], th_level: int, rng: np.random.Generator) -
 # changes should get a turn.
 _MUTATE_SHARE = 0.3
 
+# Scenario numbers apart between the rounds of refining (each round after the
+# first draws its own scenarios; see `solve`).
+REFINE_ROUND = 10000
+
 
 @dataclass
 class _Try:
@@ -3061,10 +3077,13 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
     budget_s wall-clock limit for finding a 3-star plan.
     refine_s once a 3-star plan exists, spend up to this long making it hold
              up in `refine_seeds` scenarios (see `Scenario`: other sim seeds
-             and whatever the flags below make uncertain). When a plan holds
-             up in all of them the number of scenarios is doubled, and
-             refining ends when one holds up in sixteen times `refine_seeds`.
-             0 to skip.
+             and whatever the flags below make uncertain). It goes in rounds
+             of at most a quarter of `refine_s` (10 s at least): when a plan
+             holds up in all of a round's scenarios the next round has twice
+             as many, and refining ends when one holds up in sixteen times
+             `refine_seeds`. Every round after the first draws scenarios of
+             its own (the one the plan was found in stays), so that the plan
+             cannot lean on luck in a few. 0 to skip.
     pick_plans, pick_seeds  after refining, the best `pick_plans` plans are
              tried again in `pick_seeds` scenarios none of them was tuned on
              (everything varied at once, tap error too) and the one that
@@ -3183,8 +3202,10 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
                 tr.found_at = searched + r.seconds_to_solved
             searched += r.seconds
 
-        def tuned_on(tr: _Try, n: int) -> list[Scenario]:
-            out = [scenario(i) for i in range(n)]
+        def tuned_on(tr: _Try, n: int, fresh: int = 0) -> list[Scenario]:
+            """The first scenario and n - 1 more: the next ones, or with
+            `fresh` a set of its own (round `fresh` of the refining)."""
+            out = [scenario(0)] + [scenario(i + REFINE_ROUND * fresh) for i in range(1, n)]
             out[0] = out[0]._replace(sim_seed=tr.sim_seed)   # the seed the plan is known to work under
             return out
 
@@ -3304,15 +3325,23 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
         if tr.events is None:
             raise RuntimeError("no attack was simulated; is the budget zero?")
         events = tr.events
+        winners: list[tuple] = []     # the best plan of each round of refining
         if tr.found_at is not None and refine_s > 0 and refine_seeds > 0:
             # Try the plans at hand in a handful of scenarios and evolve them
             # until one holds up in all; then double the scenarios and repeat.
+            # Every round after the first draws scenarios of its own (the
+            # first one stays): with the same few for long, the search finds
+            # plans that hold up in exactly those by luck. A round that does
+            # not get a plan through all of its scenarios in its share of the
+            # time ends too and the next one tries again on new ones.
             t_refine = time.time()
-            n_sc, used, attacks = refine_seeds, False, 0
+            n_sc, used, attacks, rounds = refine_seeds, False, 0, 0
             while True:
-                on = tuned_on(tr, n_sc)
+                on = tuned_on(tr, n_sc, rounds)
+                left = refine_s - (time.time() - t_refine)
+                share = left if max_evals is not None else min(left, max(refine_s / 4, 10.0))
                 r = search(layout, tr.army, tr.levels,
-                           budget_s=refine_s - (time.time() - t_refine), max_evals=max_evals,
+                           budget_s=share, max_evals=max_evals,
                            scenarios=on, seed=seed + n_sc, evaluator=ev, hero_modes=tr.modes,
                            castle_troops=tr.castle,
                            start_from=tr.population, n_random=0, openers=False, give_up=True,
@@ -3320,10 +3349,13 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
                                f"  refine {t:6.1f}s  {n:6d} attacks  3 stars in "
                                f"{sum(o.stars == 3 for o in outs)}/{len(on)} scenarios"))
                 attacks += r.evaluations
+                rounds += 1
                 if r.events is not None and r.outcomes[0].stars == 3:
                     events, used = list(r.events), True
                     tr.population = r.population
-                refine = {"seconds": time.time() - t_refine, "sim_seeds": [sc.sim_seed for sc in on],
+                    winners.append(tuple(r.events))
+                refine = {"seconds": time.time() - t_refine, "rounds": rounds,
+                          "sim_seeds": [sc.sim_seed for sc in on],
                           "trap_seeds": [sc.traps for sc in on] if hidden_traps else None,
                           "hidden_seeds": [sc.hidden for sc in on] if hide else None,
                           "castles": [sc.castle for sc in on] if fills else None,
@@ -3331,10 +3363,11 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
                           "attacks_simulated": attacks, "used": used,
                           "three_star_on": (sum(o.stars == 3 for o in r.outcomes)
                                             if r.outcomes else 0)}
-                if (not r.solved or max_evals is not None or n_sc >= 16 * refine_seeds
+                if (max_evals is not None or (r.solved and n_sc >= 16 * refine_seeds)
                         or time.time() - t_refine > refine_s - 1.0):
                     break
-                n_sc *= 2
+                if r.solved:
+                    n_sc *= 2
 
         pick = None
         if refine is not None and refine["used"] and pick_plans > 1 and pick_seeds > 0:
@@ -3349,6 +3382,10 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
             tiles = _Tiles(new_world(ev.sim.seen(first), tr.army, tr.levels, tr.sim_seed, tr.modes,
                                      tr.castle), tr.army, open_only=first.hidden is not None)
             cands, known = [tuple(events)], {tuple(events)}
+            for w_ in reversed(winners):
+                if w_ not in known and len(cands) < pick_plans // 2:
+                    known.add(w_)
+                    cands.append(w_)
             for groups in tr.population:
                 if len(cands) >= pick_plans:
                     break
