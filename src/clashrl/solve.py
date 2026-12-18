@@ -73,7 +73,7 @@ the machine falls below the share `hp_below` of its hit points:
     "castle_release": {"t": 41.5, "hp_below": 0.0}
 
 Without a siege machine in the army they are put down with a drop of their
-own, a deploy whose "troop" is "clan_castle". From town hall 12 on the
+own, a deploy whose "troop" is "clan_castle". From town hall 10 on the
 solver asks for the troops `castle_for` picks for its army (`solve`'s
 castle_troops).
 
@@ -2696,21 +2696,25 @@ def castle_for(army: dict[str, int], th_level: int) -> list[list]:
     """The clan castle troops to ask for with an army, as [name, level]
     pairs, donated at the best level the town hall allows: as many of the
     army's main troop (the most housing space in the army) as fit, then of
-    the next, and what is left with the cheapest fighter the town hall has.
-    [] when the attacker's castle holds no troops."""
+    the next, and what is left with the cheapest fighter the town hall has
+    (a flier for an army of fliers). [] when the attacker's castle holds no
+    troops."""
     room = stats.castle_capacity(th_level)
     if room <= 0:
         return []
     units = []
+    air = 0
     for name, n in army.items():
         if n <= 0 or stats.is_spell(name) or stats.is_hero(name) or stats.is_siege(name):
             continue
         st = stats.troop(name)
+        air += n * st.housing * (1 if st.flying else -1)
         if 0 < st.housing <= room:
             units.append((st.dps > 0, n * st.housing, name, st.housing))
     units.sort(reverse=True)
     troops = _units_at(th_level)[0]
     fighters = [u for u in troops if u.dps > 0 and not u.suicide and u.targets == "any" and not u.siege]
+    fighters = [u for u in fighters if u.flying == (air > 0)] or fighters
     if fighters:
         cheap = min(fighters, key=lambda u: (u.housing, -u.range))
         units.append((True, 0, cheap.name, cheap.housing))
@@ -3017,6 +3021,11 @@ def mutate_army(army: dict[str, int], th_level: int, rng: np.random.Generator) -
 # changes should get a turn.
 _MUTATE_SHARE = 0.3
 
+# From this town hall on the solver brings clan castle troops of its own by
+# default (`solve`'s castle_troops="auto"). Below it the bases fall to the
+# camps alone.
+CASTLE_TROOPS_FROM = 10
+
 # Scenario numbers apart between the rounds of refining (each round after the
 # first draws its own scenarios; see `solve`).
 REFINE_ROUND = 10000
@@ -3113,9 +3122,10 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
              (and the refining after as many again). For repeatable runs.
     castle_troops  the attacker's own clan castle troops: a list of names or
              [name, level] pairs, None or [] for none, or "auto" (default):
-             from town hall 12 on, where the army brings a siege machine to
-             carry them, the ones `castle_for` asks for with each army (at
-             the best level the town hall allows); none below.
+             from town hall 10 on (`CASTLE_TROOPS_FROM`) the ones
+             `castle_for` asks for with each army, at the best level the
+             town hall allows; none below. The army's siege machine carries
+             them (town hall 12 on), else they have a drop of their own.
 
     The returned plan always carries the result of replaying it on `layout`
     with `replay_plan`; check `plan["result"]["stars"]` to see whether it
@@ -3149,7 +3159,7 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
     def castle_of(units: dict[str, int]) -> list:
         if castle_troops != "auto":
             return [list(item) for item in _castle_list(castle_troops)]
-        if th is None or stats.siege_capacity(th) <= 0:
+        if th is None or th < CASTLE_TROOPS_FROM:
             return []
         return castle_for(units, th)
 

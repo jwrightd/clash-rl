@@ -201,7 +201,7 @@ def main(argv: list[str] | None = None) -> int:
                         "several armies that fill the camps and keeps the best)")
     p.add_argument("--castle-troops", default="auto",
                    help='your own clan castle troops: "yeti=2,wizard=1", "none", or "auto" (the '
-                        "default): from town hall 12 on, troops that suit the army")
+                        "default): from town hall 10 on, troops that suit the army")
     p.add_argument("--army-seconds", type=float, default=60.0,
                    help="when the solver chooses the army: about how long it tries armies for")
     p.add_argument("--troop-level", type=int, default=None,

@@ -13,9 +13,12 @@ The town hall level is read from the layout. Without --army the solver tries
 several armies that fill the camps and the spell factory of that town hall
 (the env's full army, and ones built around ground troops, fliers, hog
 riders, miners and so on; from town hall 10 also lava-loon, queen charge and
-bowler-witch, at town hall 11 electro dragons) and keeps the one whose plan
-holds up best; --army pins one. Troop levels default to the env's for the
-town hall. The Grand Warden flies with an army of fliers.
+bowler-witch, from town hall 11 electro dragons, at town hall 12 yeti smash
+and a siege machine with every army: a battle blimp, stone slammer or wall
+wrecker) and keeps the one whose plan holds up best; --army pins one. Troop
+levels default to the env's for the town hall. The Grand Warden flies with an
+army of fliers. From town hall 10 on the army brings clan castle troops that
+suit it (--castle-troops), carried by the siege machine where there is one.
 
 By default the solver sees everything the layout file says. --hidden-traps,
 --hidden-teslas and --unknown-castle (or --hidden for all three) make it plan
@@ -72,7 +75,7 @@ def parse_army(spec: str | None, th: int | None) -> dict[str, int] | None:
 
 def parse_castle(spec: str | None):
     """The attacker's clan castle troops: None or "auto" -> "auto" (the
-    solver asks for troops that suit its army, from town hall 12 on);
+    solver asks for troops that suit its army, from town hall 10 on);
     "none" -> none; otherwise "name=count,name=count" (at the best level
     the town hall allows)."""
     if spec in (None, "auto"):
@@ -397,8 +400,8 @@ def main(argv: list[str] | None = None) -> None:
                         "that fill the camps and keeps the best")
     p.add_argument("--castle-troops", default="auto",
                    help='the attacker\'s own clan castle troops: "yeti=2,wizard=1", "none", or '
-                        '"auto" (the default): from town hall 12 on, troops that suit the army, '
-                        "carried by its siege machine")
+                        '"auto" (the default): from town hall 10 on, troops that suit the army '
+                        "(carried by its siege machine from town hall 12)")
     p.add_argument("--army-seconds", type=float, default=60.0,
                    help="when the solver chooses the army: about how long it tries armies for")
     p.add_argument("--troop-level", type=int, default=None,
