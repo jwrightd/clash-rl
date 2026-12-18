@@ -55,6 +55,14 @@ below the share `hp_below` of his full hit points, whichever comes first"
 it as soon as he is; one who has fallen already never does (the simulator's
 own rule then decides what his unused ability still does).
 
+A hero who can be set to another mode is named in a third entry,
+"hero_modes", left out when every hero is in his usual one:
+
+    "hero_modes": {"grand_warden": "air"}
+
+(the Grand Warden flies with the army instead of walking; the solver sets
+him to air with an army of fliers, `default_hero_modes`).
+
 A drop the game refuses, because the point turned out to be too close to a
 building nobody could see, goes to the nearest point where it is allowed
 (what a person does when a tap is refused). `replay_plan(strict=True)` raises
@@ -99,7 +107,8 @@ Levels = int | dict[str, int]   # one level for every unit, or one per unit
 
 def make_plan(army: dict[str, int], troop_level: Levels, sim_seed: int,
               deploys: Iterable[dict], result: AttackResult | dict | None = None,
-              abilities: Iterable[dict] | None = None) -> dict:
+              abilities: Iterable[dict] | None = None,
+              hero_modes: dict[str, str] | None = None) -> dict:
     """Build a plan dict in the shared format, with plain JSON types."""
     if isinstance(result, AttackResult):
         result = result_dict(result)
@@ -118,17 +127,20 @@ def make_plan(army: dict[str, int], troop_level: Levels, sim_seed: int,
                   "hp_below": round(float(a.get("hp_below", 0.0)), 3)} for a in abilities or ()]
     if abilities:
         plan["abilities"] = abilities
+    if hero_modes:
+        plan["hero_modes"] = {str(k): str(v) for k, v in hero_modes.items()}
     plan["result"] = result
     return plan
 
 
 def plan_from_events(army: dict[str, int], troop_level: Levels, sim_seed: int,
-                     events: Iterable[tuple], result: AttackResult | dict | None = None) -> dict:
+                     events: Iterable[tuple], result: AttackResult | dict | None = None,
+                     hero_modes: dict[str, str] | None = None) -> dict:
     """A plan from the search's events: drops (tick, unit, x, y) and ability
     uses (tick, hero, None, share of hit points)."""
     events = list(events)
     return make_plan(army, troop_level, sim_seed, _events_to_deploys(events), result,
-                     _events_to_abilities(events))
+                     _events_to_abilities(events), hero_modes)
 
 
 def save_plan(plan: dict, path: str | Path) -> None:
@@ -153,6 +165,8 @@ def describe_plan(plan: dict) -> list[str]:
     to (c, d)" when they are spread evenly between two tiles."""
     lines = []          # (seconds, order written, text)
     deploys = plan["deploys"]
+    for hero, mode in plan.get("hero_modes", {}).items():
+        lines.append((-1.0, -1, f"before:  set {hero} to {mode} mode"))
     for a in plan.get("abilities", ()):
         text = f"{a['t']:6.1f}s  {a['hero']}: use the ability"
         if a.get("hp_below", 0) > 0:
@@ -242,14 +256,38 @@ def _th_of(layout: list[Placement]) -> int | None:
 
 
 def new_world(layout: list[Placement], army: dict[str, int], troop_level: Levels,
-              sim_seed: int) -> World:
+              sim_seed: int, hero_modes: dict[str, str] | None = None) -> World:
     """A world for one attack. Heroes carry the equipment the env gives them
-    at the layout's town hall unless `troop_level` names its levels."""
+    at the layout's town hall unless `troop_level` names its levels.
+    `hero_modes` sets a hero's mode ({"grand_warden": "air"}: he flies)."""
     army = {k: v for k, v in army.items() if v > 0}
     levels = unit_levels(army, troop_level)
     if any(stats.is_hero(n) for n in army):
         levels.update(gear_levels(army, troop_level, _th_of(layout)))
+    modes = {k: v for k, v in (hero_modes or {}).items() if army.get(k)}
+    if modes:
+        return World(layout, army, levels, seed=sim_seed, hero_modes=modes)
     return World(layout, army, levels, seed=sim_seed)
+
+
+def default_hero_modes(army: dict[str, int], troop_level: Levels = 1) -> dict[str, str]:
+    """The modes to set the army's heroes to: a hero that can fly (the Grand
+    Warden) flies with an army that is mostly fliers, so that he keeps up
+    with them and his aura covers them; he walks with the others."""
+    modes = {}
+    air = ground = 0
+    for name, n in army.items():
+        if n <= 0 or stats.is_spell(name) or stats.is_hero(name):
+            continue
+        st = stats.troop(name)
+        if st.flying:
+            air += n * st.housing
+        else:
+            ground += n * st.housing
+    for name, n in army.items():
+        if n > 0 and stats.is_hero(name) and "air" in stats.hero_modes(name) and air > ground:
+            modes[name] = "air"
+    return modes
 
 
 def _coord(v):
@@ -429,7 +467,7 @@ def replay_plan(layout: list[Placement], plan: dict, sim_seed: int | None = None
     ValueError; without, it goes to the nearest point where it is allowed.
     """
     seed = plan["sim_seed"] if sim_seed is None else sim_seed
-    w = new_world(layout, plan["army"], plan["troop_level"], seed)
+    w = new_world(layout, plan["army"], plan["troop_level"], seed, plan.get("hero_modes"))
     _play(w, _plan_events(plan), strict=strict)
     return w.result()
 
@@ -474,8 +512,10 @@ class PlanRecordingEnv(ClashAttackEnv):
     `sim_seed=None` draws a new sim seed every episode; a number pins it.
     """
 
-    def __init__(self, *args, sim_seed: int | None = None, **kwargs):
+    def __init__(self, *args, sim_seed: int | None = None,
+                 hero_modes: dict[str, str] | None = None, **kwargs):
         super().__init__(*args, **kwargs)
+        self.hero_modes = {k: v for k, v in (hero_modes or {}).items() if self.army.get(k)}
         self._pinned_sim_seed = sim_seed
         self.sim_seed: int | None = None
         self.deploys: list[dict] = []
@@ -488,6 +528,14 @@ class PlanRecordingEnv(ClashAttackEnv):
 
     def reset(self, *, seed: int | None = None, options: dict | None = None):
         out = super().reset(seed=seed, options=options)
+        if self.hero_modes:
+            # The env builds its world without hero modes: the same world
+            # again with them (nothing has happened in it yet).
+            if self.fixed_layout is None:
+                raise ValueError("hero modes need a fixed layout")
+            self.world = World(self.fixed_layout, self.army, self.troop_levels, seed=self.sim_seed,
+                               attacker_th=self.th_level, hero_modes=self.hero_modes)
+            self.world.damaged = []
         w = self.world
         self.deploys = deploys = []
         self.abilities = abilities = []
@@ -522,15 +570,16 @@ class PlanRecordingEnv(ClashAttackEnv):
         """The current episode so far, as a plan."""
         levels = {name: self.troop_levels.get(name, 1) for name in self.army}
         return make_plan(self.army, levels, self.sim_seed, self.deploys, self.world.result(),
-                         self.abilities)
+                         self.abilities, self.hero_modes)
 
 
 def _make_env(layout: list[Placement], army: dict[str, int], troop_level: Levels,
-              sim_seed: int | None = None, **kwargs) -> PlanRecordingEnv:
+              sim_seed: int | None = None, hero_modes: dict[str, str] | None = None,
+              **kwargs) -> PlanRecordingEnv:
     army = {k: v for k, v in army.items() if v > 0}
     th = th_level_of(layout)
     e = PlanRecordingEnv(th_level=th or 1, army=army, troop_level=1,
-                         fixed_layout=layout, sim_seed=sim_seed, **kwargs)
+                         fixed_layout=layout, sim_seed=sim_seed, hero_modes=hero_modes, **kwargs)
     # Exactly the levels `new_world` uses, so env episodes and replays agree:
     # nothing for the units the army does not bring (the troops a hero's
     # ability summons then come at the town hall's level, as in `new_world`).
@@ -542,7 +591,7 @@ def plan_env(layout: list[Placement], plan: dict) -> PlanRecordingEnv:
     """An env set up to play `plan` back with a `PlanAgent`: the plan's army,
     levels and sim seed, and one sim tick per wait action."""
     return _make_env(layout, plan["army"], plan["troop_level"], sim_seed=plan["sim_seed"],
-                     wait_seconds=TICK)
+                     hero_modes=plan.get("hero_modes"), wait_seconds=TICK)
 
 
 def record_plan(layout: list[Placement], plan: dict, label: str = "plan") -> dict:
@@ -581,11 +630,36 @@ def trap_caps(th_level: int) -> dict[str, tuple[int, int]]:
     return out
 
 
-def _trap_weights(base: list[Placement]) -> np.ndarray:
+# What real bases say about where traps and hidden teslas go. The parser's
+# labels of 23 real town hall 4-7 bases (`data/labels`, traps and teslas
+# marked where they really were) were scored under these weights:
+#
+# - Each trap on its own: the weights below put a real bomb or spring trap
+#   on a tile about 5x likelier than a uniform guess over the free tiles does
+#   (log-likelihood -4.8 against -6.4 a trap). A log-linear model fit to the
+#   same labels (13 features, one base left out at a time) did a little
+#   better on those (-4.5) and no better on the other traps or on the
+#   fixtures. Giant bombs: 3x likelier on a tile next to a wall (-3.40 ->
+#   -3.18). Air traps near air defenses: no gain beyond "near a defense"
+#   (the bases put every kind of trap there).
+# - A base has a style: real bases keep all their traps tight in the core or
+#   spread them out, far more than drawing each trap on its own allows (the
+#   real traps' mean depth fell outside the middle 80 % of independent draws
+#   on 16 of 23 bases). A per-base depth exponent of 1, 2, 4 or 8 raises the
+#   likelihood of a base's whole set of traps by 0.15 nats a trap (about 20x
+#   for a base with 20 traps). Clustering around one defense did not help.
+# - Hidden teslas: deep in the core (`_core` squared), next to walls and
+#   between defenses: -3.57 -> -2.54 a tesla on the real bases (2.8x), -4.31
+#   -> -3.49 on the fixtures.
+TRAP_DEPTHS = (1, 2, 4, 8)      # depth exponents of the trap styles (`sample_traps`)
+
+
+def _trap_weights(base: list[Placement], depth: float = 4) -> np.ndarray:
     """How likely a defender is to hide a trap on each tile of a base without
     traps: 0 where something stands or nothing is near, more next to
     buildings, in the lanes troops are squeezed through, close to the
-    defenses and the town hall, and far more deep inside the base (`_core`)."""
+    defenses and the town hall, and far more deep inside the base (`_core`
+    to the power `depth`: higher keeps the traps tighter in the core)."""
     n = MAP_SIZE
     taken = np.zeros((n, n), dtype=bool)   # buildings and walls
     solid = np.zeros((n, n), dtype=bool)   # buildings only
@@ -603,11 +677,33 @@ def _trap_weights(base: list[Placement]) -> np.ndarray:
     lane = np.zeros((n, n), dtype=bool)
     lane[1:-1, :] |= taken[:-2, :] & taken[2:, :]
     lane[:, 1:-1] |= taken[:, :-2] & taken[:, 2:]
-    weight = weight * (1.0 + 2.0 * lane) * (1.0 + 2.0 * hot) * _core(base) ** 4
+    weight = weight * (1.0 + 2.0 * lane) * (1.0 + 2.0 * hot) * _core(base) ** depth
     weight[taken] = 0.0
     if not weight.any():
         weight = (~taken).astype(float)
     return weight
+
+
+def _by_walls(base: list[Placement]) -> np.ndarray:
+    """True on the tiles next to (or on) a wall."""
+    walls = np.zeros((MAP_SIZE, MAP_SIZE), dtype=bool)
+    for p in base:
+        st = stats.building(p.name, p.level)
+        if st.is_wall:
+            walls[p.x:p.x + st.size, p.y:p.y + st.size] = True
+    return _grow(walls, 1)
+
+
+def _between_defenses(base: list[Placement], reach: float = 4.0) -> np.ndarray:
+    """True on the tiles within `reach` tiles of the edges of two defenses or more."""
+    xs, ys = np.meshgrid(np.arange(MAP_SIZE) + 0.5, np.arange(MAP_SIZE) + 0.5, indexing="ij")
+    count = np.zeros((MAP_SIZE, MAP_SIZE), dtype=np.int16)
+    for p in base:
+        st = stats.building(p.name, p.level)
+        if st.is_defense and not st.is_trap:
+            h = st.size / 2
+            count += np.hypot(xs - p.x - h, ys - p.y - h) <= h + reach
+    return count >= 2
 
 
 def _core(base: list[Placement]) -> np.ndarray:
@@ -637,7 +733,9 @@ def sample_traps(layout: list[Placement], seed: int, th_level: int | None = None
 
     Every trap the town hall level allows is placed (a defender has no reason
     to leave one out), at its highest level, where a defender would hide it
-    (`_trap_weights`), no two side by side. The same seed gives the same
+    (`_trap_weights`; giant bombs likelier next to walls), no two side by
+    side. Each seed also picks the base's style first: how tight in the core
+    the traps are kept (`TRAP_DEPTHS`). The same seed gives the same
     placement.
     """
     base = strip_traps(layout)
@@ -645,15 +743,16 @@ def sample_traps(layout: list[Placement], seed: int, th_level: int | None = None
     caps = trap_caps(th) if th is not None else {}
     if not caps:
         return base
-    weight = _trap_weights(base)
     rng = np.random.default_rng([int(seed), 7919])
+    weight = _trap_weights(base, depth=TRAP_DEPTHS[int(rng.integers(len(TRAP_DEPTHS)))])
+    walls = 1.0 + 2.0 * _by_walls(base)
     out = list(base)
     # Larger traps first, while there is still room for them.
     order = sorted(caps.items(), key=lambda kv: (-stats.building(kv[0]).size, kv[0]))
     for name, (count, level) in order:
         size = stats.building(name).size
         for _ in range(count):
-            w = _footprint_weights(weight, size)
+            w = _footprint_weights(weight * walls if name == "giant_bomb" else weight, size)
             total = w.sum()
             if total <= 0:
                 break
@@ -736,7 +835,8 @@ def _hidden_weights(seen: list[Placement]) -> np.ndarray:
     """How likely a defender is to have a hidden building on each tile of a
     base (given without its hidden buildings): 0 where something stands or
     nothing is near, more inside the walls, near the defenses and the town
-    hall, and far more in a gap in the red zone that nothing else explains."""
+    hall, deep in the core, next to walls and between two defenses, and far
+    more in a gap in the red zone that nothing else explains."""
     n = MAP_SIZE
     taken = np.zeros((n, n), dtype=bool)   # buildings, walls and traps
     walls = np.zeros((n, n), dtype=bool)
@@ -758,6 +858,10 @@ def _hidden_weights(seen: list[Placement]) -> np.ndarray:
     inside = ~built & ~_outside(~built)            # walled in
     weight = (1.0 * _grow(solid, 2) + 0.5 * _grow(built, 1)) \
         * (1.0 + 1.0 * hot) * (1.0 + 3.0 * inside) * (1.0 + 40.0 * red_zone_holes(seen))
+    # Deep in the core, by the walls and between defenses (fit to real bases,
+    # see TRAP_DEPTHS).
+    weight = weight * _core(seen) ** 2 * (1.0 + 1.0 * _grow(walls, 1)) \
+        * (1.0 + 1.0 * _between_defenses(seen))
     weight[taken] = 0.0
     if not weight.any():
         weight = (~taken).astype(float)
@@ -1042,10 +1146,13 @@ def _hopeless(w: World, scored: list, potential: dict[str, tuple[float, float]])
     return False
 
 
-def _army_key(army: dict[str, int], troop_level: Levels) -> tuple:
-    """An army and its levels as something to send to a worker and look up."""
+def _army_key(army: dict[str, int], troop_level: Levels,
+              hero_modes: dict[str, str] | None = None) -> tuple:
+    """An army, its levels and its heroes' modes as something to send to a
+    worker and look up."""
     levels = tuple(sorted(troop_level.items())) if isinstance(troop_level, dict) else int(troop_level)
-    return tuple((k, int(v)) for k, v in army.items() if v > 0), levels
+    return (tuple((k, int(v)) for k, v in army.items() if v > 0), levels,
+            tuple(sorted((hero_modes or {}).items())))
 
 
 class _Sim:
@@ -1087,19 +1194,19 @@ class _Sim:
         return out
 
     def setup(self, key: tuple | None) -> tuple:
-        """(army, levels, potential) for an army key."""
+        """(army, levels, potential, hero modes) for an army key."""
         key = key or self.key
         if key not in self._armies:
-            items, levels = key
+            items, levels, modes = key
             army = dict(items)
             levels = dict(levels) if isinstance(levels, tuple) else levels
-            self._armies[key] = (army, levels, _potential(army, levels))
+            self._armies[key] = (army, levels, _potential(army, levels), dict(modes))
         return self._armies[key]
 
     def world(self, scenario, key: tuple | None = None) -> World:
         sc = _scenario(scenario)
-        army, levels, _ = self.setup(key)
-        return new_world(self.layout_for(sc), army, levels, sc.sim_seed)
+        army, levels, _, modes = self.setup(key)
+        return new_world(self.layout_for(sc), army, levels, sc.sim_seed, modes)
 
     def run(self, task: tuple) -> list[Outcome]:
         """One plan (as events) in each of the given scenarios. A task is
@@ -1190,7 +1297,7 @@ def robustness(layout: list[Placement], plan: dict, n_seeds: int = 20,
                           i % len(fills) if fills else None, s if tap_error else None)
                  for i, s in enumerate(seeds)]
     events = tuple(_plan_events(plan))
-    key = _army_key(plan["army"], plan["troop_level"])
+    key = _army_key(plan["army"], plan["troop_level"], plan.get("hero_modes"))
     ev = evaluator or _Evaluator(layout, min(workers, n_seeds))
     try:
         outs = [o[0] for o in ev.map([(events, (sc,), False, key) for sc in scenarios])]
@@ -1591,7 +1698,10 @@ def _openers(army: dict[str, int], troop_level: Levels, tiles: _Tiles, world: Wo
                 if stats.troop(name, levels[name]).targets == "any":
                     # Nothing draws these together: spread them along the side.
                     half = min(max(counts[name] * 0.75, 2.0), 8.0) * (2.0 if wide else 1.0)
-                groups.append(line(name, counts[name], theta, half, t, 2))
+                # Behind a pack of flying shields (lava hounds), the other
+                # fliers wait until the shields have drawn the fire.
+                late = 30 if shields and name not in shields else 0
+                groups.append(line(name, counts[name], theta, half, t + late, 2))
         lead = any(counts.get(n, 0) for n in of("tank") + of("air"))
         t += 15 if lead else 0
         for name in of("breaker"):
@@ -1611,6 +1721,9 @@ def _openers(army: dict[str, int], troop_level: Levels, tiles: _Tiles, world: Wo
         return groups
 
     leaders = [n for n in of("tank") + of("air") + of("melee") + of("ranged") if army.get(n, 0)]
+    shields = [n for n in of("air") if _troop_kind(stats.troop(n, levels[n])) == "air_tank"]
+    if sum(army[n] for n in shields) < 2:
+        shields = []
     # Strikes first, so that an earthquake can go with them (below).
     casts = sorted(of("spell"), key=lambda n: stats.spell(n, levels[n]).damage <= 0)
     quakes = [n for n in casts if stats.spell(n, levels[n]).percent > 0]
@@ -1692,6 +1805,39 @@ def _openers(army: dict[str, int], troop_level: Levels, tiles: _Tiles, world: Wo
                 quake_left[name] = 0
         return out
 
+    # A hero who protects the others (the Grand Warden's eternal tome): when
+    # the main group reaches the middle of the base, or, on every second
+    # plan, just after the eagle artillery wakes up and fires its first burst.
+    guards = [n for n in army if stats.is_hero(n) and stats.troop(n, levels[n]).support]
+    eagles = [b.stats for b in world.buildings if b.stats.activation > 0 and not b.hidden]
+
+    def woken(groups: list[Group]) -> int | None:
+        """Tick at which the drops of `groups` wake the eagle artillery."""
+        if not eagles:
+            return None
+        need, got = min(e.activation for e in eagles), 0
+        for g in sorted((g for g in groups if g.ability is None), key=lambda g: g.tick):
+            if stats.is_spell(g.troop):
+                each = 5 * stats.spell(g.troop, levels[g.troop]).housing
+            else:
+                st = stats.troop(g.troop, levels[g.troop])
+                each = st.trap_housing if stats.is_hero(g.troop) else st.housing
+            if got + g.n * each >= need:
+                return g.tick + max(math.ceil((need - got) / max(each, 1)) - 1, 0) * g.gap
+            got += g.n * each
+        return None
+
+    def guarded(groups: list[Group], theta: float, k: int) -> list[Group]:
+        if not guards or not leaders:
+            return groups
+        start = min((g.tick for g in groups if g.ability is None), default=0)
+        when = start + arrival(theta, *tiles.center)
+        wake = woken(groups)
+        if wake is not None and k % 2:
+            when = wake + 15
+        return groups + [Group(h, 1, 0.0, 0.0, 0.0, 0.0, max(int(when), 0), 1, ability=0.0)
+                         for h in guards]
+
     plans = []
     dirs = 8
     turn = float(rng.uniform(0, 2 * math.pi / dirs))
@@ -1699,9 +1845,15 @@ def _openers(army: dict[str, int], troop_level: Levels, tiles: _Tiles, world: Wo
     for funnel, wide in ((False, False), (True, False), (False, True)):
         for d in range(dirs):
             theta = turn + 2 * math.pi * d / dirs
-            plans.append(wave(army, theta, 0, funnel, wide) + spells(k, theta))
+            plans.append(guarded(wave(army, theta, 0, funnel, wide) + spells(k, theta), theta, k))
             k += 1
     spread = of("melee") + of("ranged")
+    # A hero who shoots from afar with three healers or more to follow her.
+    medics = [n for n in of("support") if stats.troop(n, levels[n]).heal > 0]
+    charger = None
+    if sum(army[n] for n in medics) >= 3:
+        charger = next((n for n in army if stats.is_hero(n) and roles[n] == "ranged"
+                        and not stats.troop(n, levels[n]).support), None)
     for d in range(dirs // 2):
         theta = turn + 2 * math.pi * d / dirs
         # Surround: the tanks' wave at theta, the rest in six arcs around the base.
@@ -1712,13 +1864,24 @@ def _openers(army: dict[str, int], troop_level: Levels, tiles: _Tiles, world: Wo
             for i, part in enumerate(parts):
                 if part:
                     groups.append(line(name, part, theta + i * math.pi / 3, 5.0, 10))
-        plans.append(groups + spells(k, theta))
+        plans.append(guarded(groups + spells(k, theta), theta, k))
         # Two sides: half and half, from opposite directions.
         half = {n: c // 2 for n, c in army.items() if roles[n] != "spell"}
         rest = {n: c - half[n] for n, c in army.items() if roles[n] != "spell"}
-        plans.append(wave(rest, theta, 0, False, False)
-                     + wave(half, theta + math.pi, 0, False, False) + spells(k + 1, theta))
+        plans.append(guarded(wave(rest, theta, 0, False, False)
+                             + wave(half, theta + math.pi, 0, False, False) + spells(k + 1, theta),
+                             theta, k + 1))
         k += 2
+        if charger is not None:
+            # Queen charge: the hero with the healers right behind her goes
+            # in first; the rest of the army follows her a while later.
+            rest = {n: c for n, c in army.items()
+                    if roles[n] != "spell" and n != charger and n not in medics}
+            groups = [line(charger, 1, theta, 0.0, 0)] + [
+                line(n, army[n], theta, 0.0, 10, 3) for n in medics]
+            groups += wave(rest, theta, 150, False, False)
+            plans.append(guarded(groups + spells(k, theta), theta, k))
+            k += 1
     return [_with_abilities([g for g in plan if g.n > 0], tiles) for plan in plans]
 
 
@@ -1965,6 +2128,7 @@ def search(layout: list[Placement], army: dict[str, int], troop_level: Levels, *
            start_from: list[list[Group]] | None = None, n_random: int | None = None,
            openers: bool = True, give_up: bool = False, evaluator: _Evaluator | None = None,
            on_progress: Callable[[float, int, list[Outcome]], None] | None = None,
+           hero_modes: dict[str, str] | None = None,
            ) -> SearchResult:
     """Evolutionary search for a 3-star plan. No neural net.
 
@@ -2000,10 +2164,10 @@ def search(layout: list[Placement], army: dict[str, int], troop_level: Levels, *
         scenarios = [(None, int(s)) for s in sim_seeds]
     scenarios = [_scenario(sc) for sc in scenarios]
     n_sc = len(scenarios)
-    army_key = _army_key(army, troop_level)
+    army_key = _army_key(army, troop_level, hero_modes)
     ev = evaluator or _Evaluator(layout, workers)
     # The base as the attacker sees it in the first scenario.
-    world = new_world(ev.sim.seen(scenarios[0]), army, troop_level, scenarios[0].sim_seed)
+    world = new_world(ev.sim.seen(scenarios[0]), army, troop_level, scenarios[0].sim_seed, hero_modes)
     tiles = _Tiles(world, army, open_only=scenarios[0].hidden is not None)
     children = children or max(4 * max(ev.workers, 1), 24)
 
@@ -2160,7 +2324,8 @@ def ppo_search(layout: list[Placement], army: dict[str, int], troop_level: Level
                budget_s: float = 180.0, max_steps: int | None = None, init: str | None = None,
                n_envs: int = 5, device: str = "auto", seed: int = 0,
                sim_seed: int | None = None, stop_at_3_star: bool = True,
-               on_progress: Callable[[float, int, dict], None] | None = None) -> PpoResult:
+               on_progress: Callable[[float, int, dict], None] | None = None,
+               hero_modes: dict[str, str] | None = None) -> PpoResult:
     """Train a MaskablePPO agent on this one base and keep its best episode.
 
     The agent is a means, not the result: training stops at the first episode
@@ -2182,7 +2347,7 @@ def ppo_search(layout: list[Placement], army: dict[str, int], troop_level: Level
 
     def make(i: int):
         def _init():
-            e = _make_env(layout, army, troop_level, sim_seed=sim_seed)
+            e = _make_env(layout, army, troop_level, sim_seed=sim_seed, hero_modes=hero_modes)
             e.reset(seed=seed * 1000 + i)
             return e
         return _init
@@ -2336,6 +2501,20 @@ def army_candidates(th_level: int) -> list[tuple[str, dict[str, int]]]:
                10 on), with healing spells and a poison for the castle
     hybrid     the same with troops that jump the walls to defenses
     mixed      some of each
+
+    From town hall 10 on also:
+
+    lavaloon   flying shields (lava hounds), balloons and cheap fliers
+    queen      queen charge: the queen with four healers, then miners and
+               hog riders
+    bowitch    big tanks, witches and bowlers
+    edrag, edrag_loon  the heaviest flier when it is not the best for its
+               space (the electro dragon, town hall 11), alone or with
+               balloons
+
+    Every army brings as many heroes as the hero hall has slots for; a hero
+    who supports the others (the Grand Warden) always comes, flying with an
+    army of fliers (`default_hero_modes`).
     """
     camp, room = stats.camp_capacity(th_level), stats.spell_capacity(th_level)
     troops, spells, heroes = _units_at(th_level)
@@ -2417,12 +2596,14 @@ def army_candidates(th_level: int) -> list[tuple[str, dict[str, int]]]:
                 and not stats.army_problems(army, th_level) and all(army != a for _, a in out)):
             out.append((label, army))
 
-    def lords_for(fly: bool = False) -> dict[str, int]:
-        """As many heroes as the hero hall has slots for: the strongest, and
-        for an army of fliers the ones that fly or can hit fliers first."""
+    def lords_for(fly: bool = False, first: tuple = ()) -> dict[str, int]:
+        """As many heroes as the hero hall has slots for: the ones named in
+        `first`, a hero who supports the others (the Grand Warden: his aura
+        and his tome), then the strongest, and for an army of fliers the ones
+        that fly or can hit fliers first."""
         def strength(name: str) -> tuple:
             h = stats.hero(name, stats.troop_level_at_th(name, th_level))
-            return (fly and (h.flying or h.range >= 2.0), h.dps * h.hp)
+            return (name in first, h.support, fly and (h.flying or h.range >= 2.0), h.dps * h.hp)
         slots = stats.hero_slots(th_level) if hasattr(stats, "hero_slots") else len(heroes)
         return {name: 1 for name in sorted(heroes, key=strength, reverse=True)[:slots]}
 
@@ -2453,6 +2634,45 @@ def army_candidates(th_level: int) -> list[tuple[str, dict[str, int]]]:
     add("mixed", {**pack([(tank, 0.2), (jumper, 0.2), (air, 0.3), (ranged, 0.2), (breaker, 0.05),
                           (melee, 0.05)]),
                   **cast([("boost", 1), ("heal", 1), ("strike", None)]), **lords})
+    if th_level >= 10:
+        # The big armies of town hall 10 on.
+        if shield is not None and bomber is not None:
+            # Lava-loon: hounds soak the air defenses, balloons take the
+            # defenses down, cheap fliers clean up; rage, haste and a freeze
+            # carry them through the core, lightning on an air defense.
+            add("lavaloon", {**pack([(shield, 2 * shield.housing / camp), (bomber, 0.55),
+                                     (flier, 0.2)]),
+                             **cast([("boost", 2), ("freeze", 1), ("poison", 1), ("haste", 2),
+                                     ("strike", None)]), **flyers})
+        queen = next((h for h in heroes if stats.hero(h, stats.troop_level_at_th(h, th_level)).range
+                      >= 4.0 and not stats.hero(h, stats.troop_level_at_th(h, th_level)).support), None)
+        if queen is not None and healer is not None and (burrower or jumper) is not None:
+            # Queen charge: the queen with healers behind her clears one
+            # side, the miners and hog riders follow.
+            add("queen", {**pack([(healer, 4 * healer.housing / camp), (burrower, 0.4),
+                                  (jumper, 0.25), (shooter, 0.0)]),
+                          **cast([("boost", 1), ("heal", None), ("poison", 1)]),
+                          **lords_for(first=(queen,))})
+        ranged_ = kinds.get("ranged", [])
+        summoner = max((u for u in ranged_ if u.summon), key=worth, default=None)
+        bouncer = max((u for u in ranged_ if u.splash_radius > 0 and not u.summon and u.housing >= 6),
+                      key=lambda u: u.hp, default=None)
+        big = max(kinds.get("tank", []), key=lambda u: u.hp, default=None)
+        if summoner is not None and bouncer is not None and big is not None:
+            # Bowler-witch: big tanks in front, witches raising skeletons and
+            # bowlers behind them; rage, a freeze and a poison for the core.
+            add("bowitch", {**pack([(big, 2 * big.housing / camp), (summoner, 0.3), (bouncer, 0.4),
+                                    (breaker, 0.04), one(healer)]),
+                            **cast([("boost", 2), ("freeze", 1), ("poison", 1), ("heal", None)]),
+                            **lords})
+        heavy = max(kinds.get("air", []), key=lambda u: u.hp, default=None)
+        if heavy is not None and heavy is not air:
+            # A heavier flier than the best one by strength for its space
+            # (the electro dragon, whose bolt chains through buildings):
+            # alone, and with balloons for the defenses.
+            spells_for = cast([("boost", 3), ("freeze", 2), ("poison", 1), ("strike", None)])
+            add("edrag", {**pack([(heavy, 0.8), (bomber, 0.2)]), **spells_for, **flyers})
+            add("edrag_loon", {**pack([(heavy, 0.6), (bomber, 0.4)]), **spells_for, **flyers})
     return out
 
 
@@ -2502,6 +2722,13 @@ def mutate_army(army: dict[str, int], th_level: int, rng: np.random.Generator) -
 # --------------------------------------------------------------- solve
 
 
+# Share of the army time (`solve`'s army_s) that changes to the best army
+# (`mutate_army`) get after the halving of the armies at least: the halving
+# can use up the army time (town hall 10) and it is worth more, but the
+# changes should get a turn.
+_MUTATE_SHARE = 0.3
+
+
 @dataclass
 class _Try:
     """One army the solver tries, and the best it has done with it."""
@@ -2517,6 +2744,11 @@ class _Try:
     screen: tuple | None = None       # `_rank` of its best plan over the screening scenarios
     changes: int = 0                  # army mutations away from a candidate
     screens: int = 0                  # screenings so far
+
+    @property
+    def modes(self) -> dict[str, str]:
+        """The modes its heroes are set to (`default_hero_modes`)."""
+        return default_hero_modes(self.army)
 
 
 def _better(a: tuple | None, b: tuple | None) -> bool:
@@ -2638,6 +2870,7 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
             nonlocal searched
             r = search(layout, tr.army, tr.levels, budget_s=budget, max_evals=max_evals,
                        scenarios=[scenario(0)], seed=seed + int(again), evaluator=ev,
+                       hero_modes=tr.modes,
                        start_from=tr.population if again else None, openers=not again,
                        on_progress=lambda t, n, outs: say(
                            f"  search {tr.label:8s} {t:6.1f}s  {n:6d} attacks  best: "
@@ -2668,6 +2901,7 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
             tr.screens += 1
             r = search(layout, tr.army, tr.levels, budget_s=budget, max_evals=max_evals,
                        scenarios=on, seed=seed + 1 + 100 * (tr.screens - 1), evaluator=ev,
+                       hero_modes=tr.modes,
                        start_from=tr.population, n_random=0, openers=False, give_up=True)
             searched += r.seconds
             held = sum(o.stars == 3 for o in r.outcomes) if r.outcomes else 0
@@ -2702,11 +2936,13 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
                 # lucky plan can make a weak army look best. So the better
                 # half of the armies with a 3-star are tuned on, longer each
                 # round, until one is left or one holds up everywhere.
+                # It also stops as soon as the best holds up everywhere: the
+                # ones that do are told apart by their score.
                 alive = [tr for tr in tries if tr.found_at is not None and tr.screen is not None]
                 more, halvings = look, 0
                 while len(alive) > 1 and (halvings < 1 if max_evals is not None else True):
                     alive.sort(key=standing, reverse=True)
-                    if alive[0].screen[1] >= refine_seeds > alive[1].screen[1]:
+                    if alive[0].screen[1] >= refine_seeds:
                         break
                     alive = alive[:(len(alive) + 1) // 2]
                     more *= 1.5
@@ -2721,11 +2957,14 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
                     find(best, budget_s - (time.time() - t0), again=True)
                 rng = np.random.default_rng([seed, 77])
                 rounds = 0
-                # Changes to the best army, while its plan still fails somewhere.
+                # Changes to the best army, while its plan still fails
+                # somewhere: until the army time is up, and for a share of it
+                # after the halving in any case.
+                until = max(army_s, time.time() - t0 + _MUTATE_SHARE * army_s)
                 while (best.found_at is not None and best.screen is not None
                        and 0 < best.screen[1] < refine_seeds
                        and (rounds < 1 if max_evals is not None
-                            else time.time() - t0 < army_s - 2 * look)):
+                            else time.time() - t0 < until - 2 * look)):
                     rounds += 1
                     units = mutate_army(best.army, th, rng)
                     if units is None:
@@ -2733,8 +2972,8 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
                     cand = _Try(best.label, units, levels_of(units), sim_seed=best.sim_seed,
                                 found_by=best.found_by, result=best.result, found_at=best.found_at,
                                 changes=best.changes + 1)
-                    tiles = _Tiles(new_world(ev.sim.seen(scenario(0)), units, cand.levels, sim_seed),
-                                   units, open_only=hide)
+                    tiles = _Tiles(new_world(ev.sim.seen(scenario(0)), units, cand.levels, sim_seed,
+                                             cand.modes), units, open_only=hide)
                     cand.population = [_refit(groups, units, tiles) for groups in best.population]
                     # The same extra time for both, so the comparison is fair.
                     screen(best, look)
@@ -2747,7 +2986,7 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
         if tr.found_at is None and method in ("auto", "ppo") and not many:
             r = ppo_search(ev.sim.layout_for(scenario(0)), tr.army, tr.levels,
                            budget_s=max(budget_s - (time.time() - t0), 1.0),
-                           init=init, n_envs=workers, device=device, seed=seed,
+                           init=init, n_envs=workers, device=device, seed=seed, hero_modes=tr.modes,
                            on_progress=lambda t, n, res: say(
                                f"  ppo {t:6.1f}s  {n:7d} steps  best: {res['stars']} stars, "
                                f"{res['destruction'] * 100:.0f}%"))
@@ -2778,7 +3017,7 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
                 on = tuned_on(tr, n_sc)
                 r = search(layout, tr.army, tr.levels,
                            budget_s=refine_s - (time.time() - t_refine), max_evals=max_evals,
-                           scenarios=on, seed=seed + n_sc, evaluator=ev,
+                           scenarios=on, seed=seed + n_sc, evaluator=ev, hero_modes=tr.modes,
                            start_from=tr.population, n_random=0, openers=False, give_up=True,
                            on_progress=lambda t, n, outs: say(
                                f"  refine {t:6.1f}s  {n:6d} attacks  3 stars in "
@@ -2800,7 +3039,7 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
                     break
                 n_sc *= 2
 
-        plan = plan_from_events(tr.army, tr.levels, tr.sim_seed, events)
+        plan = plan_from_events(tr.army, tr.levels, tr.sim_seed, events, hero_modes=tr.modes)
         plan["result"] = result_dict(replay_plan(layout, plan, strict=False))
         if check_seeds > 0:
             first = tr.sim_seed + 1000

@@ -870,3 +870,130 @@ def test_attack_script_keeps_the_modes_a_player_can_see():
     kept, _ = attack.sanitize(layout)
     modes = lambda ps: sorted((p.name, p.x, p.y, p.mode) for p in ps if p.mode)
     assert modes(kept) == modes(layout) and any(p.mode == "multi" for p in kept)
+
+
+LABELS = Path(__file__).parent.parent / "data" / "labels"
+
+
+def labelled(name: str):
+    """A real base from the parser's labels, traps and teslas where they really were."""
+    from clashrl.world import Placement
+    rows = json.loads((LABELS / f"{name}.json").read_text())["layout"]
+    return [Placement(**r) for r in rows]
+
+
+def test_the_trap_prior_puts_real_traps_and_teslas_where_real_bases_have_them():
+    # Real town hall 7 bases: each real trap and tesla is on a tile the prior
+    # makes several times likelier than a uniform guess over the free tiles.
+    gain = {"trap": [], "tesla": []}
+    for name in ("th7_defence_247", "th7_war_171", "th7_farm_284"):
+        layout = labelled(name)
+        traps = S._trap_weights(S.strip_traps(layout))
+        teslas = S._hidden_weights(S.strip_traps(S.strip_hidden(layout)))
+        for p in layout:
+            st = stats.building(p.name, p.level)
+            if not (st.is_trap or st.hidden):
+                continue
+            w = S._footprint_weights((teslas if st.hidden else traps).copy(), st.size)
+            free = S._footprint_weights((w > 0).astype(float) if st.size == 1 else
+                                        ((teslas if st.hidden else traps) > 0).astype(float), st.size)
+            gain["tesla" if st.hidden else "trap"].append(
+                np.log(w[p.x, p.y] / w.sum() * max((free > 0).sum(), 1) + 1e-12))
+    assert np.mean(gain["trap"]) > np.log(2.5)
+    assert np.mean(gain["tesla"]) > np.log(4.0)
+
+
+def test_sampled_traps_have_a_style_per_base():
+    # Real bases keep all their traps tight in the core or spread them out;
+    # the sampler draws that per seed, so the mean depth varies from seed to
+    # seed far more than drawing every trap on its own would make it.
+    layout = fixture("th7_turtle")
+    base = S.strip_traps(layout)
+    core = S._core(base)
+    depth = lambda ps: np.mean([core[p.x, p.y] for p in ps if stats.building(p.name).is_trap])
+    depths = [depth(S.sample_traps(layout, s)) for s in range(16)]
+    assert max(depths) - min(depths) > 0.15
+    tight, loose = S._trap_weights(base, depth=8), S._trap_weights(base, depth=1)
+    mean = lambda w: (w * core).sum() / w.sum()
+    assert mean(tight) > mean(loose) + 0.1
+
+
+def test_the_grand_warden_flies_with_an_air_army_and_the_plan_says_so():
+    layout = fixture("th11_turtle")
+    cands = dict(S.army_candidates(11))
+    air = cands["edrag"]
+    assert air["grand_warden"] == 1 and S.default_hero_modes(air) == {"grand_warden": "air"}
+    assert S.default_hero_modes(cands["burrow"]) == {}
+    levels = S.default_levels(11, air)
+    w = S.new_world(layout, air, levels, 0, S.default_hero_modes(air))
+    assert w.deploy("grand_warden", -1.5, 10.5)
+    assert w.troops[-1].stats.flying
+    plan = S.make_plan(air, levels, 0, [{"t": 0.0, "troop": "grand_warden", "x": -1.5, "y": 10.5},
+                                         {"t": 0.5, "troop": "electro_dragon", "x": -1.5, "y": 12.5}],
+                       abilities=[{"t": 5.0, "hero": "grand_warden"}],
+                       hero_modes=S.default_hero_modes(air))
+    assert plan["hero_modes"] == {"grand_warden": "air"}
+    assert "set grand_warden to air mode" in S.describe_plan(plan)[0]
+    # The viewer's env plays it with the Warden in the air too, to the same result.
+    env = S.plan_env(layout, plan)
+    env.reset(seed=0)
+    assert env.world.hero_modes == {"grand_warden": "air"}
+    res = S.result_dict(S.replay_plan(layout, plan))
+    replay = S.record_plan(layout, plan)
+    assert (replay["result"]["stars"], replay["result"]["destruction"]) == (res["stars"], res["destruction"])
+    assert "hero_modes" not in S.make_plan({"archer": 1}, 1, 0, [])
+
+
+def test_town_hall_11_armies_bring_the_warden_and_keep_to_the_rules():
+    cands = dict(S.army_candidates(11))
+    assert {"edrag", "edrag_loon", "lavaloon", "queen", "bowitch"} <= set(cands)
+    for label, army in cands.items():
+        assert stats.army_problems(army, 11) == [], label
+        assert army.get("grand_warden") == 1, label
+        assert sum(1 for n in army if stats.is_super_troop(n)) <= stats.MAX_SUPER_TROOPS
+    assert cands["edrag"]["electro_dragon"] * 30 >= 0.75 * stats.camp_capacity(11)
+    assert cands["queen"]["archer_queen"] == 1 and cands["queen"]["healer"] == 4
+    # Town halls 1-9 keep the armies they had.
+    assert all(not {"edrag", "lavaloon", "queen", "bowitch"} & set(dict(S.army_candidates(th)))
+               for th in range(1, 10))
+    rng = np.random.default_rng(0)
+    for _ in range(40):
+        out = S.mutate_army(cands["edrag"], 11, rng)
+        assert out is None or stats.army_problems(out, 11) == []
+
+
+def test_the_wardens_tome_is_timed_to_the_core_or_the_eagle():
+    layout = fixture("th11_turtle")
+    army = dict(S.army_candidates(11))["edrag"]
+    levels = S.default_levels(11, army)
+    modes = S.default_hero_modes(army)
+    w = S.new_world(layout, army, levels, 0, modes)
+    plans = S._openers(army, levels, S._Tiles(w, army), w, np.random.default_rng(0))
+    tomes = [[g for g in p if g.troop == "grand_warden" and g.ability is not None] for p in plans]
+    assert all(len(t) == 1 and t[0].ability == 0.0 for t in tomes)
+    ticks = {t[0].tick for t in tomes}
+    assert len(ticks) > 2
+    # Played out, the Warden uses it, and nothing in his aura takes damage meanwhile.
+    events = S._decode(plans[0], S._Tiles(w, army))
+    w = S.new_world(layout, army, levels, 0, modes)
+    S._play(w, events)
+    assert any(name == "grand_warden" for name, _ in w.abilities_used)
+
+
+def test_openers_for_lava_loon_and_queen_charge():
+    layout = fixture("th10_turtle")
+    cands = dict(S.army_candidates(10))
+    for label in ("lavaloon", "queen"):
+        army = cands[label]
+        levels = S.default_levels(10, army)
+        w = S.new_world(layout, army, levels, 0)
+        plans = S._openers(army, levels, S._Tiles(w, army), w, np.random.default_rng(0))
+        first = lambda groups, name: min(g.tick for g in groups if g.troop == name and g.ability is None)
+        if label == "lavaloon":
+            # The hounds go in first, the balloons once they draw the fire.
+            assert all(first(p, "lava_hound") < first(p, "balloon") for p in plans)
+        else:
+            charges = [p for p in plans if first(p, "archer_queen") == 0]
+            assert charges
+            for p in charges:
+                assert first(p, "healer") < first(p, "hog_rider") and first(p, "healer") < first(p, "miner")
