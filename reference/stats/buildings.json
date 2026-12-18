@@ -1608,6 +1608,10 @@
       "sources": ["wiki:Builder's_Hut"],
       "size": 2,
       "counts_toward_destruction": true,
+      "turret": {"from_level": 2, "range": 7, "attack_speed": 0.4, "damage_type": "single", "hits_ground": true, "hits_air": true, "verified": false,
+                 "note": "UNVERIFIED: range, damage type and targets come from a table that the page source keeps inside an HTML comment (not shown on the page). attack_speed 0.4 also follows from the shown table: damage per shot / damage per second (32 / 80 at level 2)."},
+      "builder": {"range": 7, "repair_speed": 0.75, "speed": 20, "targets": "buildings",
+                  "note": "The Battle Builder (the page's Builder Statistics table): repairs damaged buildings (not walls, not destroyed ones) within `range` tiles of his hut, repair_per_hit every repair_speed seconds, moving at `speed`; once on a building he stays on it until it is destroyed or full. Attackers cannot attack him. Several builders on one building lose up to 10% (like stacked healers)."},
       "levels": [
         {"level": 1, "hp": 250, "town_hall_required": 1},
         {"level": 2, "dps": 80, "damage_per_hit": 32, "repair_per_second": 50, "repair_per_hit": 37.5, "hp": 1000, "town_hall_required": 14},

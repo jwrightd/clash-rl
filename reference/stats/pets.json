@@ -251,6 +251,7 @@
       "hits_air": true,
       "favorite_target": "none",
       "target_rule": {"heals_own_hero": true},
+      "abilities": {"jumps_walls": true},
       "levels": [
         {"level": 1, "heal_per_second": 50, "heal_per_pulse": 50, "hp": 1400, "pet_house_required": 4, "town_hall_required": 14},
         {"level": 2, "heal_per_second": 53, "heal_per_pulse": 53, "hp": 1450, "pet_house_required": 4, "town_hall_required": 14},

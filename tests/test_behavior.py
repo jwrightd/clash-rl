@@ -411,7 +411,8 @@ def goblin_resource_factor():
     """Goblin damage per hit on a gold storage, as a multiple of its hit on a builder's hut."""
     out = []
     for name in ("gold_storage", "builder_hut"):
-        w = make([Placement(name, 20, 20, 7)], {"goblin": 1}, hall=False)
+        # A builder's hut above level 1 is armed (DEF-25): the plain one.
+        w = make([Placement(name, 20, 20, 7 if name == "gold_storage" else 1)], {"goblin": 1}, hall=False)
         b = first(w, name)
         put(w, "goblin", b.cx, b.ky1 + 0.2, frozen=False)
         w.run(1.5)
@@ -774,7 +775,8 @@ def bat_resource_factor(spell_level=1):
     what they do to a builder's hut."""
     out = []
     for name in ("gold_storage", "builder_hut"):
-        w = make([Placement(name, 20, 20, 7)], {"bat_spell": 1}, {"bat_spell": spell_level}, hall=False)
+        w = make([Placement(name, 20, 20, 7 if name == "gold_storage" else 1)], {"bat_spell": 1},
+                 {"bat_spell": spell_level}, hall=False)
         b = first(w, name)
         w.deploy("bat_spell", b.cx, b.cy + 3.0)
         w.run(3.0)

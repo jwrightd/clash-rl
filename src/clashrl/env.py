@@ -116,6 +116,14 @@ FULL_ARMIES = {
          "log_launcher": 1, "barbarian_king": 1, "archer_queen": 1, "grand_warden": 1, "royal_champion": 1,
          "rage_spell": 2, "freeze_spell": 2, "poison_spell": 1, "earthquake_spell": 1,
          "invisibility_spell": 1, "recall_spell": 1},
+    # Town hall 14: 300 camp space, 11 spell space; the electro titan, the
+    # druid, the flame flinger and the ice block spell. The heroes bring the
+    # pets `stats.default_pets` gives them (MISC-11).
+    14: {"archer": 6, "wizard": 4, "healer": 2, "bowler": 6, "electro_dragon": 1, "electro_titan": 1, "druid": 2,
+         "yeti": 4, "headhunter": 2, "super_wall_breaker": 2, "apprentice_warden": 1, "flame_flinger": 1,
+         "barbarian_king": 1, "archer_queen": 1, "grand_warden": 1, "royal_champion": 1,
+         "rage_spell": 2, "freeze_spell": 2, "poison_spell": 1, "earthquake_spell": 1,
+         "ice_block_spell": 1, "recall_spell": 1},
 }
 # Deliberately under-strength so that *how* you attack matters: with a full
 # army even random deployment does well. Only TH3 is tuned so far.
@@ -145,6 +153,10 @@ CHALLENGE_ARMIES = {
          "ice_golem": 1, "yeti": 3, "headhunter": 1, "super_wall_breaker": 1, "apprentice_warden": 1,
          "siege_barracks": 1, "rage_spell": 1, "freeze_spell": 1, "invisibility_spell": 1,
          "overgrowth_spell": 1, "recall_spell": 1},
+    14: {"archer": 10, "wizard": 4, "healer": 1, "bowler": 6, "electro_dragon": 1, "electro_titan": 1, "druid": 1,
+         "ice_golem": 1, "yeti": 3, "headhunter": 1, "super_wall_breaker": 1, "apprentice_warden": 1,
+         "flame_flinger": 1, "rage_spell": 1, "freeze_spell": 1, "invisibility_spell": 1,
+         "ice_block_spell": 1, "overgrowth_spell": 1, "recall_spell": 1},
 }
 
 
@@ -165,13 +177,16 @@ class ClashAttackEnv(gym.Env):
         deploy_ring: bool = False,
         castle_troops: list | None = None,
         hero_modes: dict[str, str] | None = None,
+        pets: dict[str, str] | None = None,
     ):
         """`castle_troops`: the attacker's clan castle troops (see World); a
         siege machine of the army carries them, else the "clan_castle"
         action is not offered and they stay home (none by default).
         `hero_modes`: a hero's mode for every episode, passed to World
         ({"grand_warden": "air"}: he flies); heroes not in the army are left
-        out, and the rest keep their usual mode."""
+        out, and the rest keep their usual mode. `pets`: which pet each hero
+        brings (see World; left out: `stats.default_pets`, none below town
+        hall 14), at the best level the town hall's pet house allows."""
         super().__init__()
         assert MAP_SIZE % deploy_grid == 0
         self.th_level = th_level
@@ -204,6 +219,7 @@ class ClashAttackEnv(gym.Env):
         self.fixed_layout = fixed_layout
         self.castle_troops = list(castle_troops or [])
         self.hero_modes = {k: v for k, v in (hero_modes or {}).items() if self.army.get(k)}
+        self.pets = None if pets is None else {k: v for k, v in pets.items() if self.army.get(k)}
         for name, mode in self.hero_modes.items():
             if mode not in stats.hero_modes(name):
                 raise ValueError(f"{name} has no mode {mode!r} (modes: {stats.hero_modes(name)})")
@@ -238,7 +254,7 @@ class ClashAttackEnv(gym.Env):
             layout = generate_base(self.th_level, self.np_random)
         self.world = w = World(layout, self.army, self.troop_levels, seed=self._world_seed(),
                                attacker_th=self.th_level, castle_troops=self.castle_troops,
-                               hero_modes=self.hero_modes or None)
+                               hero_modes=self.hero_modes or None, pets=self.pets)
         # The building layers of the observation are drawn once and then kept
         # up to date from the world's list of buildings that lost hit points.
         w.damaged = []
@@ -433,7 +449,10 @@ class ClashAttackEnv(gym.Env):
             for t in w.live_troops():
                 x = min(max(int(t.x + r), 0), last)
                 y = min(max(int(t.y + r), 0), last)
-                k = (_UNIT_CHANNEL[t.stats.name], x, y)
+                c = _UNIT_CHANNEL.get(t.stats.name)
+                if c is None:
+                    c = _UNIT_CHANNEL[t.owner.stats.name]    # a pet: drawn with its hero (MISC-11)
+                k = (c, x, y)
                 count[k] = count.get(k, 0) + 1
             shade = _TROOP_SHADE
             for k, n in count.items():

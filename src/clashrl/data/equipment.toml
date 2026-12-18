@@ -48,6 +48,9 @@ levels = [
   { summoned = 36, damage_increase = 180, speed_increase = 22.3, hp = 1755, recovery = 946, blacksmith = 5 },
   { summoned = 36, damage_increase = 180, speed_increase = 22.3, hp = 2087, recovery = 1034, blacksmith = 5 },
   { summoned = 40, damage_increase = 200, speed_increase = 25.5, hp = 2444, recovery = 1166, blacksmith = 5 },
+  { summoned = 40, damage_increase = 200, speed_increase = 25.5, hp = 2703, recovery = 1243, blacksmith = 7 },
+  { summoned = 40, damage_increase = 200, speed_increase = 25.5, hp = 3093, recovery = 1320, blacksmith = 7 },
+  { summoned = 44, damage_increase = 220, speed_increase = 28.7, hp = 3366, recovery = 1386, blacksmith = 7 },
 ]
 low_th = [
   { th = 4, hp = 154.5, recovery = 55 },
@@ -73,6 +76,9 @@ levels = [
   { damage_increase = 145, speed_increase = 32, dps = 86, recovery = 1290, blacksmith = 5 },
   { damage_increase = 145, speed_increase = 32, dps = 94, recovery = 1410, blacksmith = 5 },
   { damage_increase = 150, speed_increase = 35.1, dps = 104, recovery = 1590, blacksmith = 5 },
+  { damage_increase = 150, speed_increase = 35.1, dps = 112, recovery = 1695, blacksmith = 7 },
+  { damage_increase = 150, speed_increase = 35.1, dps = 120, recovery = 1800, blacksmith = 7 },
+  { damage_increase = 155, speed_increase = 38.3, dps = 128, recovery = 1890, blacksmith = 7 },
 ]
 low_th = [
   { th = 4, dps = 8.5, recovery = 75 },
@@ -98,6 +104,9 @@ levels = [
   { summoned = 25, invisible = 5.5, dps = 134, recovery = 374, blacksmith = 5 },
   { summoned = 25, invisible = 5.5, dps = 140, recovery = 396, blacksmith = 5 },
   { summoned = 30, invisible = 6, dps = 145, recovery = 418, blacksmith = 5 },
+  { summoned = 30, invisible = 6, dps = 150, recovery = 440, blacksmith = 7 },
+  { summoned = 30, invisible = 6, dps = 154, recovery = 462, blacksmith = 7 },
+  { summoned = 35, invisible = 6.5, dps = 159, recovery = 484, blacksmith = 7 },
 ]
 
 [invisibility_vial]
@@ -118,6 +127,9 @@ levels = [
   { duration = 6.6, shot_damage = 1430, hp = 500, blacksmith = 5 },
   { duration = 6.6, shot_damage = 1490, hp = 540, blacksmith = 5 },
   { duration = 7.2, shot_damage = 1560, hp = 580, blacksmith = 5 },
+  { duration = 7.2, shot_damage = 1620, hp = 620, blacksmith = 7 },
+  { duration = 7.2, shot_damage = 1680, hp = 660, blacksmith = 7 },
+  { duration = 7.8, shot_damage = 1740, hp = 700, blacksmith = 7 },
 ]
 
 # henchmen_puppet: the ability summons `summoned` henchmen of `summon_level`
@@ -147,6 +159,9 @@ levels = [
   { summoned = 2, summon_level = 5, dps = 140, hp = 500, recovery = 388, blacksmith = 5 },
   { summoned = 2, summon_level = 5, dps = 149, hp = 500, recovery = 418, blacksmith = 5 },
   { summoned = 2, summon_level = 6, dps = 162, hp = 500, recovery = 448, blacksmith = 5 },
+  { summoned = 2, summon_level = 6, dps = 169, hp = 500, recovery = 478, blacksmith = 7 },
+  { summoned = 2, summon_level = 6, dps = 176, hp = 500, recovery = 508, blacksmith = 7 },
+  { summoned = 2, summon_level = 7, dps = 188, hp = 500, recovery = 538, blacksmith = 7 },
 ]
 
 [dark_orb]
@@ -168,6 +183,9 @@ levels = [
   { orb_damage = 100, slow = 40, slow_duration = 13, dps = 54, hp = 906, blacksmith = 5 },
   { orb_damage = 100, slow = 40, slow_duration = 13, dps = 57, hp = 953, blacksmith = 5 },
   { orb_damage = 150, slow = 45, slow_duration = 15, dps = 62, hp = 1000, blacksmith = 5 },
+  { orb_damage = 150, slow = 45, slow_duration = 15, dps = 65, hp = 1046, blacksmith = 7 },
+  { orb_damage = 150, slow = 45, slow_duration = 15, dps = 68, hp = 1093, blacksmith = 7 },
+  { orb_damage = 200, slow = 50, slow_duration = 18, dps = 73, hp = 1140, blacksmith = 7 },
 ]
 
 # The Grand Warden's two default pieces (town hall 11).
@@ -199,6 +217,9 @@ levels = [
   { tome_duration = 7.3, blacksmith = 5 },
   { tome_duration = 7.4, blacksmith = 5 },
   { tome_duration = 7.7, blacksmith = 5 },
+  { tome_duration = 7.8, blacksmith = 7 },
+  { tome_duration = 7.9, blacksmith = 7 },
+  { tome_duration = 8.2, blacksmith = 7 },
 ]
 
 [life_gem]
@@ -220,6 +241,9 @@ levels = [
   { aura_hp_percent = 100, aura_hp_cap = 1010, hp = 415, dps = 53, blacksmith = 5 },
   { aura_hp_percent = 100, aura_hp_cap = 1010, hp = 432, dps = 57, blacksmith = 5 },
   { aura_hp_percent = 110, aura_hp_cap = 1120, hp = 449, dps = 61, blacksmith = 5 },
+  { aura_hp_percent = 110, aura_hp_cap = 1120, hp = 466, dps = 66, blacksmith = 7 },
+  { aura_hp_percent = 110, aura_hp_cap = 1120, hp = 483, dps = 70, blacksmith = 7 },
+  { aura_hp_percent = 120, aura_hp_cap = 1200, hp = 500, dps = 75, blacksmith = 7 },
 ]
 
 # Royal champion (wiki Royal_Gem, revision 621038): her ability gives back
@@ -242,6 +266,9 @@ levels = [
   { hp = 420, dps = 95, recovery = 2000, blacksmith = 5 },
   { hp = 450, dps = 100, recovery = 2000, blacksmith = 5 },
   { hp = 480, dps = 105, recovery = 2200, blacksmith = 5 },
+  { hp = 510, dps = 110, recovery = 2200, blacksmith = 7 },
+  { hp = 540, dps = 115, recovery = 2200, blacksmith = 7 },
+  { hp = 570, dps = 120, recovery = 2400, blacksmith = 7 },
 ]
 
 # Royal champion (wiki Seeking_Shield, revision 625869, HERO-7): her ability
@@ -270,4 +297,7 @@ levels = [
   { shield_damage = 2000, hp = 280, blacksmith = 5 },
   { shield_damage = 2000, hp = 300, blacksmith = 5 },
   { shield_damage = 2250, hp = 320, blacksmith = 5 },
+  { shield_damage = 2250, hp = 340, blacksmith = 7 },
+  { shield_damage = 2250, hp = 360, blacksmith = 7 },
+  { shield_damage = 2500, hp = 380, blacksmith = 7 },
 ]

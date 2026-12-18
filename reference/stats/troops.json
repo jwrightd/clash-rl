@@ -1488,6 +1488,7 @@
       "heal_chain_targets": 4,
       "transform_after": 30,
       "transforms_into": "bear",
+      "abilities": {"jumps_walls": true},
       "dark_barracks_required": 11,
       "unlock_town_hall": 14,
       "levels": [

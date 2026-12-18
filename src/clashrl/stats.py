@@ -118,6 +118,24 @@ class TroopStats:
     log_hits: int = 0             # ... buildings it hits at most ...
     point_blank: float = 0.0      # ... and the blast around the launcher with each log ...
     point_blank_radius: float = 0.0   # ... out to this many tiles
+    # Town hall 14.
+    aura_damage: float = 0.0      # electro titan (MISC-12): her aura's hit (aura_radius) ...
+    aura_speed: float = 0.0       # ... every this many seconds
+    heal_chain: int = 0           # druid (MISC-13): units one heal reaches ...
+    heal_bounce: float = 0.0      # ... each within this many tiles of the one before
+    transform_after: float = 0.0  # ... seconds until he turns into ...
+    transforms_into: str = ""     # ... this unit (also when his hit points run out)
+    pet: bool = False             # a pet (MISC-11): comes down with its hero ...
+    pet_rule: str = ""            # ... "near", "hero_target" or "heal_hero" ...
+    pet_radius: float = 0.0       # ... "near": what it goes for is within this of the hero
+    rage_time: float = 0.0        # mighty yak: enraged this long when its hero falls ...
+    rage_mult: float = 1.0        # ... with this damage multiplier ...
+    rage_speed: float = 0.0       # ... and this many tiles per second faster
+    burst: int = 0                # flame flinger (MISC-14): shots in a burst ...
+    burst_gap: float = 0.0        # ... this many seconds apart ...
+    fire_radius: float = 0.0      # ... each leaving a fire this wide ...
+    fire_time: float = 0.0        # ... for this long ...
+    fire_dps: float = 0.0         # ... doing this much a second
 
     @property
     def is_spell(self) -> bool:
@@ -188,6 +206,8 @@ class SpellStats:
     lifespan: float = 0.0        # ... and seconds a copy lasts
     cloak_time: float = 0.0      # invisibility: seconds one pulse hides a unit for
     grow_time: float = 0.0       # overgrowth: seconds the buildings stay tangled
+    block_time: float = 0.0      # ice block (SPELL-16): seconds the units inside stand still ...
+    reduction: float = 0.0       # ... taking this share less damage
 
     @property
     def is_spell(self) -> bool:
@@ -287,6 +307,17 @@ class BuildingStats:
     inner_min: float = 0.0
     outer_max: float = 0.0
     outer_min: float = 0.0
+    # Town hall 14. The Giga Inferno's blast leaves a poison cloud (DEF-26):
+    # up to `death_poison` damage a second for `death_slow_time` seconds.
+    death_poison: float = 0.0
+    # A builder's hut from level 2 (DEF-25, MISC-10): its builder repairs
+    # `repair` hit points a second, in hits `repair_speed` seconds apart, on
+    # damaged buildings within `repair_range` tiles of the hut; he walks at
+    # `builder_speed` tiles a second.
+    repair: float = 0.0
+    repair_range: float = 0.0
+    repair_speed: float = 0.0
+    builder_speed: float = 0.0
 
     @property
     def is_defense(self) -> bool:
@@ -461,6 +492,54 @@ def troop_names() -> list[str]:
     return [n for n, raw in _load("troops.toml").items() if not raw.get("summoned_only")]
 
 
+def pet_names() -> list[str]:
+    """Pets (town hall 14, MISC-11): they come to an attack with a hero."""
+    return [n for n, raw in _load("troops.toml").items() if raw.get("pet")]
+
+
+def is_pet(name: str) -> bool:
+    return bool(_load("troops.toml").get(name, {}).get("pet"))
+
+
+@cache
+def pet_level_at_th(name: str, th: int) -> int:
+    """Highest level of a pet at a town hall (0 = its pet house level is not
+    there yet): each level row names the town hall its pet house level needs."""
+    raw = _load("troops.toml")[name]
+    if building_level_at_th("pet_house", th) < raw.get("pet_house", 1):
+        return 0
+    return sum(1 for lv in raw["levels"] if lv.get("th", 1) <= th)
+
+
+# The pairing each pet's wiki page recommends (strategy sections, revisions in
+# SOURCES.md): the yak breaks walls for the king, the unicorn heals a queen
+# walk, the owl adds damage to the warden, L.A.S.S.I jumps walls with the
+# champion.
+_PET_PAIRS = {"barbarian_king": "mighty_yak", "archer_queen": "unicorn",
+              "grand_warden": "electro_owl", "royal_champion": "lassi"}
+
+
+def default_pets(th: int, heroes) -> dict[str, str]:
+    """Which pet goes with which hero when the attacker does not say: each
+    hero (in the order given) takes the pet its wiki page recommends if the
+    town hall has it and no one took it, then the heroes still without one
+    take the pets left, in the order the data lists them. An assumption: the
+    player chooses."""
+    pets = [p for p in pet_names() if pet_level_at_th(p, th) > 0]
+    heroes = [h for h in heroes if is_hero(h)]
+    out: dict[str, str] = {}
+    for h in heroes:
+        want = _PET_PAIRS.get(h)
+        if want in pets and want not in out.values():
+            out[h] = want
+    for h in heroes:
+        if h not in out:
+            left = [p for p in pets if p not in out.values()]
+            if left:
+                out[h] = left[0]
+    return out
+
+
 def summoned_names() -> list[str]:
     """Units that are never trained: they come out of a troop or a trap."""
     return [n for n, raw in _load("troops.toml").items() if raw.get("summoned_only")]
@@ -521,7 +600,11 @@ def building_names(category: str | None = None) -> list[str]:
 
 
 def defense_names() -> list[str]:
-    return building_names("defense")
+    """Defenses, and buildings that become one at a higher level (a builder's
+    hut from level 2, DEF-25)."""
+    table = _load("buildings.toml")
+    return [n for n, raw in table.items()
+            if raw["category"] == "defense" or raw.get("weapon", {}).get("category") == "defense"]
 
 
 def trap_names() -> list[str]:
@@ -658,7 +741,7 @@ def troop(name: str, level: int = 1) -> TroopStats:
         splash_radius=splash_radius,
         wall_damage_mult=fav if targets == "walls" else float(raw.get("wall_damage_mult", 1.0)),
         suicide=suicide,
-        damage_per_hit=dps if suicide else dps * attack_speed,
+        damage_per_hit=dps if suicide else float(lv.get("damage_per_hit", dps * attack_speed)),
         flying=bool(raw.get("flying", False)),
         favorite_damage_mult=fav,
         death_damage=float(lv.get("death_damage", 0.0)),
@@ -737,6 +820,23 @@ def troop(name: str, level: int = 1) -> TroopStats:
         log_hits=int(raw.get("log_hits", 0)),
         point_blank=float(lv.get("point_blank", 0.0)),
         point_blank_radius=float(raw.get("point_blank_radius", 0.0)),
+        aura_damage=float(lv.get("aura_damage", 0.0)),
+        aura_speed=float(raw.get("aura_speed", 0.0)),
+        heal_chain=int(raw.get("heal_chain", 0)),
+        heal_bounce=float(raw.get("heal_bounce", 0.0)),
+        transform_after=float(raw.get("transform_after", 0.0)),
+        transforms_into=str(raw.get("transforms_into", "")),
+        pet=bool(raw.get("pet", False)),
+        pet_rule=str(raw.get("pet_rule", "")),
+        pet_radius=float(raw.get("pet_radius", 0.0)),
+        rage_time=float(raw.get("rage_time", 0.0)),
+        rage_mult=1.0 + float(raw.get("rage_damage", 0.0)) / 100.0,
+        rage_speed=float(raw.get("rage_speed", 0.0)) * SHOWN_SPEED_TO_TILES,
+        burst=int(raw.get("burst", 0)),
+        burst_gap=float(raw.get("burst_gap", 0.0)),
+        fire_radius=float(raw.get("fire_radius", 0.0)),
+        fire_time=float(raw.get("fire_time", 0.0)),
+        fire_dps=float(lv.get("fire_dps", 0.0)),
     )
 
 
@@ -796,6 +896,8 @@ def spell(name: str, level: int = 1) -> SpellStats:
         lifespan=float(raw.get("lifespan", 0.0)),
         cloak_time=float(raw.get("cloak_time", 0.0)),
         grow_time=float(lv.get("duration", 0.0)) if raw["effect"] == "overgrowth" else 0.0,
+        block_time=float(lv.get("duration", 0.0)) if raw["effect"] == "ice_block" else 0.0,
+        reduction=float(lv.get("reduction", 0.0)) / 100.0,
     )
 
 
@@ -821,7 +923,8 @@ def building(name: str, level: int = 1, mode: str | None = None) -> BuildingStat
     weapon = raw.get("weapon")
     if weapon is not None and level >= weapon["from_level"]:
         # The town hall's weapon (DEF-22: the Giga Tesla), with what its level
-        # changes (DEF-23: the Giga Inferno of level 13).
+        # changes (DEF-23: the Giga Inferno of level 13); a builder's hut's
+        # crossbow (DEF-25), which makes it a defense.
         raw = {**raw, **weapon, **lv.get("weapon", {})}
     dps = float(lv.get("dps", 0.0))
     attack_speed = float(raw.get("attack_speed", 0.0))
@@ -898,6 +1001,11 @@ def building(name: str, level: int = 1, mode: str | None = None) -> BuildingStat
         inner_min=float(lv.get("inner_min", 0.0)),
         outer_max=float(lv.get("outer_max", 0.0)),
         outer_min=float(lv.get("outer_min", 0.0)),
+        death_poison=float(raw.get("death_poison", 0.0)),
+        repair=float(lv.get("repair", 0.0)),
+        repair_range=float(raw.get("repair_range", 0.0)),
+        repair_speed=float(raw.get("repair_speed", 0.0)),
+        builder_speed=float(raw.get("builder_speed", 0.0)) * SHOWN_SPEED_TO_TILES,
     )
 
 
