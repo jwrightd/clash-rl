@@ -350,6 +350,11 @@ Source keys used below:
   favourite target. Her hits poison the unit hit: slower, attacking less
   often, a little damage that wears off quickly. Source: wiki `Headhunter`
   (revision 627146).
+- **TGT-12 [likely]** Royal Champion (Town Hall 13): goes for defenses (an
+  awake town hall weapon is one, the clan castle is not), jumping walls, but
+  unlike other defense-targeting troops she attacks defending heroes and clan
+  castle troops that come at her. Source: wiki `Royal_Champion` (revision
+  626494, 2026-11-18).
 
 ## 5. Walls and pathfinding
 
@@ -538,6 +543,20 @@ Facts that apply to every defense first, then one line per defense.
   a short delay: 500 to units within 4 tiles, air included (miners
   underground escape it). Source: wiki `Town_Hall/Giga_Tesla` (revision
   626909).
+- **DEF-23 [likely]** Giga Inferno (Town Hall 13): the Giga Tesla's wake-up
+  rule, range 10 and 4 targets, but inferno beams: 220 damage per second per
+  target, a hit every 0.128 s, no ramp. When the Town Hall falls: 700 to
+  units within 4 tiles, both layers, and every attacking unit there moves and
+  attacks 50 % slower for 8 s; the eternal tome stops the damage, not the
+  slow. Sources: wiki `Town_Hall/Giga_Inferno_(TH13)` (revision 626901,
+  2026-11-28); `reference/stats/buildings.json` town_hall.weapon.giga_inferno_th13.
+- **DEF-24 [likely]** Scattershot (Town Hall 13): range 3 to 10, ground and
+  air, a rock every 3.2 s at the nearest unit. Its target takes the full hit;
+  units of the target's layer in a 90 degree cone behind it take splash that
+  falls from the hit to `inner_splash_damage_min` over the first tile and from
+  `outer_splash_damage_max` to `outer_splash_damage_min` over tiles 1 to 5.
+  Units beside or in front of the target are not hit. Source: wiki
+  `Scattershot` (revision 627042, 2026-12-08).
 - **DEF-21 [likely]** Ice Golem (Town Hall 11): its hits slow the defense or
   unit it attacks to half the fire rate for 2 s; when it dies it freezes the
   defenses and units in a large radius (7.5 tiles attacking, smaller and
@@ -688,6 +707,11 @@ Unlock levels in this table are from memory and belong to the stats tables.
   Clan Castle inside still releases its troops. Chain lightning passes
   through tangled buildings without damaging them; a Wall Wrecker stuck on
   one stays stuck. Source: wiki `Overgrowth_Spell` (revision 626765).
+- **SPELL-15 [likely]** Recall (Town Hall 13, 2 housing): radius 5; takes the
+  troops and heroes in it (not siege machines) off the field, up to its
+  capacity (83 housing at level 1, a hero counting 25 and taken first), to be
+  deployed again with the hit points they had. Source: wiki `Recall_Spell`
+  (revision 626424, 2026-11-17).
 
 ## 10. Clan castle and heroes
 
@@ -734,6 +758,17 @@ Unlock levels in this table are from memory and belong to the stats tables.
   units; Eternal Tome: he and the units in his aura are immune to damage for a
   few seconds. Source: wiki `Grand_Warden` (revision 626948), `Life_Gem`
   (626775), `Eternal_Tome` (621300).
+- **HERO-6 [likely]** Apprentice Warden (Town Hall 13 troop): a life aura of 7
+  tiles giving every other attacking unit (not siege machines) a percentage
+  more hit points, uncapped. Auras do not add up: the strongest apprentice
+  aura counts, and with the Grand Warden's life gem the larger of the two.
+  Source: wiki `Apprentice_Warden` (revision 626782, 2026-11-26).
+- **HERO-7 [likely]** Royal Champion (Town Hall 13, hero hall 7): with the
+  seeking shield her ability throws a shield that hits 4 different targets
+  at any distance for a fixed damage each: defenses first, then defending
+  units and other buildings; she also gets hit points back. Sources: wiki
+  `Royal_Champion` (626494), `Seeking_Shield` (625869, 2026-11-09),
+  `Royal_Gem` (621038).
 
 ## 11. Other things a simulator gets wrong by default
 
@@ -768,6 +803,19 @@ Unlock levels in this table are from memory and belong to the stats tables.
   damage), do half to resource buildings and twice to the Town Hall, jump
   walls and burst on their target. Sources: wiki `Yeti` (revision 627046),
   `reference/stats/troops.json` yetimite.
+- **MISC-7 [likely]** Siege Barracks (Town Hall 13): lands where dropped and
+  stays; lets out P.E.K.K.As and then wizards (1 + 6 at level 1, 1 + 11 at
+  level 4) over a 30 s lifetime, losing hit points all the while (the eternal
+  tome does not stop that); the clan castle troops come out when it is gone,
+  by any means. Source: wiki `Siege_Barracks` (revision 626728, 2026-11-21).
+- **MISC-8 [likely]** Log Launcher (Town Hall 13): rolls towards the Town
+  Hall; every 3 s it hits what is right in front of it point blank (2,900 at
+  level 1) and launches a log that rolls on for up to 20 tiles or 4
+  buildings, damaging each (walls 4 times); loses about 156 hit points a
+  second. Source: wiki `Log_Launcher` (revision 626729, 2026-11-21).
+- **MISC-9 [likely]** Dragon Rider (Town Hall 13): a defense-targeting flyer
+  that explodes when it falls (700 at level 1, 2 tiles). Source: wiki
+  `Dragon_Rider` (revision 627029, 2026-12-07).
 
 ---
 

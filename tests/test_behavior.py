@@ -888,6 +888,135 @@ def siege_spring_damage(level=7):
     return ww.stats.hp - ww.hp if not ww.ejected else -1.0
 
 
+# ------------------------------------------------------------- town hall 13
+
+def th13(buildings, army, levels=None, hall=(36, 36)):
+    """A town hall 13 base, the town hall out of the way; the attacker is town hall 13."""
+    army = dict(army)
+    army["goblin"] = army.get("goblin", 0) + 1
+    return World([Placement("town_hall", hall[0], hall[1], 13), *buildings], army, levels or {}, seed=0,
+                 attacker_th=13)
+
+
+@scenario
+def scattershot_damage(distance, seconds=10.0, level=1):
+    """Damage a pinned golem takes from a scattershot `distance` tiles from its center."""
+    w = th13([Placement("scattershot", 10, 20, level)], {"golem": 1}, {"golem": 10})
+    g = put(w, "golem", 11.5 + distance, 21.5)
+    for _ in range(int(round(seconds / 0.1))):
+        w.step()
+        if g.hp < g.stats.hp:
+            break
+    return g.stats.hp - g.hp
+
+
+@scenario
+def scatter_others(where):
+    """Damage to a second unit when a scattershot's first rock lands on a golem
+    6 tiles away: `where` is behind_air (a balloon right behind it) or beside (a
+    golem 1.5 tiles to its side, still farther from the scattershot)."""
+    w = th13([Placement("scattershot", 10, 20, 1)], {"golem": 2, "balloon": 1}, {"golem": 10, "balloon": 9})
+    tgt = put(w, "golem", 17.5, 21.5)
+    other = put(w, "balloon", 18.0, 21.5) if where == "behind_air" else put(w, "golem", 17.5, 23.0)
+    w._defenses[0].search_at = 0.0
+    for _ in range(100):
+        w.step()
+        if tgt.hp < tgt.stats.hp:
+            break
+    return other.stats.hp - other.hp
+
+
+@scenario
+def giga_inferno_blast(distance, tome=False):
+    """Damage (or, with `tome`, the share of speed lost) of a golem `distance`
+    tiles from a level 13 town hall's center when it falls."""
+    w = th13([Placement("builder_hut", 2, 2)], {"golem": 1}, {"golem": 10}, hall=(20, 20))
+    g = put(w, "golem", 22.0, 22.0 + distance)
+    if tome:
+        g.immune = 10_000
+    w._damage_building(w._hall, 1e9)
+    w.run(1.5)
+    return g.chill if tome else g.stats.hp - g.hp
+
+
+@scenario
+def log_buildings_hit(row=6):
+    """Buildings one log launcher log damages, with `row` gold mines in a line in front of it."""
+    w = th13([Placement("gold_mine", 19, 30 - 4 * k, 15) for k in range(row)], {"log_launcher": 1},
+             {"log_launcher": 1}, hall=(19, 2))
+    put(w, "log_launcher", 20.5, 34.0)
+    w.step()
+    return float(sum(1 for b in w.buildings if b.stats.name == "gold_mine" and b.hp < b.stats.hp))
+
+
+@scenario
+def log_launcher_lifetime():
+    """Seconds a level 1 log launcher lasts with nothing shooting it."""
+    w = th13([], {"log_launcher": 1}, {"log_launcher": 1})
+    ll = put(w, "log_launcher", 5.0, 5.0)
+    while ll.hp > 0:
+        w.step()
+    return w.time
+
+
+@scenario
+def siege_barracks_units(level=1):
+    """Units a siege barracks lets out in its lifetime, undisturbed."""
+    w = th13([], {"siege_barracks": 1}, {"siege_barracks": level})
+    sb = put(w, "siege_barracks", 5.0, 5.0)
+    while sb.hp > 0:
+        w.step()
+    return float(len(w.troops) - 1)
+
+
+@scenario
+def recall_count(level=1, wizards=30, king=False):
+    """Units a recall spell takes back from a crowd of wizards (and a king) in its radius."""
+    army = {"wizard": wizards, "recall_spell": 1}
+    if king:
+        army["barbarian_king"] = 1
+    w = th13([], army, {"recall_spell": level, "barbarian_king": 1})
+    if king:
+        put(w, "barbarian_king", 10.0, 10.0)
+    for k in range(wizards):
+        put(w, "wizard", 9.0 + (k % 5) * 0.5, 9.0 + (k // 5) * 0.5)
+    w.deploy("recall_spell", 10.0, 10.0)
+    took = w.recalls[0][1]
+    return float(len(took))
+
+
+@scenario
+def seeking_shield_total(defenses=6):
+    """Damage a level 1 seeking shield does in all, thrown among `defenses` cannons."""
+    w = th13([Placement("cannon", 4 + 5 * k, 10, 19) for k in range(defenses)], {"royal_champion": 1},
+             {"royal_champion": 1})
+    put(w, "royal_champion", 2.0, 11.5)
+    w.use_ability("royal_champion")
+    return sum(b.stats.hp - b.hp for b in w.buildings if b.stats.name == "cannon")
+
+
+@scenario
+def apprentice_extra_hp(wardens=2):
+    """Extra hit points a level 10 golem gets standing between `wardens` apprentice wardens."""
+    w = th13([], {"golem": 1, "apprentice_warden": wardens}, {"golem": 10, "apprentice_warden": 1})
+    g = put(w, "golem", 10.0, 10.0)
+    for k in range(wardens):
+        put(w, "apprentice_warden", 9.0 + 2 * k, 10.0)
+    w.step()
+    return g.ward
+
+
+@scenario
+def dragon_rider_crash(distance):
+    """Damage to a cannon when a level 1 dragon rider falls `distance` tiles from its center."""
+    w = th13([Placement("cannon", 20, 20, 19)], {"dragon_rider": 1}, {"dragon_rider": 1})
+    cannon = first(w, "cannon")
+    dr = put(w, "dragon_rider", 21.5 + distance, 21.5)
+    hp = cannon.hp
+    w._kill_troop(dr)
+    return hp - cannon.hp
+
+
 def _params():
     out = []
     for fact in FACTS:
@@ -909,7 +1038,7 @@ def test_the_facts_file_is_well_formed():
     assert len(ids) == len(set(ids)) and len(ids) >= 40
     for f in FACTS:
         assert set(f) <= {"id", "th", "claim", "source", "scenario", "args", "expect", "tolerance", "status", "note"}
-        assert f["scenario"] in SCENARIOS and f["claim"] and f["source"] and 1 <= f["th"] <= 12
+        assert f["scenario"] in SCENARIOS and f["claim"] and f["source"] and 1 <= f["th"] <= 13
         assert f.get("status", "check") in ("check", "info")
         assert f.get("status", "check") == "check" or f.get("note"), "an informational fact says why"
     assert {f["th"] for f in FACTS} >= set(range(1, 8))
