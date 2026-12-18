@@ -188,7 +188,10 @@ def grid_checkpoint_errors(path: str | Path, image_dirs=()) -> list[dict]:
 
 
 def layout_to_json(layout: list[Placement]) -> list[dict]:
-    return [{"name": p.name, "x": int(p.x), "y": int(p.y), "level": int(p.level)} for p in layout]
+    """Layout entries as the simulator's layout files have them (a "mode" key
+    only where one was read: X-Bow, inferno tower)."""
+    from .labels import placement_to_dict
+    return [placement_to_dict(p) for p in layout]
 
 
 def save_layout(layout: list[Placement], path: str | Path) -> None:

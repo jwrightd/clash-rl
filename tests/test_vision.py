@@ -472,3 +472,47 @@ def test_hero_hall_sprite_is_matched_at_3x3_and_handed_to_the_simulator_at_4x4()
                            Placement("cannon", 17, 19, 7), Placement("cannon", 19, 23, 7)]
     out, notes = to_simulator_footprints(hemmed)               # no free 4x4: said so
     assert len(notes) == 1 and "no 4x4" in notes[0]
+
+
+def test_x_bow_and_inferno_modes_round_trip_and_are_read_from_their_own_templates(tmp_path):
+    from PIL import Image, ImageDraw
+    from clashrl.vision.exemplar import mode_variant
+    from clashrl.vision.pipeline import layout_to_json
+    # labels and parser output carry a mode only where there is one; old labels stay valid
+    layout = [Placement("town_hall", 20, 20, 9), Placement("x_bow", 10, 10, 2, mode="ground_and_air"),
+              Placement("inferno_tower", 14, 10, 1, mode="multi"), Placement("cannon", 30, 10, 5)]
+    (tmp_path / "shot.json").write_text(json.dumps(synth.label_dict("shot.png", CORNERS, layout)))
+    Image.new("RGB", (1280, 760)).save(tmp_path / "shot.png")
+    label = load_label(tmp_path / "shot.json")
+    assert label.layout == layout and label.layout[1].mode == "ground_and_air"
+    label.save(tmp_path / "again.json")
+    on_disk = json.loads((tmp_path / "again.json").read_text())["layout"]
+    assert on_disk[1]["mode"] == "ground_and_air" and "mode" not in on_disk[3]
+    assert layout_to_json(layout)[2] == {"name": "inferno_tower", "x": 14, "y": 10, "level": 1, "mode": "multi"}
+    assert mode_variant("x_bow", "ground") == 1 and mode_variant("x_bow", None) == 0 and mode_variant("cannon", "x") == 0
+
+    # two pictures, one X-Bow of each mode (drawn as different stripes); a third is read as the right mode
+    catalog = building_catalog()
+    geo = MapGeometry(CORNERS)
+
+    def picture(mode):
+        img = Image.new("RGB", (1280, 760), (90, 140, 60))
+        draw = ImageDraw.Draw(img)
+        poly = geo.tile_to_pixel(np.array([[10, 10], [13, 10], [13, 13], [10, 13]], dtype=float))
+        x0, y0 = poly.min(axis=0)
+        x1, y1 = poly.max(axis=0)
+        for k in range(0, 60, 6):
+            if mode == "ground":
+                draw.line([(x0 + k * (x1 - x0) / 60, y0), (x0 + k * (x1 - x0) / 60, y1)], fill=(200, 60, 200), width=2)
+            else:
+                draw.line([(x0, y0 + k * (y1 - y0) / 60), (x1, y0 + k * (y1 - y0) / 60)], fill=(200, 60, 200), width=2)
+        return img
+
+    lib = ExemplarLibrary(frame=IsoFrame(tile_w=16, tile_h=12))
+    for mode in ("ground", "ground_and_air"):
+        lib.add(picture(mode), CORNERS, [Placement("x_bow", 10, 10, 2, mode=mode)], catalog, source=f"{mode}.png")
+    assert {k.variant for ks in lib.keys.values() for k in ks if k.name == "x_bow"} == {1, 2}
+    for mode in ("ground", "ground_and_air"):
+        maps = lib.match_groups(picture(mode), CORNERS, align=False)
+        read = lib.read_modes(maps, [Placement("x_bow", 10, 10, 2), Placement("cannon", 30, 10, 5)])
+        assert list(read) == [0] and read[0][0] == mode

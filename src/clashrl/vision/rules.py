@@ -182,6 +182,7 @@ class Decoded:
     shift: tuple[int, int] = (0, 0)                         # offset of the picture found by matching, frame pixels
     maps: MatchMaps | None = field(default=None, repr=False)
     shortfalls: dict[str, tuple[int, int]] = field(default_factory=dict)   # name -> (found, expected)
+    mode_flags: dict[tuple[str, int, int], str] = field(default_factory=dict)  # (name, x, y) -> why its mode is not a reading
 
     def count(self, name: str) -> int:
         return sum(p.name == name for p in self.layout)
@@ -402,11 +403,27 @@ def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = 
     dec = decode_with_rules(maps.candidates(floor, rules.allows), rules, thr)
     dec.maps, dec.shift = maps, maps.shift
     judge_levels(dec, maps, library.sizes)
+    read_modes(dec, library, maps)
     if report:
         dec.notes.insert(0, "town hall level: " + ", ".join(
             f"TH{k} {v['total']:.2f} (sprite {v['sprite']:.2f}, lost {v['lost']:.1f}, missing {v['missing']:.1f})"
             for k, v in sorted(report.items())))
     return dec
+
+
+def read_modes(dec: Decoded, library: ExemplarLibrary, maps: MatchMaps) -> None:
+    """Set the mode of every X-Bow and inferno tower whose sprite shows it
+    (`ExemplarLibrary.read_modes`); the others keep None (the simulator's
+    default) and are listed in `Decoded.mode_flags`."""
+    for i, (mode, why) in library.read_modes(maps, dec.layout).items():
+        p = dec.layout[i]
+        if mode is None:
+            dec.mode_flags[(p.name, p.x, p.y)] = why
+        else:
+            dec.layout[i] = Placement(p.name, p.x, p.y, p.level, mode=mode)
+    if dec.mode_flags:
+        dec.notes.append("modes not read from the sprite (the simulator's default assumed): "
+                         + "; ".join(f"{n} at ({x}, {y}): {why}" for (n, x, y), why in sorted(dec.mode_flags.items())))
 
 
 def level_scores(maps: MatchMaps, name: str, x: int, y: int, size: int, allows=None) -> dict[int, float]:
