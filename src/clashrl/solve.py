@@ -1669,8 +1669,11 @@ def _decode(groups: list[Group], tiles: _Tiles) -> tuple[Event, ...]:
 def _with_abilities(groups: list[Group], tiles: _Tiles,
                     rng: np.random.Generator | None = None) -> list[Group]:
     """The plan with an ability group for every hero it drops and has none
-    for yet: a quarter of a minute after he goes in, or sooner when he is
-    down to half his hit points (other values with `rng`)."""
+    for yet: a quarter of a minute after the hero goes in, or sooner when the
+    hero is down to half of full hit points (other values with `rng`). Also
+    a drop for the clan castle troops when they need one (`_with_castle`),
+    and the opening of the siege machine that carries them (late: it mostly
+    reaches the town hall first)."""
     have = {g.troop for g in groups if g.ability is not None}
     out = _with_castle(list(groups), tiles)
     if tiles.carrier is not None and CASTLE not in have:
