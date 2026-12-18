@@ -190,6 +190,11 @@ _REAL_SIZES: dict[str, int] = {
     "eagle_artillery": 4, "crafting_station": 3, "tornado_trap": 1, "workshop": 4,
 }
 
+# Depth exponents a generated base draws its trap style from (`place_traps`):
+# 1 spreads the traps over the base, 8 keeps them tight in the core. The same
+# values as the solver's trap styles (solve.TRAP_DEPTHS).
+TRAP_TIGHTNESS = (1, 2, 4, 8)
+
 _TRAPS = frozenset({"bomb", "spring_trap", "air_bomb", "giant_bomb",
                     "seeking_air_mine", "skeleton_trap", "tornado_trap"})
 
@@ -941,18 +946,29 @@ class _Canvas:
 
     def place_traps(self, anchor: tuple[float, float]) -> None:
         """Traps go where troops are forced to walk: in front of doors, in
-        the lanes between buildings, close to the middle of the base."""
+        the lanes between buildings, and deeper in the base than not.
+
+        How deep depends on the base: real bases keep all their traps tight
+        in the core or spread them out (the solver's trap prior found this on
+        23 labelled bases). Each base draws an exponent from
+        `TRAP_TIGHTNESS` first; a tile's weight is its depth (1.05 at
+        `anchor`, 0.05 at the farthest building and beyond) to that power,
+        three times more in front of a door, and every trap is drawn on its
+        own from those weights."""
         traps = self.take("trap")
         if not traps:
             return
+        self.trap_tightness = k = TRAP_TIGHTNESS[int(self.rng.integers(len(TRAP_TIGHTNESS)))]
         n = MAP_SIZE
         xs, ys = np.meshgrid(np.arange(n), np.arange(n), indexing="ij")
-        door_bonus = np.zeros((n, n))
+        door = np.zeros((n, n), dtype=bool)
         for (dx, dy), (ox, oy) in self.doors:
-            for k in range(0, 3):
-                tx, ty = dx + ox * k, dy + oy * k
+            for j in range(0, 3):
+                tx, ty = dx + ox * j, dy + oy * j
                 if 0 <= tx < n and 0 <= ty < n:
-                    door_bonus[tx, ty] = 6.0
+                    door[tx, ty] = True
+        reach = max((math.hypot(cx - anchor[0], cy - anchor[1]) for cs in self.centers.values() for cx, cy in cs),
+                    default=n / 2) + 1.0
         for name in traps:
             s = self.size[name]
             g = self.grid
@@ -962,10 +978,10 @@ class _Canvas:
             ok &= (xs >= EDGE) & (ys >= EDGE) & (xs + s <= n - EDGE) & (ys + s <= n - EDGE)
             if not ok.any():
                 continue
-            sc = np.hypot(xs + s / 2 - anchor[0], ys + s / 2 - anchor[1]) - door_bonus
-            sc = np.where(ok, sc + self.rng.uniform(0, 3.0, size=sc.shape), np.inf)
-            x, y = (int(v) for v in np.unravel_index(np.argmin(sc), sc.shape))
-            self.put(name, x, y)
+            depth = 0.05 + np.clip(1.0 - np.hypot(xs + s / 2 - anchor[0], ys + s / 2 - anchor[1]) / reach, 0.0, 1.0)
+            w = np.where(ok, depth ** k * (1.0 + 2.0 * door), 0.0).ravel()
+            i = int(self.rng.choice(w.size, p=w / w.sum()))
+            self.put(name, *divmod(i, n))
 
 
 # ------------------------------------------------------------------ styles
@@ -1266,19 +1282,23 @@ def _mirror(layout: list[Placement], rng: np.random.Generator) -> list[Placement
     return out
 
 
-def _build(th: int, style: str, rng: np.random.Generator) -> list[Placement]:
+def _build(th: int, style: str, rng: np.random.Generator, info: dict | None = None) -> list[Placement]:
     c = _Canvas(th, rng)
     _GENERATORS[style](c)
+    if info is not None:
+        info["trap_tightness"] = getattr(c, "trap_tightness", None)
     return _mirror(c.out, rng)
 
 
-def make_base(th: int, style: str, rng: np.random.Generator | None = None) -> list[Placement]:
+def make_base(th: int, style: str, rng: np.random.Generator | None = None,
+              info: dict | None = None) -> list[Placement]:
     """A base for town hall `th` designed in one of STYLES.
 
     Uses the buildings the simulator knows, in the real counts for that town
     hall level and at the highest level it allows (limited to the levels the
     simulator has data for), and every wall piece. Deterministic for a given
-    `rng` state.
+    `rng` state. `info`, if given, gets "trap_tightness": the exponent the
+    base drew from TRAP_TIGHTNESS (None without traps).
     """
     th = _check_th(th)
     if th not in supported_ths():
@@ -1290,7 +1310,7 @@ def make_base(th: int, style: str, rng: np.random.Generator | None = None) -> li
     last: list[str] = []
     for _ in range(20):
         try:
-            layout = _build(th, style, rng)
+            layout = _build(th, style, rng, info)
             if th >= BANNERS_FROM_TH:
                 layout = _add_banners(layout, th)
         except RuntimeError as e:
@@ -1354,10 +1374,10 @@ def fixture_plan(ths: Iterable[int] = FIXTURE_THS) -> list[tuple[int, str]]:
             if building_caps(th)["wall"] > 0 or style not in _NEEDS_WALLS]
 
 
-def fixture_base(th: int, style: str) -> list[Placement]:
-    """The base stored in bases/th{th}_{style}.json."""
+def fixture_base(th: int, style: str, info: dict | None = None) -> list[Placement]:
+    """The base stored in bases/th{th}_{style}.json (`info` as in make_base)."""
     seed = [th, list(STYLES).index(style)]
-    return make_base(th, style, np.random.default_rng(seed))
+    return make_base(th, style, np.random.default_rng(seed), info)
 
 
 def to_json(layout: Iterable[Placement]) -> str:
@@ -1385,12 +1405,15 @@ def export(out_dir: str | Path = BASES_DIR, ths: Iterable[int] = FIXTURE_THS) ->
     out_dir.mkdir(parents=True, exist_ok=True)
     paths, lines = [], []
     for th, style in fixture_plan(ths):
-        layout = fixture_base(th, style)
+        info: dict = {}
+        layout = fixture_base(th, style, info)
         path = out_dir / f"th{th}_{style}.json"
         path.write_text(to_json(layout))
         paths.append(path)
         walls = sum(1 for p in layout if p.name == "wall")
-        lines.append(f"| `{path.name}` | {th} | {style} | {len(layout) - walls} | {walls} | {STYLES[style]} |")
+        tight = info.get("trap_tightness")
+        lines.append(f"| `{path.name}` | {th} | {style} | {len(layout) - walls} | {walls} | "
+                     f"{'-' if tight is None else tight} | {STYLES[style]} |")
     readme = [
         "# Bases",
         "",
@@ -1429,8 +1452,12 @@ def export(out_dir: str | Path = BASES_DIR, ths: Iterable[int] = FIXTURE_THS) ->
         "Giga Tesla inside the town hall: it wakes when the town hall is hit or half",
         "the base is down, then shoots like a multi-mode inferno tower.",
         "",
-        "| File | TH | Style | Buildings | Walls | Design idea |",
-        "|---|---|---|---|---|---|",
+        "Traps sit next to buildings, in front of doors and deeper in the base than",
+        "not; how deep is the base's trap style, an exponent drawn from 1, 2, 4 or 8",
+        "(column Traps: 1 spreads them over the base, 8 keeps them tight in the core).",
+        "",
+        "| File | TH | Style | Buildings | Walls | Traps | Design idea |",
+        "|---|---|---|---|---|---|---|",
         *lines,
         "",
         "Town hall 1 has no walls, so the two styles that are only about walls",

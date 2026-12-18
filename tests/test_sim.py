@@ -2782,6 +2782,8 @@ def test_blueprints_follow_the_layout_not_the_list():
 # anything to walk through (the other eleven did not change).
 # The eight at town halls 4 and 5 when the hero hall became 3x3 (2026-12-18):
 # the fixtures were drawn again and the hall's footprint changed.
+# The ten at town halls 3 to 5 when the fixtures got a trap style each
+# (2026-12-18): their traps moved.
 
 BASES = Path(__file__).resolve().parent.parent / "bases"
 
@@ -2789,16 +2791,16 @@ RECORDED_ATTACKS = {
     # base / drop pattern / seed (even seed: full army, odd seed: challenge army)
     "th1_spread/line/0": (10, 3, 47.2, 5, 20, 0.0, 675.0, 1008.5543583285998),
     "th2_funnel/point/1": (11, 2, 102.6, 13, 13, 5796.0, 0.0, 763.3432388139432),
-    "th3_compartment/line/0": (23, 3, 69.0, 23, 49, 17136.0, 1399.1, 3306.274110552027),
-    "th3_turtle/random/3": (7, 0, 71.2, 19, 19, 26928.0, 0.0, 1271.7844187615428),
-    "th4_corner/point/2": (29, 3, 117.9, 20, 45, 50968.0, 3030.2000000000003, 4233.306186503092),
-    "th4_funnel/line/2": (29, 3, 84.6, 18, 45, 56288.0, 2451.5, 3185.294830209464),
-    "th5_compartment/line/0": (37, 3, 81.0, 35, 65, 95200.0, 3205.6000000000004, 3792.437754664002),
-    "th5_turtle/random/2": (37, 3, 60.7, 40, 65, 95358.0, 3043.6, 4307.147019705701),
-    "th5_spread/point/0": (37, 3, 105.6, 58, 65, 107583.0, 913.5, 4836.528951465619),
-    "th5_farming/line/2": (37, 3, 106.1, 47, 65, 99996.0, 3023.200000000001, 3981.8023574256654),
-    "th5_funnel/random/1": (16, 0, 169.7, 31, 31, 135727.0, 0.0, 2098.939201402481),
-    "th5_corner/line/3": (21, 1, 180.0, 30, 31, 125959.0, 65.0, 2181.857684560584),
+    "th3_compartment/line/0": (23, 3, 61.7, 11, 49, 16000.0, 1751.6, 3971.436570782823),
+    "th3_turtle/random/3": (9, 0, 169.8, 19, 19, 25242.0, 0.0, 1130.5070331376314),
+    "th4_corner/point/2": (29, 3, 126.0, 24, 45, 50640.0, 3181.5, 2117.274988233188),
+    "th4_funnel/line/2": (29, 3, 80.9, 14, 53, 56144.0, 2628.8, 3788.1145722775696),
+    "th5_compartment/line/0": (37, 3, 74.8, 45, 65, 94280.0, 1870.8, 4159.7263601281165),
+    "th5_turtle/random/2": (24, 1, 64.7, 73, 73, 114901.7, 0.0, 4833.691793846852),
+    "th5_spread/point/0": (37, 3, 149.4, 46, 65, 105132.0, 2862.800000000001, 4177.759323676818),
+    "th5_farming/line/2": (37, 3, 77.2, 31, 65, 99817.0, 2281.9000000000005, 4033.9842573267383),
+    "th5_funnel/random/1": (12, 0, 105.1, 31, 31, 137220.0, 0.0, 1991.1388173529942),
+    "th5_corner/line/3": (8, 0, 52.5, 31, 31, 133816.0, 0.0, 3214.453972559459),
 }
 
 

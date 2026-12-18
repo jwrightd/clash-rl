@@ -481,3 +481,33 @@ def test_cli_export_writes_the_fixture_set(tmp_path, capsys):
     again = tmp_path / "again"
     L.export(again, [2, 3])
     assert all((again / f).read_text() == (tmp_path / f).read_text() for f in files)
+
+
+def test_each_base_draws_a_trap_style():
+    """Traps are kept tight in the core or spread out, per base (exponent
+    from TRAP_TIGHTNESS, drawn from the base's own seed)."""
+    seen = set()
+    for th, style in L.fixture_plan(range(3, 13)):
+        info: dict = {}
+        L.fixture_base(th, style, info)
+        assert info["trap_tightness"] in L.TRAP_TIGHTNESS
+        seen.add(info["trap_tightness"])
+    assert seen == set(L.TRAP_TIGHTNESS)
+    info = {}
+    L.fixture_base(2, "turtle", info)
+    assert info["trap_tightness"] is None                      # no traps at town hall 2
+
+    def depth(layout):
+        pts = np.array([(p.x, p.y) for p in layout if p.name not in ("wall",) and not L._is_trap(p.name)], float)
+        mid, reach = pts.mean(0), np.hypot(*(pts - pts.mean(0)).T).max()
+        traps = np.array([(p.x, p.y) for p in layout if L._is_trap(p.name)], float)
+        return np.hypot(*(traps - mid).T).mean() / reach
+    keep = L.TRAP_TIGHTNESS
+    try:
+        got = {}
+        for k in (1, 8):
+            L.TRAP_TIGHTNESS = (k,)
+            got[k] = np.mean([depth(L.fixture_base(5, s)) for s in ("turtle", "funnel", "compartment")])
+    finally:
+        L.TRAP_TIGHTNESS = keep
+    assert got[8] < got[1] - 0.1
