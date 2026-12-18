@@ -1147,3 +1147,15 @@ def test_wilson_interval():
     assert 0.75 < lo < 0.95 < hi
     a, b = S.wilson(38, 40)
     assert b - a < hi - lo        # more runs, a tighter interval
+
+
+def test_freeze_goes_on_the_giga_tesla_at_town_hall_12():
+    layout = fixture("th12_spread")
+    army = dict(S.army_candidates(12))["edrag"]
+    levels = S.default_levels(12, army)
+    w = S.new_world(layout, army, levels, 0)
+    spots = S._spell_spots(w, army, levels, S._roles(army, levels))
+    hall = next(b for b in w.buildings if b.stats.category == "town_hall")
+    center = (hall.x + hall.stats.size / 2, hall.y + hall.stats.size / 2)
+    assert center in [c[:2] for c in spots["freeze_spell"]]
+    assert center not in [c[:2] for c in spots["lightning_spell"]]   # it shrugs lightning off

@@ -223,8 +223,9 @@ def main(argv: list[str] | None = None) -> int:
                    help="time limit for finding a 3-star plan")
     p.add_argument("--refine-seconds", type=float, default=90.0,
                    help="then spend up to this long making the plan more reliable")
-    p.add_argument("--check-seeds", type=int, default=20,
-                   help="replay the plan under this many other sim seeds and report the rate")
+    p.add_argument("--check-seeds", type=int, default=40,
+                   help="replay the plan under this many other sim seeds and report the rate "
+                        "(and a 90%% interval for it)")
     p.add_argument("--workers", type=int, default=5, help="parallel simulator processes")
     p.add_argument("--seed", type=int, default=0, help="random seed of the solver")
     p.add_argument("--sim-seed", type=int, default=0, help="sim seed the plan is found under")

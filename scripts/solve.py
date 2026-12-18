@@ -416,10 +416,11 @@ def main(argv: list[str] | None = None) -> None:
                    help="after a 3-star is found, spend up to this long making the plan "
                         "more reliable and faster (0 = keep the first 3-star); it stops "
                         "early when the plan holds up in every scenario it is tried in")
-    p.add_argument("--check-seeds", type=int, default=20,
+    p.add_argument("--check-seeds", type=int, default=40,
                    help="replay the plan under this many other sim seeds and report the rate: "
                         "as the layout is, and with traps, hidden teslas, castle defenders "
-                        "and tap error varied")
+                        "and tap error varied (with 20 a rate is only good to about +-10 "
+                        "points; the report gives a 90%% interval)")
     p.add_argument("--hidden-traps", action="store_true",
                    help="an attacker cannot see traps: search on random trap placements "
                         "instead of the traps in the layout")

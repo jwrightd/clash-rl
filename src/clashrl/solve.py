@@ -1800,7 +1800,10 @@ def _spell_spots(world: World, army: dict[str, int], troop_level: Levels,
                 continue
         for b in world.buildings:
             st = b.stats
-            if not st.is_defense or b.hidden or (sp.damage > 0 and st.lightning_immune):
+            # The town hall's weapon (the Giga Tesla) is no defense until it
+            # wakes, but it is the one to freeze when the army gets there.
+            giga = st.category == "town_hall" and st.dps > 0 and sp.freeze > 0
+            if not (st.is_defense or giga) or b.hidden or (sp.damage > 0 and st.lightning_immune):
                 continue
             value = _threat(st) * (2.0 if st.splash_radius > 0 else 1.0)
             if st.hits_air:
@@ -3065,7 +3068,7 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
           troop_level: Levels | None = None, method: str = "auto", budget_s: float = 120.0, *,
           sim_seed: int = 0, workers: int = 5, seed: int = 0, init: str | None = None,
           device: str = "auto", refine_s: float = 30.0, refine_seeds: int = 6,
-          check_seeds: int = 20, hidden_traps: bool = False, hidden_teslas: bool = False,
+          check_seeds: int = 40, hidden_traps: bool = False, hidden_teslas: bool = False,
           unknown_castle: bool = False, tap_error: bool = False, choose_army: bool = False,
           army_s: float = 60.0, max_evals: int | None = None,
           castle_troops: list | str | None = "auto", pick_plans: int = 8, pick_seeds: int = 24,
