@@ -586,10 +586,27 @@ Simplified or assumed:
   caps are in `layouts.py`, and generated bases have none, so their heroes
   stand at the hero hall as before. Added 2026-12-17 because real TH7+
   screenshots show it.
-- **Hero Hall size** stays 4x4: wiki `Hero_Hall` (revision 626892) says
-  BuildingSize 4x4, `reference/stats/buildings.json` says size 4, and the
-  game-file extract (coc.py static data) gives width 4. A 3x3 read from a
-  screenshot is a measuring error, not a different building.
+- **Hero Hall size** is 3x3 since 2026-12-18 (it was 4x4 before). Wiki
+  `Hero_Hall` (revision 626892) says BuildingSize 4x4 and the game-file
+  extract (coc.py static data, 2025-12-01) gives width 4, but real screenshots
+  of the live game rule 4x4 out. In three labelled Town Hall 7 screenshots the
+  hall stands in a gap exactly three tiles wide, and the neighbours that bound
+  it were checked by drawing every labelled footprint over the screenshot
+  (each sprite sits on its own outline, walls included):
+  `th7_farm_284` (hall at 16,37): elixir collector at 13,37 (x 13-15) and
+  spell factory at 19,37 (x 19-21), two 3x3 buildings, leave x 16-18 only;
+  `th7_defence_250` (12,28): builder's hut at 10,29 (x 10-11) and a wall
+  column at x 15, walls along y 27;
+  `th7_defence_247` (4,19): laboratory at 4,16 (y 16-18), army camp at 6,22
+  (y 22-25) and a wall column at x 7. In none of them does any 4x4 placement
+  that covers the sprite overlap nothing. The other three TH7 labels
+  (`th7_defence_248`, `th7_war_171`, `th7_war_173`) have room either way.
+  The extract is older than the 2026-05-26 rework that moved the hall to town
+  hall 4 and cut its hit points, and the wiki infobox may not have followed
+  it; the screenshots are the live game. `reference/stats/buildings.json`
+  records size 3 with these labels as its field source. ASSUMPTION: every
+  hall level has the same 3x3 footprint (only level 1, at town hall 7, was
+  seen; buildings keep their footprint across levels).
 - Baby dragon tantrum: other attacking flyers only count, the defender's do not.
 
 ## The air attack, checked (2026-12-17)

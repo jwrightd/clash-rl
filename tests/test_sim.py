@@ -2635,7 +2635,7 @@ def test_king_defends_from_town_hall_7():
     w = guard_world({"barbarian": 3, "balloon": 1})
     king = w.defenders[0]
     assert (king.stats.name, king.stats.level, king.hp, king.stats.dps) == ("barbarian_king", 10, 1805.0, 122.0)   # no equipment on defense
-    assert (king.x, king.y) == (22.0, 22.0) and king.defender        # at the middle of his hall
+    assert (king.x, king.y) == (21.5, 21.5) and king.defender        # at the middle of his (3x3) hall
     low = guard_world({}, troops=[["barbarian_king", 3]]).defenders[0]
     assert (low.stats.level, low.hp) == (3, 1518.0)
     with pytest.raises(ValueError, match="not a hero"):
@@ -2645,19 +2645,19 @@ def test_king_defends_from_town_hall_7():
 def test_defending_king_fights_what_comes_within_nine_tiles():
     w = guard_world({"barbarian": 3, "balloon": 1})
     king = w.defenders[0]
-    balloon = pin(spawn(w, "balloon", 22.0, 24.0))
-    far = pin(spawn(w, "barbarian", 22.0, 31.5))          # 9.5 from the middle of the hall
+    balloon = pin(spawn(w, "balloon", 21.5, 23.5))
+    far = pin(spawn(w, "barbarian", 21.5, 31.0))          # 9.5 from the middle of the hall
     w.run(1.0)
-    assert king.foe is None and (king.x, king.y) == (22.0, 22.0)     # not air troops, not beyond 9 tiles
-    near = pin(spawn(w, "barbarian", 22.0, 29.0))         # 7 tiles
+    assert king.foe is None and (king.x, king.y) == (21.5, 21.5)     # not air troops, not beyond 9 tiles
+    near = pin(spawn(w, "barbarian", 21.5, 28.5))         # 7 tiles
     w.run(3.0)
-    assert king.foe is near and king.y == pytest.approx(28.0)        # 2 tiles per second
+    assert king.foe is near and king.y == pytest.approx(27.5)        # 2 tiles per second
     w.run(1.2)
-    assert king.y == pytest.approx(28.2) and near.hp == 45.0         # inside his range of 1; 1.2 s to the first hit
+    assert king.y == pytest.approx(27.7) and near.hp == 45.0         # inside his range of 1; 1.2 s to the first hit
     w.run(0.4)
     assert not near.alive                                 # 122 x 1.2 = 146.4 a hit
     w.run(3.6)
-    assert (king.x, king.y) == (22.0, 22.0) and far.alive and balloon.hp == balloon.stats.hp      # back at his hall
+    assert (king.x, king.y) == (21.5, 21.5) and far.alive and balloon.hp == balloon.stats.hp      # back at his hall
 
 
 def test_spells_on_a_defending_king():
@@ -2780,6 +2780,8 @@ def test_blueprints_follow_the_layout_not_the_list():
 # Barbarian King joined those armies (the other six did not change).
 # th3_compartment/line/0 when a destroyed wall piece stopped costing wall breakers
 # anything to walk through (the other eleven did not change).
+# The eight at town halls 4 and 5 when the hero hall became 3x3 (2026-12-18):
+# the fixtures were drawn again and the hall's footprint changed.
 
 BASES = Path(__file__).resolve().parent.parent / "bases"
 
@@ -2789,14 +2791,14 @@ RECORDED_ATTACKS = {
     "th2_funnel/point/1": (11, 2, 102.6, 13, 13, 5796.0, 0.0, 763.3432388139432),
     "th3_compartment/line/0": (23, 3, 69.0, 23, 49, 17136.0, 1399.1, 3306.274110552027),
     "th3_turtle/random/3": (7, 0, 71.2, 19, 19, 26928.0, 0.0, 1271.7844187615428),
-    "th4_corner/point/2": (29, 3, 116.9, 20, 45, 50968.0, 3030.2000000000003, 4232.836488882494),
-    "th4_funnel/line/2": (29, 3, 82.5, 16, 45, 56288.0, 2522.0, 2919.86738884492),
-    "th5_compartment/line/0": (37, 3, 78.6, 28, 65, 96550.0, 3638.6000000000004, 3631.542261935073),
-    "th5_turtle/random/2": (37, 3, 65.8, 42, 65, 93706.4, 2121.5, 4457.152579975914),
-    "th5_spread/point/0": (37, 3, 155.2, 63, 65, 108213.0, 979.5, 4684.254789881232),
-    "th5_farming/line/2": (37, 3, 89.4, 49, 65, 98754.0, 2711.4000000000005, 3888.5012503937605),
-    "th5_funnel/random/1": (20, 1, 180.0, 30, 31, 133483.0, 29.0, 1946.9454007501843),
-    "th5_corner/line/3": (22, 1, 180.0, 29, 31, 125435.0, 34.0, 2081.1868406531185),
+    "th4_corner/point/2": (29, 3, 117.9, 20, 45, 50968.0, 3030.2000000000003, 4233.306186503092),
+    "th4_funnel/line/2": (29, 3, 84.6, 18, 45, 56288.0, 2451.5, 3185.294830209464),
+    "th5_compartment/line/0": (37, 3, 81.0, 35, 65, 95200.0, 3205.6000000000004, 3792.437754664002),
+    "th5_turtle/random/2": (37, 3, 60.7, 40, 65, 95358.0, 3043.6, 4307.147019705701),
+    "th5_spread/point/0": (37, 3, 105.6, 58, 65, 107583.0, 913.5, 4836.528951465619),
+    "th5_farming/line/2": (37, 3, 106.1, 47, 65, 99996.0, 3023.200000000001, 3981.8023574256654),
+    "th5_funnel/random/1": (16, 0, 169.7, 31, 31, 135727.0, 0.0, 2098.939201402481),
+    "th5_corner/line/3": (21, 1, 180.0, 30, 31, 125959.0, 65.0, 2181.857684560584),
 }
 
 
@@ -3375,7 +3377,7 @@ def test_hero_banners_post_the_defending_heroes():
     w = World(base + [Placement("hero_banner", 10, 30)], {})
     # The first guard stands at the banner, the second (no banner left) at the hall.
     assert [(d.stats.name, d.x, d.y) for d in w.defenders] == \
-        [("barbarian_king", 11.0, 31.0), ("archer_queen", 22.0, 22.0)]
+        [("barbarian_king", 11.0, 31.0), ("archer_queen", 21.5, 21.5)]
     assert all(b.stats.name != "hero_banner" for b in w.buildings)
     assert w.total_scored == World(base, {}).total_scored
     assert w.no_deploy[9:13, 29:33].all() and not w.no_deploy[8, 29] and not w.no_deploy[13, 29]
