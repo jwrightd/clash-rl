@@ -4,6 +4,11 @@
      "corners": {"top": [x, y], "right": [x, y], "bottom": [x, y], "left": [x, y]},
      "layout": [{"name": "town_hall", "x": 20, "y": 20, "level": 3}, ...]}
 
+A layout entry may carry a "mode" key where the sprite shows one: the X-Bow
+("ground" or "ground_and_air") and the inferno tower ("single" or "multi"),
+as `Placement.mode` has it. Entries without it (every label before Town Hall
+9) mean the simulator's default.
+
 `image` is a bare file name. The picture is looked up next to the label file
 first and then in the given image directories, so labels (plain data, kept in
 the repository under data/labels/) and screenshots (game art, kept out of it
@@ -41,11 +46,24 @@ class Label:
 
     def to_dict(self) -> dict:
         return {"image": self.image_name, "corners": corners_to_dict(self.corners),
-                "layout": [{"name": p.name, "x": int(p.x), "y": int(p.y), "level": int(p.level)}
-                           for p in self.layout]}
+                "layout": [placement_to_dict(p) for p in self.layout]}
 
     def save(self, path: str | Path) -> None:
         Path(path).write_text(json.dumps(self.to_dict(), indent=1) + "\n")
+
+
+def placement_to_dict(p: Placement) -> dict:
+    """One layout entry: name, x, y, level, and the mode where one is set."""
+    out = {"name": p.name, "x": int(p.x), "y": int(p.y), "level": int(p.level)}
+    if getattr(p, "mode", None) is not None:
+        out["mode"] = str(p.mode)
+    return out
+
+
+def placement_from_dict(b: dict) -> Placement:
+    mode = b.get("mode")
+    return Placement(str(b["name"]), int(b["x"]), int(b["y"]), int(b.get("level", 1)),
+                     mode=None if mode is None else str(mode))
 
 
 def find_image(name: str, label_dir: Path | None, image_dirs=()) -> Path | None:
@@ -58,7 +76,7 @@ def find_image(name: str, label_dir: Path | None, image_dirs=()) -> Path | None:
 def load_label(path: str | Path, image_dirs=()) -> Label:
     path = Path(path)
     d = json.loads(path.read_text())
-    layout = [Placement(str(b["name"]), int(b["x"]), int(b["y"]), int(b.get("level", 1))) for b in d["layout"]]
+    layout = [placement_from_dict(b) for b in d["layout"]]
     name = Path(d["image"]).name
     return Label(name, corners_to_array(d["corners"]), layout, path, find_image(name, path.parent, image_dirs))
 
