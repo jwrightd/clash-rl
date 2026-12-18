@@ -26,6 +26,7 @@
     {"id": "wiki:Gold_Storage/Home_Village", "url": "https://clashofclans.fandom.com/wiki/Gold_Storage/Home_Village", "revision_id": 626625, "revision_timestamp": "2026-11-19T15:44:40Z"},
     {"id": "wiki:Helper_Hut", "url": "https://clashofclans.fandom.com/wiki/Helper_Hut", "revision_id": 626123, "revision_timestamp": "2026-11-14T12:56:06Z"},
     {"id": "wiki:Hero_Hall", "url": "https://clashofclans.fandom.com/wiki/Hero_Hall", "revision_id": 626892, "revision_timestamp": "2026-11-27T23:49:50Z"},
+    {"id": "screenshots:th7_labels", "paths": ["data/labels/th7_defence_247.json", "data/labels/th7_defence_250.json", "data/labels/th7_farm_284.json"], "retrieved": "2026-12-18", "note": "Real Town Hall 7 screenshots (game version of late 2026) with every building labelled on its tile; the hero hall stands in a gap exactly three tiles wide between neighbours that sit on their own sprites."},
     {"id": "wiki:Laboratory", "url": "https://clashofclans.fandom.com/wiki/Laboratory", "revision_id": 626315, "revision_timestamp": "2026-11-16T08:09:56Z"},
     {"id": "wiki:Spell_Factory", "url": "https://clashofclans.fandom.com/wiki/Spell_Factory", "revision_id": 626592, "revision_timestamp": "2026-11-19T15:04:50Z"},
     {"id": "wiki:Squad_Barracks", "url": "https://clashofclans.fandom.com/wiki/Squad_Barracks", "revision_id": 626880, "revision_timestamp": "2026-11-27T22:22:56Z"},
@@ -826,7 +827,8 @@
       "category": "other",
       "verified": true,
       "sources": ["wiki:Hero_Hall"],
-      "size": 4,
+      "size": 3,
+      "field_sources": {"size": "screenshots:th7_labels"},
       "role": "army",
       "counts_toward_destruction": true,
       "levels": [
@@ -929,7 +931,7 @@
         }
       ],
       "unlock_town_hall": 4,
-      "notes": ["Replaces the old hero altars: heroes are unlocked and upgraded here.", "hero_level_caps is the highest hero level each Hero Hall level allows (heroes first available above Town Hall 14 are not listed)."],
+      "notes": ["Replaces the old hero altars: heroes are unlocked and upgraded here.", "Size: the wiki infobox (revision 626892) and the game-file extract (2025-12-01) say 4x4, but three real Town Hall 7 screenshots show the hall in a three-tile gap between correctly placed neighbours (a 4x4 cannot fit there), so the reference keeps 3x3. The extract predates the 2026-05-26 rework that moved the hall to Town Hall 4; the infobox may not have been updated with it.", "hero_level_caps is the highest hero level each Hero Hall level allows (heroes first available above Town Hall 14 are not listed)."],
       "recent_changes": [
         {"date": "2026-05-26", "summary": "Unlock moved from Town Hall 7 to Town Hall 4; hp lowered at levels 1-3 (2000 -> 800, 2400 -> 1600, 2800 -> 2400)."}
       ],

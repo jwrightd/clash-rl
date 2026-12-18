@@ -2635,7 +2635,7 @@ def test_king_defends_from_town_hall_7():
     w = guard_world({"barbarian": 3, "balloon": 1})
     king = w.defenders[0]
     assert (king.stats.name, king.stats.level, king.hp, king.stats.dps) == ("barbarian_king", 10, 1805.0, 122.0)   # no equipment on defense
-    assert (king.x, king.y) == (22.0, 22.0) and king.defender        # at the middle of his hall
+    assert (king.x, king.y) == (21.5, 21.5) and king.defender        # at the middle of his (3x3) hall
     low = guard_world({}, troops=[["barbarian_king", 3]]).defenders[0]
     assert (low.stats.level, low.hp) == (3, 1518.0)
     with pytest.raises(ValueError, match="not a hero"):
@@ -2645,19 +2645,19 @@ def test_king_defends_from_town_hall_7():
 def test_defending_king_fights_what_comes_within_nine_tiles():
     w = guard_world({"barbarian": 3, "balloon": 1})
     king = w.defenders[0]
-    balloon = pin(spawn(w, "balloon", 22.0, 24.0))
-    far = pin(spawn(w, "barbarian", 22.0, 31.5))          # 9.5 from the middle of the hall
+    balloon = pin(spawn(w, "balloon", 21.5, 23.5))
+    far = pin(spawn(w, "barbarian", 21.5, 31.0))          # 9.5 from the middle of the hall
     w.run(1.0)
-    assert king.foe is None and (king.x, king.y) == (22.0, 22.0)     # not air troops, not beyond 9 tiles
-    near = pin(spawn(w, "barbarian", 22.0, 29.0))         # 7 tiles
+    assert king.foe is None and (king.x, king.y) == (21.5, 21.5)     # not air troops, not beyond 9 tiles
+    near = pin(spawn(w, "barbarian", 21.5, 28.5))         # 7 tiles
     w.run(3.0)
-    assert king.foe is near and king.y == pytest.approx(28.0)        # 2 tiles per second
+    assert king.foe is near and king.y == pytest.approx(27.5)        # 2 tiles per second
     w.run(1.2)
-    assert king.y == pytest.approx(28.2) and near.hp == 45.0         # inside his range of 1; 1.2 s to the first hit
+    assert king.y == pytest.approx(27.7) and near.hp == 45.0         # inside his range of 1; 1.2 s to the first hit
     w.run(0.4)
     assert not near.alive                                 # 122 x 1.2 = 146.4 a hit
     w.run(3.6)
-    assert (king.x, king.y) == (22.0, 22.0) and far.alive and balloon.hp == balloon.stats.hp      # back at his hall
+    assert (king.x, king.y) == (21.5, 21.5) and far.alive and balloon.hp == balloon.stats.hp      # back at his hall
 
 
 def test_spells_on_a_defending_king():
@@ -2780,6 +2780,10 @@ def test_blueprints_follow_the_layout_not_the_list():
 # Barbarian King joined those armies (the other six did not change).
 # th3_compartment/line/0 when a destroyed wall piece stopped costing wall breakers
 # anything to walk through (the other eleven did not change).
+# The eight at town halls 4 and 5 when the hero hall became 3x3 (2026-12-18):
+# the fixtures were drawn again and the hall's footprint changed.
+# The ten at town halls 3 to 5 when the fixtures got a trap style each
+# (2026-12-18): their traps moved.
 
 BASES = Path(__file__).resolve().parent.parent / "bases"
 
@@ -2787,16 +2791,21 @@ RECORDED_ATTACKS = {
     # base / drop pattern / seed (even seed: full army, odd seed: challenge army)
     "th1_spread/line/0": (10, 3, 47.2, 5, 20, 0.0, 675.0, 1008.5543583285998),
     "th2_funnel/point/1": (11, 2, 102.6, 13, 13, 5796.0, 0.0, 763.3432388139432),
-    "th3_compartment/line/0": (23, 3, 69.0, 23, 49, 17136.0, 1399.1, 3306.274110552027),
-    "th3_turtle/random/3": (7, 0, 71.2, 19, 19, 26928.0, 0.0, 1271.7844187615428),
-    "th4_corner/point/2": (29, 3, 116.9, 20, 45, 50968.0, 3030.2000000000003, 4232.836488882494),
-    "th4_funnel/line/2": (29, 3, 82.5, 16, 45, 56288.0, 2522.0, 2919.86738884492),
-    "th5_compartment/line/0": (37, 3, 78.6, 28, 65, 96550.0, 3638.6000000000004, 3631.542261935073),
-    "th5_turtle/random/2": (37, 3, 65.8, 42, 65, 93706.4, 2121.5, 4457.152579975914),
-    "th5_spread/point/0": (37, 3, 155.2, 63, 65, 108213.0, 979.5, 4684.254789881232),
-    "th5_farming/line/2": (37, 3, 89.4, 49, 65, 98754.0, 2711.4000000000005, 3888.5012503937605),
-    "th5_funnel/random/1": (20, 1, 180.0, 30, 31, 133483.0, 29.0, 1946.9454007501843),
-    "th5_corner/line/3": (22, 1, 180.0, 29, 31, 125435.0, 34.0, 2081.1868406531185),
+    "th3_compartment/line/0": (23, 3, 61.7, 11, 49, 16000.0, 1751.6, 3971.436570782823),
+    "th3_turtle/random/3": (9, 0, 169.8, 19, 19, 25242.0, 0.0, 1130.5070331376314),
+    "th4_corner/point/2": (29, 3, 126.0, 24, 45, 50640.0, 3181.5, 2117.274988233188),
+    "th4_funnel/line/2": (29, 3, 80.9, 14, 53, 56144.0, 2628.8, 3788.1145722775696),
+    "th5_compartment/line/0": (37, 3, 74.8, 45, 65, 94280.0, 1870.8, 4159.7263601281165),
+    "th5_turtle/random/2": (24, 1, 64.7, 73, 73, 114901.7, 0.0, 4833.691793846852),
+    "th5_spread/point/0": (37, 3, 149.4, 46, 65, 105132.0, 2862.800000000001, 4177.759323676818),
+    "th5_farming/line/2": (37, 3, 77.2, 31, 65, 99817.0, 2281.9000000000005, 4033.9842573267383),
+    "th5_funnel/random/1": (12, 0, 105.1, 31, 31, 137220.0, 0.0, 1991.1388173529942),
+    "th5_corner/line/3": (8, 0, 52.5, 31, 31, 133816.0, 0.0, 3214.453972559459),
+    # Town hall 13 (added with it; the ones above did not change).
+    "th13_turtle/line/0": (48, 2, 74.8, 153, 153, 2490340.2, 0.0, 8248.586242969977),
+    "th13_spread/point/1": (18, 1, 74.8, 71, 71, 2811987.54, 0.0, 3567.871530448171),
+    "th13_funnel/random/2": (52, 1, 64.0, 133, 133, 2518616.38, 0.0, 6565.084159440705),
+    "th13_compartment/line/3": (24, 0, 36.5, 74, 74, 2718390.6, 0.0, 7139.836638499927),
 }
 
 
@@ -3375,7 +3384,7 @@ def test_hero_banners_post_the_defending_heroes():
     w = World(base + [Placement("hero_banner", 10, 30)], {})
     # The first guard stands at the banner, the second (no banner left) at the hall.
     assert [(d.stats.name, d.x, d.y) for d in w.defenders] == \
-        [("barbarian_king", 11.0, 31.0), ("archer_queen", 22.0, 22.0)]
+        [("barbarian_king", 11.0, 31.0), ("archer_queen", 21.5, 21.5)]
     assert all(b.stats.name != "hero_banner" for b in w.buildings)
     assert w.total_scored == World(base, {}).total_scored
     assert w.no_deploy[9:13, 29:33].all() and not w.no_deploy[8, 29] and not w.no_deploy[13, 29]
@@ -4191,6 +4200,293 @@ def test_hero_banners_take_their_tiles():
     assert len(w.banners) == 2 and len(w.traps) == 1
     for path in sorted(Path(__file__).resolve().parents[1].glob("bases/th1[12]_*.json")):
         assert len(World(load_layout(path), {}).banners) == 3, path.name
+
+
+# ------------------------------------------------------------- town hall 13
+
+def th13_world(extra, army, levels=None, hall=(2, 2), **kw):
+    """A town hall 13 base: the town hall (with its Giga Inferno) and a
+    builder hut out of the way, plus `extra`."""
+    return World([Placement("town_hall", hall[0], hall[1], 13), Placement("builder_hut", 40, 40), *extra],
+                 army, levels or {}, seed=0, attacker_th=kw.pop("attacker_th", 13), **kw)
+
+
+def test_town_hall_13_data():
+    assert 13 in stats.th_levels()
+    counts, traps = stats.building_counts(13), stats.trap_counts(13)
+    assert [counts[n] for n in ("cannon", "scattershot", "inferno_tower", "x_bow", "eagle_artillery", "wall")] == \
+        [7, 2, 3, 4, 1, 300]
+    assert [traps[n] for n in ("bomb", "spring_trap", "air_bomb", "giant_bomb", "seeking_air_mine")] == [7, 9, 6, 6, 7]
+    assert (stats.camp_capacity(13), stats.spell_capacity(13), stats.hero_slots(13)) == (300, 11, 4)
+    assert (stats.siege_capacity(13), stats.castle_capacity(13)) == (1, 45)
+    assert [stats.troop_level_at_th(n, 13) for n in ("dragon_rider", "apprentice_warden", "siege_barracks",
+                                                      "log_launcher", "recall_spell", "royal_champion",
+                                                      "barbarian_king", "grand_warden", "wall_wrecker")] == \
+        [2, 2, 4, 4, 2, 25, 75, 50, 4]
+    assert [stats.troop_level_at_th(n, 12) for n in ("dragon_rider", "apprentice_warden", "siege_barracks",
+                                                      "log_launcher", "recall_spell", "royal_champion")] == [0] * 6
+    assert stats.default_guards(13) == ["barbarian_king", "archer_queen", "minion_prince", "grand_warden"]
+    hall = stats.building("town_hall", 13)
+    assert (hall.hp, hall.dps, hall.attack_speed, hall.max_targets, hall.multi, hall.range) == \
+        (8200.0, 220.0, 0.128, 4, True, 10.0)
+    assert abs(hall.damage_per_hit - 28.16) < 1e-9
+    assert (hall.death_damage, hall.death_radius, hall.death_air, hall.death_slow, hall.death_slow_time) == \
+        (700.0, 4.0, True, 0.5, 8.0)
+    assert stats.building("town_hall", 12).attack_speed == 0.5 and stats.building("town_hall", 12).death_slow == 0.0
+    ss = stats.building("scattershot", 2)
+    assert (ss.hp, ss.damage_per_hit, ss.range, ss.min_range, ss.attack_speed, ss.hits_air) == \
+        (4200.0, 480.0, 10.0, 3.0, 3.2, True)
+    assert (ss.scatter_cone, ss.scatter_inner, ss.scatter_outer, ss.inner_min, ss.outer_max, ss.outer_min) == \
+        (90.0, 1.0, 5.0, 360.0, 360.0, 120.0)
+    for army in (FULL_ARMIES[13], CHALLENGE_ARMIES[13]):
+        assert stats.army_problems(army, 13) == []
+    assert stats.army_housing(FULL_ARMIES[13]) == (300, 11)
+    dr, aw = stats.troop("dragon_rider", 2), stats.troop("apprentice_warden", 2)
+    assert (dr.hp, dr.damage_per_hit, dr.death_damage, dr.death_radius, dr.flying, dr.targets, dr.housing) == \
+        (4400.0, 444.0, 800.0, 2.0, True, "defenses", 25)
+    assert (aw.hp, aw.aura_hp, aw.aura_radius, aw.support, aw.jumps, aw.housing) == (1650.0, 22.0, 7.0, True, True, 20)
+    sb, ll = stats.troop("siege_barracks", 4), stats.troop("log_launcher", 4)
+    assert (sb.hp, sb.spawns, sb.lifetime, sb.decay, sb.speed) == (4500.0, (("pekka", 1), ("wizard", 11)), 30.0, 150.0, 0.0)
+    assert (ll.hp, ll.damage_per_hit, ll.point_blank, ll.wall_damage_mult, ll.decay, ll.log_range, ll.log_hits) == \
+        (5200.0, 600.0, 3200.0, 4.0, 156.0, 20.0, 4)
+    rc = stats.hero("royal_champion", 25, 13, (15, 15))
+    assert (rc.targets, rc.fights_units, rc.jumps, rc.hits_air, rc.range, rc.speed) == \
+        ("defenses", True, True, True, 3.0, 3.0)
+    ab = stats.hero_ability("royal_champion", 1, 13, (1, 1))
+    assert (ab.recovery, ab.shield_damage, ab.shield_targets) == (1600.0, 1000.0, 4)     # 400 + the royal gem's 1200
+    rc1 = stats.hero("royal_champion", 1, 13, (1, 1))
+    assert (rc1.hp, rc1.dps) == (2508.0 + 60 + 40, 340.0 + 35)
+    assert stats.spell("recall_spell", 2).capacity == 89 and stats.spell("recall_spell", 1).radius == 5.0
+
+
+def test_giga_inferno_beams_four_units_every_0_128_s():
+    w = th13_world([], {"golem": 5}, {"golem": 10}, hall=(20, 20))
+    golems = [pin(spawn(w, "golem", 22.0, 26.0 + k)) for k in range(5)]
+    w._damage_building(w._hall, 1.0)
+    assert w._hall.awake
+    while golems[0].hp == golems[0].stats.hp:
+        w.step()
+    start = [g.hp for g in golems]
+    for _ in range(128):                                     # 12.8 s: 100 beam hits of 28.16
+        w.step()
+    taken = [round(s - g.hp, 6) for s, g in zip(start, golems)]
+    assert taken == [2816.0] * 4 + [0.0]
+
+
+def test_giga_inferno_blast_slows_what_it_hits():
+    w = th13_world([], {"golem": 2, "balloon": 1}, {"golem": 10, "balloon": 9}, hall=(20, 20))
+    near = pin(spawn(w, "golem", 22.0, 25.5))          # 3.5 tiles from the center
+    air = pin(spawn(w, "balloon", 25.0, 22.0))         # 3 tiles
+    far = pin(spawn(w, "golem", 22.0, 26.5))           # 4.5 tiles
+    w._damage_building(w._hall, 1e9)
+    for _ in range(11):
+        w.step()
+    assert (near.stats.hp - near.hp, air.stats.hp - air.hp, far.stats.hp - far.hp) == (700.0, 700.0, 0.0)
+    assert (near.chill, air.chill, far.chill) == (0.5, 0.5, 0.0)
+    near.stats = replace(near.stats, speed=1.0)
+    assert near.speed == 0.5
+    # Its next hit comes twice as late: a golem hits every 2.4 s (24 ticks), slowed every 48.
+    assert w._next_fire(near, w._tick) == w._tick + 48
+    for _ in range(80):                                # 8 s after the blast it wears off
+        w.step()
+    assert near.chill == 0.0 and near.speed == 1.0
+
+
+def test_giga_inferno_slow_gets_through_the_eternal_tome():
+    w = th13_world([], {"golem": 1}, {"golem": 10}, hall=(20, 20))
+    g = pin(spawn(w, "golem", 22.0, 25.5))
+    g.immune = 10_000
+    w._damage_building(w._hall, 1e9)
+    for _ in range(11):
+        w.step()
+    assert g.hp == g.stats.hp and g.chill == 0.5
+
+
+def test_scattershot_cone_behind_its_target():
+    from clashrl.world import Projectile
+    w = th13_world([Placement("scattershot", 10, 20, 2)], {"golem": 6, "balloon": 1}, {"golem": 10, "balloon": 9})
+    ss = next(b for b in w.buildings if b.stats.name == "scattershot")      # center (11.5, 21.5)
+    tgt = pin(spawn(w, "golem", 17.5, 21.5))
+    behind_half = pin(spawn(w, "golem", 18.0, 21.5))       # 0.5 behind: half way from 480 to 360
+    behind_3 = pin(spawn(w, "golem", 20.5, 21.5))          # 3 behind: half way from 360 to 120
+    edge = pin(spawn(w, "golem", 19.5, 23.6))              # 2 behind, 2.1 aside: just outside the 90 degree cone
+    beside = pin(spawn(w, "golem", 17.5, 22.5))            # beside the target
+    front = pin(spawn(w, "golem", 16.5, 21.5))             # in front of it
+    air = pin(spawn(w, "balloon", 18.0, 21.5))             # behind, but in the air
+    p = Projectile(id=1, kind="scattershot", x=ss.cx, y=ss.cy, target_x=tgt.x, target_y=tgt.y, speed=5.0,
+                   damage=480.0, splash=5.0, homing=True, target=tgt, air=False, source=ss, cone=True)
+    w._impact(p)
+    lost = [round(t.stats.hp - t.hp, 6) for t in (tgt, behind_half, behind_3, edge, beside, front, air)]
+    assert lost == [480.0, 420.0, 240.0, 0.0, 0.0, 0.0, 0.0]
+
+
+def test_scattershot_does_not_shoot_inside_three_tiles():
+    w = th13_world([Placement("scattershot", 10, 20, 1)], {"golem": 1}, {"golem": 10})
+    g = pin(spawn(w, "golem", 13.5, 21.5))                 # 2 tiles from its center
+    for _ in range(100):
+        w.step()
+    assert g.hp == g.stats.hp
+    g.x = 16.0                                             # 4.5 tiles
+    for _ in range(100):
+        if g.hp < g.stats.hp:
+            break
+        w.step()
+    assert g.stats.hp - g.hp == 400.0
+
+
+def test_royal_champion_seeking_shield_goes_defense_to_defense():
+    extra = [Placement("cannon", 10, 10, 19), Placement("archer_tower", 16, 10, 19), Placement("mortar", 22, 10, 13),
+             Placement("gold_mine", 28, 10, 15), Placement("wall", 13, 20, 14)]
+    w = th13_world(extra, {"royal_champion": 1}, {"royal_champion": 1}, hall=(36, 30))
+    rc = pin(spawn(w, "royal_champion", 8.0, 11.5))
+    cannon, tower, mortar, mine = (next(b for b in w.buildings if b.stats.name == n)
+                                   for n in ("cannon", "archer_tower", "mortar", "gold_mine"))
+    hp_before = rc.hp = 100.0
+    assert w.use_ability("royal_champion")
+    # Cannon (nearest to her), then the archer tower and mortar along the row, then the
+    # awake-less town hall is not a defense: the gold mine is the nearest building left.
+    assert w.shield_hits == [(0, rc.id, [("building", cannon.id), ("building", tower.id), ("building", mortar.id),
+                                        ("building", mine.id)])]
+    assert [b.stats.hp - b.hp for b in (cannon, tower, mortar, mine)] == [1000.0] * 4
+    assert rc.hp == hp_before + 1600.0
+
+
+def test_royal_champion_takes_on_a_defending_unit_like_a_troop_with_no_favourite():
+    w = th13_world([Placement("cannon", 30, 30, 19), Placement("clan_castle", 10, 20, 9, troops=["pekka"])],
+                   {"royal_champion": 1, "golem": 1}, {"royal_champion": 1, "golem": 10}, hall=(36, 2))
+    pin(spawn(w, "golem", 11.5, 30.0))                    # brings the pekka out
+    for _ in range(20):
+        w.step()
+    assert w.defenders
+    pekka = w.defenders[0]
+    # Nearer to her than any building: she goes for it (a balloon, also after defenses, would not).
+    rc = spawn(w, "royal_champion", pekka.x - 2.0, pekka.y)
+    w.step()
+    assert rc.foe is pekka and rc.target is None
+
+
+def test_apprentice_warden_auras_do_not_add_up_and_leave_out_siege_machines():
+    w = th13_world([], {"apprentice_warden": 2, "golem": 1, "wall_wrecker": 1},
+                   {"apprentice_warden": 1, "golem": 10, "wall_wrecker": 1}, hall=(36, 36))
+    a1 = pin(spawn(w, "apprentice_warden", 10.0, 10.0))
+    a2 = pin(spawn(w, "apprentice_warden", 14.0, 10.0))
+    g = pin(spawn(w, "golem", 12.0, 10.0))
+    ww = pin(spawn(w, "wall_wrecker", 12.0, 11.0))
+    w._apprentice_aura()
+    # 20 % of the golem's 8200 (two auras do not add up); each warden gets it from the other one.
+    assert (g.ward, a1.ward, a2.ward, ww.ward) == (1640.0, 300.0, 300.0, 0.0)
+    w._damage_troop(g, 1000.0)
+    assert (g.hp, g.ward) == (8200.0, 640.0)
+    g.x = 20.5                                            # 6.5 from a2, 10.5 from a1: still one aura
+    w._apprentice_aura()
+    assert g.ward == 640.0
+    g.x = 30.0
+    w._apprentice_aura()
+    assert g.ward == 0.0 and g not in w._warded
+
+
+def test_apprentice_aura_and_life_gem_give_the_larger_bonus():
+    levels = {"grand_warden": 20, "life_gem": 12, "giant": 8, "golem": 10, "apprentice_warden": 1}
+    w = th13_world([], {"grand_warden": 1, "apprentice_warden": 1, "giant": 1, "golem": 1}, levels, hall=(36, 36))
+    pin(spawn(w, "grand_warden", 10.0, 10.0))
+    pin(spawn(w, "apprentice_warden", 10.0, 12.0))
+    giant = pin(spawn(w, "giant", 11.0, 11.0))
+    golem = pin(spawn(w, "golem", 9.0, 11.0))
+    w.step()
+    # Giant: the life gem's 1010 beats 20 % of 1500. Golem: the gem gives 1010, the
+    # apprentice 1640 of 8200, so 630 more on top of the gem's.
+    assert (giant.shield, giant.ward) == (1010.0, 0.0)
+    assert (golem.shield, golem.ward) == (1010.0, 630.0)
+
+
+def test_siege_barracks_lets_out_its_troops_and_the_castle_troops():
+    w = th13_world([], {"siege_barracks": 1}, {"siege_barracks": 1, "pekka": 9, "wizard": 11}, hall=(36, 36),
+                   castle_troops=["valkyrie"])
+    assert w.deploy("siege_barracks", 5.0, 5.0)
+    sb = w.troops[0]
+    assert w.castle_carrier == sb.id
+    names = lambda: [(t.stats.name, t.stats.level) for t in w.troops[1:]]
+    w.step()
+    assert names() == [("pekka", 9)]                   # at once
+    w.troops[1].hp = 0.0                               # keep the field quiet
+    while len(w.troops) < 3:
+        w.step()
+    assert w._tick == 44                               # 30 s / 7 units: the next one on tick 43 (4.3 s)
+    assert abs(sb.hp - (3300.0 - 11.0 * 44)) < 1e-6    # it loses 3300 / 30 a second, 11 a tick
+    while sb.hp > 0:
+        w.step()
+    assert w.time == 30.0 and w.siege_breaks == [(299, sb.id)]       # its time ran out: a break, not lost
+    assert Counter(t.stats.name for t in w.troops[1:]) == Counter({"pekka": 1, "wizard": 6, "valkyrie": 1})
+
+
+def test_log_launcher_rolls_logs_through_buildings_and_walls():
+    extra = [Placement("wall", 20, 30, 14), Placement("gold_mine", 19, 25, 15), Placement("cannon", 19, 21, 19),
+             Placement("elixir_collector", 19, 17, 15), Placement("archer_tower", 19, 13, 19),
+             Placement("army_camp", 19, 8, 11)]
+    w = th13_world(extra, {"log_launcher": 1}, {"log_launcher": 1}, hall=(19, 2))
+    wall, mine, cannon, coll, tower, camp = (next(b for b in w.buildings if b.stats.name == n) for n in
+                                             ("wall", "gold_mine", "cannon", "elixir_collector", "archer_tower",
+                                              "army_camp"))
+    assert w.deploy("log_launcher", 20.5, 33.0)
+    ll = w.troops[0]
+    w.step()
+    # One log at once: the wall piece (420 x 4, not counted), then four buildings; the camp is safe.
+    assert w.logs == [(0, ll.id, [wall.id, mine.id, cannon.id, coll.id, tower.id])]
+    assert [b.stats.hp - b.hp for b in (wall, mine, cannon, coll, tower, camp)] == [1680.0] + [420.0] * 4 + [0.0]
+    assert abs(ll.hp - (4000.0 - 15.6)) < 1e-9
+    # It rolls up to the wall piece and stops there: the next log's point-blank blast takes 2900 x 4 off it.
+    while wall.hp > 0:
+        w.step()
+    assert w._tick == 31 and wall.hp == 0.0              # the second log, on tick 30 (3 s)
+
+
+def test_recall_spell_takes_units_back_with_their_hit_points():
+    w = th13_world([], {"royal_champion": 1, "pekka": 3, "wizard": 2, "siege_barracks": 1, "recall_spell": 1},
+                   {"royal_champion": 1, "pekka": 9, "wizard": 11, "recall_spell": 1}, hall=(36, 36))
+    rc = pin(spawn(w, "royal_champion", 10.0, 10.0))
+    pk = [pin(spawn(w, "pekka", 10.0 + k, 11.0)) for k in range(3)]
+    wz = [pin(spawn(w, "wizard", 11.0, 9.0 + k)) for k in range(2)]
+    sb = pin(spawn(w, "siege_barracks", 9.0, 9.0))
+    rc.hp, pk[1].hp = 1000.0, 500.0
+    assert w.use_ability("royal_champion")
+    assert w.deploy("recall_spell", 10.0, 10.0)
+    # 83 housing space: the champion (25), two pekkas (25 each), then the two wizards (4 each);
+    # the third pekka does not fit, and the siege barracks is never recalled.
+    assert w.recalls == [(0, [rc.id, pk[0].id, pk[1].id, wz[0].id, wz[1].id])]
+    assert w.army_left["royal_champion"] == 1 and w.army_left["pekka"] == 2 and w.army_left["wizard"] == 2
+    assert pk[2].hp > 0 and sb.hp > 0 and rc.hp == 0.0
+    assert w.deploy("pekka", 30, 30) and w.deploy("pekka", 30, 31)
+    assert [t.hp for t in w.troops[-2:]] == [pk[0].stats.hp, 500.0]
+    assert w.deploy("royal_champion", 30, 32)
+    rc2 = w.troops[-1]
+    assert rc2.hp == 2600.0 and rc2.ability_used and not w.use_ability("royal_champion")
+    assert w.troops_lost == 0
+
+
+def test_env_hero_modes():
+    env = ClashAttackEnv(th_level=11, army={"grand_warden": 1, "barbarian": 5}, hero_modes={"grand_warden": "air",
+                                                                                          "royal_champion": "air"})
+    assert env.hero_modes == {"grand_warden": "air"}
+    env.reset(seed=0)
+    assert env.world.hero_modes == {"grand_warden": "air"}
+    with pytest.raises(ValueError):
+        ClashAttackEnv(th_level=11, army={"grand_warden": 1}, hero_modes={"grand_warden": "underground"})
+
+
+def test_castle_carrier_and_siege_breaks():
+    w = th12_world([], {"wall_wrecker": 1}, {"wall_wrecker": 1}, hall=(34, 20), castle_troops=["pekka"])
+    assert w.castle_carrier is None and w.siege_breaks == []
+    w.deploy("wall_wrecker", 10.0, 22.0)
+    ww = w.troops[0]
+    assert w.castle_carrier == ww.id
+    while ww.hp > 0:
+        w.step()
+    assert w.siege_breaks == [(w._tick - 1, ww.id)] and w.castle_carrier == ww.id
+    # Destroyed on the way: a kill, not a break.
+    w = th12_world([], {"wall_wrecker": 1}, {"wall_wrecker": 1}, hall=(34, 20), castle_troops=["pekka"])
+    w.deploy("wall_wrecker", 10.0, 22.0)
+    w._damage_troop(w.troops[0], 1e9)
+    assert w.siege_breaks == [] and w.troops_lost == 1
 
 
 if __name__ == "__main__":
