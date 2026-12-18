@@ -181,6 +181,7 @@ class Decoded:
     level_flags: dict[tuple[str, int, int], str] = field(default_factory=dict)   # (name, x, y) -> why its level is not a reading
     shift: tuple[int, int] = (0, 0)                         # offset of the picture found by matching, frame pixels
     maps: MatchMaps | None = field(default=None, repr=False)
+    th_guess: "TownHallGuess | None" = None                 # set when the town hall was looked for and not recognised
     shortfalls: dict[str, tuple[int, int]] = field(default_factory=dict)   # name -> (found, expected)
     mode_flags: dict[tuple[str, int, int], str] = field(default_factory=dict)  # (name, x, y) -> why its mode is not a reading
 
@@ -356,6 +357,90 @@ def choose_town_hall(maps: MatchMaps, thresholds: dict[int, float], levels: list
     return best, report
 
 
+FIT_SHARE = 0.95         # a town hall level "fits" when this share of the recognised pieces can stand in its base
+GUESS_TEMPERATURE = 1.0  # spread of the guess's confidence over the levels' totals (one missing building: 0.25)
+
+
+@dataclass
+class TownHallGuess:
+    """What the rest of a base says about its town hall level, for a picture
+    whose town hall sprite was not recognised."""
+    level: int | None                  # the best guess (None: nothing to go on)
+    confidence: float                  # 0..1
+    at_least: int | None               # lowest level nearly every recognised piece fits
+    evidence: list[str] = field(default_factory=list)
+    totals: dict[int, float] = field(default_factory=dict)   # level -> how well its counts fit (higher is better)
+    library_top: int | None = None     # highest town hall level the parser has seen
+
+    def text(self) -> str:
+        if self.level is None:
+            return "no guess: " + "; ".join(self.evidence)
+        out = f"TH{self.level} (confidence {self.confidence:.2f})"
+        if self.library_top is not None and self.level >= self.library_top:
+            out += (f"; the parser has seen nothing above TH{self.library_top}, "
+                    f"so the base may well be higher")
+        return out + ". Evidence: " + "; ".join(self.evidence)
+
+    def to_dict(self) -> dict:
+        return {"level": self.level, "confidence": round(self.confidence, 3), "at_least": self.at_least,
+                "evidence": list(self.evidence), "library_top": self.library_top,
+                "totals": {str(k): round(v, 2) for k, v in sorted(self.totals.items())}}
+
+
+def min_town_hall(name: str, level: int) -> int | None:
+    """Lowest town hall level whose base can have `name` at `level` (None: none can)."""
+    for th in range(layouts.MIN_TH, layouts.MAX_TH + 1):
+        if TownHallRules.for_level(th).allows(name, level):
+            return th
+    return None
+
+
+def guess_town_hall(maps: MatchMaps, thresholds: dict[int, float], library_top: int | None = None) -> TownHallGuess:
+    """The town hall level of a base whose town hall sprite was not recognised,
+    from everything else in the picture: the levels of the walls (their
+    colour) and of the other buildings (each sets a lowest town hall level
+    that can have it), which buildings are there at all, and how their
+    counts fit each level's caps (what `choose_town_hall` weighs, without
+    the town hall sprite). Only pieces that match strongly count."""
+    floor = min(thresholds.values(), default=0.3) * SECOND_PASS
+    strong = decode_with_rules([c for c in maps.candidates(floor) if c.name != "town_hall"], TownHallRules(None),
+                               {s: t + STRONG for s, t in thresholds.items()})
+    pieces = [p for p in strong.layout if (p.x, p.y) not in {(a.x, a.y) for a in strong.assumed}]
+    if not pieces:
+        return TownHallGuess(None, 0.0, None, ["nothing else in the picture was recognised either"],
+                             library_top=library_top)
+    need = [min_town_hall(p.name, p.level) for p in pieces]
+    levels = list(range(layouts.MIN_TH, layouts.MAX_TH + 1))
+    fits = {th: sum(n is not None and n <= th for n in need) / len(need) for th in levels}
+    at_least = next((th for th in levels if fits[th] >= FIT_SHARE), max(levels, key=lambda th: fits[th]))
+    report = choose_town_hall(maps, thresholds, [th for th in levels if th >= at_least])[1]
+    totals = {th: -r["lost"] - r["missing"] for th, r in report.items()}
+    if not totals:
+        return TownHallGuess(None, 0.0, at_least, ["no town hall level fits what was recognised"],
+                             library_top=library_top)
+    best = max(totals, key=lambda th: (totals[th], -th))
+    top = max(totals.values())
+    weights = {th: float(np.exp((t - top) / GUESS_TEMPERATURE)) for th, t in totals.items()}
+    confidence = weights[best] / sum(weights.values()) * fits[best]
+    evidence = []
+    walls = [p.level for p in pieces if p.name == "wall"]
+    if walls:
+        common = max(set(walls), key=walls.count)
+        evidence.append(f"{len(walls)} wall pieces, most of level {common} "
+                        f"(walls of that level first stand at TH{min_town_hall('wall', common)})")
+    others = sorted({(n, p.name, p.level) for n, p in zip(need, pieces) if p.name != "wall" and n is not None},
+                    reverse=True)
+    if others:
+        evidence.append("highest buildings: " + ", ".join(f"{name} level {level} (TH{n}+)"
+                                                          for n, name, level in others[:4]))
+    evidence.append(f"{fits[best]:.0%} of the {len(pieces)} pieces recognised can stand in a TH{best} base")
+    ranked = sorted(totals, key=lambda th: -totals[th])
+    if len(ranked) > 1:
+        evidence.append("counts against each level's limits: " + ", ".join(
+            f"TH{th} {totals[th]:.1f}" for th in ranked[:3]) + " (higher fits better)")
+    return TownHallGuess(best, confidence, at_least, evidence, totals, library_top)
+
+
 def town_hall_levels(library: ExemplarLibrary, image, corners, spread: float = TH_SPREAD) -> list[int] | None:
     """The town hall levels worth considering for a picture: those whose
     town hall sprite matches within `spread` of the best-matching one (the
@@ -393,14 +478,31 @@ def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = 
     saves time (a Town Hall 4 picture is not searched for Town Hall 10
     sprites) and keeps sprites of higher levels from claiming look-alikes."""
     thr = library.all_thresholds(thresholds)
-    levels = [th] if th is not None else town_hall_levels(library, image, corners)
+    given = th is not None
+    levels = [th] if given else town_hall_levels(library, image, corners)
     maps = library.match_groups(image, corners, allowed=allowed_at(levels))
     report = {}
-    if th is None:
+    if not given:
         th, report = choose_town_hall(maps, thr, levels)
     rules = TownHallRules.for_level(th)
     floor = min(thr.values(), default=0.3) * SECOND_PASS
     dec = decode_with_rules(maps.candidates(floor, rules.allows), rules, thr)
+    if not given and not dec.count("town_hall"):
+        # The town hall sprite is not one the parser knows (a level it has not
+        # seen, or out of view): say so, and judge the rest against the level
+        # everything else points to rather than against a level the town hall
+        # sprite did not really pick.
+        if levels is not None:            # look again with every template: the base may be above those levels
+            maps = library.match_groups(image, corners)
+        known = [k.level for ks in library.keys.values() for k in ks if k.name == "town_hall"]
+        guess = guess_town_hall(maps, thr, max(known) if known else None)
+        if guess.level is not None:
+            th, rules = guess.level, TownHallRules.for_level(guess.level)
+        dec = decode_with_rules(maps.candidates(floor, rules.allows), rules, thr)
+        dec.th_guess = guess
+        dec.shortfalls.pop("town_hall", None)
+        report = {}
+        dec.notes.insert(0, "town hall NOT RECOGNISED; best guess from the rest of the base: " + guess.text())
     dec.maps, dec.shift = maps, maps.shift
     judge_levels(dec, maps, library.sizes)
     read_modes(dec, library, maps)

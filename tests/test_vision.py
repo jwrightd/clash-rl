@@ -516,3 +516,22 @@ def test_x_bow_and_inferno_modes_round_trip_and_are_read_from_their_own_template
         maps = lib.match_groups(picture(mode), CORNERS, align=False)
         read = lib.read_modes(maps, [Placement("x_bow", 10, 10, 2), Placement("cannon", 30, 10, 5)])
         assert list(read) == [0] and read[0][0] == mode
+
+
+def test_a_town_hall_that_is_not_recognised_is_reported_with_a_guess_from_the_rest_of_the_base():
+    from clashrl.vision.rules import guess_town_hall, min_town_hall
+    assert min_town_hall("x_bow", 1) == 9 and min_town_hall("wall", 5) == 5 and min_town_hall("cannon", 99) is None
+    # level-5 (gold) walls, three cannons, a wizard tower: TH5 at least, and nothing above it
+    walls = [(x, y, 5, 0.9) for x in range(8, 33) for y in (10, 17, 30)]
+    others = [("cannon", 3, 10, 12, 6, 0.8), ("cannon", 3, 28, 12, 6, 0.8), ("cannon", 3, 19, 12, 6, 0.8),
+              ("wizard_tower", 3, 19, 20, 2, 0.8)]
+    guess = guess_town_hall(_maps(walls, others), THR, library_top=5)
+    assert guess.level == 5 and guess.at_least == 5 and 0 < guess.confidence <= 1
+    assert any("level 5" in e for e in guess.evidence) and "seen nothing above TH5" in guess.text()
+    assert guess_town_hall(_maps(), THR).level is None
+    # what the parse result says to the user (and to scripts/attack.py, which prints the warnings)
+    result = ParseResult([Placement("cannon", 10, 12, 6)], [0.8], CORNERS, None, th=5, th_guess=guess)
+    assert not result.town_hall_recognised and result.warnings()[0].startswith("TOWN HALL NOT RECOGNISED")
+    assert "--th 5" in result.warnings()[0]
+    report = json.loads(json.dumps(result.report()))
+    assert report["town_hall_recognised"] is False and report["town_hall_guess"]["level"] == 5
