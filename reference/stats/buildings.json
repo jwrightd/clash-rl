@@ -42,7 +42,10 @@
     {"id": "wiki:Pet_House", "url": "https://clashofclans.fandom.com/wiki/Pet_House", "revision_id": 626628, "revision_timestamp": "2026-11-19T15:51:52Z", "retrieved": "2026-12-17"},
     {"id": "wiki:Town_Hall/Giga_Inferno_(TH13)", "url": "https://clashofclans.fandom.com/wiki/Town_Hall/Giga_Inferno_(TH13)", "revision_id": 626901, "revision_timestamp": "2026-11-28T00:19:08Z", "retrieved": "2026-12-17"},
     {"id": "wiki:Town_Hall/Giga_Inferno_(TH14)", "url": "https://clashofclans.fandom.com/wiki/Town_Hall/Giga_Inferno_(TH14)", "revision_id": 626902, "revision_timestamp": "2026-11-28T00:19:09Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Guardians", "url": "https://clashofclans.fandom.com/wiki/Guardians", "revision_id": 626342, "revision_timestamp": "2026-11-16T16:21:34Z", "retrieved": "2026-12-18"},
     {"id": "wiki:Town_Hall/Inferno_Artillery", "url": "https://clashofclans.fandom.com/wiki/Town_Hall/Inferno_Artillery", "revision_id": 626908, "revision_timestamp": "2026-11-28T00:22:08Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Longshot", "url": "https://clashofclans.fandom.com/wiki/Longshot", "revision_id": 626895, "revision_timestamp": "2026-11-28T00:09:50Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Smasher", "url": "https://clashofclans.fandom.com/wiki/Smasher", "revision_id": 627071, "revision_timestamp": "2026-12-10T00:31:11Z", "retrieved": "2026-12-18"},
     {"id": "wiki:Town_Hall/Giga_Inferno_(TH15)", "url": "https://clashofclans.fandom.com/wiki/Town_Hall/Giga_Inferno_(TH15)", "revision_id": 626903, "revision_timestamp": "2026-11-28T00:19:11Z", "retrieved": "2026-12-18"},
     {"id": "wiki:Town_Hall/Giga_Inferno_(TH16)", "url": "https://clashofclans.fandom.com/wiki/Town_Hall/Giga_Inferno_(TH16)", "revision_id": 626904, "revision_timestamp": "2026-11-28T00:19:13Z", "retrieved": "2026-12-18"}
   ],
@@ -56,7 +59,18 @@
       "display_name": "Town Hall",
       "category": "town_hall",
       "verified": true,
-      "sources": ["wiki:Town_Hall", "wiki:Town_Hall/Giga_Tesla", "wiki:Town_Hall/Giga_Inferno_(TH13)", "wiki:Town_Hall/Giga_Inferno_(TH14)", "wiki:Town_Hall/Giga_Inferno_(TH15)", "wiki:Town_Hall/Giga_Inferno_(TH16)", "wiki:Town_Hall/Inferno_Artillery"],
+      "sources": [
+        "wiki:Town_Hall",
+        "wiki:Town_Hall/Giga_Tesla",
+        "wiki:Town_Hall/Giga_Inferno_(TH13)",
+        "wiki:Town_Hall/Giga_Inferno_(TH14)",
+        "wiki:Town_Hall/Giga_Inferno_(TH15)",
+        "wiki:Town_Hall/Giga_Inferno_(TH16)",
+        "wiki:Town_Hall/Inferno_Artillery",
+        "wiki:Longshot",
+        "wiki:Smasher",
+        "wiki:Guardians"
+      ],
       "size": 4,
       "counts_toward_destruction": true,
       "levels": [
@@ -252,11 +266,84 @@
       },
       "notes": [
         "No weapon below level 12: it is a plain building with hitpoints only (weaponized at levels 12 to 17).",
-        "weapon.giga_tesla is the level 12 weapon; weapon.giga_inferno_th13, weapon.giga_inferno_th14, weapon.giga_inferno_th15, weapon.giga_inferno_th16 are the Giga Inferno as fitted at levels 13, 14, 15, 16 (one stat line each). weapon.inferno_artillery is the level 17 weapon (made by merging in the Eagle Artillery).",
+        "weapon.giga_tesla is the level 12 weapon; weapon.giga_inferno_th13, weapon.giga_inferno_th14, weapon.giga_inferno_th15, weapon.giga_inferno_th16 are the Giga Inferno as fitted at levels 13, 14, 15, 16 (one stat line each). weapon.inferno_artillery is the level 17 weapon (made by merging in the Eagle Artillery). From level 18 the Town Hall has no weapon and is not a defense: one selected Guardian (guardians: longshot by default, or smasher) defends it instead.",
         "Also acts as a resource storage; like other storages it takes no damage from Lightning Spells.",
         "town_hall_required for level N is N-1 (you upgrade the Town Hall itself)."
       ],
-      "unlock_town_hall": 1
+      "unlock_town_hall": 1,
+      "guardians": {
+        "longshot": {
+          "display_name": "Longshot",
+          "source": "wiki:Longshot",
+          "speed": 12,
+          "attack_speed": 1.8,
+          "range": 11,
+          "patrol_radius": 17,
+          "trigger_radius": 19,
+          "damage_type": "splash",
+          "splash_radius": 1,
+          "hits_ground": true,
+          "hits_air": true,
+          "splash_hits_one_layer": true,
+          "death_damage_radius": 3.5,
+          "default": true,
+          "levels": [
+            {"level": 1, "dps": 330, "damage_per_hit": 594, "hp": 7000, "death_damage": 1000},
+            {"level": 2, "dps": 360, "damage_per_hit": 648, "hp": 8000, "death_damage": 1000},
+            {"level": 3, "dps": 390, "damage_per_hit": 702, "hp": 9000, "death_damage": 1000},
+            {"level": 4, "dps": 420, "damage_per_hit": 756, "hp": 10000, "death_damage": 1000},
+            {"level": 5, "dps": 450, "damage_per_hit": 810, "hp": 11000, "death_damage": 1000}
+          ],
+          "notes": [
+            "Ranged splash defender (splash hits only the layer, ground or air, of the unit it hits, since 2026-02-23). When defeated she explodes for death_damage within death_damage_radius (ground and air, no knockback).",
+            "The page's level table has no Town Hall column (levels 1-5; the game-file snapshot gives Town Hall 18 for all five)."
+          ],
+          "recent_changes": [
+            {"date": "2026-01-12", "summary": "range 12 -> 11, search 18 -> 17, alert 20 -> 19 tiles; splash radius 1.5 -> 1."},
+            {"date": "2026-02-23", "summary": "splash hits only the target's layer (ground or air)."},
+            {"date": "2026-04-27", "summary": "affected by poison at 30%."}
+          ],
+          "cross_check": {
+            "second_source": "coc.py:static_data",
+            "differences": [
+              {"field": "range", "reference": 11, "second_source": 12.0, "status": "explained", "note": "Changed on 2026-01-12: 12 -> 11 tiles (wiki history); the snapshot predates it."}
+            ]
+          }
+        },
+        "smasher": {
+          "display_name": "Smasher",
+          "source": "wiki:Smasher",
+          "speed": 20,
+          "attack_speed": 1.8,
+          "range": 1.25,
+          "search_radius": 12,
+          "trigger_radius": 14,
+          "damage_type": "splash",
+          "splash_radius": 2.5,
+          "hits_ground": true,
+          "hits_air": true,
+          "rage_when_town_hall_destroyed": {"speed_increase": 12, "damage_increase_percent": 60},
+          "death_rage_spell": true,
+          "levels": [
+            {"level": 1, "dps": 500, "damage_per_hit": 900, "hp": 12000, "town_hall_required": 18},
+            {"level": 2, "dps": 550, "damage_per_hit": 990, "hp": 13000, "town_hall_required": 18},
+            {"level": 3, "dps": 600, "damage_per_hit": 1080, "hp": 14000, "town_hall_required": 18},
+            {"level": 4, "dps": 650, "damage_per_hit": 1170, "hp": 15000, "town_hall_required": 18},
+            {"level": 5, "dps": 700, "damage_per_hit": 1260, "hp": 16000, "town_hall_required": 18},
+            {"level": 6, "dps": 750, "damage_per_hit": 1350, "hp": 17000, "town_hall_required": 19},
+            {"level": 7, "dps": 800, "damage_per_hit": 1440, "hp": 18000, "town_hall_required": 19},
+            {"level": 8, "dps": 850, "damage_per_hit": 1530, "hp": 19000, "town_hall_required": 19},
+            {"level": 9, "dps": 900, "damage_per_hit": 1620, "hp": 20000, "town_hall_required": 19},
+            {"level": 10, "dps": 950, "damage_per_hit": 1710, "hp": 21000, "town_hall_required": 19}
+          ],
+          "notes": ["Melee splash defender (ground and air). Enraged for good when the Town Hall is destroyed (rage_when_town_hall_destroyed). When defeated he leaves a defensive Rage Spell like the Spell Tower's (death_rage_spell)."],
+          "recent_changes": [
+            {"date": "2026-01-12", "summary": "search 10 -> 12, alert 12 -> 14 tiles."},
+            {"date": "2026-04-27", "summary": "affected by poison at 30%."},
+            {"date": "2026-11-17", "summary": "levels 6-10 added (Town Hall 19)."}
+          ]
+        }
+      }
     },
     "wall": {
       "name": "wall",
@@ -1032,7 +1119,7 @@
       "notes": [
         "Replaces the old hero altars: heroes are unlocked and upgraded here.",
         "Size: the wiki infobox (revision 626892) and the game-file extract (2025-12-01) say 4x4, but three real Town Hall 7 screenshots show the hall in a three-tile gap between correctly placed neighbours (a 4x4 cannot fit there), so the reference keeps 3x3. The extract predates the 2026-05-26 rework that moved the hall to Town Hall 4; the infobox may not have been updated with it.",
-        "hero_level_caps is the highest hero level each Hero Hall level allows (heroes first available above Town Hall 17 are not listed)."
+        "hero_level_caps is the highest hero level each Hero Hall level allows (heroes first available above Town Hall 18 are not listed)."
       ],
       "recent_changes": [
         {"date": "2026-05-26", "summary": "Unlock moved from Town Hall 7 to Town Hall 4; hp lowered at levels 1-3 (2000 -> 800, 2400 -> 1600, 2800 -> 2400)."}

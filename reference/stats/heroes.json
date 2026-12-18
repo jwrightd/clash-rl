@@ -47,7 +47,7 @@
     {"id": "wiki:Stun_Blaster", "url": "https://clashofclans.fandom.com/wiki/Stun_Blaster", "revision_id": 627033, "revision_timestamp": "2026-12-07T19:18:15Z", "retrieved": "2026-12-18"},
     {"id": "coc.py:static_data", "url": "https://raw.githubusercontent.com/mathsman5133/coc.py/master/coc/static/static_data.json", "commit_date": "2025-12-01", "note": "Game-file extract; used only for the fields named in field_sources."}
   ],
-  "equipment_scope": "Only the common equipment a Town Hall 17 player can own: the default pieces plus those unlocked by Blacksmith levels 1-10. Epic (event) equipment is not included.",
+  "equipment_scope": "Only the common equipment a Town Hall 18 player can own: the default pieces plus those unlocked by Blacksmith levels 1-10. Epic (event) equipment is not included.",
   "cross_check": {
     "second_source": {"id": "coc.py:static_data", "url": "https://github.com/mathsman5133/coc.py/blob/master/coc/static/static_data.json", "commit_date": "2025-12-01", "note": "Game-file extract shipped with the coc.py library; about one year older than the wiki data."},
     "note": "Entries carry a cross_check block only where a compared value differs."

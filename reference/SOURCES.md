@@ -841,6 +841,62 @@ Missing (Town Hall 17):
 - **Firespitter** arc: "roughly 150 degrees" (recorded as 150).
 - Supercharge levels of the Multi-Gear Tower and Firespitter: not recorded.
 
+### Town Hall 18
+
+Pages read (revision, last edit):
+
+| Page | Revision | Last edited | Used in |
+| --- | --- | --- | --- |
+| `Revenge_Tower` | 626613 | 2026-11-19 | defenses, town_halls |
+| `Super_Wizard_Tower` | 618175 | 2025-11-16 | (a hub page; read only to find the Home Village page) |
+| `Super_Wizard_Tower/Home_Village` | 626602 | 2026-11-19 | defenses, town_halls |
+| `Guardians` | 626342 | 2026-11-16 | buildings (`town_hall.guardians`) |
+| `Longshot` | 626895 | 2026-11-28 | buildings (`town_hall.guardians.longshot`), town_halls |
+| `Smasher` | 627071 | 2026-12-10 | buildings (`town_hall.guardians.smasher`), town_halls |
+| `Greedy_Raven` | 627037 | 2026-12-07 | pets |
+
+New at Town Hall 18: the Revenge Tower, the Super Wizard Tower (two level 17
+Wizard Towers merged; Town Hall page counts Wizard Towers 2 after merging), the
+Guardians that replace the Town Hall's weapon (Longshot by default, or
+Smasher; the Town Hall is no longer a defense) and the Greedy Raven (Pet House
+12). No new troop, spell, siege machine, hero or equipment; Laboratory 16,
+Hero Hall 12, Blacksmith 11. Supercharges ("+ 2" in the Town Hall table) are
+not recorded.
+
+Cross-check against the extract (Town Hall 18 additions and counts, the
+extract has a `guardians` list): 83 values agree, 5 raw differences:
+
+| Entity | Difference | Status |
+| --- | --- | --- |
+| `longshot` | range 11 (extract 12) | explained: lowered 2026-01-12 |
+| Town Hall 18 counts | Cannons 0, Archer Towers 2, Wizard Towers 2, Eagle Artillery 0 (extract 7, 9, 6, 1) | explained: the extract counts the buildings before merging |
+
+Not compared: Smasher levels 6-10 (Town Hall 19, newer than the extract); the
+Greedy Raven is not in the extract; the Revenge Tower's attack is only in its
+stage modes (the extract's dps 50 / 60 was not compared).
+
+Conflicts inside the wiki (Town Hall 18):
+
+- **Trap levels**: the Town Hall table allows Giant Bomb 11, Seeking Air Mine 7
+  and Giga Bomb 3 at Town Hall 18; the trap pages put Giant Bomb 12, Seeking Air
+  Mine 8 and Giga Bomb 4 there (the Giga Bomb history dates its level 4 to
+  2026-02-23). The reference uses the trap pages (the extract predates these
+  levels).
+- **Spell Factory and Blacksmith levels**: table 9 and 9, pages 10 and 11 (as
+  at Town Hall 17). The reference uses the pages.
+- **Trap total**: stated 47, summed 48 (the table adds an eighth Air Bomb at
+  Town Hall 18; the stated total did not change from Town Hall 17).
+
+Missing (Town Hall 18):
+
+- **Longshot** Town Hall requirement per level (no column; the extract gives
+  Town Hall 18 for levels 1-5). The reference counts all five as available at
+  Town Hall 18 (`guardian_max_levels`).
+- **Revenge Tower** bounce distance: "~2 tiles" (recorded as 2).
+- **Greedy Raven** converted speed (not on the Troop Movement Speed page).
+- Supercharge levels (Revenge Tower, Super Wizard Tower and the older
+  defenses): not recorded.
+
 ## Wiki text read for behavior, 2026-12-17
 
 The Fandom wiki's API (`api.php?action=query&prop=revisions&rvprop=content`)

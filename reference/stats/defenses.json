@@ -27,8 +27,10 @@
     {"id": "wiki:Monolith", "url": "https://clashofclans.fandom.com/wiki/Monolith", "revision_id": 626321, "revision_timestamp": "2026-11-16T08:23:14Z", "retrieved": "2026-12-18"},
     {"id": "wiki:Multi-Archer_Tower", "url": "https://clashofclans.fandom.com/wiki/Multi-Archer_Tower", "revision_id": 626590, "revision_timestamp": "2026-11-19T15:01:34Z", "retrieved": "2026-12-18"},
     {"id": "wiki:Multi-Gear_Tower", "url": "https://clashofclans.fandom.com/wiki/Multi-Gear_Tower", "revision_id": 626707, "revision_timestamp": "2026-11-21T15:42:19Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Revenge_Tower", "url": "https://clashofclans.fandom.com/wiki/Revenge_Tower", "revision_id": 626613, "revision_timestamp": "2026-11-19T15:32:21Z", "retrieved": "2026-12-18"},
     {"id": "wiki:Ricochet_Cannon", "url": "https://clashofclans.fandom.com/wiki/Ricochet_Cannon", "revision_id": 626589, "revision_timestamp": "2026-11-19T14:58:33Z", "retrieved": "2026-12-18"},
     {"id": "wiki:Spell_Tower", "url": "https://clashofclans.fandom.com/wiki/Spell_Tower", "revision_id": 626656, "revision_timestamp": "2026-11-21T01:33:21Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Super_Wizard_Tower/Home_Village", "url": "https://clashofclans.fandom.com/wiki/Super_Wizard_Tower/Home_Village", "revision_id": 626602, "revision_timestamp": "2026-11-19T15:19:47Z", "retrieved": "2026-12-18"},
     {"id": "coc.py:static_data", "url": "https://raw.githubusercontent.com/mathsman5133/coc.py/master/coc/static/static_data.json", "commit_date": "2025-12-01", "note": "Game-file extract; used only for the fields named in field_sources."}
   ],
   "cross_check": {
@@ -1028,6 +1030,105 @@
           }
         ]
       }
+    },
+    "revenge_tower": {
+      "name": "revenge_tower",
+      "display_name": "Revenge Tower",
+      "category": "defense",
+      "verified": true,
+      "sources": ["wiki:Revenge_Tower"],
+      "size": 3,
+      "favorite_target": "none",
+      "stage_thresholds_buildings_destroyed": [5, 25, 50],
+      "levels": [
+        {"level": 1, "hp": 5800, "town_hall_required": 18},
+        {"level": 2, "hp": 6200, "town_hall_required": 18}
+      ],
+      "unlock_town_hall": 18,
+      "modes": {
+        "stage_1": {
+          "min_level": 1,
+          "range": 11,
+          "min_range": 0,
+          "attack_speed": 1.2,
+          "damage_type": "single",
+          "splash_radius": 0,
+          "hits_ground": true,
+          "hits_air": true,
+          "levels": [
+            {"level": 1, "dps": 375, "damage_per_hit": 450},
+            {"level": 2, "dps": 416, "damage_per_hit": 500}
+          ]
+        },
+        "stage_2": {
+          "min_level": 1,
+          "range": 11,
+          "min_range": 0,
+          "attack_speed": 0.6,
+          "damage_type": "chain",
+          "splash_radius": 0,
+          "hits_ground": true,
+          "hits_air": true,
+          "chain": {"max_targets": 2, "damage_decay_percent": 40, "chain_distance": 2},
+          "levels": [
+            {"level": 1, "dps": 375, "damage_per_hit": 225, "chain_damage": 135},
+            {"level": 2, "dps": 416, "damage_per_hit": 250, "chain_damage": 150}
+          ]
+        },
+        "stage_3": {
+          "min_level": 1,
+          "range": 11,
+          "min_range": 0,
+          "attack_speed": 0.35,
+          "damage_type": "chain",
+          "splash_radius": 0,
+          "hits_ground": true,
+          "hits_air": true,
+          "chain": {"max_targets": 3, "damage_decay_percent": 40, "chain_distance": 2},
+          "levels": [
+            {"level": 1, "dps": 642, "damage_per_hit": 225, "chain_damage": 135, "chain_damage_2": 81},
+            {"level": 2, "dps": 714, "damage_per_hit": 250, "chain_damage": 150, "chain_damage_2": 90}
+          ]
+        }
+      },
+      "notes": [
+        "Inactive (no attack, but a defense for defense-targeting troops and a valid target) until buildings are destroyed: stage_1 after 5, stage_2 after 25, stage_3 after 50 (stage_thresholds_buildings_destroyed). Each stage replaces the previous one.",
+        "stage_1: single shots. stage_2: half damage at twice the rate, each shot bouncing to one more unit within about 2 tiles for chain_damage (40% less). stage_3: faster still, bouncing to two more units (chain_damage, then chain_damage_2). dps is the primary shot's damage per second (damage_per_hit / attack_speed; the wiki labels it maximum damage per second in stages 2-3). chain_distance 2 is the wiki's approximate '~2 tiles'.",
+        "Built and upgraded with Dark Elixir. Supercharge levels are not recorded."
+      ],
+      "recent_changes": [
+        {"date": "2026-01-28", "summary": "stage thresholds 20/40 -> 25/50 destroyed buildings; stage 3 attack speed 0.3 s -> 0.35 s."}
+      ]
+    },
+    "super_wizard_tower": {
+      "name": "super_wizard_tower",
+      "display_name": "Super Wizard Tower",
+      "category": "defense",
+      "verified": true,
+      "sources": ["wiki:Super_Wizard_Tower/Home_Village"],
+      "size": 3,
+      "range": 8,
+      "min_range": 0,
+      "attack_speed": 1.3,
+      "damage_type": "chain",
+      "splash_radius": 0,
+      "hits_ground": true,
+      "hits_air": true,
+      "favorite_target": "none",
+      "chain": {"max_targets": 16, "damage_decay_percent": 60, "chain_distance": 4},
+      "merged_from": {"wizard_tower": 2, "wizard_tower_level": 17},
+      "levels": [
+        {"level": 1, "dps": 290, "damage_per_hit": 377, "chain_damage": 150.8, "hp": 6000, "town_hall_required": 18},
+        {"level": 2, "dps": 320, "damage_per_hit": 416, "chain_damage": 166.4, "hp": 6300, "town_hall_required": 18}
+      ],
+      "unlock_town_hall": 18,
+      "notes": [
+        "A lightning bolt hits the target for damage_per_hit and chains to up to 15 more units (chain.max_targets counts the first) within chain.chain_distance tiles of the initial target, each for chain_damage (40%); the chain can reach outside the tower's range.",
+        "Built by merging two level 17 Wizard Towers (merged_from). Supercharge levels are not recorded."
+      ],
+      "recent_changes": [
+        {"date": "2025-11-17", "summary": "added (Town Hall 18 update)."}
+      ]
     },
     "crafting_station": {
       "name": "crafting_station",
