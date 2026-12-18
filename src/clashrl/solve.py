@@ -13,8 +13,12 @@ traps, the hidden teslas and what waits in the clan castle. A person's taps
 are not exact either. So after a 3-star is found the plan is tuned to hold up
 in several *scenarios* (see `Scenario`: another sim seed and, on request,
 another random placement of the traps and hidden buildings, another set of
-castle defenders, taps that are a little off), and the final plan is checked
-in scenarios it was never tuned on.
+castle defenders, taps that are a little off). A plan picked as the best of
+many on a few scenarios is seldom as good elsewhere as it was there, so the
+tuning draws new scenarios as it goes, and the plan that is kept is picked
+among the best few on scenarios none of them was tuned on. The final plan is
+then checked in yet other scenarios; each rate comes with a 90 % interval,
+because 20 runs pin a rate down to about +-10 points only.
 
 Two ways to look for a plan:
 
@@ -43,7 +47,9 @@ what it was not allowed to look at ("hidden_traps", "hidden_teslas",
 "unknown_castle", "tap_error"), and the checks on further sim seeds
 "robustness" (the layout as it is), "robustness_random_traps",
 "robustness_random_hidden", "robustness_castle", "robustness_taps" and
-"robustness_everything", each with its "three_star_rate".
+"robustness_everything", each with its "three_star_rate", its 90 % interval
+"three_star_interval", the stars run by run and the slowest 3-star; "pick"
+says how the plan was picked among the best few.
 
 Hero abilities are a second list, "abilities", left out when it is empty:
 
