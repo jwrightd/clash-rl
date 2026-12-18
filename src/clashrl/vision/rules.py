@@ -367,7 +367,8 @@ class TownHallGuess:
     whose town hall sprite was not recognised."""
     level: int | None                  # the best guess (None: nothing to go on)
     confidence: float                  # 0..1
-    at_least: int | None               # lowest level nearly every recognised piece fits
+    at_least: int | None               # lowest level nearly every recognised piece fits, sprite levels
+                                       # read without caps (evidence only: those readings are noisy)
     evidence: list[str] = field(default_factory=list)
     totals: dict[int, float] = field(default_factory=dict)   # level -> how well its counts fit (higher is better)
     library_top: int | None = None     # highest town hall level the parser has seen
@@ -401,7 +402,7 @@ def guess_town_hall(maps: MatchMaps, thresholds: dict[int, float], library_top: 
     colour) and of the other buildings (each sets a lowest town hall level
     that can have it), which buildings are there at all, and how their
     counts fit each level's caps (what `choose_town_hall` weighs, without
-    the town hall sprite). Only pieces that match strongly count."""
+    the town hall sprite; that decides). Only pieces that match strongly count."""
     floor = min(thresholds.values(), default=0.3) * SECOND_PASS
     strong = decode_with_rules([c for c in maps.candidates(floor) if c.name != "town_hall"], TownHallRules(None),
                                {s: t + STRONG for s, t in thresholds.items()})
@@ -413,7 +414,13 @@ def guess_town_hall(maps: MatchMaps, thresholds: dict[int, float], library_top: 
     levels = list(range(layouts.MIN_TH, layouts.MAX_TH + 1))
     fits = {th: sum(n is not None and n <= th for n in need) / len(need) for th in levels}
     at_least = next((th for th in levels if fits[th] >= FIT_SHARE), max(levels, key=lambda th: fits[th]))
-    report = choose_town_hall(maps, thresholds, [th for th in levels if th >= at_least])[1]
+    # Every level is weighed, not only those `at_least` allows: read without a
+    # town hall's caps, single sprites' levels are noisy (one gold mine read
+    # as level 13 would rule out everything below TH10), while the counts
+    # against each level's caps hold up (on the 48 unlabelled pictures with a
+    # usable grid, with the town hall sprite ignored: the right level 33
+    # times, within one level 42 times; the `at_least` floor got 17 and 26).
+    report = choose_town_hall(maps, thresholds, levels)[1]
     totals = {th: -r["lost"] - r["missing"] for th, r in report.items()}
     if not totals:
         return TownHallGuess(None, 0.0, at_least, ["no town hall level fits what was recognised"],
@@ -421,7 +428,7 @@ def guess_town_hall(maps: MatchMaps, thresholds: dict[int, float], library_top: 
     best = max(totals, key=lambda th: (totals[th], -th))
     top = max(totals.values())
     weights = {th: float(np.exp((t - top) / GUESS_TEMPERATURE)) for th, t in totals.items()}
-    confidence = weights[best] / sum(weights.values()) * fits[best]
+    confidence = weights[best] / sum(weights.values())
     evidence = []
     walls = [p.level for p in pieces if p.name == "wall"]
     if walls:
@@ -431,8 +438,8 @@ def guess_town_hall(maps: MatchMaps, thresholds: dict[int, float], library_top: 
     others = sorted({(n, p.name, p.level) for n, p in zip(need, pieces) if p.name != "wall" and n is not None},
                     reverse=True)
     if others:
-        evidence.append("highest buildings: " + ", ".join(f"{name} level {level} (TH{n}+)"
-                                                          for n, name, level in others[:4]))
+        evidence.append("highest buildings (levels read without a town hall's limits, so rough): "
+                        + ", ".join(f"{name} level {level} (TH{n}+)" for n, name, level in others[:4]))
     evidence.append(f"{fits[best]:.0%} of the {len(pieces)} pieces recognised can stand in a TH{best} base")
     ranked = sorted(totals, key=lambda th: -totals[th])
     if len(ranked) > 1:
