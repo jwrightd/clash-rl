@@ -28,7 +28,7 @@ from .exemplar import ExemplarLibrary
 from .geometry import MapGeometry
 from .grid import GridEstimate, detect_grid
 from .labels import load_labels
-from .rules import check_layout, parse_with_rules, simulated, to_simulator_footprints
+from .rules import TownHallGuess, check_layout, parse_with_rules, simulated, to_simulator_footprints
 
 DEFAULT_LABELS = "data/labels"
 DEFAULT_EXEMPLARS = "models/exemplars.pt"
@@ -47,6 +47,11 @@ class ParseResult:
     level_flags: dict[tuple[str, int, int], str] = field(default_factory=dict)   # (name, x, y) -> why the level is assumed
     problems: list[str] = field(default_factory=list)              # what `validate_layout` objects to ([] = loads as is)
     seen: list[Placement] | None = None   # the layout at the sprites' footprints, as matched (None = same as layout)
+    th_guess: TownHallGuess | None = None  # set when the town hall was looked for and not recognised (`th` is then this guess)
+
+    @property
+    def town_hall_recognised(self) -> bool:
+        return self.th_guess is None
 
     @property
     def sprites(self) -> list[Placement]:
@@ -70,6 +75,15 @@ class ParseResult:
 
     def warnings(self) -> list[str]:
         out = []
+        if self.th_guess is not None:
+            g = self.th_guess
+            out.append("TOWN HALL NOT RECOGNISED: no town hall sprite in the picture matches one the parser knows "
+                       "(a level it has no labelled picture of, or the town hall is out of view). "
+                       + (f"Best guess from the rest of the base: {g.text()}. Counts and levels below are judged "
+                          f"against TH{g.level}." if g.level is not None else g.text() + ".")
+                       + " If you know the level, run again with --th N"
+                       + (f" (e.g. --th {g.level})" if g.level is not None else "")
+                       + "; the layout has no town hall, so add it by hand before simulating.")
         if self.grid is not None and not self.grid.confident:
             out.append("grid detection is not confident (weak grid pattern or no field edge in view): "
                        "check the overlay, or pass --corners")
@@ -85,6 +99,8 @@ class ParseResult:
         """Everything about the parse that is not the layout itself, as JSON."""
         return {
             "town_hall": self.th,
+            "town_hall_recognised": self.town_hall_recognised,
+            "town_hall_guess": None if self.th_guess is None else self.th_guess.to_dict(),
             "valid": self.valid,
             "problems": list(self.problems),
             "not_simulated": layout_to_json(self.unsimulated),
@@ -148,7 +164,8 @@ def parse_image(image: Image.Image, parser, corners=None, th: int | None = None)
         layout, notes = to_simulator_footprints(dec.layout)
         return ParseResult(layout, dec.scores, refine_corners(corners, dec.shift, parser.frame), grid,
                            th=dec.rules.th, notes=dec.notes + notes, shortfalls=dec.shortfalls, assumed=dec.assumed,
-                           level_flags=dec.level_flags, problems=check_layout(dec.layout), seen=dec.layout)
+                           level_flags=dec.level_flags, problems=check_layout(dec.layout), seen=dec.layout,
+                           th_guess=dec.th_guess)
     layout, scores = parser.parse(image, corners)
     sim, notes = to_simulator_footprints(layout)
     return ParseResult(sim, scores, corners, grid, notes=notes, problems=check_layout(layout), seen=layout)
@@ -188,7 +205,10 @@ def grid_checkpoint_errors(path: str | Path, image_dirs=()) -> list[dict]:
 
 
 def layout_to_json(layout: list[Placement]) -> list[dict]:
-    return [{"name": p.name, "x": int(p.x), "y": int(p.y), "level": int(p.level)} for p in layout]
+    """Layout entries as the simulator's layout files have them (a "mode" key
+    only where one was read: X-Bow, inferno tower)."""
+    from .labels import placement_to_dict
+    return [placement_to_dict(p) for p in layout]
 
 
 def save_layout(layout: list[Placement], path: str | Path) -> None:

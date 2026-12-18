@@ -403,8 +403,9 @@ def make_example(seed, catalog: Catalog | None = None, size: tuple[int, int] | N
 
 def label_dict(image_name: str, corners, layout: list[Placement]) -> dict:
     """The shared "screenshot label" JSON structure (see PLAN.md)."""
+    from .labels import placement_to_dict
     return {"image": image_name, "corners": corners_to_dict(corners),
-            "layout": [{"name": p.name, "x": int(p.x), "y": int(p.y), "level": int(p.level)} for p in layout]}
+            "layout": [placement_to_dict(p) for p in layout]}
 
 
 def write_dataset(out_dir: str | Path, n: int, seed: int = 0, size: tuple[int, int] | None = None) -> list[Path]:

@@ -97,7 +97,12 @@ def main(argv=None) -> int:
         print(f"grid: tile {g.tile_w:.1f} x {g.tile_h:.1f} px, field edges seen {g.info.get('edges_seen')}, "
               f"{'confident' if g.confident else 'NOT confident'}")
     print(summarize(result.sprites))
-    if result.th is not None:
+    if result.th_guess is not None:
+        g = result.th_guess
+        print("town hall: NOT RECOGNISED" + (f"; best guess TH{g.level} (confidence {g.confidence:.2f}, "
+                                             f"from the rest of the base; see the warning below)"
+                                             if g.level is not None else "; no guess"))
+    elif result.th is not None:
         print(f"town hall level: {result.th}" + (" (given)" if args.th else " (read from the picture)"))
     if result.assumed:
         print(f"{len(result.assumed)} wall pieces assumed behind taller sprites: "
