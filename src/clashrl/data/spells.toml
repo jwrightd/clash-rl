@@ -285,3 +285,23 @@ levels = [
   { duration = 22, lab = 0 },
   { duration = 23, lab = 10 },
 ]
+
+# Town hall 13 (spell factory 7, wiki Recall_Spell, revision 626424, SPELL-15).
+# Sends the attacker's troops and heroes within `radius` tiles back to the
+# deployment bar, with the hit points they have, up to `capacity` housing
+# space (a hero counts 25): heroes first, then the most housing space, then
+# the earliest dropped. Siege machines stay. A recalled unit is dropped again
+# like any other of its kind (the recalled ones first, highest housing first,
+# keeping their hit points; a hero keeps his ability if he had not used it).
+# Simplified: only units that came from the army are recalled (not clan
+# castle troops, clones or summoned and spawned units); it acts the moment it
+# is cast; effects on them (boosts, slows) end.
+[recall_spell]
+housing = 2
+spell_factory = 7
+effect = "recall"
+radius = 5.0
+levels = [
+  { capacity = 83, lab = 0 },
+  { capacity = 89, lab = 11 },
+]

@@ -221,3 +221,53 @@ levels = [
   { aura_hp_percent = 100, aura_hp_cap = 1010, hp = 432, dps = 57, blacksmith = 5 },
   { aura_hp_percent = 110, aura_hp_cap = 1120, hp = 449, dps = 61, blacksmith = 5 },
 ]
+
+# Royal champion (wiki Royal_Gem, revision 621038): her ability gives back
+# `recovery` more hit points; she always has `hp` and `dps` more.
+[royal_gem]
+hero = "royal_champion"
+levels = [
+  { hp = 60, dps = 35, recovery = 1200 },
+  { hp = 90, dps = 40, recovery = 1200, blacksmith = 1 },
+  { hp = 120, dps = 45, recovery = 1450, blacksmith = 1 },
+  { hp = 150, dps = 50, recovery = 1450, blacksmith = 1 },
+  { hp = 180, dps = 55, recovery = 1450, blacksmith = 1 },
+  { hp = 210, dps = 60, recovery = 1600, blacksmith = 1 },
+  { hp = 240, dps = 65, recovery = 1600, blacksmith = 1 },
+  { hp = 270, dps = 70, recovery = 1600, blacksmith = 1 },
+  { hp = 300, dps = 75, recovery = 1800, blacksmith = 1 },
+  { hp = 330, dps = 80, recovery = 1800, blacksmith = 3 },
+  { hp = 360, dps = 85, recovery = 1800, blacksmith = 3 },
+  { hp = 390, dps = 90, recovery = 2000, blacksmith = 3 },
+  { hp = 420, dps = 95, recovery = 2000, blacksmith = 5 },
+  { hp = 450, dps = 100, recovery = 2000, blacksmith = 5 },
+  { hp = 480, dps = 105, recovery = 2200, blacksmith = 5 },
+]
+
+# Royal champion (wiki Seeking_Shield, revision 625869, HERO-7): her ability
+# throws her shield at `shield_targets` different targets, `shield_damage`
+# each, with no range limit: from her to the nearest defense, then on to the
+# defense nearest that one, and so on; with no defense left, the nearest
+# building or unit of the base (UNVERIFIED order among those). Walls and a
+# hidden tesla that has not shown itself are skipped. Simplified: every hit
+# lands the moment she throws it. She always has `hp` more.
+[seeking_shield]
+hero = "royal_champion"
+shield_targets = 4
+levels = [
+  { shield_damage = 1000, hp = 40 },
+  { shield_damage = 1000, hp = 60, blacksmith = 1 },
+  { shield_damage = 1250, hp = 80, blacksmith = 1 },
+  { shield_damage = 1250, hp = 100, blacksmith = 1 },
+  { shield_damage = 1250, hp = 120, blacksmith = 1 },
+  { shield_damage = 1500, hp = 140, blacksmith = 1 },
+  { shield_damage = 1500, hp = 160, blacksmith = 1 },
+  { shield_damage = 1500, hp = 180, blacksmith = 1 },
+  { shield_damage = 1750, hp = 200, blacksmith = 1 },
+  { shield_damage = 1750, hp = 220, blacksmith = 3 },
+  { shield_damage = 1750, hp = 240, blacksmith = 3 },
+  { shield_damage = 2000, hp = 260, blacksmith = 3 },
+  { shield_damage = 2000, hp = 280, blacksmith = 5 },
+  { shield_damage = 2000, hp = 300, blacksmith = 5 },
+  { shield_damage = 2250, hp = 320, blacksmith = 5 },
+]

@@ -835,6 +835,7 @@ def compare_heroes(docs: dict, rep: Report) -> list[str]:
                 "speed_increase": ("barbarian_speed_increase", "movement_speed_increase"),
                 "hp": ("hero_hp_increase",), "dps": ("hero_dps_increase",), "recovery": ("hero_hp_recovery_increase",),
                 "tome_duration": ("ability_duration_seconds",), "aura_hp_percent": ("hp_increase_percent",),
+                "shield_damage": ("projectile_damage_per_target",),
                 "aura_hp_cap": ("max_hp_increase",)}
         for name, s in tomllib.loads(path.read_text()).items():
             r = ref_eq.get(name)
@@ -844,7 +845,8 @@ def compare_heroes(docs: dict, rep: Report) -> list[str]:
             rep.add("equipment", name, "hero", s.get("hero"), r.get("hero"))
             consts = r.get("constants", {})
             for key, ref_key in (("rage_duration", "barbarian_rage_duration"), ("duration", "ability_duration"),
-                                 ("invisible_hero", "invisibility"), ("orb_radius", "damage_radius")):
+                                 ("invisible_hero", "invisibility"), ("orb_radius", "damage_radius"),
+                                 ("shield_targets", "max_targets")):
                 if key in s:
                     rep.add("equipment", name, key, s[key], consts.get(ref_key))
             ref_levels = r["levels"]
@@ -961,9 +963,20 @@ def compare_troops(docs: dict, rep: Report) -> list[str]:
             if r is not None:
                 rep.add("troop", name, "workshop", s.get("workshop"), r.get("workshop_required"))
                 for key, ref_key in (("slam_radius", "secondary_splash_radius"),
-                                     ("slam_wall_mult", "secondary_walls_damage_mult")):
+                                     ("slam_wall_mult", "secondary_walls_damage_mult"),
+                                     ("lifetime", "lifetime"), ("decay", "hp_decay_per_second"),
+                                     ("point_blank_radius", "point_blank_radius")):
                     if key in s:
                         rep.add("troop", name, key, s[key], r.get(ref_key))
+                # Town hall 13: the log launcher's log (MISC-8), what a siege barracks lets out (MISC-7).
+                for key, ref_key in (("log_range", "max_distance"), ("log_hits", "max_buildings_hit")):
+                    if key in s:
+                        rep.add("troop", name, key, s[key], r.get("log", {}).get(ref_key))
+                if "spawns" in s:
+                    for i, lv in enumerate(s.get("levels", []), start=1):
+                        rl = r["levels"][i - 1] if i <= len(r["levels"]) else {}
+                        for unit, n in zip(s["spawns"], lv.get("spawned", [])):
+                            rep.add("troop", name, f"L{i} spawned {unit}", n, rl.get(f"spawned_{unit}s"))
         if s.get("summoned_by") == "skeleton_trap":
             # A skeleton trap's skeletons: the reference has them under the
             # trap, in its ground mode (the witch's skeletons are another unit).
@@ -1036,6 +1049,8 @@ def compare_troops(docs: dict, rep: Report) -> list[str]:
                            ("slow_time", r.get("abilities", {}).get("slow_on_hit", {}).get("duration"))):
             if key in s:
                 rep.add("troop", name, key, s[key], ref_v)
+        if "aura_hp" in str(s.get("levels", "")):     # an apprentice warden (HERO-6)
+            rep.add("troop", name, "aura_radius", s.get("aura_radius"), r.get("aura_radius"))
         if "tantrum_radius" in s:   # a baby dragon
             rep.add("troop", name, "tantrum_radius", s["tantrum_radius"],
                     r.get("abilities", {}).get("tantrum", {}).get("no_friendly_air_within_tiles"))
@@ -1072,7 +1087,9 @@ def compare_troops(docs: dict, rep: Report) -> list[str]:
                                   ("mites", ("yetimites",)), ("poison_dps", ("poison_max_dps",)),
                                   ("poison_slow", ("poison_speed_decrease_percent",)),
                                   ("poison_attack", ("poison_attack_rate_decrease_percent",)),
-                                  ("slam_min", ("secondary_damage_min",)), ("slam_max", ("secondary_damage_max",))):
+                                  ("slam_min", ("secondary_damage_min",)), ("slam_max", ("secondary_damage_max",)),
+                                  ("aura_hp", ("aura_hp_increase_percent",)),
+                                  ("point_blank", ("point_blank_damage",))):
                 if key in lv:
                     rep.add("troop", name, f"L{i} {key}", lv[key],
                             None if rl is None else next((rl[k] for k in ref_keys if k in rl), None))
@@ -1164,6 +1181,10 @@ def compare_spells(docs: dict, rep: Report) -> list[str]:
             rep.add("spell", name, "summons", s["summons"], r.get("summons", "spell_skeleton" if "skeleton" in name else None))
         if "lifespan" in s:
             rep.add("spell", name, "lifespan", s["lifespan"], r.get("clone_lifespan"))
+        if s.get("effect") == "recall":
+            # SPELL-15: a hero takes 25 of its capacity (World._recall uses a hero's trap_housing).
+            rep.add("spell", name, "hero housing", 25, r.get("recall_housing", {}).get("hero"),
+                    "sim: a hero's trap_housing")
         ref_levels = r["levels"]
         for i, lv in enumerate(s.get("levels", []), start=1):
             rl = ref_levels[i - 1] if i <= len(ref_levels) else None
@@ -1171,7 +1192,7 @@ def compare_spells(docs: dict, rep: Report) -> list[str]:
                 rep.add("spell", name, f"L{i} radius", s["radius"], rl["radius"])
             for key, ref_keys in (("damage", ("damage",)), ("heal", ("heal", "heal_per_pulse")), ("duration", ("duration",)),
                                   ("freeze", ("freeze_time",)), ("count", ("skeletons", "bats")),
-                                  ("summon_level", ("bat_level",)), ("capacity", ("clone_capacity",)),
+                                  ("summon_level", ("bat_level",)), ("capacity", ("clone_capacity", "recall_capacity")),
                                   ("damage_percent", ("damage_percent", "building_damage_percent")),
                                   ("speed_increase", ("speed_increase",)), ("radius", ("radius",)),
                                   ("max_dps", ("max_dps",)), ("speed_decrease", ("speed_decrease_percent",)),

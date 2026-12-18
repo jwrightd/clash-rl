@@ -108,6 +108,14 @@ FULL_ARMIES = {
          "headhunter": 2, "super_wall_breaker": 2, "wall_wrecker": 1, "barbarian_king": 1, "archer_queen": 1,
          "grand_warden": 1, "rage_spell": 2, "freeze_spell": 2, "poison_spell": 1, "earthquake_spell": 1,
          "invisibility_spell": 1, "overgrowth_spell": 1},
+    # Town hall 13: 300 camp space, 11 spell space, four hero slots (the royal
+    # champion takes the minion prince's), the log launcher, the dragon rider,
+    # the apprentice warden and the recall spell.
+    13: {"archer": 10, "wizard": 6, "healer": 2, "bowler": 8, "electro_dragon": 1, "dragon_rider": 1,
+         "ice_golem": 1, "yeti": 4, "headhunter": 2, "super_wall_breaker": 2, "apprentice_warden": 1,
+         "log_launcher": 1, "barbarian_king": 1, "archer_queen": 1, "grand_warden": 1, "royal_champion": 1,
+         "rage_spell": 2, "freeze_spell": 2, "poison_spell": 1, "earthquake_spell": 1,
+         "invisibility_spell": 1, "recall_spell": 1},
 }
 # Deliberately under-strength so that *how* you attack matters: with a full
 # army even random deployment does well. Only TH3 is tuned so far.
@@ -133,6 +141,10 @@ CHALLENGE_ARMIES = {
     12: {"archer": 10, "wizard": 4, "healer": 1, "bowler": 6, "electro_dragon": 2, "ice_golem": 1, "yeti": 3,
          "headhunter": 1, "super_wall_breaker": 1, "wall_wrecker": 1, "rage_spell": 1, "freeze_spell": 1,
          "invisibility_spell": 1, "overgrowth_spell": 1},
+    13: {"archer": 10, "wizard": 4, "healer": 1, "bowler": 6, "electro_dragon": 2, "dragon_rider": 1,
+         "ice_golem": 1, "yeti": 3, "headhunter": 1, "super_wall_breaker": 1, "apprentice_warden": 1,
+         "siege_barracks": 1, "rage_spell": 1, "freeze_spell": 1, "invisibility_spell": 1,
+         "overgrowth_spell": 1, "recall_spell": 1},
 }
 
 

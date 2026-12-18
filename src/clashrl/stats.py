@@ -108,6 +108,16 @@ class TroopStats:
     slam_max: float = 0.0         # ... its damage there ...
     slam_min: float = 0.0         # ... and at the edge ...
     slam_wall_mult: float = 1.0   # ... and the multiplier on walls
+    # Town hall 13.
+    fights_units: bool = False    # royal champion (TGT-12): takes on the base's units too
+    aura_hp: float = 0.0          # apprentice warden (HERO-6): percent more hit points in his aura
+    lifetime: float = 0.0         # siege barracks (MISC-7): seconds it lasts ...
+    spawns: tuple = ()            # ... and the (troop, how many) it lets out over that time
+    decay: float = 0.0            # hit points lost every second (log launcher; siege barracks: hp / lifetime)
+    log_range: float = 0.0        # log launcher (MISC-8): tiles a log rolls ...
+    log_hits: int = 0             # ... buildings it hits at most ...
+    point_blank: float = 0.0      # ... and the blast around the launcher with each log ...
+    point_blank_radius: float = 0.0   # ... out to this many tiles
 
     @property
     def is_spell(self) -> bool:
@@ -139,6 +149,8 @@ class HeroAbility:
     aura_hp_percent: float = 0.0  # life gem: extra hit points of a unit in the aura, percent ...
     aura_hp_cap: float = 0.0      # ... at most this many ...
     aura_housing: int = 0         # ... for at most this much housing space at a time
+    shield_damage: float = 0.0    # seeking shield (HERO-7): damage to each target ...
+    shield_targets: int = 0       # ... and how many targets
 
 
 @dataclass(frozen=True)
@@ -589,6 +601,8 @@ def hero_ability(name: str, level: int = 1, th: int | None = None, gear: tuple =
             out.update(rage_mult=mult, rage_speed=speed, rage_duration=float(g["duration"]))
         elif "tome_duration" in g:
             out.update(tome_duration=float(g["tome_duration"]), tome_linger=float(g.get("tome_linger", 0.0)))
+        elif "shield_damage" in g:
+            out.update(shield_damage=float(g["shield_damage"]), shield_targets=int(g["shield_targets"]))
         elif "aura_hp_percent" in g:
             out.update(aura_hp_percent=float(g["aura_hp_percent"]), aura_hp_cap=float(g["aura_hp_cap"]),
                        aura_housing=int(g.get("aura_housing", 0)))
@@ -714,6 +728,15 @@ def troop(name: str, level: int = 1) -> TroopStats:
         slam_max=float(lv.get("slam_max", 0.0)),
         slam_min=float(lv.get("slam_min", 0.0)),
         slam_wall_mult=float(raw.get("slam_wall_mult", 1.0)),
+        fights_units=bool(raw.get("fights_units", False)),
+        aura_hp=float(lv.get("aura_hp", 0.0)),
+        lifetime=float(raw.get("lifetime", 0.0)),
+        spawns=tuple(zip(raw.get("spawns", ()), lv.get("spawned", ()))) if raw.get("spawns") else (),
+        decay=float(raw.get("decay", 0.0)) or (float(lv["hp"]) / float(raw["lifetime"]) if raw.get("lifetime") else 0.0),
+        log_range=float(raw.get("log_range", 0.0)),
+        log_hits=int(raw.get("log_hits", 0)),
+        point_blank=float(lv.get("point_blank", 0.0)),
+        point_blank_radius=float(raw.get("point_blank_radius", 0.0)),
     )
 
 
