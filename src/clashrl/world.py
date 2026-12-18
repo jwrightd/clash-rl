@@ -3860,8 +3860,11 @@ class World:
     def _apprentice_aura(self) -> None:
         """HERO-6: every attacking unit within an apprentice warden's aura
         (not siege machines, not that warden) has `aura_hp` percent more hit
-        points; the auras of several wardens add up. The extra hit points are
-        used up after the life gem's and are gone when the unit leaves."""
+        points. Auras do not add up: the strongest apprentice aura counts, and
+        with a life gem the larger bonus of the two (ASSUMPTION: modelled as
+        an apprentice pool of what it gives beyond the life gem's, used up
+        after it). The extra hit points are gone when the unit leaves."""
+        gems = {w.id: ab for w, ab in self._wardens}
         pct: dict = {}
         live = []
         for w in self._apprentices:
@@ -3871,7 +3874,7 @@ class World:
             r2 = w.stats.aura_radius ** 2
             for u in self._live:
                 if u is not w and u.hp > 0 and not u.stats.siege and (u.x - w.x) ** 2 + (u.y - w.y) ** 2 <= r2:
-                    pct[u.id] = pct.get(u.id, 0.0) + w.stats.aura_hp
+                    pct[u.id] = max(pct.get(u.id, 0.0), w.stats.aura_hp)
         self._apprentices = live
         warded = []
         seen = set()
@@ -3883,6 +3886,9 @@ class World:
                 u.ward = u.ward_max = 0.0
                 continue
             want = u.stats.hp * pct.get(u.id, 0.0) / 100.0
+            if u.gem is not None and u.gem.id in gems and want > 0.0:
+                ab = gems[u.gem.id]
+                want = max(0.0, want - min(u.stats.hp * ab.aura_hp_percent / 100.0, ab.aura_hp_cap))
             if want > u.ward_max:
                 u.ward += want - u.ward_max     # more maximum hit points: as many more now
             elif u.ward > want:
