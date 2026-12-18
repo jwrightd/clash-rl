@@ -2,9 +2,10 @@
 
 Retrieved: 2026-12-15 (Town Hall 1-10); 2026-12-17 (extension to Town Hall
 11-12, see "Town Hall 11-12 extension" below, and to Town Hall 13-14, see
-"Town Hall 13-14 extension").
+"Town Hall 13-14 extension"); 2026-12-18 (extension from Town Hall 15, see
+"Town Hall 15+ extension").
 
-Game update at retrieval: on both dates the newest entry of the wiki's Version
+Game update at retrieval: on all three dates the newest entry of the wiki's Version
 History page was "Version 19", the Town Hall 19 update of 2026-11-16. Stat pages do not
 state a game version themselves; each file records the revision id and
 timestamp of every page it was built from.
@@ -607,6 +608,104 @@ Not found in any fetched source, left out or taken from the extract:
   later), the Royal Champion's epic equipment, and pets above Pet House 4.
   Levels of in-scope pets above Pet House 4 are recorded (each with its Town
   Hall), as for other entities.
+
+## Town Hall 15+ extension, 2026-12-18
+
+Same method as above: page source through `api.php?action=query&prop=revisions`
+(one request at a time, at least 1.5 s apart), tables converted by script;
+category member lists through `api.php?action=query&list=categorymembers`.
+Game update at retrieval: still Version 19, the Town Hall 19 update of
+2026-11-16 (`Version_History` revision 622035, which includes
+`Version_History/2026` revision 626855 of 2026-11-27; both fetched again on
+2026-12-18, same revisions). Town Hall 19 is the newest Town Hall in the live
+game per these pages.
+
+The hub pages were fetched again and had the same revisions as recorded
+before; they were read for their Town Hall 15+ rows: `Town_Hall` (626898),
+`Hero_Hall` (626892), `Laboratory` (626315), `Barracks` (626620),
+`Dark_Barracks` (626754), `Spell_Factory` (626592), `Dark_Spell_Factory`
+(626593), `Workshop` (626632), `Pet_House` (626628), `Blacksmith` (627095),
+`Clan_Castle` (626623), `Army_Camp/Home_Village` (626619),
+`Troop_Movement_Speed` (625858), `Hero_Equipment` (627124, read only: which
+equipment exists), `Siege_Machines` (623486, read only), `Pets` (621456, read
+only), `Crafting_Station` (627173). `Category:Air_Troops` and
+`Category:Ground_Troops` were fetched again for the `flying` flag of the new
+units.
+
+### Town Hall 15
+
+Pages read (revision, last edit):
+
+| Page | Revision | Last edited | Used in |
+| --- | --- | --- | --- |
+| `Spell_Tower` | 626656 | 2026-11-21 | defenses, town_halls |
+| `Monolith` | 626321 | 2026-11-16 | defenses, town_halls |
+| `Town_Hall/Giga_Inferno_(TH15)` | 626903 | 2026-11-28 | buildings (`town_hall.weapon.giga_inferno_th15`), town_halls |
+| `Root_Rider` | 627175 | 2026-12-16 | troops |
+| `Furnace` | 626674 | 2026-11-21 | troops |
+| `Furnace/Firemite` | 625356 | 2026-09-14 | troops (`firemite`) |
+| `Revive_Spell` | 626425 | 2026-11-17 | spells |
+| `Angry_Spell` | 626757 | 2026-11-25 | spells |
+| `Battle_Drill` | 626726 | 2026-11-21 | siege_machines |
+| `Dragon_Duke` | 626495 | 2026-11-18 | heroes |
+| `Haste_Vial` | 621283 | 2026-02-13 | heroes (equipment) |
+| `Fire_Heart` | 625757 | 2026-10-21 | heroes (equipment) |
+| `Flame_Blower` | 624519 | 2026-07-16 | heroes (equipment) |
+| `Frosty` | 626769 | 2026-11-25 | pets |
+| `Diggy` | 625907 | 2026-11-11 | pets |
+| `Poison_Lizard` | 627038 | 2026-12-07 | pets |
+| `Phoenix` | 626784 | 2026-11-26 | pets |
+
+Unlock levels were read from the building pages: Root Rider Barracks 17,
+Furnace Dark Barracks 12, Revive Spell Spell Factory 8, Angry Spell Dark Spell
+Factory 8, Battle Drill Workshop 7, Dragon Duke Hero Hall 9, Haste Vial
+Blacksmith 8 (the Dragon Duke starts with the Fire Heart and Flame Blower),
+Frosty, Diggy, Poison Lizard and Phoenix Pet House 5-8, Laboratory 13; all
+at Town Hall 15. Spell Tower and Monolith from the Town Hall page's defense
+table. The Hero Hall levels got the Dragon Duke's caps from the same Hero Hall
+table (the caps of the other heroes were checked unchanged).
+
+Town Hall 1-14 entries of `town_halls.json` were rebuilt by the same script
+and came out identical; no existing value in any file was changed (only scope
+notes were updated).
+
+Cross-check against the extract (Town Hall 15 additions; the TH15 Giga Inferno
+line and the Town Hall 15 counts included): 355 values agree, 21 raw
+differences, all explained:
+
+| Entity | Change | Date |
+| --- | --- | --- |
+| `battle_drill` | hp raised at levels 1-5 (level 1: 4600 -> 4800) | 2026-01-12 |
+| `poison_lizard` | hp raised at all levels (level 1: 1250 -> 1400), range 3.5 -> 4.5 tiles | 2026-01-28 |
+
+Not compared: levels added after the extract (Spell Tower 4, Monolith 5, Root
+Rider 4-5, Battle Drill 6, Diggy 11-15, Revive Spell 5) and what the extract
+does not have (Firemite, Angry Spell, Dragon Duke, Fire Heart, Flame Blower).
+The extract has no Town Hall 15 count that disagrees.
+
+Conflicts inside the wiki (Town Hall 15):
+
+- **Building total**: the Town Hall page states 99; its per-building table
+  sums to 100 (the stated total does not count the Crafting Station, as at
+  Town Hall 11-14). Both are in `totals`.
+- **Diggy's stun**: the summary says only defenses are stunned, the history
+  entry of 2025-10-06 says all targets (heroes and Clan Castle troops too).
+  Both are noted on the entry (`conflicts`).
+- **Phoenix revive**: the summary describes the revive on the hero's first
+  knock-out; the history entry of 2026-11-16 says it now revives "without
+  having to be knocked out first with a delay". Noted on the entry.
+- **Fire Heart**: its history lowers a passive damage-per-second bonus on
+  2026-05-26, but the current table has no such column; nothing is recorded
+  for it.
+
+Missing (Town Hall 15):
+
+- **Battle Drill** stun duration and stun radius (prose only, no numbers).
+- **Phoenix** splash radius.
+- **Frostmites** (Frosty's summons) and their stats: not recorded.
+- **Firemite** converted speed: not on the Troop Movement Speed page.
+- **Monolith** Supercharge levels (Town Hall 18): read, not recorded (as for
+  every other defense).
 
 ## Wiki text read for behavior, 2026-12-17
 

@@ -227,7 +227,10 @@ def check_troop(c: Checker, e: dict, w: str) -> None:
     c.ok(e.get("category") == "troop", f"{w}: category must be 'troop'")
     c.ok(e.get("resource") in ("elixir", "dark_elixir"), f"{w}: bad resource")
     c.need(e, "flying", bool, w)
-    for key in ("speed", "range") if e.get("suicide") is True else ("speed", "attack_speed", "range"):
+    # a troop that attacks nothing (Furnace: it only spawns units) needs no attack_speed / range
+    no_attack = e.get("damage_type") == "none" and e.get("hits_ground") is False and e.get("hits_air") is False
+    keys = ("speed",) if no_attack else ("speed", "range") if e.get("suicide") is True else ("speed", "attack_speed", "range")
+    for key in keys:
         c.need(e, key, NUM, w)
     for key in ("hits_ground", "hits_air"):
         c.need(e, key, bool, w)

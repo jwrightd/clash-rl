@@ -23,6 +23,8 @@
     {"id": "wiki:Crafting_Station", "url": "https://clashofclans.fandom.com/wiki/Crafting_Station", "revision_id": 627173, "revision_timestamp": "2026-12-16T15:33:46Z", "retrieved": "2026-12-17"},
     {"id": "wiki:Eagle_Artillery", "url": "https://clashofclans.fandom.com/wiki/Eagle_Artillery", "revision_id": 626348, "revision_timestamp": "2026-11-16T16:33:25Z", "retrieved": "2026-12-17"},
     {"id": "wiki:Scattershot", "url": "https://clashofclans.fandom.com/wiki/Scattershot", "revision_id": 627042, "revision_timestamp": "2026-12-08T07:12:16Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Monolith", "url": "https://clashofclans.fandom.com/wiki/Monolith", "revision_id": 626321, "revision_timestamp": "2026-11-16T08:23:14Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Spell_Tower", "url": "https://clashofclans.fandom.com/wiki/Spell_Tower", "revision_id": 626656, "revision_timestamp": "2026-11-21T01:33:21Z", "retrieved": "2026-12-18"},
     {"id": "coc.py:static_data", "url": "https://raw.githubusercontent.com/mathsman5133/coc.py/master/coc/static/static_data.json", "commit_date": "2025-12-01", "note": "Game-file extract; used only for the fields named in field_sources."}
   ],
   "cross_check": {
@@ -692,6 +694,107 @@
         {"date": "2025-02-10", "summary": "level 6 added; attack speed 3.228 s -> 3.2 s (dps unchanged)."},
         {"date": "2025-06-30", "summary": "dps lowered at levels 3-6 (level 3: 175 -> 170) and outer splash damage lowered at levels 3-6."},
         {"date": "2026-04-27", "summary": "level 7 added."}
+      ]
+    },
+    "spell_tower": {
+      "name": "spell_tower",
+      "display_name": "Spell Tower",
+      "category": "defense",
+      "verified": true,
+      "sources": ["wiki:Spell_Tower"],
+      "size": 2,
+      "favorite_target": "none",
+      "levels": [
+        {
+          "level": 1,
+          "unlocks": ["rage"],
+          "hp": 2500,
+          "town_hall_required": 15
+        },
+        {
+          "level": 2,
+          "unlocks": ["poison"],
+          "hp": 2800,
+          "town_hall_required": 15
+        },
+        {
+          "level": 3,
+          "unlocks": ["invisibility"],
+          "hp": 3100,
+          "town_hall_required": 15
+        },
+        {
+          "level": 4,
+          "unlocks": ["earthquake"],
+          "hp": 3200,
+          "town_hall_required": 17
+        }
+      ],
+      "unlock_town_hall": 15,
+      "modes": {
+        "rage": {"min_level": 1, "range": 9, "min_range": 0, "spell_radius": 5, "recharge_time": 70, "hits_ground": true, "hits_air": true, "cast_at": "tower", "trigger": "attacker_in_range", "duration": 18, "damage_increase_percent": 60},
+        "poison": {
+          "min_level": 2,
+          "range": 9,
+          "min_range": 0,
+          "spell_radius": 5,
+          "recharge_time": 70,
+          "hits_ground": true,
+          "hits_air": true,
+          "cast_at": "target",
+          "trigger": "attacker_in_range",
+          "duration": 12,
+          "max_dps": 60,
+          "speed_decrease_percent": 35,
+          "attack_rate_decrease_percent": 25
+        },
+        "invisibility": {"min_level": 3, "range": 4.5, "min_range": 0, "spell_radius": 4.5, "recharge_time": 50, "hits_ground": true, "hits_air": true, "cast_at": "tower", "trigger": "building_in_range_hit", "duration": 4.5},
+        "earthquake": {"min_level": 4, "range": 9, "min_range": 0, "spell_radius": 4.7, "recharge_time": 50, "hits_ground": true, "hits_air": false, "cast_at": "target", "trigger": "attacker_in_range", "troop_damage_percent": 30}
+      },
+      "notes": [
+        "Fires no projectiles of its own: the owner loads one spell (one mode). Level N unlocks the mode in `unlocks`; a higher level keeps the lower modes. hp is per level; the mode stats do not change with level.",
+        "range is the activation radius (for invisibility the area itself); spell_radius is the area of effect; recharge_time is the wait before it can cast again; cast_at says whether the spell lands on the tower itself or on the triggering unit.",
+        "rage: defenses and defending units in spell_radius deal damage_increase_percent more (defending heroes get half); it does not boost secondary damage (death damage, poison, percentage damage, traps).",
+        "poison: a poison area on the attacker (max_dps, slows movement and attack rate). earthquake: ground troops in spell_radius lose troop_damage_percent of their hitpoints; repeated earthquakes on the same unit deal 1/3, 1/5, ... of that.",
+        "invisibility: cast on itself when a building in range is hit; buildings and defending units in range turn invisible for `duration` seconds.",
+        "Rage, poison and earthquake fire only after a unit has stayed 1.2 s inside the activation radius."
+      ],
+      "recent_changes": [
+        {"date": "2026-02-23", "summary": "level 4 added (Earthquake Spell Tower)."}
+      ]
+    },
+    "monolith": {
+      "name": "monolith",
+      "display_name": "Monolith",
+      "category": "defense",
+      "verified": true,
+      "sources": ["wiki:Monolith"],
+      "size": 3,
+      "range": 11,
+      "min_range": 0,
+      "attack_speed": 1.5,
+      "damage_type": "single",
+      "splash_radius": 0,
+      "hits_ground": true,
+      "hits_air": true,
+      "favorite_target": "none",
+      "levels": [
+        {"level": 1, "dps": 150, "damage_per_hit": 225, "bonus_damage_percent_of_target_max_hp": 11, "hp": 4747, "town_hall_required": 15},
+        {"level": 2, "dps": 175, "damage_per_hit": 262.5, "bonus_damage_percent_of_target_max_hp": 12, "hp": 5050, "town_hall_required": 15},
+        {"level": 3, "dps": 193, "damage_per_hit": 289.5, "bonus_damage_percent_of_target_max_hp": 13, "hp": 5353, "town_hall_required": 16},
+        {"level": 4, "dps": 209, "damage_per_hit": 313.5, "bonus_damage_percent_of_target_max_hp": 14, "hp": 5656, "town_hall_required": 17},
+        {"level": 5, "dps": 225, "damage_per_hit": 337.5, "bonus_damage_percent_of_target_max_hp": 15, "hp": 5959, "town_hall_required": 18}
+      ],
+      "unlock_town_hall": 15,
+      "notes": [
+        "Each shot deals damage_per_hit plus bonus_damage_percent_of_target_max_hp percent of the target's maximum hitpoints (ground or air, one target).",
+        "The Rage Spell Tower boosts only the base damage, not the percentage bonus.",
+        "Built and upgraded with Dark Elixir.",
+        "The page also lists 2 Supercharge levels (Town Hall 18, after the top level); supercharges are temporary and are not recorded (as for the other defenses)."
+      ],
+      "recent_changes": [
+        {"date": "2025-03-25", "summary": "level 4 added."},
+        {"date": "2026-06-16", "summary": "level 5 added."}
       ]
     },
     "crafting_station": {

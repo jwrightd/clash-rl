@@ -68,6 +68,9 @@
     {"id": "wiki:Druid", "url": "https://clashofclans.fandom.com/wiki/Druid", "revision_id": 627121, "revision_timestamp": "2026-12-12T23:09:52Z", "retrieved": "2026-12-17"},
     {"id": "wiki:Druid/Bear", "url": "https://clashofclans.fandom.com/wiki/Druid/Bear", "revision_id": 626999, "revision_timestamp": "2026-12-03T10:32:42Z", "retrieved": "2026-12-17"},
     {"id": "wiki:Electro_Titan", "url": "https://clashofclans.fandom.com/wiki/Electro_Titan", "revision_id": 627177, "revision_timestamp": "2026-12-17T11:06:23Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Furnace", "url": "https://clashofclans.fandom.com/wiki/Furnace", "revision_id": 626674, "revision_timestamp": "2026-11-21T01:52:53Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Furnace/Firemite", "url": "https://clashofclans.fandom.com/wiki/Furnace/Firemite", "revision_id": 625356, "revision_timestamp": "2026-09-14T13:10:31Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Root_Rider", "url": "https://clashofclans.fandom.com/wiki/Root_Rider", "revision_id": 627175, "revision_timestamp": "2026-12-16T23:49:32Z", "retrieved": "2026-12-18"},
     {"id": "coc.py:static_data", "url": "https://raw.githubusercontent.com/mathsman5133/coc.py/master/coc/static/static_data.json", "commit_date": "2025-12-01", "note": "Game-file extract; used only for the fields named in field_sources."}
   ],
   "cross_check": {
@@ -1556,6 +1559,108 @@
       "recent_changes": [
         {"date": "2025-03-24", "summary": "housing space 16 -> 10."},
         {"date": "2026-01-12", "summary": "hp and damage raised at levels 4-5."}
+      ]
+    },
+    "root_rider": {
+      "name": "root_rider",
+      "display_name": "Root Rider",
+      "category": "troop",
+      "verified": true,
+      "sources": ["wiki:Root_Rider", "wiki:Troop_Movement_Speed", "wiki:Category:Ground_Troops"],
+      "resource": "elixir",
+      "flying": false,
+      "housing": 20,
+      "speed": 12,
+      "speed_internal": 150,
+      "speed_tiles_per_second": 1.5,
+      "attack_speed": 2.2,
+      "range": 1,
+      "favorite_target": "defenses",
+      "barracks_required": 17,
+      "unlock_town_hall": 15,
+      "damage_type": "single",
+      "splash_radius": 0,
+      "hits_ground": true,
+      "hits_air": false,
+      "attack_speed_vs_walls": 0.4,
+      "levels": [
+        {"level": 1, "dps": 95, "damage_per_hit": 209, "dps_vs_walls": 10000, "damage_vs_walls": 4000, "hp": 6200, "town_hall_required": 15},
+        {"level": 2, "dps": 105, "damage_per_hit": 231, "dps_vs_walls": 10000, "damage_vs_walls": 4000, "hp": 6350, "laboratory_required": 13, "town_hall_required": 15},
+        {"level": 3, "dps": 115, "damage_per_hit": 253, "dps_vs_walls": 10000, "damage_vs_walls": 4000, "hp": 6500, "laboratory_required": 14, "town_hall_required": 16},
+        {"level": 4, "dps": 125, "damage_per_hit": 275, "dps_vs_walls": 10000, "damage_vs_walls": 4000, "hp": 6700, "laboratory_required": 16, "town_hall_required": 18},
+        {"level": 5, "dps": 135, "damage_per_hit": 297, "dps_vs_walls": 10000, "damage_vs_walls": 4000, "hp": 6900, "laboratory_required": 17, "town_hall_required": 19}
+      ],
+      "notes": ["Goes for defenses (ground only). Walls in her way are destroyed quickly as she rides over them: against walls she hits every attack_speed_vs_walls seconds for damage_vs_walls (dps_vs_walls per second)."],
+      "recent_changes": [
+        {"date": "2026-04-27", "summary": "level 4 added."},
+        {"date": "2026-11-16", "summary": "level 5 added."}
+      ]
+    },
+    "furnace": {
+      "name": "furnace",
+      "display_name": "Furnace",
+      "category": "troop",
+      "verified": true,
+      "sources": ["wiki:Furnace", "wiki:Troop_Movement_Speed", "wiki:Category:Ground_Troops"],
+      "resource": "dark_elixir",
+      "flying": false,
+      "housing": 18,
+      "speed": 0,
+      "speed_internal": 0,
+      "speed_tiles_per_second": 0,
+      "damage_type": "none",
+      "splash_radius": 0,
+      "hits_ground": false,
+      "hits_air": false,
+      "favorite_target": "none",
+      "lifetime": 60,
+      "spawns": "firemite",
+      "dark_barracks_required": 12,
+      "unlock_town_hall": 15,
+      "levels": [
+        {"level": 1, "firemites_spawned": 19, "hp": 1530, "town_hall_required": 15},
+        {"level": 2, "firemites_spawned": 20, "hp": 1620, "laboratory_required": 13, "town_hall_required": 15},
+        {"level": 3, "firemites_spawned": 21, "hp": 1710, "laboratory_required": 14, "town_hall_required": 16},
+        {"level": 4, "firemites_spawned": 22, "hp": 1800, "laboratory_required": 15, "town_hall_required": 17}
+      ],
+      "notes": [
+        "Does not move or attack: over its lifetime it spawns firemites_spawned Firemites (troops.json firemite, same level) at a fixed interval, then it is gone. Damage to it shortens its life and can cost Firemites.",
+        "damage_type none and hits_ground/hits_air false: no attack of its own. Healers and the Unicorn do not heal it; Healing Spells do."
+      ],
+      "recent_changes": [
+        {"date": "2025-03-24", "summary": "added (4 levels)."},
+        {"date": "2025-10-06", "summary": "a defending Furnace does a bit less damage to attacking troops (no numbers given)."}
+      ]
+    },
+    "firemite": {
+      "name": "firemite",
+      "display_name": "Firemite",
+      "category": "troop",
+      "verified": true,
+      "sources": ["wiki:Furnace/Firemite", "wiki:Category:Ground_Troops"],
+      "resource": "dark_elixir",
+      "summoned_by": "furnace",
+      "flying": false,
+      "housing": 1,
+      "speed": 32,
+      "range": 2.5,
+      "favorite_target": "none",
+      "damage_type": "splash",
+      "splash_radius": 0.8,
+      "hits_ground": true,
+      "hits_air": true,
+      "suicide": true,
+      "flame_duration": 10,
+      "abilities": {"jumps_walls": true},
+      "levels": [
+        {"level": 1, "damage": 50, "flame_max_dps_offense": 100, "flame_max_dps_defense": 100, "hp": 250},
+        {"level": 2, "damage": 60, "flame_max_dps_offense": 120, "flame_max_dps_defense": 115, "hp": 275},
+        {"level": 3, "damage": 70, "flame_max_dps_offense": 135, "flame_max_dps_defense": 130, "hp": 300},
+        {"level": 4, "damage": 80, "flame_max_dps_offense": 150, "flame_max_dps_defense": 145, "hp": 325}
+      ],
+      "notes": [
+        "Spawned by the Furnace (same level). Walks to a building, pauses, then jumps into it (untargetable during the jump): `damage` in splash_radius (ground and air) and a burning pool for flame_duration seconds, up to flame_max_dps; the Firemite is used up.",
+        "housing 1 is the value used for Spring Traps and the Clone and Recall Spells (wiki). Not on the Troop Movement Speed page (no speed_internal)."
       ]
     }
   },

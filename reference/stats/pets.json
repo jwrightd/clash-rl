@@ -18,6 +18,10 @@
     {"id": "wiki:Pet_House", "url": "https://clashofclans.fandom.com/wiki/Pet_House", "revision_id": 626628, "revision_timestamp": "2026-11-19T15:51:52Z", "retrieved": "2026-12-17"},
     {"id": "wiki:Troop_Movement_Speed", "url": "https://clashofclans.fandom.com/wiki/Troop_Movement_Speed", "revision_id": 625858, "revision_timestamp": "2026-11-07T17:30:10Z", "retrieved": "2026-12-17"},
     {"id": "wiki:Unicorn", "url": "https://clashofclans.fandom.com/wiki/Unicorn", "revision_id": 626773, "revision_timestamp": "2026-11-25T14:07:15Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Diggy", "url": "https://clashofclans.fandom.com/wiki/Diggy", "revision_id": 625907, "revision_timestamp": "2026-11-11T22:59:51Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Frosty", "url": "https://clashofclans.fandom.com/wiki/Frosty", "revision_id": 626769, "revision_timestamp": "2026-11-25T14:05:21Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Phoenix", "url": "https://clashofclans.fandom.com/wiki/Phoenix", "revision_id": 626784, "revision_timestamp": "2026-11-26T09:54:26Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Poison_Lizard", "url": "https://clashofclans.fandom.com/wiki/Poison_Lizard", "revision_id": 627038, "revision_timestamp": "2026-12-07T19:59:43Z", "retrieved": "2026-12-18"},
     {"id": "coc.py:static_data", "url": "https://github.com/mathsman5133/coc.py/blob/master/coc/static/static_data.json"}
   ],
   "cross_check": {
@@ -30,7 +34,7 @@
     "notes": [
       "A pet is assigned to one hero before the battle and is deployed with that hero. Pets help on attack only; they do not defend.",
       "Pets are not upgraded in the Laboratory: each level needs a Pet House level (pet_house_required); town_hall_required is the Town Hall that Pet House level needs.",
-      "Only the pets available at Town Hall 14 (Pet House levels 1-4) are recorded."
+      "Only the pets available by Town Hall 15 (Pet House levels 1-8) are recorded."
     ],
     "source": "wiki:Pet_House"
   },
@@ -262,6 +266,204 @@
       "notes": ["Does no damage: follows and heals its hero (ground or air) at heal_per_second, one pulse every attack_speed seconds. hits_ground/hits_air describe whom it can heal.", "Heals heroes and other units at the same rate."],
       "recent_changes": [
         {"date": "2025-03-24", "summary": "levels 11-15 added."}
+      ]
+    },
+    "frosty": {
+      "name": "frosty",
+      "display_name": "Frosty",
+      "category": "pet",
+      "verified": true,
+      "sources": ["wiki:Frosty", "wiki:Troop_Movement_Speed", "wiki:Pet_House", "wiki:Category:Ground_Troops"],
+      "flying": false,
+      "speed": 24,
+      "speed_internal": 300,
+      "speed_tiles_per_second": 3,
+      "pet_house_required": 5,
+      "unlock_town_hall": 15,
+      "attack_speed": 1.2,
+      "range": 3.5,
+      "damage_type": "single",
+      "splash_radius": 0,
+      "hits_ground": true,
+      "hits_air": true,
+      "favorite_target": "none",
+      "target_rule": {"targets_within_tiles_of_hero": 4.5},
+      "summon_cooldown": 8,
+      "levels": [
+        {"level": 1, "dps": 94, "damage_per_hit": 112.8, "frostmites_per_summon": 1, "max_frostmites": 4, "hp": 2350, "pet_house_required": 5, "town_hall_required": 15},
+        {"level": 2, "dps": 98, "damage_per_hit": 117.6, "frostmites_per_summon": 1, "max_frostmites": 4, "hp": 2450, "pet_house_required": 5, "town_hall_required": 15},
+        {"level": 3, "dps": 102, "damage_per_hit": 122.4, "frostmites_per_summon": 1, "max_frostmites": 4, "hp": 2550, "pet_house_required": 5, "town_hall_required": 15},
+        {"level": 4, "dps": 106, "damage_per_hit": 127.2, "frostmites_per_summon": 1, "max_frostmites": 4, "hp": 2650, "pet_house_required": 5, "town_hall_required": 15},
+        {"level": 5, "dps": 110, "damage_per_hit": 132, "frostmites_per_summon": 2, "max_frostmites": 8, "hp": 2800, "pet_house_required": 5, "town_hall_required": 15},
+        {"level": 6, "dps": 114, "damage_per_hit": 136.8, "frostmites_per_summon": 2, "max_frostmites": 8, "hp": 2900, "pet_house_required": 5, "town_hall_required": 15},
+        {"level": 7, "dps": 118, "damage_per_hit": 141.6, "frostmites_per_summon": 2, "max_frostmites": 8, "hp": 3000, "pet_house_required": 5, "town_hall_required": 15},
+        {"level": 8, "dps": 122, "damage_per_hit": 146.4, "frostmites_per_summon": 2, "max_frostmites": 8, "hp": 3100, "pet_house_required": 5, "town_hall_required": 15},
+        {"level": 9, "dps": 126, "damage_per_hit": 151.2, "frostmites_per_summon": 2, "max_frostmites": 8, "hp": 3200, "pet_house_required": 5, "town_hall_required": 15},
+        {"level": 10, "dps": 130, "damage_per_hit": 156, "frostmites_per_summon": 2, "max_frostmites": 10, "hp": 3300, "pet_house_required": 5, "town_hall_required": 15},
+        {"level": 11, "dps": 134, "damage_per_hit": 160.8, "frostmites_per_summon": 2, "max_frostmites": 10, "hp": 3400, "pet_house_required": 11, "town_hall_required": 17},
+        {"level": 12, "dps": 138, "damage_per_hit": 165.6, "frostmites_per_summon": 2, "max_frostmites": 10, "hp": 3500, "pet_house_required": 11, "town_hall_required": 17},
+        {"level": 13, "dps": 142, "damage_per_hit": 170.4, "frostmites_per_summon": 2, "max_frostmites": 10, "hp": 3600, "pet_house_required": 11, "town_hall_required": 17},
+        {"level": 14, "dps": 146, "damage_per_hit": 175.2, "frostmites_per_summon": 2, "max_frostmites": 10, "hp": 3700, "pet_house_required": 11, "town_hall_required": 17},
+        {"level": 15, "dps": 150, "damage_per_hit": 180, "frostmites_per_summon": 3, "max_frostmites": 12, "hp": 3800, "pet_house_required": 11, "town_hall_required": 17}
+      ],
+      "recent_changes": [
+        {"date": "2025-06-16", "summary": "levels 11-15 added."}
+      ],
+      "notes": [
+        "Attacks targets within 4.5 tiles of its hero (ground and air); its hits slow the target (frost).",
+        "Every summon_cooldown seconds it summons frostmites_per_summon Frostmites (at most max_frostmites in a battle) that go for defenses and slow what they hit. Frostmite stats are not on the pet's page and are not recorded."
+      ]
+    },
+    "diggy": {
+      "name": "diggy",
+      "display_name": "Diggy",
+      "category": "pet",
+      "verified": true,
+      "sources": ["wiki:Diggy", "wiki:Troop_Movement_Speed", "wiki:Pet_House", "wiki:Category:Ground_Troops"],
+      "flying": false,
+      "speed": 32,
+      "speed_internal": 400,
+      "speed_tiles_per_second": 4,
+      "pet_house_required": 6,
+      "unlock_town_hall": 15,
+      "attack_speed": 1.1,
+      "range": 0.8,
+      "damage_type": "single",
+      "splash_radius": 0,
+      "hits_ground": true,
+      "hits_air": false,
+      "favorite_target": "none",
+      "target_rule": {"attacks_hero_target": true},
+      "abilities": {"burrows": true},
+      "levels": [
+        {"level": 1, "dps": 105, "damage_per_hit": 115.5, "stun_duration": 2, "hp": 3650, "pet_house_required": 6, "town_hall_required": 15},
+        {"level": 2, "dps": 110, "damage_per_hit": 121, "stun_duration": 2, "hp": 3800, "pet_house_required": 6, "town_hall_required": 15},
+        {"level": 3, "dps": 115, "damage_per_hit": 126.5, "stun_duration": 2, "hp": 3950, "pet_house_required": 6, "town_hall_required": 15},
+        {"level": 4, "dps": 120, "damage_per_hit": 132, "stun_duration": 2, "hp": 4100, "pet_house_required": 6, "town_hall_required": 15},
+        {"level": 5, "dps": 125, "damage_per_hit": 137.5, "stun_duration": 2.5, "hp": 4250, "pet_house_required": 6, "town_hall_required": 15},
+        {"level": 6, "dps": 130, "damage_per_hit": 143, "stun_duration": 2.5, "hp": 4400, "pet_house_required": 6, "town_hall_required": 15},
+        {"level": 7, "dps": 135, "damage_per_hit": 148.5, "stun_duration": 2.5, "hp": 4550, "pet_house_required": 6, "town_hall_required": 15},
+        {"level": 8, "dps": 140, "damage_per_hit": 154, "stun_duration": 2.5, "hp": 4700, "pet_house_required": 6, "town_hall_required": 15},
+        {"level": 9, "dps": 145, "damage_per_hit": 159.5, "stun_duration": 2.5, "hp": 4850, "pet_house_required": 6, "town_hall_required": 15},
+        {"level": 10, "dps": 150, "damage_per_hit": 165, "stun_duration": 3, "hp": 5000, "pet_house_required": 6, "town_hall_required": 15},
+        {"level": 11, "dps": 155, "damage_per_hit": 170.5, "stun_duration": 3, "hp": 5150, "pet_house_required": 12, "town_hall_required": 18},
+        {"level": 12, "dps": 160, "damage_per_hit": 176, "stun_duration": 3, "hp": 5300, "pet_house_required": 12, "town_hall_required": 18},
+        {"level": 13, "dps": 165, "damage_per_hit": 181.5, "stun_duration": 3, "hp": 5450, "pet_house_required": 12, "town_hall_required": 18},
+        {"level": 14, "dps": 170, "damage_per_hit": 187, "stun_duration": 3, "hp": 5600, "pet_house_required": 12, "town_hall_required": 18},
+        {"level": 15, "dps": 175, "damage_per_hit": 192.5, "stun_duration": 3.5, "hp": 5750, "pet_house_required": 12, "town_hall_required": 18}
+      ],
+      "notes": [
+        "Burrows (passes walls) to its hero's target, ground only. When it surfaces at a defense (including an active Town Hall weapon) the defense is stunned for stun_duration seconds.",
+        "The page's summary says defending heroes and troops are not stunned; its history says that on 2025-10-06 Diggy was made to stun all targets, including heroes and Clan Castle troops."
+      ],
+      "conflicts": ["Stun targets: the summary says only defenses are stunned, the history entry of 2025-10-06 says all targets (including heroes and Clan Castle troops) are."],
+      "recent_changes": [
+        {"date": "2025-10-06", "summary": "stuns all targets, including heroes and Clan Castle troops (history)."},
+        {"date": "2026-08-31", "summary": "levels 11-15 added."}
+      ]
+    },
+    "poison_lizard": {
+      "name": "poison_lizard",
+      "display_name": "Poison Lizard",
+      "category": "pet",
+      "verified": true,
+      "sources": ["wiki:Poison_Lizard", "wiki:Troop_Movement_Speed", "wiki:Pet_House", "wiki:Category:Ground_Troops"],
+      "flying": false,
+      "speed": 36,
+      "speed_internal": 450,
+      "speed_tiles_per_second": 4.5,
+      "pet_house_required": 7,
+      "unlock_town_hall": 15,
+      "attack_speed": 0.35,
+      "range": 4.5,
+      "damage_type": "single",
+      "splash_radius": 0,
+      "hits_ground": true,
+      "hits_air": true,
+      "favorite_target": "none",
+      "target_rule": {"prefers_heroes_and_troops_in_range_of_hero": true, "otherwise_attacks_hero_target": true},
+      "levels": [
+        {"level": 1, "dps": 181, "damage_per_hit": 63.35, "poison_max_dps": 80, "poison_speed_decrease_percent": 26, "poison_attack_rate_decrease_percent": 35, "hp": 1400, "pet_house_required": 7, "town_hall_required": 15},
+        {"level": 2, "dps": 192, "damage_per_hit": 67.2, "poison_max_dps": 80, "poison_speed_decrease_percent": 26, "poison_attack_rate_decrease_percent": 35, "hp": 1450, "pet_house_required": 7, "town_hall_required": 15},
+        {"level": 3, "dps": 203, "damage_per_hit": 71.05, "poison_max_dps": 80, "poison_speed_decrease_percent": 26, "poison_attack_rate_decrease_percent": 35, "hp": 1500, "pet_house_required": 7, "town_hall_required": 15},
+        {"level": 4, "dps": 214, "damage_per_hit": 74.9, "poison_max_dps": 80, "poison_speed_decrease_percent": 26, "poison_attack_rate_decrease_percent": 35, "hp": 1550, "pet_house_required": 7, "town_hall_required": 15},
+        {"level": 5, "dps": 225, "damage_per_hit": 78.75, "poison_max_dps": 100, "poison_speed_decrease_percent": 34, "poison_attack_rate_decrease_percent": 45, "hp": 1600, "pet_house_required": 7, "town_hall_required": 15},
+        {"level": 6, "dps": 236, "damage_per_hit": 82.6, "poison_max_dps": 100, "poison_speed_decrease_percent": 34, "poison_attack_rate_decrease_percent": 45, "hp": 1650, "pet_house_required": 7, "town_hall_required": 15},
+        {"level": 7, "dps": 247, "damage_per_hit": 86.45, "poison_max_dps": 100, "poison_speed_decrease_percent": 34, "poison_attack_rate_decrease_percent": 45, "hp": 1700, "pet_house_required": 7, "town_hall_required": 15},
+        {"level": 8, "dps": 258, "damage_per_hit": 90.3, "poison_max_dps": 100, "poison_speed_decrease_percent": 34, "poison_attack_rate_decrease_percent": 45, "hp": 1800, "pet_house_required": 7, "town_hall_required": 15},
+        {"level": 9, "dps": 269, "damage_per_hit": 94.15, "poison_max_dps": 100, "poison_speed_decrease_percent": 34, "poison_attack_rate_decrease_percent": 45, "hp": 1900, "pet_house_required": 7, "town_hall_required": 15},
+        {"level": 10, "dps": 280, "damage_per_hit": 98, "poison_max_dps": 120, "poison_speed_decrease_percent": 38, "poison_attack_rate_decrease_percent": 50, "hp": 2050, "pet_house_required": 7, "town_hall_required": 15},
+        {"level": 11, "dps": 291, "damage_per_hit": 101.85, "poison_max_dps": 120, "poison_speed_decrease_percent": 38, "poison_attack_rate_decrease_percent": 50, "hp": 2100, "pet_house_required": 11, "town_hall_required": 17},
+        {"level": 12, "dps": 302, "damage_per_hit": 105.7, "poison_max_dps": 120, "poison_speed_decrease_percent": 38, "poison_attack_rate_decrease_percent": 50, "hp": 2150, "pet_house_required": 11, "town_hall_required": 17},
+        {"level": 13, "dps": 313, "damage_per_hit": 109.55, "poison_max_dps": 120, "poison_speed_decrease_percent": 38, "poison_attack_rate_decrease_percent": 50, "hp": 2200, "pet_house_required": 11, "town_hall_required": 17},
+        {"level": 14, "dps": 324, "damage_per_hit": 113.4, "poison_max_dps": 120, "poison_speed_decrease_percent": 38, "poison_attack_rate_decrease_percent": 50, "hp": 2250, "pet_house_required": 11, "town_hall_required": 17},
+        {"level": 15, "dps": 335, "damage_per_hit": 117.25, "poison_max_dps": 140, "poison_speed_decrease_percent": 42, "poison_attack_rate_decrease_percent": 55, "hp": 2300, "pet_house_required": 11, "town_hall_required": 17}
+      ],
+      "notes": ["Spits at defending heroes and troops near its hero (otherwise at the hero's target). Its spit poisons heroes and troops like a Poison Spell (poison_max_dps, slower movement and attack); buildings take only the hit."],
+      "recent_changes": [
+        {"date": "2025-11-17", "summary": "levels 11-15 added."},
+        {"date": "2026-01-28", "summary": "range 3.5 -> 4.5 tiles; hp raised at all levels (level 1: 1250 -> 1400)."}
+      ],
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {"field": "range", "reference": 4.5, "second_source": 3.5, "status": "explained", "note": "Changed on 2026-01-28 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 1, "reference": 1400, "second_source": 1250, "status": "explained", "note": "Changed on 2026-01-28 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 2, "reference": 1450, "second_source": 1300, "status": "explained", "note": "Changed on 2026-01-28 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 3, "reference": 1500, "second_source": 1350, "status": "explained", "note": "Changed on 2026-01-28 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 4, "reference": 1550, "second_source": 1400, "status": "explained", "note": "Changed on 2026-01-28 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 5, "reference": 1600, "second_source": 1450, "status": "explained", "note": "Changed on 2026-01-28 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 6, "reference": 1650, "second_source": 1500, "status": "explained", "note": "Changed on 2026-01-28 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 7, "reference": 1700, "second_source": 1550, "status": "explained", "note": "Changed on 2026-01-28 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 8, "reference": 1800, "second_source": 1600, "status": "explained", "note": "Changed on 2026-01-28 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 9, "reference": 1900, "second_source": 1650, "status": "explained", "note": "Changed on 2026-01-28 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 10, "reference": 2050, "second_source": 1700, "status": "explained", "note": "Changed on 2026-01-28 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 11, "reference": 2100, "second_source": 1750, "status": "explained", "note": "Changed on 2026-01-28 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 12, "reference": 2150, "second_source": 1800, "status": "explained", "note": "Changed on 2026-01-28 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 13, "reference": 2200, "second_source": 1850, "status": "explained", "note": "Changed on 2026-01-28 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 14, "reference": 2250, "second_source": 1900, "status": "explained", "note": "Changed on 2026-01-28 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 15, "reference": 2300, "second_source": 1950, "status": "explained", "note": "Changed on 2026-01-28 (wiki history); the snapshot predates it."}
+        ]
+      }
+    },
+    "phoenix": {
+      "name": "phoenix",
+      "display_name": "Phoenix",
+      "category": "pet",
+      "verified": true,
+      "sources": ["wiki:Phoenix", "wiki:Troop_Movement_Speed", "wiki:Pet_House", "wiki:Category:Air_Troops"],
+      "flying": true,
+      "speed": 16,
+      "speed_internal": 200,
+      "speed_tiles_per_second": 2,
+      "pet_house_required": 8,
+      "unlock_town_hall": 15,
+      "attack_speed": 1,
+      "range": 2.5,
+      "damage_type": "splash",
+      "hits_ground": true,
+      "hits_air": true,
+      "favorite_target": "none",
+      "target_rule": {"attacks_hero_target": true},
+      "levels": [
+        {"level": 1, "dps": 178, "damage_per_hit": 178, "revive_duration": 6.5, "hp": 3120, "pet_house_required": 8, "town_hall_required": 15},
+        {"level": 2, "dps": 186, "damage_per_hit": 186, "revive_duration": 6.5, "hp": 3240, "pet_house_required": 8, "town_hall_required": 15},
+        {"level": 3, "dps": 194, "damage_per_hit": 194, "revive_duration": 6.5, "hp": 3360, "pet_house_required": 8, "town_hall_required": 15},
+        {"level": 4, "dps": 202, "damage_per_hit": 202, "revive_duration": 6.5, "hp": 3480, "pet_house_required": 8, "town_hall_required": 15},
+        {"level": 5, "dps": 210, "damage_per_hit": 210, "revive_duration": 7.5, "hp": 3600, "pet_house_required": 8, "town_hall_required": 15},
+        {"level": 6, "dps": 218, "damage_per_hit": 218, "revive_duration": 7.5, "hp": 3720, "pet_house_required": 8, "town_hall_required": 15},
+        {"level": 7, "dps": 226, "damage_per_hit": 226, "revive_duration": 7.5, "hp": 3840, "pet_house_required": 8, "town_hall_required": 15},
+        {"level": 8, "dps": 234, "damage_per_hit": 234, "revive_duration": 7.5, "hp": 3960, "pet_house_required": 8, "town_hall_required": 15},
+        {"level": 9, "dps": 242, "damage_per_hit": 242, "revive_duration": 7.5, "hp": 4080, "pet_house_required": 8, "town_hall_required": 15},
+        {"level": 10, "dps": 250, "damage_per_hit": 250, "revive_duration": 8.5, "hp": 4200, "pet_house_required": 8, "town_hall_required": 15}
+      ],
+      "notes": [
+        "Starts as an invulnerable, untargetable egg. When its hero is first knocked out it hatches and revives the hero; both are invulnerable for revive_duration seconds, after which the hero is knocked out for good and the Phoenix attacks the hero's target (splash, ground and air) as an air unit.",
+        "The page's summary describes the revive as above; its history says that on 2026-11-16 the revive was changed to happen 'without having to be knocked out first with a delay' (no further detail).",
+        "The wiki gives no splash radius (left out)."
+      ],
+      "recent_changes": [
+        {"date": "2026-11-16", "summary": "hero revival changed (history: revives without having to be knocked out first with a delay)."}
       ]
     }
   }

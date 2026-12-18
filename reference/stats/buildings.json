@@ -26,7 +26,12 @@
     {"id": "wiki:Gold_Storage/Home_Village", "url": "https://clashofclans.fandom.com/wiki/Gold_Storage/Home_Village", "revision_id": 626625, "revision_timestamp": "2026-11-19T15:44:40Z"},
     {"id": "wiki:Helper_Hut", "url": "https://clashofclans.fandom.com/wiki/Helper_Hut", "revision_id": 626123, "revision_timestamp": "2026-11-14T12:56:06Z"},
     {"id": "wiki:Hero_Hall", "url": "https://clashofclans.fandom.com/wiki/Hero_Hall", "revision_id": 626892, "revision_timestamp": "2026-11-27T23:49:50Z"},
-    {"id": "screenshots:th7_labels", "paths": ["data/labels/th7_defence_247.json", "data/labels/th7_defence_250.json", "data/labels/th7_farm_284.json"], "retrieved": "2026-12-18", "note": "Real Town Hall 7 screenshots (game version of late 2026) with every building labelled on its tile; the hero hall stands in a gap exactly three tiles wide between neighbours that sit on their own sprites."},
+    {
+      "id": "screenshots:th7_labels",
+      "paths": ["data/labels/th7_defence_247.json", "data/labels/th7_defence_250.json", "data/labels/th7_farm_284.json"],
+      "retrieved": "2026-12-18",
+      "note": "Real Town Hall 7 screenshots (game version of late 2026) with every building labelled on its tile; the hero hall stands in a gap exactly three tiles wide between neighbours that sit on their own sprites."
+    },
     {"id": "wiki:Laboratory", "url": "https://clashofclans.fandom.com/wiki/Laboratory", "revision_id": 626315, "revision_timestamp": "2026-11-16T08:09:56Z"},
     {"id": "wiki:Spell_Factory", "url": "https://clashofclans.fandom.com/wiki/Spell_Factory", "revision_id": 626592, "revision_timestamp": "2026-11-19T15:04:50Z"},
     {"id": "wiki:Squad_Barracks", "url": "https://clashofclans.fandom.com/wiki/Squad_Barracks", "revision_id": 626880, "revision_timestamp": "2026-11-27T22:22:56Z"},
@@ -36,7 +41,8 @@
     {"id": "wiki:Workshop", "url": "https://clashofclans.fandom.com/wiki/Workshop", "revision_id": 626632, "revision_timestamp": "2026-11-19T15:55:20Z", "retrieved": "2026-12-17"},
     {"id": "wiki:Pet_House", "url": "https://clashofclans.fandom.com/wiki/Pet_House", "revision_id": 626628, "revision_timestamp": "2026-11-19T15:51:52Z", "retrieved": "2026-12-17"},
     {"id": "wiki:Town_Hall/Giga_Inferno_(TH13)", "url": "https://clashofclans.fandom.com/wiki/Town_Hall/Giga_Inferno_(TH13)", "revision_id": 626901, "revision_timestamp": "2026-11-28T00:19:08Z", "retrieved": "2026-12-17"},
-    {"id": "wiki:Town_Hall/Giga_Inferno_(TH14)", "url": "https://clashofclans.fandom.com/wiki/Town_Hall/Giga_Inferno_(TH14)", "revision_id": 626902, "revision_timestamp": "2026-11-28T00:19:09Z", "retrieved": "2026-12-17"}
+    {"id": "wiki:Town_Hall/Giga_Inferno_(TH14)", "url": "https://clashofclans.fandom.com/wiki/Town_Hall/Giga_Inferno_(TH14)", "revision_id": 626902, "revision_timestamp": "2026-11-28T00:19:09Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Town_Hall/Giga_Inferno_(TH15)", "url": "https://clashofclans.fandom.com/wiki/Town_Hall/Giga_Inferno_(TH15)", "revision_id": 626903, "revision_timestamp": "2026-11-28T00:19:11Z", "retrieved": "2026-12-18"}
   ],
   "cross_check": {
     "second_source": {"id": "coc.py:static_data", "url": "https://github.com/mathsman5133/coc.py/blob/master/coc/static/static_data.json", "commit_date": "2025-12-01", "note": "Game-file extract shipped with the coc.py library; about one year older than the wiki data."},
@@ -48,7 +54,7 @@
       "display_name": "Town Hall",
       "category": "town_hall",
       "verified": true,
-      "sources": ["wiki:Town_Hall", "wiki:Town_Hall/Giga_Tesla", "wiki:Town_Hall/Giga_Inferno_(TH13)", "wiki:Town_Hall/Giga_Inferno_(TH14)"],
+      "sources": ["wiki:Town_Hall", "wiki:Town_Hall/Giga_Tesla", "wiki:Town_Hall/Giga_Inferno_(TH13)", "wiki:Town_Hall/Giga_Inferno_(TH14)", "wiki:Town_Hall/Giga_Inferno_(TH15)"],
       "size": 4,
       "counts_toward_destruction": true,
       "levels": [
@@ -150,11 +156,37 @@
             "When the Town Hall is destroyed it explodes for death_damage within death_damage_radius and poisons attacking units within death_damage_radius like a Poison Spell (slower movement and attack, poison damage up to poison_max_dps) for death_effect.duration seconds.",
             "Single stat line: its own levels were removed on 2025-10-06. hp is the Town Hall's (level 14)."
           ]
+        },
+        "giga_inferno_th15": {
+          "display_name": "Giga Inferno (Town Hall 15)",
+          "town_hall_level": 15,
+          "source": "wiki:Town_Hall/Giga_Inferno_(TH15)",
+          "range": 10,
+          "min_range": 0,
+          "attack_speed": 0.128,
+          "damage_type": "multi_target",
+          "splash_radius": 0,
+          "hits_ground": true,
+          "hits_air": true,
+          "max_targets": 4,
+          "dps": 300,
+          "damage_per_hit": 38.4,
+          "death_damage": 1000,
+          "death_damage_radius": 4.5,
+          "hp": 9600,
+          "activates_when": {"town_hall_damaged": true, "destruction_percent": 51},
+          "death_effect": {"speed_decrease_percent": 50, "attack_rate_decrease_percent": 50, "duration": 12, "poison_max_dps": 180},
+          "notes": [
+            "Hidden until the Town Hall takes damage or 51% of the base is destroyed; until then the Town Hall is not a defense for defense-targeting troops.",
+            "Inferno beams at up to max_targets units at once; dps is per target. The wiki gives no damage ramp for it.",
+            "When the Town Hall is destroyed it explodes for death_damage within death_damage_radius and poisons attacking units within death_damage_radius like a Poison Spell (slower movement and attack, poison damage up to poison_max_dps) for death_effect.duration seconds.",
+            "Single stat line: its own levels were removed on 2025-10-06. hp is the Town Hall's (level 15)."
+          ]
         }
       },
       "notes": [
         "No weapon below level 12: it is a plain building with hitpoints only (weaponized at levels 12 to 17).",
-        "weapon.giga_tesla is the level 12 weapon; weapon.giga_inferno_th13 and weapon.giga_inferno_th14 are the Giga Inferno as fitted at levels 13 and 14 (one stat line each). The weapons of levels 15-17 are not recorded (above Town Hall 14).",
+        "weapon.giga_tesla is the level 12 weapon; weapon.giga_inferno_th13, weapon.giga_inferno_th14, weapon.giga_inferno_th15 are the Giga Inferno as fitted at levels 13, 14, 15 (one stat line each). The weapons of levels 16-17 are not recorded (above Town Hall 15).",
         "Also acts as a resource storage; like other storages it takes no damage from Lightning Spells.",
         "town_hall_required for level N is N-1 (you upgrade the Town Hall itself)."
       ],
@@ -899,39 +931,43 @@
           "hero_slots": 4,
           "hp": 5000,
           "town_hall_required": 15,
-          "hero_level_caps": {"barbarian_king": 90, "archer_queen": 90, "minion_prince": 70, "grand_warden": 65, "royal_champion": 40}
+          "hero_level_caps": {"barbarian_king": 90, "archer_queen": 90, "minion_prince": 70, "grand_warden": 65, "royal_champion": 40, "dragon_duke": 10}
         },
         {
           "level": 10,
           "hero_slots": 4,
           "hp": 5400,
           "town_hall_required": 16,
-          "hero_level_caps": {"barbarian_king": 95, "archer_queen": 95, "minion_prince": 80, "grand_warden": 70, "royal_champion": 45}
+          "hero_level_caps": {"barbarian_king": 95, "archer_queen": 95, "minion_prince": 80, "grand_warden": 70, "royal_champion": 45, "dragon_duke": 15}
         },
         {
           "level": 11,
           "hero_slots": 4,
           "hp": 5800,
           "town_hall_required": 17,
-          "hero_level_caps": {"barbarian_king": 100, "archer_queen": 100, "minion_prince": 90, "grand_warden": 75, "royal_champion": 50}
+          "hero_level_caps": {"barbarian_king": 100, "archer_queen": 100, "minion_prince": 90, "grand_warden": 75, "royal_champion": 50, "dragon_duke": 20}
         },
         {
           "level": 12,
           "hero_slots": 4,
           "hp": 6000,
           "town_hall_required": 18,
-          "hero_level_caps": {"barbarian_king": 110, "archer_queen": 110, "minion_prince": 95, "grand_warden": 85, "royal_champion": 55}
+          "hero_level_caps": {"barbarian_king": 110, "archer_queen": 110, "minion_prince": 95, "grand_warden": 85, "royal_champion": 55, "dragon_duke": 25}
         },
         {
           "level": 13,
           "hero_slots": 4,
           "hp": 6200,
           "town_hall_required": 19,
-          "hero_level_caps": {"barbarian_king": 115, "archer_queen": 115, "minion_prince": 100, "grand_warden": 90, "royal_champion": 60}
+          "hero_level_caps": {"barbarian_king": 115, "archer_queen": 115, "minion_prince": 100, "grand_warden": 90, "royal_champion": 60, "dragon_duke": 30}
         }
       ],
       "unlock_town_hall": 4,
-      "notes": ["Replaces the old hero altars: heroes are unlocked and upgraded here.", "Size: the wiki infobox (revision 626892) and the game-file extract (2025-12-01) say 4x4, but three real Town Hall 7 screenshots show the hall in a three-tile gap between correctly placed neighbours (a 4x4 cannot fit there), so the reference keeps 3x3. The extract predates the 2026-05-26 rework that moved the hall to Town Hall 4; the infobox may not have been updated with it.", "hero_level_caps is the highest hero level each Hero Hall level allows (heroes first available above Town Hall 14 are not listed)."],
+      "notes": [
+        "Replaces the old hero altars: heroes are unlocked and upgraded here.",
+        "Size: the wiki infobox (revision 626892) and the game-file extract (2025-12-01) say 4x4, but three real Town Hall 7 screenshots show the hall in a three-tile gap between correctly placed neighbours (a 4x4 cannot fit there), so the reference keeps 3x3. The extract predates the 2026-05-26 rework that moved the hall to Town Hall 4; the infobox may not have been updated with it.",
+        "hero_level_caps is the highest hero level each Hero Hall level allows (heroes first available above Town Hall 15 are not listed)."
+      ],
       "recent_changes": [
         {"date": "2026-05-26", "summary": "Unlock moved from Town Hall 7 to Town Hall 4; hp lowered at levels 1-3 (2000 -> 800, 2400 -> 1600, 2800 -> 2400)."}
       ],

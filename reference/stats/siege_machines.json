@@ -21,6 +21,7 @@
     {"id": "wiki:Flame_Flinger", "url": "https://clashofclans.fandom.com/wiki/Flame_Flinger", "revision_id": 626727, "revision_timestamp": "2026-11-21T16:25:33Z", "retrieved": "2026-12-17"},
     {"id": "wiki:Log_Launcher", "url": "https://clashofclans.fandom.com/wiki/Log_Launcher", "revision_id": 626729, "revision_timestamp": "2026-11-21T16:31:14Z", "retrieved": "2026-12-17"},
     {"id": "wiki:Siege_Barracks", "url": "https://clashofclans.fandom.com/wiki/Siege_Barracks", "revision_id": 626728, "revision_timestamp": "2026-11-21T16:28:52Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Battle_Drill", "url": "https://clashofclans.fandom.com/wiki/Battle_Drill", "revision_id": 626726, "revision_timestamp": "2026-11-21T16:22:00Z", "retrieved": "2026-12-18"},
     {"id": "coc.py:static_data", "url": "https://github.com/mathsman5133/coc.py/blob/master/coc/static/static_data.json"}
   ],
   "cross_check": {
@@ -321,6 +322,55 @@
             "status": "unresolved",
             "note": "Not a balance change: the snapshot's value (45 at level 1) is about a third of the wiki's dps at every level; the two probably count different things (the wiki's own dps and damage per hit do not agree either, see conflicts)."
           }
+        ]
+      }
+    },
+    "battle_drill": {
+      "name": "battle_drill",
+      "display_name": "Battle Drill",
+      "category": "siege_machine",
+      "verified": true,
+      "sources": ["wiki:Battle_Drill", "wiki:Troop_Movement_Speed", "wiki:Workshop", "wiki:Category:Ground_Troops"],
+      "resource": "elixir",
+      "flying": false,
+      "housing": 1,
+      "speed": 24,
+      "speed_internal": 300,
+      "speed_tiles_per_second": 3,
+      "attack_speed": 1.7,
+      "range": 1,
+      "damage_type": "single",
+      "splash_radius": 0,
+      "hits_ground": true,
+      "hits_air": false,
+      "favorite_target": "defenses",
+      "workshop_required": 7,
+      "abilities": {"burrows": true},
+      "unlock_town_hall": 15,
+      "levels": [
+        {"level": 1, "dps": 430, "damage_per_hit": 731, "hp": 4800, "town_hall_required": 15},
+        {"level": 2, "dps": 470, "damage_per_hit": 799, "hp": 5100, "laboratory_required": 13, "town_hall_required": 15},
+        {"level": 3, "dps": 510, "damage_per_hit": 867, "hp": 5400, "laboratory_required": 13, "town_hall_required": 15},
+        {"level": 4, "dps": 550, "damage_per_hit": 935, "hp": 5800, "laboratory_required": 13, "town_hall_required": 15},
+        {"level": 5, "dps": 590, "damage_per_hit": 1003, "hp": 6300, "laboratory_required": 15, "town_hall_required": 17},
+        {"level": 6, "dps": 640, "damage_per_hit": 1088, "hp": 6900, "laboratory_required": 16, "town_hall_required": 18}
+      ],
+      "notes": [
+        "Burrows underground (untargetable, passes walls) to the nearest defense, surfaces and stuns defenses in a small area for a short time, then attacks; after each kill it burrows to the next defense. The wiki gives no stun duration or radius.",
+        "Walls it surfaces next to are destroyed. Releases the Clan Castle troops when destroyed."
+      ],
+      "recent_changes": [
+        {"date": "2026-01-12", "summary": "hp raised at levels 1-5 (level 1: 4600 -> 4800)."},
+        {"date": "2026-04-27", "summary": "level 6 added."}
+      ],
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {"field": "hp", "level": 1, "reference": 4800, "second_source": 4600, "status": "explained", "note": "Changed on 2026-01-12 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 2, "reference": 5100, "second_source": 4900, "status": "explained", "note": "Changed on 2026-01-12 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 3, "reference": 5400, "second_source": 5200, "status": "explained", "note": "Changed on 2026-01-12 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 4, "reference": 5800, "second_source": 5500, "status": "explained", "note": "Changed on 2026-01-12 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 5, "reference": 6300, "second_source": 5800, "status": "explained", "note": "Changed on 2026-01-12 (wiki history); the snapshot predates it."}
         ]
       }
     }
