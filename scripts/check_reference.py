@@ -193,7 +193,11 @@ def check_defense(c: Checker, e: dict, w: str) -> None:
         return
     full_modes = [m for m in modes.values() if isinstance(m, dict) and "range" in m and "hits_ground" in m]
     if "range" in e:
-        check_attack_fields(c, e, w)
+        # a defense that only hits back when it is hit (Spiky Tower) has no attack_speed of its own
+        retaliates = e.get("retaliates_only") is True
+        check_attack_fields(c, e, w, need_damage_type=not retaliates)
+        if retaliates and c.need(e, "damage_type", str, w):
+            c.ok(e["damage_type"] in DAMAGE_TYPES, f"{w}: unknown damage_type {e['damage_type']!r}")
         check_hit_consistency(c, e, w)
     else:
         c.ok(len(full_modes) > 0, f"{w}: needs range/targets at the top level or in a mode")

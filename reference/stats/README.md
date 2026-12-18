@@ -19,23 +19,24 @@ uv run python scripts/check_reference.py --all    # every compared value
 
 | File | Contents |
 | --- | --- |
-| `defenses.json` | Cannon, Archer Tower, Mortar, Air Defense, Wizard Tower, Air Sweeper, Hidden Tesla, Bomb Tower, X-Bow, Inferno Tower, Eagle Artillery, Scattershot, Spell Tower, Monolith, Multi-Archer Tower, Ricochet Cannon, Multi-Gear Tower, Firespitter, Revenge Tower, Super Wizard Tower, Crafting Station |
+| `defenses.json` | Cannon, Archer Tower, Mortar, Air Defense, Wizard Tower, Air Sweeper, Hidden Tesla, Bomb Tower, X-Bow, Inferno Tower, Eagle Artillery, Scattershot, Spell Tower, Monolith, Multi-Archer Tower, Ricochet Cannon, Multi-Gear Tower, Firespitter, Revenge Tower, Super Wizard Tower, Spiky Tower, Firecracker Tower, Crafting Station |
 | `traps.json` | Bomb, Spring Trap, Giant Bomb, Air Bomb, Seeking Air Mine, Skeleton Trap, Tornado Trap |
-| `buildings.json` | Town Hall (with its Town Hall 12-17 weapons: the Giga Tesla, the Town Hall 13-16 Giga Inferno and the Inferno Artillery; and the Town Hall 18 Guardians), Wall, resource collectors and storages, army buildings (including the Workshop and the Pet House), Clan Castle, huts and every other non-defense building available by Town Hall 18 |
-| `troops.json` | Elixir and dark elixir troops unlockable by Town Hall 18 (none new at 18), plus the units they spawn or turn into (golemite, skeleton, lava pup, bat, spell skeleton, yetimite, bear, firemite, ruin knight, meteormite); a second object, `super_troops`, with the 17 super troops |
-| `spells.json` | Elixir and dark spells unlockable by Town Hall 18 (none new at 18) |
-| `heroes.json` | Barbarian King, Archer Queen, Minion Prince, Grand Warden, Royal Champion, Dragon Duke, and their common equipment obtainable by Town Hall 18 |
-| `siege_machines.json` | Siege machines available by Town Hall 18 (none new at 18): Wall Wrecker, Battle Blimp, Stone Slammer, Siege Barracks, Log Launcher, Flame Flinger, Battle Drill, Troop Launcher, Sky Wagon |
-| `pets.json` | Pets available by Town Hall 18 (Pet House levels 1-12): L.A.S.S.I, Electro Owl, Mighty Yak, Unicorn, Frosty, Diggy, Poison Lizard, Phoenix, Spirit Fox, Angry Jelly, Sneezy, Greedy Raven |
-| `town_halls.json` | Per Town Hall 1-18: building, wall and trap counts; max level of every building, trap, troop, spell, hero, siege machine, equipment and pet; army, spell and Clan Castle capacity |
+| `buildings.json` | Town Hall (with its Town Hall 12-17 weapons: the Giga Tesla, the Town Hall 13-16 Giga Inferno and the Inferno Artillery; the Town Hall 18 Guardians; the Town Hall 19 defending troops), Guardian Shrine, Wall, resource collectors and storages, army buildings (including the Workshop and the Pet House), Clan Castle, huts and every other non-defense building available by Town Hall 19 |
+| `troops.json` | Elixir and dark elixir troops unlockable by Town Hall 19 (none new at 18 or 19), plus the units they spawn or turn into (golemite, skeleton, lava pup, bat, spell skeleton, yetimite, bear, firemite, ruin knight, meteormite); a second object, `super_troops`, with the 17 super troops |
+| `spells.json` | Elixir and dark spells unlockable by Town Hall 19 (none new at 18 or 19) |
+| `heroes.json` | Barbarian King, Archer Queen, Minion Prince, Grand Warden, Royal Champion, Dragon Duke, and their common equipment obtainable by Town Hall 19 |
+| `siege_machines.json` | Siege machines available by Town Hall 19 (none new at 18 or 19): Wall Wrecker, Battle Blimp, Stone Slammer, Siege Barracks, Log Launcher, Flame Flinger, Battle Drill, Troop Launcher, Sky Wagon |
+| `pets.json` | Pets available by Town Hall 19 (Pet House levels 1-12; none new at 19): L.A.S.S.I, Electro Owl, Mighty Yak, Unicorn, Frosty, Diggy, Poison Lizard, Phoenix, Spirit Fox, Angry Jelly, Sneezy, Greedy Raven |
+| `town_halls.json` | Per Town Hall 1-19: building, wall and trap counts; max level of every building, trap, troop, spell, hero, siege machine, equipment and pet; army, spell and Clan Castle capacity |
 | `constants.json` | Battle timer, star rules, destruction percentage, unit conversions, map size |
 
-Scope: entities available at Town Hall 18 or lower. For those entities every
+Scope: entities available at Town Hall 19 (the newest Town Hall in the live
+game when the sources were read) or lower. For those entities every
 level the source lists is recorded (so a cannon has all its levels, each tagged
-with the Town Hall it needs); the per-Town-Hall tables stop at Town Hall 18.
-Entities that first appear above Town Hall 18 are not included. Supercharge
-levels (temporary extra levels some defenses get at Town Hall 18) are not
-recorded. Super troops
+with the Town Hall it needs); the per-Town-Hall tables stop at Town Hall 19.
+Supercharge levels (temporary extra levels some defenses get at the highest
+Town Halls) are not recorded. Squads (the Squad Barracks' troop groups) are
+recorded only as the Squad Barracks' `unlocks`; their make-up is not. Super troops
 (boostable from Town Hall 11) are recorded with their base troop, boost
 requirement and per-level stats. The Crafting Station is recorded as a
 building; the crafted defenses it hosts change every few months and their
@@ -166,7 +167,15 @@ Multi-Gear Tower: see Modes. Firespitter: bursts (`time_between_bursts_is_pause`
 `max_targets_per_shot` (each projectile pierces), `facing_directions` and
 `arc_degrees` (it covers one direction). Revenge Tower: see Modes. Super Wizard
 Tower: `damage_type: chain` (`chain.max_targets` counts the first target),
-per level `chain_damage`, `merged_from`.
+per level `chain_damage`, `merged_from`. Spiky Tower: `retaliates_only: true`
+(it never attacks on its own and has no `attack_speed`; `range` is the range
+at which it wakes), `activation_delay`, `works_when_frozen`, `hits_invisible`,
+`damage_boosts_apply`; per level `damage_percent_of_attacker_max_hp` (each hit
+it takes sends back that share of the attacker's maximum hitpoints).
+Firecracker Tower: Scattershot-like splash fields (`splash_shape`,
+`inner_splash_damage_min`, `outer_splash_damage_max` / `_min`) with
+`damages_one_layer_per_shot: false` and no `min_range`, `merged_from` (one
+Archer Tower and one Scattershot).
 
 **Traps**: `size`, `trigger_radius`, `damage_radius` (constant or per level),
 `hits_ground`, `hits_air`; per level `damage`, `spring_capacity` (Spring Trap,
@@ -186,12 +195,18 @@ Hall's defensive weapon is under `weapon` and only exists from Town Hall 12:
 Town Hall), and `weapon.inferno_artillery` (Town Hall 17: `fire_pool`
 `max_dps` / `duration`, `activates_when.battle_start`, `merged_from`; no death
 damage). From Town Hall 18 the Town Hall has no weapon; `guardians` holds the
-Guardians that defend it (`longshot`, `smasher`): troop-like constants
+Guardians that defend it (`longshot`, `smasher`, `logger`): troop-like constants
 (`speed`, `attack_speed`, `range`, `damage_type`, `splash_radius`, targets,
 `trigger_radius`, `patrol_radius` / `search_radius`), `death_damage_radius`
 (Longshot), `rage_when_town_hall_destroyed` and `death_rage_spell` (Smasher),
-per level `dps`, `damage_per_hit`, `hp`, `death_damage` (Longshot) and
-`town_hall_required` where the wiki gives it. Each is one stat line: `town_hall_level`, attack fields plus
+`pushback` (Logger; it has no `splash_radius`, the wiki gives none),
+per level `dps`, `damage_per_hit`, `hp`, `death_damage` (Longshot),
+`log_roll_distance` (Logger) and `town_hall_required` where the wiki gives it.
+From Town Hall 19 the Guardian stands on the Guardian Shrine
+(`guardian_shrine`, role `guardian`) and the Town Hall has
+`town_hall_troops`: `from_level`, `trigger_radius`, `default` and `options`
+(per troop `count`, `group_size`, `requires_troop_level`), the defending troops
+it releases like a Clan Castle. Each is one stat line: `town_hall_level`, attack fields plus
 `max_targets`, `death_damage`, `death_damage_radius`, `hp` (the Town Hall's at
 that level), `activates_when`; the Giga Inferno also has `death_effect`
 (slow at Town Hall 13, poison at 14: `speed_decrease_percent`,
@@ -200,7 +215,7 @@ that level), `activates_when`; the Giga Inferno also has `death_effect`
 Hut becomes a defense at higher levels (`dps`, `repair_per_second`); below that
 it is a plain building. Pet House: per level `unlocks` (the pet) and
 `pet_level_caps` (highest level of each pet that level allows, as the wiki's
-table gives it, including pets above Town Hall 18).
+table gives it).
 
 **Troops**: `resource` (`elixir` / `dark_elixir`), `flying`, `housing`, `speed`,
 `speed_internal`, `speed_tiles_per_second`, `barracks_required` /
@@ -312,7 +327,7 @@ file-level `pet_rules` says how pets are unlocked and used.
 
 ## town_halls.json
 
-`entries` is keyed by Town Hall level as a string (`"1"` ... `"18"`):
+`entries` is keyed by Town Hall level as a string (`"1"` ... `"19"`):
 
 ```
 {
@@ -338,9 +353,11 @@ Town Hall 16 the counts of Cannons and Archer Towers are those left after all
 merges (the wiki table's convention; the entry's `notes` give the count before
 merging), so they can drop from one Town Hall to the next; at Town Hall 17
 the Eagle Artillery is merged into the Town Hall's Inferno Artillery and has no
-count; at Town Hall 18 Wizard Towers merge into Super Wizard Towers. From Town
-Hall 18: `guardian_max_levels` (highest level of each Guardian; there is no
-`town_hall_weapon`). Supercharges ("+ 2" in the wiki's table) are not counted
+count; at Town Hall 18 Wizard Towers merge into Super Wizard Towers; at Town
+Hall 19 the remaining Archer Towers and the Scattershots merge into Firecracker
+Towers (both have no count). From Town Hall 18: `guardian_max_levels` (highest
+level of each Guardian; there is no `town_hall_weapon`) and
+`walls_at_max_level_limit` (how many Walls may reach the top Wall level). Supercharges ("+ 2" in the wiki's table) are not counted
 in the max levels. `totals.buildings` is the sum of `counts.buildings` (everything that counts
 toward destruction); `totals.wiki_*` is the total the source states, kept so the
 two can be compared. The file-level `wiki_internal_conflicts` and
@@ -350,7 +367,9 @@ was broken and how they were read. An entry's `notes` say where a value was
 taken from another source than the Town Hall page's table (Town Hall 13 walls;
 the Spell Factory level from Town Hall 16, the Barracks and Blacksmith levels
 from Town Hall 17, the Giant Bomb, Seeking Air Mine and Giga Bomb levels from
-Town Hall 18; see `wiki_internal_conflicts`).
+Town Hall 18, the Air Bomb level and the resource and army building counts at
+Town Hall 19, where the page's count tables end at 18; see
+`wiki_internal_conflicts`).
 
 ## constants.json
 

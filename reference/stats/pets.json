@@ -39,7 +39,7 @@
     "notes": [
       "A pet is assigned to one hero before the battle and is deployed with that hero. Pets help on attack only; they do not defend.",
       "Pets are not upgraded in the Laboratory: each level needs a Pet House level (pet_house_required); town_hall_required is the Town Hall that Pet House level needs.",
-      "Only the pets available by Town Hall 18 (Pet House levels 1-12) are recorded."
+      "Only the pets available by Town Hall 19 (Pet House levels 1-12) are recorded."
     ],
     "source": "wiki:Pet_House"
   },

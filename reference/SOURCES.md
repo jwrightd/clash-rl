@@ -857,8 +857,9 @@ Pages read (revision, last edit):
 
 New at Town Hall 18: the Revenge Tower, the Super Wizard Tower (two level 17
 Wizard Towers merged; Town Hall page counts Wizard Towers 2 after merging), the
-Guardians that replace the Town Hall's weapon (Longshot by default, or
-Smasher; the Town Hall is no longer a defense) and the Greedy Raven (Pet House
+Guardians that replace the Town Hall's weapon (Longshot by default, Smasher
+or Logger; the Town Hall is no longer a defense; the Logger, added 2026-04-27,
+was recorded in the Town Hall 19 step, see there) and the Greedy Raven (Pet House
 12). No new troop, spell, siege machine, hero or equipment; Laboratory 16,
 Hero Hall 12, Blacksmith 11. Supercharges ("+ 2" in the Town Hall table) are
 not recorded.
@@ -896,6 +897,77 @@ Missing (Town Hall 18):
 - **Greedy Raven** converted speed (not on the Troop Movement Speed page).
 - Supercharge levels (Revenge Tower, Super Wizard Tower and the older
   defenses): not recorded.
+
+### Town Hall 19
+
+Pages read (revision, last edit):
+
+| Page | Revision | Last edited | Used in |
+| --- | --- | --- | --- |
+| `Spiky_Tower` | 627150 | 2026-12-16 | defenses, town_halls |
+| `Firecracker_Tower` | 627109 | 2026-12-12 | defenses, town_halls |
+| `Guardian_Shrine` | 626872 | 2026-11-27 | buildings, town_halls |
+| `Logger` | 627043 | 2026-12-08 | buildings (`town_hall.guardians.logger`), town_halls |
+
+Also used: `Town_Hall` (626898, its "Town Hall Troops" section, for
+`town_hall.town_hall_troops`), `Guardians` (626342, the move to the Guardian
+Shrine), `Version_History/2026` (626855: the Spiky Tower's 1 second spin-up,
+the Barbarian as everyone's starting Town Hall troop, Air Bomb level 14 at
+Town Hall 19) and `Wall/Home_Village` (626630, fetched 2026-12-15: how many
+Walls may reach the top level, `walls_at_max_level_limit` at Town Halls 18
+and 19).
+
+New at Town Hall 19: the Spiky Tower (Dark Elixir; it only hits back, for a
+share of the attacker's maximum hitpoints), the Firecracker Tower (one level 21
+Archer Tower and one level 7 Scattershot merged; the Town Hall page counts
+Archer Towers and Scattershots 0 after merging), the Guardian Shrine (the
+Guardian moves there from the Town Hall), the Town Hall's own defending troops
+(Barbarians, Archers or Wizards), a fifth Air Defense, a tenth Spring Trap and
+350 Walls (only 150 can reach level 20). No new troop, spell, siege machine,
+hero, pet or equipment: the higher levels the Town Hall 19 update added to
+existing units were already recorded (every level the pages list is kept).
+Also added: the Logger, a Town Hall 18 Guardian added on 2026-04-27 that the
+Town Hall 18 step missed. Squads (Squad Barracks, from the same update) are
+recorded only as the Squad Barracks' `unlocks`, as before.
+
+Cross-check against the extract: nothing to compare. The extract (2025-12-01)
+predates the Town Hall 19 update and the Logger; the Spiky Tower, Firecracker
+Tower, Guardian Shrine and Logger are not in it (4 more skipped; totals for
+the whole extension unchanged at 712 agreeing values and 53 raw differences).
+
+Conflicts inside the wiki (Town Hall 19):
+
+- **Counts of resource and army buildings**: the Town Hall page's two count
+  tables end with rows "9-18" and "14-18" and have no Town Hall 19 row. The
+  reference carries the Town Hall 18 counts over; the building pages' own count
+  headers (read for all of them except the Clan Castle) give no change at
+  Town Hall 19, and the summed building count (97) equals the page's stated
+  total.
+- **Air Bomb level**: table 13, Air Bomb page 14 at Town Hall 19 (also in the
+  Town Hall 19 patch notes). The reference uses 14.
+- **Blacksmith, Giant Bomb, Seeking Air Mine, Giga Bomb levels**: as at Town
+  Hall 18 (table 9, 11, 7, 3; pages 11, 12, 8, 4). The reference uses the
+  pages.
+- **Trap total**: stated 48, summed 49 (the stated total is still one behind,
+  as at Town Hall 18).
+- **Firecracker Tower damage**: the patch notes in `Version_History/2026` say
+  483 / 501 damage per rocket every 1.8 seconds; the Firecracker Tower page's
+  table gives 537.6 / 555.52 on the initial target every 1.792 s (300 / 310
+  damage per second). The reference uses the page's table. Hitpoints, range and
+  the spark damage (365 / 385) agree.
+
+Missing (Town Hall 19):
+
+- **Logger** damage radius: the page gives "??" (no `splash_radius`
+  recorded; UNVERIFIED). Its Town Hall requirement per level is not given; all
+  five levels are counted as available at Town Hall 18.
+- **Town Hall troops**: how the 4 Wizards are grouped when they come out.
+- **Guardian Shrine**: whether destroying it counts toward destruction (assumed
+  yes, like every building but Walls; UNVERIFIED). Its role in the Guardian's
+  patrol is described only in words.
+- **Spiky Tower**: speed of the returned spikes (whether they can miss a unit
+  that moves away is not stated).
+- Squad make-up and squad levels; supercharge levels.
 
 ## Wiki text read for behavior, 2026-12-17
 

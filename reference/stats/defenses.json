@@ -23,6 +23,7 @@
     {"id": "wiki:Crafting_Station", "url": "https://clashofclans.fandom.com/wiki/Crafting_Station", "revision_id": 627173, "revision_timestamp": "2026-12-16T15:33:46Z", "retrieved": "2026-12-17"},
     {"id": "wiki:Eagle_Artillery", "url": "https://clashofclans.fandom.com/wiki/Eagle_Artillery", "revision_id": 626348, "revision_timestamp": "2026-11-16T16:33:25Z", "retrieved": "2026-12-17"},
     {"id": "wiki:Scattershot", "url": "https://clashofclans.fandom.com/wiki/Scattershot", "revision_id": 627042, "revision_timestamp": "2026-12-08T07:12:16Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Firecracker_Tower", "url": "https://clashofclans.fandom.com/wiki/Firecracker_Tower", "revision_id": 627109, "revision_timestamp": "2026-12-12T16:15:47Z", "retrieved": "2026-12-18"},
     {"id": "wiki:Firespitter", "url": "https://clashofclans.fandom.com/wiki/Firespitter", "revision_id": 626611, "revision_timestamp": "2026-11-19T15:31:40Z", "retrieved": "2026-12-18"},
     {"id": "wiki:Monolith", "url": "https://clashofclans.fandom.com/wiki/Monolith", "revision_id": 626321, "revision_timestamp": "2026-11-16T08:23:14Z", "retrieved": "2026-12-18"},
     {"id": "wiki:Multi-Archer_Tower", "url": "https://clashofclans.fandom.com/wiki/Multi-Archer_Tower", "revision_id": 626590, "revision_timestamp": "2026-11-19T15:01:34Z", "retrieved": "2026-12-18"},
@@ -30,7 +31,9 @@
     {"id": "wiki:Revenge_Tower", "url": "https://clashofclans.fandom.com/wiki/Revenge_Tower", "revision_id": 626613, "revision_timestamp": "2026-11-19T15:32:21Z", "retrieved": "2026-12-18"},
     {"id": "wiki:Ricochet_Cannon", "url": "https://clashofclans.fandom.com/wiki/Ricochet_Cannon", "revision_id": 626589, "revision_timestamp": "2026-11-19T14:58:33Z", "retrieved": "2026-12-18"},
     {"id": "wiki:Spell_Tower", "url": "https://clashofclans.fandom.com/wiki/Spell_Tower", "revision_id": 626656, "revision_timestamp": "2026-11-21T01:33:21Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Spiky_Tower", "url": "https://clashofclans.fandom.com/wiki/Spiky_Tower", "revision_id": 627150, "revision_timestamp": "2026-12-16T03:44:09Z", "retrieved": "2026-12-18"},
     {"id": "wiki:Super_Wizard_Tower/Home_Village", "url": "https://clashofclans.fandom.com/wiki/Super_Wizard_Tower/Home_Village", "revision_id": 626602, "revision_timestamp": "2026-11-19T15:19:47Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Version_History/2026", "url": "https://clashofclans.fandom.com/wiki/Version_History/2026", "revision_id": 626855, "revision_timestamp": "2026-11-27T21:35:49Z", "retrieved": "2026-12-18"},
     {"id": "coc.py:static_data", "url": "https://raw.githubusercontent.com/mathsman5133/coc.py/master/coc/static/static_data.json", "commit_date": "2025-12-01", "note": "Game-file extract; used only for the fields named in field_sources."}
   ],
   "cross_check": {
@@ -1128,6 +1131,75 @@
       ],
       "recent_changes": [
         {"date": "2025-11-17", "summary": "added (Town Hall 18 update)."}
+      ]
+    },
+    "spiky_tower": {
+      "name": "spiky_tower",
+      "display_name": "Spiky Tower",
+      "category": "defense",
+      "verified": true,
+      "sources": ["wiki:Spiky_Tower", "wiki:Version_History/2026"],
+      "size": 3,
+      "range": 11,
+      "min_range": 0,
+      "damage_type": "single",
+      "splash_radius": 0,
+      "hits_ground": true,
+      "hits_air": true,
+      "favorite_target": "none",
+      "retaliates_only": true,
+      "activation_delay": 1,
+      "works_when_frozen": true,
+      "hits_invisible": true,
+      "damage_boosts_apply": false,
+      "levels": [
+        {"level": 1, "damage_percent_of_attacker_max_hp": 6, "hp": 5959, "town_hall_required": 19},
+        {"level": 2, "damage_percent_of_attacker_max_hp": 9, "hp": 6363, "town_hall_required": 19}
+      ],
+      "unlock_town_hall": 19,
+      "notes": [
+        "Never attacks on its own: each hit it takes from a unit's own attack (melee, projectile or splash, including the Super Dragon's and Super Bowler's indirect splash) sends one spike back at that attacker for damage_percent_of_attacker_max_hp of the attacker's maximum hitpoints. No attack_speed: there is no limit on how fast it retaliates.",
+        "Not triggered by spells, chain damage (Electro Dragon, Super Wizard), auras (Electro Titan, Electro Boots), burn damage over time, or Hero Equipment abilities, except the Frozen Arrow, Monolith Arrow, Rocket Spear and Noble Iron (modified basic attacks). The hit that destroys it is not retaliated.",
+        "Retaliates while frozen and against invisible units. Rage (Spell Tower) and other damage boosts do not change its damage.",
+        "range is the page's activation range (it wakes when an enemy comes within 11 tiles); activation_delay 1 s ('a 1 second spin-up') is from the Town Hall 19 patch notes (Version_History/2026), not the Spiky Tower page.",
+        "Built and upgraded with Dark Elixir. Supercharge levels are not recorded."
+      ],
+      "recent_changes": [
+        {"date": "2026-11-16", "summary": "added (Town Hall 19 update, 2 levels)."}
+      ]
+    },
+    "firecracker_tower": {
+      "name": "firecracker_tower",
+      "display_name": "Firecracker Tower",
+      "category": "defense",
+      "verified": true,
+      "sources": ["wiki:Firecracker_Tower"],
+      "size": 3,
+      "range": 10,
+      "min_range": 0,
+      "attack_speed": 1.792,
+      "damage_type": "splash",
+      "hits_ground": true,
+      "hits_air": true,
+      "favorite_target": "none",
+      "splash_radius": 5,
+      "splash_shape": {"cone_degrees": 90, "direction": "behind the initial target", "inner_hitbox_tiles": 1, "outer_hitbox_tiles": 5},
+      "damages_one_layer_per_shot": false,
+      "merged_from": {"archer_tower": 1, "archer_tower_level": 21, "scattershot": 1, "scattershot_level": 7},
+      "levels": [
+        {"level": 1, "dps": 300, "damage_per_hit": 537.6, "inner_splash_damage_min": 365, "outer_splash_damage_max": 365, "outer_splash_damage_min": 190, "hp": 6500, "town_hall_required": 19},
+        {"level": 2, "dps": 310, "damage_per_hit": 555.52, "inner_splash_damage_min": 385, "outer_splash_damage_max": 385, "outer_splash_damage_min": 200, "hp": 6700, "town_hall_required": 19}
+      ],
+      "unlock_town_hall": 19,
+      "notes": [
+        "Like the Scattershot: splash is a 90-degree cone behind the initial target (units next to or in front of it are not hit). Inner hitbox: damage_per_hit on the initial target, falling to inner_splash_damage_min 1 tile behind it. Outer hitbox: outer_splash_damage_max 1 tile behind, falling to outer_splash_damage_min 5 tiles behind. damage_per_hit = dps x attack_speed.",
+        "Unlike the Scattershot it has no blind spot (min_range 0) and its splash reaches both layers: it can hit a ground unit directly and splash air units, or the reverse (damages_one_layer_per_shot false). Since 2026-12-08 the two hitboxes no longer both damage a unit within 1 tile.",
+        "Built by merging one level 21 Archer Tower and one level 7 Scattershot (merged_from); the merge cannot be undone.",
+        "Supercharge levels are not recorded."
+      ],
+      "recent_changes": [
+        {"date": "2026-11-16", "summary": "added (Town Hall 19 update, 2 levels)."},
+        {"date": "2026-12-08", "summary": "splash no longer deals overlapping damage to targets within 1 tile."}
       ]
     },
     "crafting_station": {
