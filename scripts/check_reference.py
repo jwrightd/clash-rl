@@ -132,7 +132,11 @@ def check_hit_consistency(c: Checker, entry: dict, where: str) -> None:
         return
     speed = entry.get("attack_speed")
     if is_num(entry.get("time_between_bursts")) and is_num(entry.get("shots_per_burst")):
-        speed = entry["time_between_bursts"] / entry["shots_per_burst"]
+        cycle = entry["time_between_bursts"]
+        if entry.get("time_between_bursts_is_pause") is True and is_num(speed):
+            # the pause after a burst whose shots are attack_speed apart (Firespitter)
+            cycle += (entry["shots_per_burst"] - 1) * speed
+        speed = cycle / entry["shots_per_burst"]
     if not is_num(speed):
         return
     for lv in entry.get("levels", []):
@@ -412,8 +416,16 @@ def check_town_halls(c: Checker, doc: dict, docs: dict) -> None:
               "siege_machines": known.get("siege_machines.json", {}), "pets": known.get("pets.json", {})}
     weapons = known.get("buildings.json", {}).get("town_hall", {}).get("weapon", {})
     # buildings that are merged into another (merged_from, e.g. two Cannons into a Ricochet Cannon) may drop in count
-    merged_into = {src: tgt for tgt, ent in structures.items() if isinstance(ent, dict)
-                   for src in (ent.get("merged_from") or {}) if src in structures}
+    merged_into: dict[str, set[str]] = {}
+    for tgt, ent in structures.items():
+        for src in (ent.get("merged_from") or {}) if isinstance(ent, dict) else ():
+            if src in structures:
+                merged_into.setdefault(src, set()).add(tgt)
+    # ... or into the Town Hall's weapon (the Eagle Artillery into the Inferno Artillery)
+    for wd in weapons.values():
+        for src in (wd.get("merged_from") or {}) if isinstance(wd, dict) else ():
+            if src in structures:
+                merged_into.setdefault(src, set()).add("town_hall")
     prev = None
     for k in keys:
         e = entries[k]
@@ -451,12 +463,14 @@ def check_town_halls(c: Checker, doc: dict, docs: dict) -> None:
             pw = f"town_halls[{k}] vs [{int(k) - 1}]"
             for part in ("buildings", "traps"):
                 for name, n in prev["counts"].get(part, {}).items():
-                    if name in merged_into and counts.get("buildings", {}).get(merged_into[name], 0) > 0:
+                    if any(counts.get("buildings", {}).get(t, 0) > 0 for t in merged_into.get(name, ())):
                         continue
                     c.ok(counts.get(part, {}).get(name, 0) >= n, f"{pw}: count of {name} drops")
             c.ok(counts.get("walls", 0) >= prev["counts"].get("walls", 0), f"{pw}: wall count drops")
             for part in groups:
                 for name, lvl in prev["max_levels"].get(part, {}).items():
+                    if name in merged_into and name not in counts.get("buildings", {}):
+                        continue  # merged away entirely at this Town Hall
                     c.ok(levels.get(part, {}).get(name, 0) >= lvl, f"{pw}: max level of {name} drops")
             for key in ("army_camp_capacity", "spell_capacity"):
                 c.ok(e.get(key, 0) >= prev.get(key, 0), f"{pw}: {key} drops")

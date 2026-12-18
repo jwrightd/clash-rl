@@ -40,13 +40,14 @@
     {"id": "wiki:Royal_Gem", "url": "https://clashofclans.fandom.com/wiki/Royal_Gem", "revision_id": 621038, "revision_timestamp": "2026-02-07T15:59:36Z", "retrieved": "2026-12-17"},
     {"id": "wiki:Seeking_Shield", "url": "https://clashofclans.fandom.com/wiki/Seeking_Shield", "revision_id": 625869, "revision_timestamp": "2026-11-09T18:32:40Z", "retrieved": "2026-12-17"},
     {"id": "wiki:Dragon_Duke", "url": "https://clashofclans.fandom.com/wiki/Dragon_Duke", "revision_id": 626495, "revision_timestamp": "2026-11-18T09:44:51Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Electro_Fangs", "url": "https://clashofclans.fandom.com/wiki/Electro_Fangs", "revision_id": 624750, "revision_timestamp": "2026-07-21T21:29:02Z", "retrieved": "2026-12-18"},
     {"id": "wiki:Fire_Heart", "url": "https://clashofclans.fandom.com/wiki/Fire_Heart", "revision_id": 625757, "revision_timestamp": "2026-10-21T19:31:25Z", "retrieved": "2026-12-18"},
     {"id": "wiki:Flame_Blower", "url": "https://clashofclans.fandom.com/wiki/Flame_Blower", "revision_id": 624519, "revision_timestamp": "2026-07-16T17:03:12Z", "retrieved": "2026-12-18"},
     {"id": "wiki:Haste_Vial", "url": "https://clashofclans.fandom.com/wiki/Haste_Vial", "revision_id": 621283, "revision_timestamp": "2026-02-13T13:55:28Z", "retrieved": "2026-12-18"},
     {"id": "wiki:Stun_Blaster", "url": "https://clashofclans.fandom.com/wiki/Stun_Blaster", "revision_id": 627033, "revision_timestamp": "2026-12-07T19:18:15Z", "retrieved": "2026-12-18"},
     {"id": "coc.py:static_data", "url": "https://raw.githubusercontent.com/mathsman5133/coc.py/master/coc/static/static_data.json", "commit_date": "2025-12-01", "note": "Game-file extract; used only for the fields named in field_sources."}
   ],
-  "equipment_scope": "Only the common equipment a Town Hall 16 player can own: the default pieces plus those unlocked by Blacksmith levels 1-9. Epic (event) equipment is not included.",
+  "equipment_scope": "Only the common equipment a Town Hall 17 player can own: the default pieces plus those unlocked by Blacksmith levels 1-10. Epic (event) equipment is not included.",
   "cross_check": {
     "second_source": {"id": "coc.py:static_data", "url": "https://github.com/mathsman5133/coc.py/blob/master/coc/static/static_data.json", "commit_date": "2025-12-01", "note": "Game-file extract shipped with the coc.py library; about one year older than the wiki data."},
     "note": "Entries carry a cross_check block only where a compared value differs."
@@ -891,6 +892,39 @@
       "notes": [
         "Active: a shockwave around the Dragon Duke (constants.damage_radius) that deals ability_total_damage (in several quick hits, like the Earthquake Spell Tower) and stuns defending troops and buildings for stun_duration_seconds; also restores hero_hp_recovery_increase hitpoints."
       ]
+    },
+    "electro_fangs": {
+      "name": "electro_fangs",
+      "display_name": "Electro Fangs",
+      "category": "hero_equipment",
+      "verified": true,
+      "sources": ["wiki:Electro_Fangs"],
+      "hero": "dragon_duke",
+      "ability_type": "passive",
+      "rarity": "common",
+      "unlock": "blacksmith_level_10",
+      "levels": [
+        {"level": 1, "damage_per_hit": 330, "number_of_targets": 1, "hero_hp_increase": 400},
+        {"level": 2, "damage_per_hit": 330, "number_of_targets": 1, "hero_hp_increase": 650, "blacksmith_required": 10},
+        {"level": 3, "damage_per_hit": 340, "number_of_targets": 2, "hero_hp_increase": 850, "blacksmith_required": 10},
+        {"level": 4, "damage_per_hit": 340, "number_of_targets": 2, "hero_hp_increase": 1000, "blacksmith_required": 10},
+        {"level": 5, "damage_per_hit": 340, "number_of_targets": 2, "hero_hp_increase": 1150, "blacksmith_required": 10},
+        {"level": 6, "damage_per_hit": 350, "number_of_targets": 2, "hero_hp_increase": 1300, "blacksmith_required": 10},
+        {"level": 7, "damage_per_hit": 350, "number_of_targets": 2, "hero_hp_increase": 1450, "blacksmith_required": 10},
+        {"level": 8, "damage_per_hit": 350, "number_of_targets": 2, "hero_hp_increase": 1600, "blacksmith_required": 10},
+        {"level": 9, "damage_per_hit": 360, "number_of_targets": 3, "hero_hp_increase": 1750, "blacksmith_required": 10},
+        {"level": 10, "damage_per_hit": 360, "number_of_targets": 3, "hero_hp_increase": 1900, "blacksmith_required": 10},
+        {"level": 11, "damage_per_hit": 360, "number_of_targets": 3, "hero_hp_increase": 2000, "blacksmith_required": 10},
+        {"level": 12, "damage_per_hit": 370, "number_of_targets": 3, "hero_hp_increase": 2100, "blacksmith_required": 10},
+        {"level": 13, "damage_per_hit": 370, "number_of_targets": 3, "hero_hp_increase": 2200, "blacksmith_required": 10},
+        {"level": 14, "damage_per_hit": 370, "number_of_targets": 3, "hero_hp_increase": 2275, "blacksmith_required": 10},
+        {"level": 15, "damage_per_hit": 380, "number_of_targets": 4, "hero_hp_increase": 2325, "blacksmith_required": 10},
+        {"level": 16, "damage_per_hit": 380, "number_of_targets": 4, "hero_hp_increase": 2375, "blacksmith_required": 10},
+        {"level": 17, "damage_per_hit": 380, "number_of_targets": 4, "hero_hp_increase": 2400, "blacksmith_required": 10},
+        {"level": 18, "damage_per_hit": 400, "number_of_targets": 4, "hero_hp_increase": 2400, "blacksmith_required": 10}
+      ],
+      "constants": {"chain_damage_decay_percent": 20, "chain_distance": 3},
+      "notes": ["Passive: the Dragon Duke's attacks chain to number_of_targets more targets for damage_per_hit each (constants.chain_damage_decay_percent less per jump, constants.chain_distance tiles between targets)."]
     }
   },
   "entries": {
@@ -1613,7 +1647,7 @@
         {"date": "2026-07-14", "summary": "Royal Rampage trap damage reduction 40% -> 20%."},
         {"date": "2026-11-16", "summary": "levels 26-30 added."}
       ],
-      "equipment": ["fire_heart", "flame_blower", "stun_blaster"]
+      "equipment": ["fire_heart", "flame_blower", "stun_blaster", "electro_fangs"]
     }
   }
 }

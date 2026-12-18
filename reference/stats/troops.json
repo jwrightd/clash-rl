@@ -70,6 +70,8 @@
     {"id": "wiki:Electro_Titan", "url": "https://clashofclans.fandom.com/wiki/Electro_Titan", "revision_id": 627177, "revision_timestamp": "2026-12-17T11:06:23Z", "retrieved": "2026-12-17"},
     {"id": "wiki:Furnace", "url": "https://clashofclans.fandom.com/wiki/Furnace", "revision_id": 626674, "revision_timestamp": "2026-11-21T01:52:53Z", "retrieved": "2026-12-18"},
     {"id": "wiki:Furnace/Firemite", "url": "https://clashofclans.fandom.com/wiki/Furnace/Firemite", "revision_id": 625356, "revision_timestamp": "2026-09-14T13:10:31Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Meteor_Golem", "url": "https://clashofclans.fandom.com/wiki/Meteor_Golem", "revision_id": 626831, "revision_timestamp": "2026-11-26T13:58:11Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Meteor_Golem/Meteormite", "url": "https://clashofclans.fandom.com/wiki/Meteor_Golem/Meteormite", "revision_id": 627185, "revision_timestamp": "2026-12-17T21:03:50Z", "retrieved": "2026-12-18"},
     {"id": "wiki:Root_Rider", "url": "https://clashofclans.fandom.com/wiki/Root_Rider", "revision_id": 627175, "revision_timestamp": "2026-12-16T23:49:32Z", "retrieved": "2026-12-18"},
     {"id": "wiki:Ruin_Witch", "url": "https://clashofclans.fandom.com/wiki/Ruin_Witch", "revision_id": 626854, "revision_timestamp": "2026-11-27T19:44:24Z", "retrieved": "2026-12-18"},
     {"id": "wiki:Ruin_Witch/Ruin_Knight", "url": "https://clashofclans.fandom.com/wiki/Ruin_Witch/Ruin_Knight", "revision_id": 626711, "revision_timestamp": "2026-11-21T15:47:47Z", "retrieved": "2026-12-18"},
@@ -1784,6 +1786,120 @@
       "recent_changes": [
         {"date": "2026-08-31", "summary": "hitpoint decay removed."},
         {"date": "2026-10-20", "summary": "hp and damage lowered at all levels; speed 16 -> 14; housing 20 -> 18."}
+      ]
+    },
+    "meteor_golem": {
+      "name": "meteor_golem",
+      "display_name": "Meteor Golem",
+      "category": "troop",
+      "verified": true,
+      "sources": ["wiki:Meteor_Golem", "wiki:Troop_Movement_Speed", "wiki:Category:Ground_Troops"],
+      "resource": "elixir",
+      "flying": false,
+      "housing": 40,
+      "speed": 12,
+      "speed_internal": 150,
+      "speed_tiles_per_second": 1.5,
+      "attack_speed": 1,
+      "range": 5,
+      "favorite_target": "none",
+      "barracks_required": 19,
+      "unlock_town_hall": 17,
+      "damage_type": "splash",
+      "hits_ground": true,
+      "hits_air": true,
+      "walls_damage_mult": 5,
+      "spawns": "meteormite",
+      "levels": [
+        {"level": 1, "damage_per_hit": 480, "hp": 15300, "town_hall_required": 17},
+        {"level": 2, "damage_per_hit": 530, "hp": 16900, "laboratory_required": 15, "town_hall_required": 17},
+        {"level": 3, "damage_per_hit": 580, "hp": 18500, "laboratory_required": 16, "town_hall_required": 18},
+        {"level": 4, "damage_per_hit": 630, "hp": 20000, "laboratory_required": 17, "town_hall_required": 19}
+      ],
+      "notes": [
+        "Two Meteormites (troops.json meteormite) stacked: the attack throws one at the target (damage_per_hit, area splash, ground and air; 5x against walls; no splash radius given) and splits the pair, each Meteormite getting half the golem's current hitpoints. Meteormites recombine (with each other or another Meteormite) into a Meteor Golem, briefly invulnerable, and attack again.",
+        "damage_per_hit is the wiki's Damage column (one throw every attack_speed seconds); no dps is recorded.",
+        "The page's second level table (levels 1-13 by Town Hall) is the temporary event version of October 2025 and is not recorded."
+      ],
+      "recent_changes": [
+        {"date": "2026-01-12", "summary": "wall damage multiplier 10x -> 5x."},
+        {"date": "2026-01-28", "summary": "hp and damage lowered."},
+        {"date": "2026-07-14", "summary": "hp and damage raised."},
+        {"date": "2026-10-20", "summary": "hp raised (level 1: 14,500 -> 15,300)."},
+        {"date": "2026-11-16", "summary": "level 4 added."}
+      ],
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {
+            "field": "hp",
+            "level": 1,
+            "reference": 15300,
+            "second_source": 4000,
+            "status": "unresolved",
+            "note": "The snapshot's values (4000, 5000, 6000, 7000) equal the first rows of the wiki's table for the temporary event version (October 2025); the permanent troop's hitpoints were also changed on 2026-01-28, 2026-07-14 and 2026-10-20 (wiki history)."
+          },
+          {
+            "field": "hp",
+            "level": 2,
+            "reference": 16900,
+            "second_source": 5000,
+            "status": "unresolved",
+            "note": "The snapshot's values (4000, 5000, 6000, 7000) equal the first rows of the wiki's table for the temporary event version (October 2025); the permanent troop's hitpoints were also changed on 2026-01-28, 2026-07-14 and 2026-10-20 (wiki history)."
+          },
+          {
+            "field": "hp",
+            "level": 3,
+            "reference": 18500,
+            "second_source": 6000,
+            "status": "unresolved",
+            "note": "The snapshot's values (4000, 5000, 6000, 7000) equal the first rows of the wiki's table for the temporary event version (October 2025); the permanent troop's hitpoints were also changed on 2026-01-28, 2026-07-14 and 2026-10-20 (wiki history)."
+          },
+          {
+            "field": "hp",
+            "level": 4,
+            "reference": 20000,
+            "second_source": 7000,
+            "status": "unresolved",
+            "note": "The snapshot's values (4000, 5000, 6000, 7000) equal the first rows of the wiki's table for the temporary event version (October 2025); the permanent troop's hitpoints were also changed on 2026-01-28, 2026-07-14 and 2026-10-20 (wiki history)."
+          }
+        ]
+      }
+    },
+    "meteormite": {
+      "name": "meteormite",
+      "display_name": "Meteormite",
+      "category": "troop",
+      "verified": true,
+      "sources": ["wiki:Meteor_Golem/Meteormite", "wiki:Troop_Movement_Speed", "wiki:Category:Ground_Troops"],
+      "resource": "elixir",
+      "summoned_by": "meteor_golem",
+      "flying": false,
+      "housing": 20,
+      "speed": 16,
+      "speed_internal": 200,
+      "speed_tiles_per_second": 2,
+      "attack_speed": 1.5,
+      "range": 0.8,
+      "favorite_target": "none",
+      "damage_type": "single",
+      "splash_radius": 0,
+      "hits_ground": true,
+      "hits_air": false,
+      "abilities": {"jumps_walls": true},
+      "levels": [
+        {"level": 1, "dps": 190, "damage_per_hit": 285, "hp": 7650},
+        {"level": 2, "dps": 210, "damage_per_hit": 315, "hp": 8450},
+        {"level": 3, "dps": 230, "damage_per_hit": 345, "hp": 9250},
+        {"level": 4, "dps": 250, "damage_per_hit": 375, "hp": 10000}
+      ],
+      "notes": [
+        "Half of a Meteor Golem (same level), thrown by its partner when the golem attacks. Melee, ground only, no favorite target; jumps walls to reach other Meteormites and combines with a nearby one into a Meteor Golem (hitpoints summed) when not attacking.",
+        "hp is the level's full value; a thrown Meteormite starts with half the golem's current hitpoints. housing 20 is what it counts as (Spring and Tornado Traps, Clone and Recall Spells). The page's 13-level table is the event version and is not recorded."
+      ],
+      "recent_changes": [
+        {"date": "2026-10-20", "summary": "hp raised at all levels."},
+        {"date": "2026-11-16", "summary": "level 4 added."}
       ]
     }
   },

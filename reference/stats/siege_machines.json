@@ -22,6 +22,7 @@
     {"id": "wiki:Log_Launcher", "url": "https://clashofclans.fandom.com/wiki/Log_Launcher", "revision_id": 626729, "revision_timestamp": "2026-11-21T16:31:14Z", "retrieved": "2026-12-17"},
     {"id": "wiki:Siege_Barracks", "url": "https://clashofclans.fandom.com/wiki/Siege_Barracks", "revision_id": 626728, "revision_timestamp": "2026-11-21T16:28:52Z", "retrieved": "2026-12-17"},
     {"id": "wiki:Battle_Drill", "url": "https://clashofclans.fandom.com/wiki/Battle_Drill", "revision_id": 626726, "revision_timestamp": "2026-11-21T16:22:00Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Sky_Wagon", "url": "https://clashofclans.fandom.com/wiki/Sky_Wagon", "revision_id": 626730, "revision_timestamp": "2026-11-21T16:35:02Z", "retrieved": "2026-12-18"},
     {"id": "wiki:Troop_Launcher", "url": "https://clashofclans.fandom.com/wiki/Troop_Launcher", "revision_id": 626020, "revision_timestamp": "2026-11-13T23:13:51Z", "retrieved": "2026-12-18"},
     {"id": "coc.py:static_data", "url": "https://github.com/mathsman5133/coc.py/blob/master/coc/static/static_data.json"}
   ],
@@ -409,6 +410,85 @@
       ],
       "recent_changes": [
         {"date": "2025-02-10", "summary": "added (4 levels)."}
+      ]
+    },
+    "sky_wagon": {
+      "name": "sky_wagon",
+      "display_name": "Sky Wagon",
+      "category": "siege_machine",
+      "verified": true,
+      "sources": ["wiki:Sky_Wagon", "wiki:Troop_Movement_Speed", "wiki:Workshop", "wiki:Category:Air_Troops"],
+      "resource": "elixir",
+      "flying": true,
+      "housing": 1,
+      "speed": 16,
+      "speed_internal": 200,
+      "speed_tiles_per_second": 2,
+      "attack_speed": 8,
+      "range": 5.5,
+      "damage_type": "single",
+      "splash_radius": 0,
+      "hits_ground": true,
+      "hits_air": false,
+      "favorite_target": "defenses",
+      "workshop_required": 9,
+      "unlock_town_hall": 17,
+      "levels": [
+        {"level": 1, "dps": 1, "damage_per_hit": 8, "hp": 3600, "barrels": 4, "barrel_minions": 2, "barrel_balloons": 1, "barrel_baby_dragons": 1, "barrel_minion_level": 10, "barrel_balloon_level": 9, "barrel_baby_dragon_level": 8, "town_hall_required": 17},
+        {
+          "level": 2,
+          "dps": 2,
+          "damage_per_hit": 16,
+          "hp": 3800,
+          "barrels": 4,
+          "laboratory_required": 15,
+          "barrel_minions": 3,
+          "barrel_balloons": 1,
+          "barrel_baby_dragons": 1,
+          "barrel_minion_level": 11,
+          "barrel_balloon_level": 10,
+          "barrel_baby_dragon_level": 9,
+          "town_hall_required": 17
+        },
+        {
+          "level": 3,
+          "dps": 3,
+          "damage_per_hit": 24,
+          "hp": 4000,
+          "barrels": 5,
+          "laboratory_required": 16,
+          "barrel_minions": 4,
+          "barrel_balloons": 1,
+          "barrel_baby_dragons": 1,
+          "barrel_minion_level": 12,
+          "barrel_balloon_level": 11,
+          "barrel_baby_dragon_level": 10,
+          "town_hall_required": 18
+        },
+        {
+          "level": 4,
+          "dps": 4,
+          "damage_per_hit": 32,
+          "hp": 4200,
+          "barrels": 5,
+          "laboratory_required": 16,
+          "barrel_minions": 4,
+          "barrel_balloons": 1,
+          "barrel_baby_dragons": 1,
+          "barrel_minion_level": 13,
+          "barrel_balloon_level": 12,
+          "barrel_baby_dragon_level": 11,
+          "town_hall_required": 18
+        }
+      ],
+      "notes": [
+        "Flies to defenses and throws a barrel every attack_speed seconds (range tiles): damage_per_hit on impact (the wiki's hidden dps equals the level), releasing barrel_minions Minions, barrel_balloons Balloons and barrel_baby_dragons Baby Dragons at the listed levels (the machine's level, not the player's research) plus one Clan Castle troop while any remain (lowest housing first).",
+        "Self-destructs after `barrels` barrels; when destroyed it drops the remaining Clan Castle troops where it is. Immune to spells (not to the Eternal Tome).",
+        "The wiki gives no attack type for the barrel impact: damage_type single and hits_ground only (it targets defenses) are assumptions."
+      ],
+      "recent_changes": [
+        {"date": "2026-04-27", "summary": "added (4 levels)."},
+        {"date": "2026-05-26", "summary": "fewer barrels and lower troop levels at all levels."}
       ]
     }
   }

@@ -29,6 +29,7 @@
     {"id": "wiki:Ice_Block_Spell", "url": "https://clashofclans.fandom.com/wiki/Ice_Block_Spell", "revision_id": 626763, "revision_timestamp": "2026-11-25T13:50:53Z", "retrieved": "2026-12-17"},
     {"id": "wiki:Recall_Spell", "url": "https://clashofclans.fandom.com/wiki/Recall_Spell", "revision_id": 626424, "revision_timestamp": "2026-11-17T06:06:32Z", "retrieved": "2026-12-17"},
     {"id": "wiki:Angry_Spell", "url": "https://clashofclans.fandom.com/wiki/Angry_Spell", "revision_id": 626757, "revision_timestamp": "2026-11-25T13:27:18Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Heroic_Spell", "url": "https://clashofclans.fandom.com/wiki/Heroic_Spell", "revision_id": 626882, "revision_timestamp": "2026-11-27T22:23:08Z", "retrieved": "2026-12-18"},
     {"id": "wiki:Revive_Spell", "url": "https://clashofclans.fandom.com/wiki/Revive_Spell", "revision_id": 626425, "revision_timestamp": "2026-11-17T06:07:42Z", "retrieved": "2026-12-18"},
     {"id": "wiki:Totem_Spell", "url": "https://clashofclans.fandom.com/wiki/Totem_Spell", "revision_id": 626323, "revision_timestamp": "2026-11-16T08:35:36Z", "retrieved": "2026-12-18"}
   ],
@@ -309,6 +310,30 @@
           {"field": "radius", "levels": "all compared levels", "reference": 5, "second_source": 6.0, "status": "explained", "note": "Changed on 2026-02-23: 6 -> 5 tiles (wiki history); the snapshot predates it."}
         ]
       }
+    },
+    "heroic_spell": {
+      "name": "heroic_spell",
+      "display_name": "Heroic Spell",
+      "category": "spell",
+      "verified": true,
+      "sources": ["wiki:Heroic_Spell"],
+      "resource": "elixir",
+      "housing": 2,
+      "spell_factory_required": 10,
+      "radius": 5,
+      "unlock_town_hall": 17,
+      "levels": [
+        {"level": 1, "duration": 9.75, "speed_increase": 5, "damage_reduction_percent": 34, "town_hall_required": 17},
+        {"level": 2, "duration": 10.75, "speed_increase": 6, "damage_reduction_percent": 36, "laboratory_required": 15, "town_hall_required": 17},
+        {"level": 3, "duration": 11.75, "speed_increase": 7, "damage_reduction_percent": 38, "laboratory_required": 16, "town_hall_required": 18},
+        {"level": 4, "duration": 12.75, "speed_increase": 8, "damage_reduction_percent": 40, "laboratory_required": 17, "town_hall_required": 19}
+      ],
+      "notes": [
+        "Units in the radius get speed_increase (half for heroes and units that target buildings; siege machines none), take damage_reduction_percent less damage, and ground units can pass through walls, for duration seconds. Does not stack with other effects of the same kind (Rage, Haste, Ice Block, Heroic Torch, ...)."
+      ],
+      "recent_changes": [
+        {"date": "2026-11-16", "summary": "added (4 levels)."}
+      ]
     },
     "poison_spell": {
       "name": "poison_spell",

@@ -23,6 +23,8 @@
     {"id": "wiki:Frosty", "url": "https://clashofclans.fandom.com/wiki/Frosty", "revision_id": 626769, "revision_timestamp": "2026-11-25T14:05:21Z", "retrieved": "2026-12-18"},
     {"id": "wiki:Phoenix", "url": "https://clashofclans.fandom.com/wiki/Phoenix", "revision_id": 626784, "revision_timestamp": "2026-11-26T09:54:26Z", "retrieved": "2026-12-18"},
     {"id": "wiki:Poison_Lizard", "url": "https://clashofclans.fandom.com/wiki/Poison_Lizard", "revision_id": 627038, "revision_timestamp": "2026-12-07T19:59:43Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Sneezy", "url": "https://clashofclans.fandom.com/wiki/Sneezy", "revision_id": 627034, "revision_timestamp": "2026-12-07T19:31:46Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Sneezy/Booger", "url": "https://clashofclans.fandom.com/wiki/Sneezy/Booger", "revision_id": 625695, "revision_timestamp": "2026-10-16T20:55:52Z", "retrieved": "2026-12-18"},
     {"id": "wiki:Spirit_Fox", "url": "https://clashofclans.fandom.com/wiki/Spirit_Fox", "revision_id": 626772, "revision_timestamp": "2026-11-25T14:06:51Z", "retrieved": "2026-12-18"},
     {"id": "coc.py:static_data", "url": "https://github.com/mathsman5133/coc.py/blob/master/coc/static/static_data.json"}
   ],
@@ -36,7 +38,7 @@
     "notes": [
       "A pet is assigned to one hero before the battle and is deployed with that hero. Pets help on attack only; they do not defend.",
       "Pets are not upgraded in the Laboratory: each level needs a Pet House level (pet_house_required); town_hall_required is the Town Hall that Pet House level needs.",
-      "Only the pets available by Town Hall 16 (Pet House levels 1-10) are recorded."
+      "Only the pets available by Town Hall 17 (Pet House levels 1-11) are recorded."
     ],
     "source": "wiki:Pet_House"
   },
@@ -553,6 +555,55 @@
         "second_source": "coc.py:static_data",
         "differences": [
           {"field": "range", "reference": 1.5, "second_source": 5.0, "status": "unresolved", "note": "No wiki history entry explains this; the wiki and the game-file snapshot may measure range differently for this unit. Treat range as uncertain until checked in game."}
+        ]
+      }
+    },
+    "sneezy": {
+      "name": "sneezy",
+      "display_name": "Sneezy",
+      "category": "pet",
+      "verified": true,
+      "sources": ["wiki:Sneezy", "wiki:Sneezy/Booger", "wiki:Troop_Movement_Speed", "wiki:Pet_House", "wiki:Category:Air_Troops"],
+      "flying": true,
+      "speed": 24,
+      "speed_internal": 300,
+      "speed_tiles_per_second": 3,
+      "pet_house_required": 11,
+      "unlock_town_hall": 17,
+      "attack_speed": 0.8,
+      "range": 1.5,
+      "damage_type": "single",
+      "splash_radius": 0,
+      "hits_ground": true,
+      "hits_air": true,
+      "favorite_target": "defenses",
+      "target_rule": {"attacks_only_when_hero_down": true, "keeps_tiles_from_hero": 5.5},
+      "rage_when_hero_down": {"duration": 300, "damage_increase_percent": 1},
+      "booger": {"spawn_interval": 10, "max_alive": 2, "flying": true, "speed": 16, "attack_speed": 1, "damage_type": "single", "hits_ground": true, "hits_air": true, "favorite_target": "none", "counts_as_housing": 4, "triggers_traps": false},
+      "levels": [
+        {"level": 1, "dps": 270, "damage_per_hit": 216, "hp": 3300, "pet_house_required": 11, "town_hall_required": 17, "booger_dps": 105, "booger_hp": 1100},
+        {"level": 2, "dps": 290, "damage_per_hit": 232, "hp": 3450, "pet_house_required": 11, "town_hall_required": 17, "booger_dps": 110, "booger_hp": 1200},
+        {"level": 3, "dps": 310, "damage_per_hit": 248, "hp": 3600, "pet_house_required": 11, "town_hall_required": 17, "booger_dps": 115, "booger_hp": 1300},
+        {"level": 4, "dps": 330, "damage_per_hit": 264, "hp": 3750, "pet_house_required": 11, "town_hall_required": 17, "booger_dps": 120, "booger_hp": 1400},
+        {"level": 5, "dps": 350, "damage_per_hit": 280, "hp": 3900, "pet_house_required": 11, "town_hall_required": 17, "booger_dps": 125, "booger_hp": 1500},
+        {"level": 6, "dps": 370, "damage_per_hit": 296, "hp": 4050, "pet_house_required": 11, "town_hall_required": 17, "booger_dps": 130, "booger_hp": 1600},
+        {"level": 7, "dps": 390, "damage_per_hit": 312, "hp": 4200, "pet_house_required": 11, "town_hall_required": 17, "booger_dps": 135, "booger_hp": 1700},
+        {"level": 8, "dps": 410, "damage_per_hit": 328, "hp": 4350, "pet_house_required": 11, "town_hall_required": 17, "booger_dps": 140, "booger_hp": 1800},
+        {"level": 9, "dps": 430, "damage_per_hit": 344, "hp": 4500, "pet_house_required": 11, "town_hall_required": 17, "booger_dps": 145, "booger_hp": 1900},
+        {"level": 10, "dps": 450, "damage_per_hit": 360, "hp": 4650, "pet_house_required": 11, "town_hall_required": 17, "booger_dps": 150, "booger_hp": 2000}
+      ],
+      "notes": [
+        "While her hero fights she does not attack: she flies about keeps_tiles_from_hero tiles from the hero and sneezes a Booger every booger.spawn_interval seconds (at most booger.max_alive at a time). Boogers fly, attack any target (ground or air) with booger_dps and have booger_hp (booger level assumed equal to Sneezy's level: both pages list levels 1-10). They do not trigger traps or the Clan Castle and count as 4 housing space.",
+        "When her hero is knocked out she is enraged: she targets defenses at range 1.5 with dps (ground and air) and keeps spawning Boogers; the rage itself is only +1% damage for 300 s.",
+        "Recalled with her hero without using housing space while the hero can fight."
+      ],
+      "recent_changes": [
+        {"date": "2026-01-12", "summary": "Boogers no longer trigger traps."}
+      ],
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {"field": "range", "reference": 1.5, "second_source": 2.5, "status": "unresolved", "note": "No wiki history entry explains this; the wiki and the game-file snapshot may measure range differently for this unit. Treat range as uncertain until checked in game."}
         ]
       }
     }

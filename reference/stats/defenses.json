@@ -23,8 +23,10 @@
     {"id": "wiki:Crafting_Station", "url": "https://clashofclans.fandom.com/wiki/Crafting_Station", "revision_id": 627173, "revision_timestamp": "2026-12-16T15:33:46Z", "retrieved": "2026-12-17"},
     {"id": "wiki:Eagle_Artillery", "url": "https://clashofclans.fandom.com/wiki/Eagle_Artillery", "revision_id": 626348, "revision_timestamp": "2026-11-16T16:33:25Z", "retrieved": "2026-12-17"},
     {"id": "wiki:Scattershot", "url": "https://clashofclans.fandom.com/wiki/Scattershot", "revision_id": 627042, "revision_timestamp": "2026-12-08T07:12:16Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Firespitter", "url": "https://clashofclans.fandom.com/wiki/Firespitter", "revision_id": 626611, "revision_timestamp": "2026-11-19T15:31:40Z", "retrieved": "2026-12-18"},
     {"id": "wiki:Monolith", "url": "https://clashofclans.fandom.com/wiki/Monolith", "revision_id": 626321, "revision_timestamp": "2026-11-16T08:23:14Z", "retrieved": "2026-12-18"},
     {"id": "wiki:Multi-Archer_Tower", "url": "https://clashofclans.fandom.com/wiki/Multi-Archer_Tower", "revision_id": 626590, "revision_timestamp": "2026-11-19T15:01:34Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Multi-Gear_Tower", "url": "https://clashofclans.fandom.com/wiki/Multi-Gear_Tower", "revision_id": 626707, "revision_timestamp": "2026-11-21T15:42:19Z", "retrieved": "2026-12-18"},
     {"id": "wiki:Ricochet_Cannon", "url": "https://clashofclans.fandom.com/wiki/Ricochet_Cannon", "revision_id": 626589, "revision_timestamp": "2026-11-19T14:58:33Z", "retrieved": "2026-12-18"},
     {"id": "wiki:Spell_Tower", "url": "https://clashofclans.fandom.com/wiki/Spell_Tower", "revision_id": 626656, "revision_timestamp": "2026-11-21T01:33:21Z", "retrieved": "2026-12-18"},
     {"id": "coc.py:static_data", "url": "https://raw.githubusercontent.com/mathsman5133/coc.py/master/coc/static/static_data.json", "commit_date": "2025-12-01", "note": "Game-file extract; used only for the fields named in field_sources."}
@@ -905,6 +907,127 @@
         {"date": "2026-01-28", "summary": "ricochet reach 4.5 -> 3.5 tiles; ricochet deals 30% less than the primary shot."},
         {"date": "2026-11-16", "summary": "level 5 added."}
       ]
+    },
+    "multi_gear_tower": {
+      "name": "multi_gear_tower",
+      "display_name": "Multi-Gear Tower",
+      "category": "defense",
+      "verified": true,
+      "sources": ["wiki:Multi-Gear_Tower"],
+      "size": 3,
+      "favorite_target": "none",
+      "merged_from": {"cannon": 1, "archer_tower": 1, "level": 21, "geared_up": true},
+      "levels": [
+        {"level": 1, "hp": 4000, "town_hall_required": 17},
+        {"level": 2, "hp": 4200, "town_hall_required": 17},
+        {"level": 3, "hp": 4350, "town_hall_required": 18},
+        {"level": 4, "hp": 4700, "town_hall_required": 19}
+      ],
+      "unlock_town_hall": 17,
+      "modes": {
+        "long_range": {
+          "min_level": 1,
+          "range": 12,
+          "min_range": 0,
+          "attack_speed": 1,
+          "damage_type": "single",
+          "splash_radius": 0,
+          "hits_ground": true,
+          "hits_air": true,
+          "levels": [
+            {"level": 1, "dps": 350, "damage_per_hit": 350},
+            {"level": 2, "dps": 370, "damage_per_hit": 370},
+            {"level": 3, "dps": 390, "damage_per_hit": 390},
+            {"level": 4, "dps": 430, "damage_per_hit": 430}
+          ]
+        },
+        "fast_attack": {
+          "min_level": 1,
+          "range": 8,
+          "min_range": 0,
+          "attack_speed": 0.192,
+          "time_between_bursts": 0.383,
+          "shots_per_burst": 4,
+          "time_between_bursts_is_pause": true,
+          "damage_type": "single",
+          "splash_radius": 0,
+          "hits_ground": true,
+          "hits_air": true,
+          "levels": [
+            {"level": 1, "dps": 650, "damage_per_hit": 156},
+            {"level": 2, "dps": 690, "damage_per_hit": 165.6},
+            {"level": 3, "dps": 710, "damage_per_hit": 170.4},
+            {"level": 4, "dps": 770, "damage_per_hit": 184}
+          ]
+        }
+      },
+      "notes": [
+        "Two modes set by the defender: long_range (single shots, ground and air) and fast_attack (bursts of shots_per_burst cannonballs attack_speed apart, then a pause of time_between_bursts; ground and air; retargets quickly). fast_attack dps is the wiki's value averaged over the burst cycle.",
+        "Built by merging the geared-up level 21 Cannon and Archer Tower (merged_from); the merge cannot be undone.",
+        "Supercharge levels are not recorded."
+      ],
+      "recent_changes": [
+        {"date": "2026-01-28", "summary": "long_range damage +50 at all levels; fast_attack damage per hit -20."},
+        {"date": "2026-02-23", "summary": "displayed fast_attack dps and damage per hit updated (level 1: 650, 156)."},
+        {"date": "2026-11-16", "summary": "level 4 added."}
+      ]
+    },
+    "firespitter": {
+      "name": "firespitter",
+      "display_name": "Firespitter",
+      "category": "defense",
+      "verified": true,
+      "sources": ["wiki:Firespitter"],
+      "size": 3,
+      "range": 16,
+      "min_range": 0,
+      "attack_speed": 0.064,
+      "time_between_bursts": 1.0167,
+      "shots_per_burst": 20,
+      "time_between_bursts_is_pause": true,
+      "damage_type": "multi_target",
+      "splash_radius": 0,
+      "hits_ground": true,
+      "hits_air": true,
+      "favorite_target": "none",
+      "max_targets_per_shot": 2,
+      "facing_directions": 4,
+      "arc_degrees": 150,
+      "levels": [
+        {"level": 1, "dps": 410, "damage_per_hit": 46.03, "hp": 4500, "town_hall_required": 17},
+        {"level": 2, "dps": 437, "damage_per_hit": 49.05, "hp": 5000, "town_hall_required": 17},
+        {"level": 3, "dps": 455, "damage_per_hit": 51.07, "hp": 5300, "town_hall_required": 18}
+      ],
+      "unlock_town_hall": 17,
+      "notes": [
+        "Fires bursts of shots_per_burst projectiles attack_speed apart, then pauses time_between_bursts; each projectile hits up to max_targets_per_shot units in a line (ground or air, in any order) for damage_per_hit. Shots scatter over a narrow angle, so it is less accurate far away. dps is the wiki's in-game approximation over the burst cycle.",
+        "Covers only an arc of roughly arc_degrees in the direction it faces; the defender turns it in 90-degree steps (facing_directions, parallel to the tile sides).",
+        "Supercharge levels are not recorded."
+      ],
+      "recent_changes": [
+        {"date": "2026-02-23", "summary": "level 3 added; displayed dps updated (level 1: 399 -> 410)."}
+      ],
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {
+            "field": "dps",
+            "level": 1,
+            "reference": 410,
+            "second_source": 46,
+            "status": "unresolved",
+            "note": "The snapshot's dps equals the wiki's damage per hit (one projectile) at every compared level; the field probably means something else there. The reference keeps the wiki's per-second value."
+          },
+          {
+            "field": "dps",
+            "level": 2,
+            "reference": 437,
+            "second_source": 49,
+            "status": "unresolved",
+            "note": "The snapshot's dps equals the wiki's damage per hit (one projectile) at every compared level; the field probably means something else there. The reference keeps the wiki's per-second value."
+          }
+        ]
+      }
     },
     "crafting_station": {
       "name": "crafting_station",

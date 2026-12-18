@@ -772,6 +772,75 @@ Missing (Town Hall 16):
 - Supercharge levels of the Multi-Archer Tower and Ricochet Cannon (Town Hall
   19): not recorded.
 
+### Town Hall 17
+
+Pages read (revision, last edit; `Electro_Fangs` was fetched with the Town Hall
+15 pages):
+
+| Page | Revision | Last edited | Used in |
+| --- | --- | --- | --- |
+| `Town_Hall/Inferno_Artillery` (asked for as `Inferno_Artillery`, a redirect) | 626908 | 2026-11-28 | buildings (`town_hall.weapon.inferno_artillery`), town_halls |
+| `Multi-Gear_Tower` | 626707 | 2026-11-21 | defenses, town_halls |
+| `Firespitter` | 626611 | 2026-11-19 | defenses, town_halls |
+| `Giga_Bomb` | 626916 | 2026-11-28 | traps, town_halls |
+| `Meteor_Golem` | 626831 | 2026-11-26 | troops |
+| `Meteor_Golem/Meteormite` | 627185 | 2026-12-17 | troops (`meteormite`) |
+| `Heroic_Spell` | 626882 | 2026-11-27 | spells |
+| `Sky_Wagon` | 626730 | 2026-11-21 | siege_machines |
+| `Sneezy` | 627034 | 2026-12-07 | pets |
+| `Sneezy/Booger` | 625695 | 2026-10-16 | pets (`sneezy.booger`) |
+| `Electro_Fangs` | 624750 | 2026-07-21 | heroes (equipment) |
+
+Unlock levels: Meteor Golem Barracks 19, Heroic Spell Spell Factory 10, Sky
+Wagon Workshop 9, Electro Fangs Blacksmith 10, Sneezy Pet House 11,
+Laboratory 15; all at Town Hall 17. At Town Hall 17 the Town Hall 16 Giga
+Inferno and a level 7 Eagle Artillery merge into the Inferno Artillery (the
+Town Hall's weapon), the geared-up Cannon and Archer Tower merge into the
+Multi-Gear Tower, and one more pair each of Cannons and Archer Towers is
+merged (Town Hall page counts: Cannons 0, Archer Towers 2, Eagle Artillery 0,
+all after merging; the entry's notes give the counts before merging).
+
+Cross-check against the extract (Town Hall 17 additions and counts): 104
+values agree, 11 raw differences:
+
+| Entity | Difference | Status |
+| --- | --- | --- |
+| Town Hall 17 counts | Cannons 0 (extract 7), Archer Towers 2 (extract 9), Eagle Artillery 0 (extract 1) | explained: the extract counts the buildings before merging |
+| `firespitter` | dps 410, 437 (extract 46, 49) | unresolved: the extract's value equals the wiki's damage per projectile |
+| `inferno_artillery` | dps 60 (extract 0 for Town Hall level 17) | unresolved: the extract has no weapon stats for that level; its levels were folded into one on 2026-11-16 |
+| `meteor_golem` | hp 15300 ... 20000 (extract 4000 ... 7000) | unresolved: the extract's values equal the wiki's table for the temporary event version (October 2025); the permanent troop also changed on 2026-01-28, 2026-07-14 and 2026-10-20 |
+| `sneezy` | range 1.5 (extract 2.5) | unresolved: no history entry; the reference keeps the wiki value |
+
+Not compared: Multi-Gear Tower 4, Firespitter 3, Giga Bomb 4 (newer than the
+extract); the Meteormite, Heroic Spell, Sky Wagon and Electro Fangs are not
+in the extract.
+
+Conflicts inside the wiki (Town Hall 17):
+
+- **Barracks level**: the Town Hall table allows Barracks 18 at Town Hall 17;
+  the Barracks page puts level 19 (Meteor Golem) at Town Hall 17, and so does
+  the extract. The reference uses 19.
+- **Blacksmith level**: the Town Hall table allows Blacksmith 9 at Town Halls
+  16-19; the Blacksmith page puts level 10 (Electro Fangs) at Town Hall 17 and
+  level 11 at Town Hall 18, and the Electro Fangs page agrees. The reference
+  uses 10.
+- **Spell Factory level**: table 8, Spell Factory page 10 (Heroic Spell; the
+  Heroic Spell page agrees: Spell Factory 10, Town Hall 17). The reference uses
+  10.
+- **Building total**: stated 94, summed 95 (the Crafting Station again).
+
+Missing (Town Hall 17):
+
+- **Inferno Artillery** fire pool radius.
+- **Meteor Golem** splash radius; its Meteormites' converted speed is on the
+  Troop Movement Speed page, the Booger's is not.
+- **Sky Wagon** attack type of the barrel impact (recorded as single target,
+  ground; an assumption, noted on the entry).
+- **Booger level**: assumed equal to Sneezy's level (both pages list levels
+  1-10; neither says so).
+- **Firespitter** arc: "roughly 150 degrees" (recorded as 150).
+- Supercharge levels of the Multi-Gear Tower and Firespitter: not recorded.
+
 ## Wiki text read for behavior, 2026-12-17
 
 The Fandom wiki's API (`api.php?action=query&prop=revisions&rvprop=content`)
