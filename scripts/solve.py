@@ -13,9 +13,12 @@ The town hall level is read from the layout. Without --army the solver tries
 several armies that fill the camps and the spell factory of that town hall
 (the env's full army, and ones built around ground troops, fliers, hog
 riders, miners and so on; from town hall 10 also lava-loon, queen charge and
-bowler-witch, at town hall 11 electro dragons) and keeps the one whose plan
-holds up best; --army pins one. Troop levels default to the env's for the
-town hall. The Grand Warden flies with an army of fliers.
+bowler-witch, from town hall 11 electro dragons, at town hall 12 yeti smash
+and a siege machine with every army: a battle blimp, stone slammer or wall
+wrecker) and keeps the one whose plan holds up best; --army pins one. Troop
+levels default to the env's for the town hall. The Grand Warden flies with an
+army of fliers. From town hall 10 on the army brings clan castle troops that
+suit it (--castle-troops), carried by the siege machine where there is one.
 
 By default the solver sees everything the layout file says. --hidden-traps,
 --hidden-teslas and --unknown-castle (or --hidden for all three) make it plan
@@ -68,6 +71,24 @@ def parse_army(spec: str | None, th: int | None) -> dict[str, int] | None:
             raise SystemExit(f'bad --army entry {part!r}; expected e.g. "giant=4,archer=20"')
         army[name.strip()] = army.get(name.strip(), 0) + int(count)
     return army
+
+
+def parse_castle(spec: str | None):
+    """The attacker's clan castle troops: None or "auto" -> "auto" (the
+    solver asks for troops that suit its army, from town hall 10 on);
+    "none" -> none; otherwise "name=count,name=count" (at the best level
+    the town hall allows)."""
+    if spec in (None, "auto"):
+        return "auto"
+    if spec == "none":
+        return []
+    out = []
+    for part in spec.split(","):
+        name, _, count = part.strip().partition("=")
+        if not name or not count.strip().isdigit():
+            raise SystemExit(f'bad --castle-troops entry {part!r}; expected e.g. "yeti=2,wizard=1"')
+        out += [name.strip()] * int(count)
+    return out
 
 
 def army_text(army: dict[str, int] | None) -> str:
@@ -132,8 +153,13 @@ def print_plan(plan: dict) -> None:
 
 
 def rate_text(r: dict) -> str:
-    text = (f"3 stars under {r['three_star_rate'] * r['seeds']:.0f}/{r['seeds']} other sim seeds "
-            f"(mean {r['mean_stars']:.2f} stars, {r['mean_destruction'] * 100:.0f}% destruction)")
+    text = f"3 stars under {r['three_star_rate'] * r['seeds']:.0f}/{r['seeds']} other sim seeds"
+    if r.get("three_star_interval"):
+        lo, hi = r["three_star_interval"]
+        text += f" (true rate likely {lo * 100:.0f}-{hi * 100:.0f}%)"
+    text += f", mean {r['mean_stars']:.2f} stars, {r['mean_destruction'] * 100:.0f}% destruction"
+    if r.get("slowest_3_star") is not None:
+        text += f", slowest 3-star {r['slowest_3_star']:.0f}s"
     if r.get("by_castle"):
         text += "; by castle: " + ", ".join(f"{name} {a}/{b}" for name, (a, b) in r["by_castle"].items())
     return text
@@ -196,6 +222,11 @@ def print_solver(info: dict) -> None:
         what = ("random " + ", ".join(what) + " and sim seeds") if what else "sim seeds"
         print(f"refined for {r['seconds']:.1f}s: 3 stars in "
               f"{r['three_star_on']}/{len(r['sim_seeds'])} of the {what} it was tuned on")
+    if info.get("pick"):
+        p = info["pick"]
+        print(f"picked plan {p['chosen'] + 1} of the best {p['plans']}: 3 stars in "
+              f"{', '.join(str(n) for n in p['three_star_on'])} of {p['scenarios']} scenarios "
+              f"none was tuned on ({p['seconds']:.1f}s)")
     print_robustness(info)
     print(f"total time: {info['seconds']:.1f}s")
 
@@ -214,12 +245,14 @@ def run_solve(args, layout, name: str) -> None:
         budget_s=args.budget_minutes * 60, sim_seed=args.sim_seed, workers=args.workers,
         seed=args.seed, init=args.init, device=args.device, refine_s=args.refine_seconds,
         check_seeds=args.check_seeds, choose_army=army is None, army_s=args.army_seconds,
-        log=print if args.verbose else None, **flags)
+        castle_troops=parse_castle(args.castle_troops), log=print if args.verbose else None, **flags)
 
     info = plan["solver"]
     print()
     if army is None:
         print(f"army: {army_text(plan['army'])} ({levels_text(plan['troop_level'])})")
+    if plan.get("castle_troops"):
+        print(f"clan castle troops: {S.castle_text(plan['castle_troops'])}")
     print_plan(plan)
     print_solver(info)
     if not info["solved"]:
@@ -300,7 +333,8 @@ def run_benchmark(args) -> None:
                 sim_seed=args.sim_seed, workers=args.workers, seed=args.seed,
                 init=args.init if m in ("ppo-init", "auto") else None, device=args.device,
                 refine_s=args.refine_seconds, check_seeds=args.check_seeds,
-                choose_army=army is None, army_s=args.army_seconds, **flags)
+                choose_army=army is None, army_s=args.army_seconds,
+                castle_troops=parse_castle(args.castle_troops), **flags)
             info, res = plan["solver"], plan["result"]
             searches = [a for a in info["attempts"] if "attacks_simulated" in a]
             attacks = sum(a["attacks_simulated"] for a in searches)
@@ -364,6 +398,10 @@ def main(argv: list[str] | None = None) -> None:
                         'fills the camps of this town hall, "challenge" for the env\'s small '
                         'default army, or "auto" (the default): the solver tries several armies '
                         "that fill the camps and keeps the best")
+    p.add_argument("--castle-troops", default="auto",
+                   help='the attacker\'s own clan castle troops: "yeti=2,wizard=1", "none", or '
+                        '"auto" (the default): from town hall 10 on, troops that suit the army '
+                        "(carried by its siege machine from town hall 12)")
     p.add_argument("--army-seconds", type=float, default=60.0,
                    help="when the solver chooses the army: about how long it tries armies for")
     p.add_argument("--troop-level", type=int, default=None,
@@ -378,10 +416,11 @@ def main(argv: list[str] | None = None) -> None:
                    help="after a 3-star is found, spend up to this long making the plan "
                         "more reliable and faster (0 = keep the first 3-star); it stops "
                         "early when the plan holds up in every scenario it is tried in")
-    p.add_argument("--check-seeds", type=int, default=20,
+    p.add_argument("--check-seeds", type=int, default=40,
                    help="replay the plan under this many other sim seeds and report the rate: "
                         "as the layout is, and with traps, hidden teslas, castle defenders "
-                        "and tap error varied")
+                        "and tap error varied (with 20 a rate is only good to about +-10 "
+                        "points; the report gives a 90%% interval)")
     p.add_argument("--hidden-traps", action="store_true",
                    help="an attacker cannot see traps: search on random trap placements "
                         "instead of the traps in the layout")
