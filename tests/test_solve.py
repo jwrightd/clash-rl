@@ -1115,7 +1115,7 @@ def test_hopeless_counts_the_castle_troops_still_inside():
     scored = [b for b in w.buildings if not b.stats.is_wall]
     # Both still have everything in hand; with the castle the army can do more.
     rate, once = pot["electro_dragon"]
-    assert rate > 0 and len(getattr(w, "_castle_left", ())) == 1
+    assert rate > 0 and len(S._castle_waiting(w)) == 1
     assert not S._hopeless(w, scored, pot) or S._hopeless(alone, [b for b in alone.buildings
                                                                   if not b.stats.is_wall], pot)
 

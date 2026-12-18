@@ -440,7 +440,8 @@ def _use_abilities(w: World, waiting: list[tuple], tick: int, heroes: dict) -> l
             # Open the siege machine that carries the clan castle troops.
             machine = heroes.get(name)
             if machine is None:
-                machine = heroes[name] = next((t for t in w.troops if t.stats.siege), None)
+                carrier = w.castle_carrier
+                machine = heroes[name] = None if carrier is None else w.troops[carrier]
                 if machine is None:
                     if any(n > 0 and stats.is_siege(k) for k, n in w.army_left.items()):
                         keep.append(item)       # not dropped yet
@@ -601,10 +602,8 @@ class PlanRecordingEnv(ClashAttackEnv):
     `sim_seed=None` draws a new sim seed every episode; a number pins it.
     """
 
-    def __init__(self, *args, sim_seed: int | None = None,
-                 hero_modes: dict[str, str] | None = None, **kwargs):
+    def __init__(self, *args, sim_seed: int | None = None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.hero_modes = {k: v for k, v in (hero_modes or {}).items() if self.army.get(k)}
         self._pinned_sim_seed = sim_seed
         self.sim_seed: int | None = None
         self.deploys: list[dict] = []
@@ -617,15 +616,6 @@ class PlanRecordingEnv(ClashAttackEnv):
 
     def reset(self, *, seed: int | None = None, options: dict | None = None):
         out = super().reset(seed=seed, options=options)
-        if self.hero_modes:
-            # The env builds its world without hero modes: the same world
-            # again with them (nothing has happened in it yet).
-            if self.fixed_layout is None:
-                raise ValueError("hero modes need a fixed layout")
-            self.world = World(self.fixed_layout, self.army, self.troop_levels, seed=self.sim_seed,
-                               attacker_th=self.th_level, hero_modes=self.hero_modes,
-                               castle_troops=self.castle_troops)
-            self.world.damaged = []
         w = self.world
         self.deploys = deploys = []
         self.abilities = abilities = []
@@ -655,7 +645,7 @@ class PlanRecordingEnv(ClashAttackEnv):
     hold_castle = False
 
     def _advance(self, ticks: int | None) -> None:
-        if ticks is None and self.hold_castle and getattr(self.world, "_castle_left", None):
+        if ticks is None and self.hold_castle and _castle_waiting(self.world):
             return      # one wait at a time until the machine is opened
         super()._advance(ticks)
 
@@ -1229,6 +1219,22 @@ def _potential(army: dict[str, int], troop_level: Levels) -> _Potential:
     return _Potential(army, troop_level)
 
 
+def _castle_waiting(w: World) -> list:
+    """The attacker's clan castle troops that are not on the field yet: all of
+    them until the siege machine that carries them breaks apart or falls.
+    Without a siege machine they count until the end (an over-estimate, which
+    is the safe side for `_hopeless`)."""
+    if not w.castle_troops:
+        return []
+    c = w.castle_carrier
+    if c is None:
+        return list(w.castle_troops)
+    t = w.troops[c]
+    if t.hp <= 0 or any(i == c for _, i in w.siege_breaks):
+        return []
+    return list(w.castle_troops)
+
+
 def _hopeless(w: World, scored: list, potential: dict[str, tuple[float, float]]) -> bool:
     """True when the hit points left on the base are more than the army,
     hitting without pause for the rest of the attack, could remove."""
@@ -1243,7 +1249,7 @@ def _hopeless(w: World, scored: list, potential: dict[str, tuple[float, float]])
             rate, once = potential[t.stats.name]
             can += rate * left + once
     # Clan castle troops still waiting in their siege machine or in hand.
-    for st in getattr(w, "_castle_left", ()):
+    for st in _castle_waiting(w):
         rate, once = potential[st.name]
         can += rate * left + once
     need = 0.0
@@ -2674,9 +2680,10 @@ def _troop_kind(u) -> str | None:
 
 def _siege_kind(u) -> str:
     """What a siege machine does: "wrecker" walks to the town hall through
-    the walls, "blimp" flies to it, "slammer" flies to the defenses."""
+    the walls (the wall wrecker; the log launcher too), "blimp" flies to it,
+    "slammer" flies to the defenses, "barracks" stays where it is put."""
     if not u.flying:
-        return "wrecker"
+        return "wrecker" if u.targets == "town_hall" else "barracks"
     return "blimp" if u.targets == "town_hall" else "slammer"
 
 
@@ -2697,7 +2704,9 @@ def _siege_for(army: dict[str, int], th_level: int, machines: list | None = None
                 else:
                     ground += n * st.housing
         want = "blimp" if air > ground else "wrecker"
-    by_kind = {_siege_kind(u): u.name for u in machines}
+    by_kind: dict[str, str] = {}
+    for u in machines:
+        by_kind.setdefault(_siege_kind(u), u.name)     # the first of a kind (the wall wrecker)
     return by_kind.get(want) or next(iter(by_kind.values()))
 
 
