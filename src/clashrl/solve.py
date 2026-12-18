@@ -225,7 +225,7 @@ def describe_plan(plan: dict) -> list[str]:
     for a in plan.get("abilities", ()):
         text = f"{a['t']:6.1f}s  {a['hero']}: use the ability"
         if a.get("hp_below", 0) > 0:
-            text += f" (sooner if he is below {a['hp_below'] * 100:.0f}% of his hit points)"
+            text += f" (sooner if the hero is below {a['hp_below'] * 100:.0f}% of full hit points)"
         lines.append((a["t"], len(deploys), text))
     i = 0
     while i < len(deploys):
