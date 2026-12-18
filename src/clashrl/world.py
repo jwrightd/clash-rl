@@ -682,7 +682,7 @@ class World:
         self._titans: list[Troop] = []             # electro titans on the field (MISC-12)
         self._flingers: list[Troop] = []           # flame flingers on the field (MISC-14)
         self._shells: list[list] = []              # flame flinger shots to land: [tick, x, y, damage, flinger stats]
-        self._fires: list[list] = []               # fires burning: [end tick, x, y, radius, dps]
+        self._fires: list[list] = []               # fires burning: [end tick, x, y, radius, dps, buildings in reach]
         self._pets_out: dict[str, Troop] = {}      # hero name -> his pet on the field
         # For observers: every flame flinger shot as (tick, flinger id, x, y)
         # where it landed, and every druid that turned into a bear as (tick,
@@ -4807,15 +4807,17 @@ class World:
             self.flings.append((tick, tid, x, y))
             for b in self._buildings_near(x, y, st.splash_radius):
                 self._damage_building(b, dmg)
-            self._fires.append([tick + int(round(st.fire_time / TICK)), x, y, st.fire_radius, st.fire_dps])
+            # Buildings do not move: the ones a fire reaches are found once.
+            self._fires.append([tick + int(round(st.fire_time / TICK)), x, y, st.fire_radius, st.fire_dps,
+                                self._buildings_near(x, y, st.fire_radius)])
         if not self._fires:
             return
         self._fires = [f for f in self._fires if f[0] > tick]
         burn: dict[int, float] = {}
         hurt: dict[int, float] = {}         # id() of a defending unit -> dps
-        for _, x, y, r, dps in self._fires:
-            for b in self._buildings_near(x, y, r):
-                if burn.get(b.id, 0.0) < dps:
+        for _, x, y, r, dps, near in self._fires:
+            for b in near:
+                if b.hp > 0 and burn.get(b.id, 0.0) < dps:
                     burn[b.id] = dps
             if self._out:
                 r2 = r * r
