@@ -962,8 +962,6 @@ def test_editor_offers_what_town_hall_11_adds():
     assert "function bannerHeroes(" in page
 
 
-@pytest.mark.xfail(reason="the simulator does not refuse every banner overlap yet (a banner marks no tiles as "
-                          "taken), outside the pages; both validators do", strict=False)
 def test_simulator_refuses_every_banner_overlap():
     """A hero banner on a building, on a trap or on another banner is refused
     by both validators. The World refuses one that lands on a building placed
@@ -1726,7 +1724,8 @@ def _town_hall_11_cases() -> list[tuple[str, list[dict], int | None]]:
     hero hall with the Grand Warden in it. Only layouts the simulator judges
     the way the validators do: see test_simulator_refuses_every_banner_overlap."""
     cases = []
-    base = json.loads((ROOT / "bases" / "th11_turtle.json").read_text())
+    # The fixture's own banners are taken out; the cases below add their own.
+    base = [d for d in json.loads((ROOT / "bases" / "th11_turtle.json").read_text()) if d["name"] != "hero_banner"]
     size = {d["name"]: stats.building(d["name"]).size for d in base}
     size["hero_banner"] = stats.building("hero_banner").size
     taken = {(d["x"] + i, d["y"] + j) for d in base for i in range(size[d["name"]]) for j in range(size[d["name"]])}

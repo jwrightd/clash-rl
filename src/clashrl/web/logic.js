@@ -123,13 +123,13 @@ function serializeLayout(items) {
 const facingAngle = (facing) => ((((Math.round(facing) % 8) + 8) % 8) * Math.PI) / 4;
 
 // Where a sweeper without a `facing` points: away from the middle of the base
-// (the mean center of everything that is not a wall or a trap), to the nearest
+// (the mean center of everything that is not a wall, a trap or a hero banner), to the nearest
 // of the eight directions. The same rule as clashrl.world.World.
 function autoFacing(items, catalog, index) {
   let n = 0, mx = 0, my = 0;
   for (const it of items) {
     const info = catalog[it.name];
-    if (!info || info.category === "wall" || info.category === "trap") continue;
+    if (!info || info.category === "wall" || info.category === "trap" || info.category === "banner") continue;
     mx += it.x + info.size / 2; my += it.y + info.size / 2; n++;
   }
   const me = items[index], info = me && catalog[me.name];
