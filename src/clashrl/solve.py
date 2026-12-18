@@ -1364,6 +1364,18 @@ class _Evaluator:
         self.close()
 
 
+def wilson(wins: int, n: int, z: float = 1.645) -> tuple[float, float]:
+    """Wilson score interval for a rate of `wins` out of `n` (90 % by
+    default): where the true rate is likely to be."""
+    if n <= 0:
+        return 0.0, 1.0
+    p = wins / n
+    d = 1.0 + z * z / n
+    mid = (p + z * z / (2 * n)) / d
+    half = z * math.sqrt(p * (1.0 - p) / n + z * z / (4 * n * n)) / d
+    return max(0.0, mid - half), min(1.0, mid + half)
+
+
 def robustness(layout: list[Placement], plan: dict, n_seeds: int = 20,
                workers: int = 1, first_seed: int = 1000, random_traps: bool = False, *,
                random_hidden: bool = False, castles: bool = False, tap_error: bool = False,
@@ -1396,16 +1408,24 @@ def robustness(layout: list[Placement], plan: dict, n_seeds: int = 20,
     finally:
         if evaluator is None:
             ev.close()
+    wins = sum(o.stars == 3 for o in outs)
     out = {
         "seeds": n_seeds,
         "traps": "random" if random_traps else "layout",
         "hidden": "random" if random_hidden else "layout",
         "castle": "fills" if fills else "layout",
         "taps": "off" if tap_error else "exact",
-        "three_star_rate": sum(o.stars == 3 for o in outs) / n_seeds,
+        "three_star_rate": wins / n_seeds,
+        # Where the true rate lies (90 % Wilson interval): a rate from 20
+        # runs is only good to about +-10 points.
+        "three_star_interval": [round(v, 3) for v in wilson(wins, n_seeds)],
         "mean_stars": sum(o.stars for o in outs) / n_seeds,
         "mean_destruction": sum(o.destruction for o in outs) / n_seeds,
         "min_destruction": min(o.destruction for o in outs),
+        # Seconds of attack time the 3-star runs used, at most: how close
+        # the plan cuts it.
+        "slowest_3_star": max((o.time_used for o in outs if o.stars == 3), default=None),
+        "stars": [o.stars for o in outs],     # run by run, in seed order
     }
     if fills:
         # 3-star runs and runs per set of defenders.
@@ -3023,7 +3043,7 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
           check_seeds: int = 20, hidden_traps: bool = False, hidden_teslas: bool = False,
           unknown_castle: bool = False, tap_error: bool = False, choose_army: bool = False,
           army_s: float = 60.0, max_evals: int | None = None,
-          castle_troops: list | str | None = "auto",
+          castle_troops: list | str | None = "auto", pick_plans: int = 8, pick_seeds: int = 24,
           log: Callable[[str], None] | None = None) -> dict:
     """Find a plan that 3-stars `layout`. Returns a plan dict.
 
@@ -3045,6 +3065,10 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
              up in all of them the number of scenarios is doubled, and
              refining ends when one holds up in sixteen times `refine_seeds`.
              0 to skip.
+    pick_plans, pick_seeds  after refining, the best `pick_plans` plans are
+             tried again in `pick_seeds` scenarios none of them was tuned on
+             (everything varied at once, tap error too) and the one that
+             3-stars most often there is kept (`pick_plans` < 2: no pick).
     check_seeds  replay the final plan under this many further sim seeds and
              report the 3-star rate: with the layout as it is, and with each
              thing an attacker cannot know or do exactly varied in turn
@@ -3312,6 +3336,42 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
                     break
                 n_sc *= 2
 
+        pick = None
+        if refine is not None and refine["used"] and pick_plans > 1 and pick_seeds > 0:
+            # The plan that held up best in the scenarios it was tuned on
+            # was picked out of many on those same scenarios, so it tends to
+            # be less good than it looks there. Pick among the best few again
+            # on scenarios none of them has seen, with everything an attacker
+            # cannot know or do exactly varied at once; between plans that
+            # 3-star as often, the one with more time to spare.
+            t_pick = time.time()
+            first = scenario(0)
+            tiles = _Tiles(new_world(ev.sim.seen(first), tr.army, tr.levels, tr.sim_seed, tr.modes,
+                                     tr.castle), tr.army, open_only=first.hidden is not None)
+            cands, known = [tuple(events)], {tuple(events)}
+            for groups in tr.population:
+                if len(cands) >= pick_plans:
+                    break
+                ev_ = _decode(groups, tiles)
+                if ev_ and ev_ not in known:
+                    known.add(ev_)
+                    cands.append(ev_)
+            fresh = [Scenario(traps=sim_seed + 2000 + j if hidden_traps else None,
+                              sim_seed=tr.sim_seed + 2000 + j,
+                              hidden=sim_seed + 2000 + j if hide else None,
+                              castle=j % len(fills) if fills else None,
+                              taps=sim_seed + 2000 + j) for j in range(pick_seeds)]
+            key = _army_key(tr.army, tr.levels, tr.modes, tr.castle)
+            outs = [o[0] for o in ev.map([(c, (sc,), False, key) for c in cands for sc in fresh])]
+            per = [outs[i * len(fresh):(i + 1) * len(fresh)] for i in range(len(cands))]
+            ranks = [(sum(o.stars == 3 for o in os_), sum(o.score for o in os_) / len(os_)) for os_ in per]
+            k = max(range(len(cands)), key=lambda i: (ranks[i], -i))
+            events = list(cands[k])
+            pick = {"seconds": time.time() - t_pick, "plans": len(cands), "scenarios": len(fresh),
+                    "three_star_on": [r_[0] for r_ in ranks], "chosen": k}
+            say(f"  pick: 3 stars in {[r_[0] for r_ in ranks]} of {len(fresh)} new scenarios, "
+                f"plan {k} kept")
+
         plan = plan_from_events(tr.army, tr.levels, tr.sim_seed, events, hero_modes=tr.modes,
                                 castle_troops=tr.castle)
         plan["result"] = result_dict(replay_plan(layout, plan, strict=False))
@@ -3352,7 +3412,7 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
                     "seconds_to_3_star": t.found_at,
                     "held_up_in": [t.screen[1], refine_seeds] if t.screen else None,
                     "score": t.screen[2] if t.screen else None} for t in tries] if many else None,
-        "attempts": attempts, "refine": refine, **checks,
+        "attempts": attempts, "refine": refine, "pick": pick, **checks,
         "seconds": time.time() - t0,
     }
     return plan

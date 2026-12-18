@@ -199,6 +199,9 @@ def main(argv: list[str] | None = None) -> int:
                    help='"giant=4,archer=20", "full" for the env\'s full army for the town '
                         'hall, or "challenge" for its small one (default: the solver tries '
                         "several armies that fill the camps and keeps the best)")
+    p.add_argument("--castle-troops", default="auto",
+                   help='your own clan castle troops: "yeti=2,wizard=1", "none", or "auto" (the '
+                        "default): from town hall 12 on, troops that suit the army")
     p.add_argument("--army-seconds", type=float, default=60.0,
                    help="when the solver chooses the army: about how long it tries armies for")
     p.add_argument("--troop-level", type=int, default=None,
@@ -315,12 +318,15 @@ def main(argv: list[str] | None = None) -> int:
                    hidden_traps=hide_traps, hidden_teslas=hide_teslas,
                    unknown_castle=guess_castle, tap_error=not args.exact_taps,
                    choose_army=army is None, army_s=args.army_seconds,
+                   castle_troops=cli.parse_castle(args.castle_troops),
                    log=print if args.verbose else None)
 
     # 4. The report.
     print()
     if army is None:
         print(f"army: {cli.army_text(plan['army'])} ({cli.levels_text(plan['troop_level'])})")
+    if plan.get("castle_troops"):
+        print(f"clan castle troops: {S.castle_text(plan['castle_troops'])}")
     cli.print_plan(plan)
     cli.print_solver(plan["solver"])
     if not plan["solver"]["solved"]:
