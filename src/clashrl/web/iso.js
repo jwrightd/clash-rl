@@ -1470,7 +1470,7 @@ const TROOP_SIZE = { giant: [1.15, 0.9], balloon: [1.0, 0.6], wizard: [1.0, 0.6]
   wall_wrecker: [1.0, 1.45], battle_blimp: [1.56, 1.5], stone_slammer: [1.6, 1.6], yeti: [1.36, 1.3], yetimite: [0.52, 0.56],
   headhunter: [0.92, 0.8],
   dragon_rider: [1.36, 1.6], apprentice_warden: [1.0, 0.8], royal_champion: [1.36, 1.2], siege_barracks: [1.3, 1.4],
-  log_launcher: [1.1, 1.45], electro_titan: [1.52, 1.0], druid: [1.14, 0.8], bear: [0.86, 1.3], flame_flinger: [1.36, 1.3],
+  log_launcher: [1.1, 1.45], electro_titan: [1.52, 1.0], druid: [1.14, 0.8], bear: [1.12, 1.7], flame_flinger: [1.36, 1.3],
   mighty_yak: [0.82, 1.15], unicorn: [1.06, 0.9], electro_owl: [0.86, 1.1], lassi: [0.58, 0.8] };
 const LARGE_TROOPS = new Set(["giant", "dragon", "barbarian_king", "pekka", "golem", "archer_queen", "lava_hound",
   "minion_prince", "bowler", "grand_warden", "electro_dragon", "ice_golem", "wall_wrecker", "battle_blimp", "stone_slammer",
@@ -2222,6 +2222,7 @@ const TROOP_ART = {
   // The bear a druid turns into: a big brown bear on all fours with a green
   // leaf mark on its shoulder.
   bear(px, py, u) {
+    u *= 1.3;
     for (const [dx, dy] of [[-0.36, -0.02], [-0.16, 0.02], [0.18, -0.02], [0.38, 0.02]])
       poly([[px + (dx - 0.07) * u, py + dy * u], [px + (dx + 0.07) * u, py + dy * u], [px + (dx + 0.07) * u, py + (dy - 0.3) * u], [px + (dx - 0.07) * u, py + (dy - 0.3) * u]], "#4a2e18");   // legs
     c.fillStyle = "#6e4426"; c.beginPath(); c.ellipse(px - 0.02 * u, py - 0.46 * u, 0.5 * u, 0.28 * u, 0, 0, Math.PI * 2); c.fill();

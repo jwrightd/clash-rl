@@ -1503,6 +1503,14 @@ function drawBuilder(r, f, row) {
   groundEllipse(x, y, 0.26, null, "rgba(120, 200, 255, .8)");
   const [px, py] = iso(x, y, walking ? Math.abs(Math.sin(animFrame * 0.9 + row[0])) * 0.15 : 0);
   const swing = busy ? 0.5 + 0.5 * Math.sin(animFrame * 1.4 + row[0]) : 0;
+  const tg = row[3] >= 0 ? r._byId[row[3]] : null;
+  if (busy && tg) {
+    // He mends from where he stands: a dashed green line to the building.
+    const [ax, ay] = iso(x, y, 0.5), [bx, by] = iso(tg.x + tg.size / 2, tg.y + tg.size / 2, Math.min(1.2, topZ(tg) * 0.4));
+    c.setLineDash([U * 0.18, U * 0.14]); c.lineDashOffset = -animFrame * U * 0.06;
+    line(ax, ay, bx, by, "rgba(150, 245, 140, .75)", lw(0.05));
+    c.setLineDash([]); c.lineDashOffset = 0;
+  }
   builderFigure(px, py, U * 1.45, swing);
   if (busy && swing < 0.15) {
     // The hammer comes down: a spark where it lands.
@@ -1661,10 +1669,12 @@ function fireGround(e, f) {
 }
 function fireFlames(e, f) {
   const fade = Math.min(1, (e.until - f) / 20, (f - e.frame + 1) / 3), rand = rng(e.id * 101 + e.frame * 7);
+  // Burning down: the flames are tallest when it lands, about half as tall at the end.
+  const life = Math.max(0, Math.min(1, (f - e.frame) / Math.max(1, e.until - e.frame))), tall = 1 - 0.45 * life;
   c.globalAlpha = fade;
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 5; i++) {
     const a = rand() * Math.PI * 2, d = Math.sqrt(rand()) * e.radius * 0.8, [sx, sy] = iso(e.x + Math.cos(a) * d, e.y + Math.sin(a) * d, 0.2);
-    const h = U * (0.45 + 0.35 * Math.abs(Math.sin(animFrame * 0.5 + i * 1.7)));
+    const h = U * tall * (0.3 + 0.25 * Math.abs(Math.sin(animFrame * 0.5 + i * 1.7)));
     flame(sx, sy, h, U * 0.2, i * 13 + e.frame, (animFrame + i) & 1);
   }
   for (let i = 0; i < 2; i++) {               // smoke going up
@@ -1678,15 +1688,22 @@ function fireFlames(e, f) {
 function cloudGround(e, f) {
   const fade = Math.min(1, (e.until - f) / 20, (f - e.frame + 1) / 5);
   c.lineWidth = lw(0.05);
-  groundEllipse(e.x, e.y, e.radius, `rgba(110, 170, 50, ${0.2 * fade})`, `rgba(170, 230, 90, ${0.55 * fade})`);
-  groundEllipse(e.x, e.y, e.radius * 0.6, `rgba(130, 70, 160, ${0.12 * fade})`, null);
+  // Purple and sickly yellow: it has to stand out from the grass.
+  groundEllipse(e.x, e.y, e.radius, `rgba(95, 55, 120, ${0.3 * fade})`, `rgba(215, 240, 70, ${0.9 * fade})`);
+  groundEllipse(e.x, e.y, e.radius * 0.65, `rgba(190, 220, 50, ${0.18 * fade})`, null);
 }
 function cloudPuffs(e, f) {
   const fade = Math.min(1, (e.until - f) / 20, (f - e.frame + 1) / 5), rand = rng(Math.round(e.x * 17 + e.y * 5));
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 18; i++) {
     const a = rand() * Math.PI * 2 + f * 0.01 * (i & 1 ? 1 : -1), d = Math.sqrt(rand()) * e.radius * 0.85, ph = (f * 0.02 + rand()) % 1;
-    const [sx, sy] = iso(e.x + Math.cos(a) * d, e.y + Math.sin(a) * d, 0.4 + ph * 1.6);
-    circle(sx, sy, U * (0.3 + rand() * 0.3), `rgba(${i % 3 ? "120, 180, 60" : "140, 80, 170"}, ${0.22 * Math.sin(Math.PI * ph) * fade})`);
+    const [sx, sy] = iso(e.x + Math.cos(a) * d, e.y + Math.sin(a) * d, 0.3 + ph * 1.8);
+    circle(sx, sy, U * (0.45 + rand() * 0.45), `rgba(${i % 3 ? "190, 220, 55" : "140, 70, 180"}, ${0.55 * Math.sin(Math.PI * ph) * fade})`);
+  }
+  // A few bubbles popping in it.
+  for (let i = 0; i < 5; i++) {
+    const a = rand() * Math.PI * 2, d = Math.sqrt(rand()) * e.radius * 0.7, ph = (f * 0.06 + rand()) % 1;
+    const [sx, sy] = iso(e.x + Math.cos(a) * d, e.y + Math.sin(a) * d, 0.2 + ph * 0.8);
+    c.lineWidth = lw(0.03); circle(sx, sy, U * 0.1 * (0.5 + ph), null, `rgba(200, 255, 140, ${0.8 * (1 - ph) * fade})`);
   }
 }
 // A unit held in an ice block: a clear cube of ice round it, a flake on top.
@@ -1721,13 +1738,20 @@ function drawTh14Effects(r, f) {
 // The electro titan's aura rings (ground), fires and poison clouds on the ground.
 function drawTh14Ground(r, f) {
   if (!r._fires) return;
-  for (const e of firesAt(r, f)) fireGround(e, f);
+  const seen = new Set();
+  for (const e of firesAt(r, f)) { const key = `${Math.round(e.x)},${Math.round(e.y)}`; if (!seen.has(key)) { seen.add(key); fireGround(e, f); } }
   for (const e of cloudsAt(r, f)) cloudGround(e, f);
 }
 function drawTh14Over(r, f) {
   if (!r._fires) return;
   for (const e of cloudsAt(r, f)) cloudPuffs(e, f);
-  for (const e of firesAt(r, f)) fireFlames(e, f);
+  // Pots of one burst land on one spot: the newest fire there is drawn burning.
+  const seen = new Set(), fires = firesAt(r, f);
+  for (let i = fires.length - 1; i >= 0; i--) {
+    const e = fires[i], key = `${Math.round(e.x)},${Math.round(e.y)}`;
+    if (seen.has(key)) continue;
+    seen.add(key); fireFlames(e, f);
+  }
 }
 // A siege barracks breaking apart: the roof flies off, the walls burst out in
 // planks, its banner falls and a ring of dust rolls out.
@@ -2348,8 +2372,8 @@ function builderRows(r, f) {
   const out = new Map((r._builderRows[f] || []).map((row) => [row[0], row]));
   return r._byId.filter((b) => b.name === "builder_hut" && b.repair > 0).map((b) => {
     const row = out.get(b.id), tg = row && row[3] >= 0 ? r._byId[row[3]] : null;
-    const state = hpAt(r, f, b.id) <= 0 ? "hut destroyed" : !row ? "at home" : row[4] === 1 && tg ? `repairing the ${NICE(tg.name)}`
-      : tg ? `on the way to the ${NICE(tg.name)}` : "at home";
+    const state = hpAt(r, f, b.id) <= 0 ? "hut destroyed" : !row ? "at home" : row[4] === 1 && tg ? `repairing ${NICE(tg.name)}`
+      : tg ? `→ ${NICE(tg.name)}` : "at home";
     return `${builderIcon()}<span>builder <span class="hint">(hut lvl ${b.level})</span></span><b>${state}</b>`;
   }).join("");
 }
