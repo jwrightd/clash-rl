@@ -2915,3 +2915,132 @@ args = { what = "hero_speed" }
 expect = 0.3125
 tolerance = 0.001
 status = "check"
+
+[[fact]]
+id = "revenge_tower_waits_for_five"
+th = 18
+claim = "A revenge tower does nothing until five buildings are destroyed: with four down a pekka in its range takes nothing."
+source = "reference defenses.json revenge_tower.stage_thresholds_buildings_destroyed [5, 25, 50]; wiki Revenge_Tower"
+scenario = "revenge_damage"
+args = { destroyed = 4, seconds = 5.0 }
+expect = 0.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "revenge_tower_stage_1_shot"
+th = 18
+claim = "With five buildings down a level 1 revenge tower shoots: 450 a shot, one every 1.2 s; three shots in 3.9 s (the first one wind-up after it wakes)."
+source = "reference defenses.json revenge_tower.modes.stage_1 (attack_speed 1.2, damage_per_hit 450); reference/mechanics.md DEF-3 (wind-up)"
+scenario = "revenge_damage"
+args = { destroyed = 5, seconds = 4.1 }
+expect = 1350.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "revenge_tower_stage_2_bounce"
+th = 18
+claim = "In its second stage a level 1 revenge tower's shot (225) bounces to one more unit within 2 tiles for 40 % less: 135."
+source = "reference defenses.json revenge_tower.modes.stage_2.levels[0].chain_damage 135"
+scenario = "revenge_bounce"
+args = { stage = 2, nth = 1 }
+expect = 135.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "revenge_tower_stage_2_one_bounce"
+th = 18
+claim = "In its second stage the shot bounces only once: the third unit in the row takes nothing."
+source = "reference defenses.json revenge_tower.modes.stage_2.chain.max_targets 2"
+scenario = "revenge_bounce"
+args = { stage = 2, nth = 2 }
+expect = 0.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "revenge_tower_stage_3_second_bounce"
+th = 18
+claim = "In its third stage the shot bounces twice, 40 % less each time: the second bounce does 81 at level 1."
+source = "reference defenses.json revenge_tower.modes.stage_3.levels[0].chain_damage_2 81"
+scenario = "revenge_bounce"
+args = { stage = 3, nth = 2 }
+expect = 81.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "super_wizard_tower_chains_to_15_more"
+th = 18
+claim = "A super wizard tower's bolt hits its target and up to 15 more units within 4 tiles of it: 16 of 20 packed pekkas."
+source = "reference defenses.json super_wizard_tower.chain.max_targets 16, chain_distance 4; wiki Super_Wizard_Tower/Home_Village"
+scenario = "wizard_bolt"
+args = { what = "hit", units = 20 }
+expect = 16.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "super_wizard_tower_chain_damage"
+th = 18
+claim = "Every unit the bolt chains to takes 60 % less than the target: 150.8 at level 1."
+source = "reference defenses.json super_wizard_tower.levels[0].chain_damage 150.8"
+scenario = "wizard_bolt"
+args = { what = "chain", units = 20 }
+expect = 150.8
+tolerance = 0.001
+status = "check"
+
+[[fact]]
+id = "longshot_death_blast_hits_air"
+th = 18
+claim = "When the longshot falls she blows up for 1000 to attacking units within 3.5 tiles, air units too."
+source = "reference buildings.json town_hall.guardians.longshot (death_damage 1000, death_damage_radius 3.5, notes: ground and air); wiki Longshot"
+scenario = "longshot_blast"
+expect = 1000.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "smasher_hit"
+th = 18
+claim = "A level 5 smasher hits for 1260."
+source = "reference buildings.json town_hall.guardians.smasher.levels[4].damage_per_hit 1260"
+scenario = "smasher_hit"
+args = { hall_down = false }
+expect = 1260.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "smasher_enraged_when_town_hall_falls"
+th = 18
+claim = "Once the town hall is destroyed the smasher does 60 % more damage: 2016 a hit at level 5."
+source = "reference buildings.json town_hall.guardians.smasher.rage_when_town_hall_destroyed.damage_increase_percent 60; wiki Smasher"
+scenario = "smasher_hit"
+args = { hall_down = true }
+expect = 2016.0
+tolerance = 0.001
+status = "check"
+
+[[fact]]
+id = "logger_knockback"
+th = 18
+claim = "The logger's log knocks the units it hits back 1 tile."
+source = "reference buildings.json town_hall.guardians.logger.pushback 1 (wiki Logger history, 2026-12-08)"
+scenario = "logger_push"
+expect = 1.0
+tolerance = 0.001
+status = "check"
+
+[[fact]]
+id = "greedy_raven_resource_damage"
+th = 18
+claim = "A level 10 greedy raven does five times its damage to resource buildings: 5 x 155 x 0.42 = 325.5 a hit."
+source = "reference pets.json greedy_raven (levels[9].dps 155, attack_speed 0.42, favorite_target_damage_mult 5); wiki Greedy_Raven"
+scenario = "raven_hit"
+expect = 325.5
+tolerance = 0.001
+status = "check"

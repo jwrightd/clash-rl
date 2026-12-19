@@ -1129,6 +1129,8 @@ class World:
                 raise ValueError(f"a level {st.level} {p.name}'s guardian is one of {list(st.guardians)}, "
                                  f"not {guard!r}")
             mode = None
+        if st.stage_at and mode is not None:
+            raise ValueError(f"a {p.name} takes no mode: its stage follows the buildings destroyed (DEF-37)")
         if st.modes or mode is not None:
             st = stats.building(p.name, p.level, mode)   # DEF-15: an X-Bow's mode
         s = st.size

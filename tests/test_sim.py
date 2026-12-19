@@ -4518,7 +4518,7 @@ def test_town_hall_14_data():
     assert [stats.troop_level_at_th(n, 13) for n in ("electro_titan", "druid", "flame_flinger",
                                                       "ice_block_spell")] == [0] * 4
     assert [stats.pet_level_at_th(n, 14) for n in stats.pet_names()] == [10] * 4 + [0] * 8    # TH15-18 pets last
-    assert [stats.pet_level_at_th(n, 13) for n in stats.pet_names()] == [0] * 11
+    assert [stats.pet_level_at_th(n, 13) for n in stats.pet_names()] == [0] * len(stats.pet_names())
     hall = stats.building("town_hall", 14)
     assert (hall.hp, hall.dps, hall.attack_speed, hall.max_targets, hall.death_damage, hall.death_slow,
             hall.death_slow_time, hall.death_poison) == (8900.0, 280.0, 0.128, 4, 900.0, 0.5, 12.0, 180.0)
@@ -5641,6 +5641,231 @@ def test_env_and_generator_at_town_hall_17():
     w2 = scripted_attack(load_layout(bases[0]), FULL_ARMIES[17], 17, "line", 0)
     assert world_digest(w1) == world_digest(w2)
 
+
+
+# ------------------------------------------------------------- town hall 18
+
+def th18_world(extra, army, levels=None, hall=(2, 2), guardian=None, **kw):
+    """A town hall 18 base: the town hall (its guardian at it: the longshot
+    unless `guardian` names another) and a plain builder hut out of the way,
+    plus `extra`. No pets unless asked for."""
+    kw.setdefault("pets", {})
+    return World([Placement("town_hall", hall[0], hall[1], 18, mode=guardian), Placement("builder_hut", 40, 40),
+                  *extra], army, levels or {}, seed=0, attacker_th=kw.pop("attacker_th", 18), **kw)
+
+
+def test_town_hall_18_data():
+    assert 18 in stats.th_levels()
+    counts, traps = stats.building_counts(18), stats.trap_counts(18)
+    assert [counts.get(n, 0) for n in ("revenge_tower", "super_wizard_tower", "wizard_tower", "multi_gear_tower",
+                                       "firespitter", "cannon", "archer_tower", "wall")] == [1, 2, 2, 1, 2, 0, 2, 325]
+    assert traps == {"bomb": 8, "spring_trap": 9, "air_bomb": 8, "giant_bomb": 8, "seeking_air_mine": 9,
+                     "skeleton_trap": 4, "tornado_trap": 1, "giga_bomb": 1}
+    assert (stats.camp_capacity(18), stats.spell_capacity(18), stats.hero_slots(18)) == (352, 11, 4)
+    assert (stats.siege_capacity(18), stats.castle_capacity(18)) == (2, 55)
+    names = ("meteor_golem", "sky_wagon", "heroic_spell", "barbarian_king", "archer_queen", "minion_prince",
+             "grand_warden", "royal_champion", "dragon_duke", "pekka", "thrower", "troop_launcher")
+    assert [stats.troop_level_at_th(n, 18) for n in names] == [3, 4, 3, 110, 110, 95, 85, 55, 25, 13, 4, 4]
+    assert [stats.pet_level_at_th(n, 18) for n in ("greedy_raven", "sneezy", "diggy", "angry_jelly", "unicorn")] == \
+        [10, 10, 15, 15, 15]
+    assert stats.pet_level_at_th("greedy_raven", 17) == 0
+    # The town hall: no weapon from level 18, a guardian instead (DEF-36).
+    hall = stats.building("town_hall", 18)
+    assert (hall.hp, hall.category, hall.is_defense, hall.artillery, hall.dps, hall.range, hall.guardians) == \
+        (10800.0, "town_hall", False, False, 0.0, 0.0, ("longshot", "smasher", "logger"))
+    assert stats.building("town_hall", 17).guardians == () and stats.building("town_hall", 17).artillery
+    assert stats.guardian_names() == ["longshot", "smasher", "logger"]
+    assert [stats.guardian_level_at_th(n, 18) for n in stats.guardian_names()] == [5, 5, 5]
+    assert [stats.guardian_level_at_th(n, 17) for n in stats.guardian_names()] == [0, 0, 0]
+    ls, sm, lg = stats.troop("longshot", 5), stats.troop("smasher", 5), stats.troop("logger", 5)
+    assert (ls.hp, ls.damage_per_hit, ls.range, ls.attack_speed, ls.splash_radius, ls.patrol_radius, ls.death_damage,
+            ls.death_radius, ls.death_air, ls.splash_both, ls.poison_share, ls.speed, ls.guardian, ls.hits_air) == \
+        (11000.0, 810.0, 11.0, 1.8, 1.0, 17.0, 1000.0, 3.5, True, False, 0.3, 1.5, True, True)
+    assert (sm.hp, sm.damage_per_hit, sm.range, sm.splash_radius, sm.splash_both, sm.patrol_radius, sm.speed,
+            sm.hall_rage_mult, sm.hall_rage_speed, sm.death_rage_radius, sm.death_rage_time, sm.death_rage_boost) == \
+        (16000.0, 1260.0, 1.25, 2.5, True, 12.0, 2.5, 1.6, 1.5, 5.0, 18.0, 0.6)
+    assert (lg.hp, lg.damage_per_hit, lg.range, lg.attack_speed, lg.splash_radius, lg.patrol_radius, lg.pushback,
+            lg.log_roll, lg.speed) == (12000.0, 875.0, 7.0, 2.5, 1.0, 14.0, 1.0, 6.0, 1.0)
+    assert stats.troop("logger", 1).log_roll == 5.0 and stats.troop("smasher", 10).hp == 21000.0
+    # The revenge tower (DEF-37): nothing before its first stage.
+    rt = stats.building("revenge_tower", 2)
+    assert (rt.hp, rt.dps, rt.range, rt.stage_at, rt.hits_air, rt.is_defense) == (6200.0, 0.0, 0.0, (5, 25, 50), True, True)
+    stages = [stats.building("revenge_tower", 1, f"stage_{k}") for k in (1, 2, 3)]
+    assert [(s.range, s.attack_speed, s.damage_per_hit, s.chain_targets, s.chain_decay, s.chain_distance)
+            for s in stages] == [(11.0, 1.2, 450.0, 0, 0.0, 0.0), (11.0, 0.6, 225.0, 2, 0.4, 2.0),
+                                 (11.0, 0.35, 225.0, 3, 0.4, 2.0)]
+    with pytest.raises(ValueError):
+        stats.building("revenge_tower", 1, "stage_4")
+    sw = stats.building("super_wizard_tower", 2)
+    assert (sw.hp, sw.damage_per_hit, sw.range, sw.attack_speed, sw.chain_targets, sw.chain_distance,
+            sw.chain_decay, sw.chain_flat, sw.hits_air) == (6300.0, 416.0, 8.0, 1.3, 16, 4.0, 0.6, True, True)
+    gr = stats.troop("greedy_raven", 10)
+    assert (gr.hp, gr.damage_per_hit, gr.range, gr.attack_speed, gr.flying, gr.targets, gr.favorite_damage_mult,
+            gr.pet_rule, gr.pet_radius, gr.pet) == (3500.0, 65.1, 8.0, 0.42, True, "resources", 5.0,
+                                                    "resources_near", 7.0, True)
+    # Everything else stays as it was below town hall 18.
+    assert stats.building("wizard_tower", 17).hp == stats.building("wizard_tower", 17).hp
+    assert stats.troop("pekka", 12).hp == 8200.0
+
+
+def test_the_guardian_stands_at_the_town_hall_and_goes_for_attackers_near_it():
+    w = th18_world([], {"pekka": 2, "dragon": 1}, {"pekka": 13, "dragon": 13}, hall=(20, 20))
+    assert w._hall not in w._defenses                         # no weapon from level 18
+    (g,) = w.defenders
+    assert (g.stats.name, g.stats.level, g.hp, g.x, g.y, g.home) == ("longshot", 5, 11000.0, 22.0, 22.0, w._hall)
+    a = pin(spawn(w, "pekka", 22.0, 34.0))                    # 12 tiles: inside its 17-tile patrol, out of range
+    b = pin(spawn(w, "pekka", 22.5, 34.0))
+    d = pin(spawn(w, "dragon", 22.0, 34.3))
+    while a.hp == a.stats.hp:
+        w.step()
+    # One splash hit (810) on both pekkas; the dragon, in the other layer, is spared.
+    assert (a.stats.hp - a.hp, b.stats.hp - b.hp, d.hp) == (810.0, 810.0, d.stats.hp)
+    assert 22.5 < g.y < 24.0                                  # it walked into range (11 tiles)
+    # When it falls it blows up: 1000 to the attacking units within 3.5 tiles, air too.
+    g.x, g.y = 22.0, 33.0
+    w._hurt(g, 1e9)
+    assert (a.stats.hp - a.hp, d.stats.hp - d.hp) == (1810.0, 1000.0)
+
+
+def test_a_guardian_takes_thirty_percent_of_a_poison():
+    lost = []
+    for share in (None, 1.0):
+        w = th18_world([], {"poison_spell": 1, "goblin": 1}, {"poison_spell": 1}, hall=(20, 20))   # the goblin stays in hand
+        (g,) = w.defenders
+        g.stats = replace(g.stats, speed=0.0, **({} if share is None else {"poison_share": share}))
+        assert w.deploy("poison_spell", g.x, g.y)
+        w.run(4.0)
+        lost.append(g.stats.hp - g.hp)
+    assert lost[1] > 0 and lost[0] == pytest.approx(0.3 * lost[1])
+
+
+def test_the_smasher_is_enraged_when_the_town_hall_falls_and_leaves_a_rage_when_he_does():
+    w = th18_world([Placement("mortar", 26, 20, 18)], {"pekka": 1}, {"pekka": 13}, hall=(20, 20), guardian="smasher")
+    (g,) = w.defenders
+    assert (g.stats.name, g.damage_mult, g.haste_add) == ("smasher", 1.0, 0.0)
+    w._damage_building(w._hall, 1e9)
+    assert w.town_hall_destroyed and (g.damage_mult, g.haste_add) == (1.6, 1.5)
+    mortar = next(b for b in w.buildings if b.stats.name == "mortar")
+    g.x, g.y = 27.0, 23.0                                     # 1.5 tiles from the mortar's center
+    w._hurt(g, 1e9)
+    assert w._rages == [[w._tick + 180, 27.0, 23.0, 25.0, 0.6]]
+    assert (mortar.raged_until, mortar.rage_boost) == (w._tick + 180, 0.6)
+
+
+def test_the_smasher_splash_reaches_ground_and_air():
+    w = th18_world([], {"pekka": 1, "dragon": 1}, {"pekka": 13, "dragon": 13}, hall=(20, 20), guardian="smasher")
+    (g,) = w.defenders
+    p = pin(spawn(w, "pekka", 22.0, 24.5))
+    d = pin(spawn(w, "dragon", 23.0, 25.0))
+    while p.hp == p.stats.hp:
+        w.step()
+    assert (p.stats.hp - p.hp, d.stats.hp - d.hp) == (1260.0, 1260.0)
+
+
+def test_the_logger_log_rolls_on_and_knocks_units_back():
+    w = th18_world([], {"pekka": 3, "dragon": 1}, {"pekka": 13, "dragon": 13}, hall=(20, 20), guardian="logger")
+    (g,) = w.defenders
+    ps = [pin(spawn(w, "pekka", 22.0, 30.0 + 2 * k)) for k in range(3)]
+    d = pin(spawn(w, "dragon", 22.3, 33.0))
+    while not w.guardian_logs:
+        w.step()
+    tick, gid, hit = w.guardian_logs[0]
+    # It hit the nearest pekka 7 tiles off and every unit, ground or air,
+    # within a tile of the 6 tiles it rolled on, 875 each, each pushed a tile along.
+    assert gid == g.id and sorted(hit) == sorted(t.id for t in ps + [d])
+    assert [t.stats.hp - t.hp for t in ps + [d]] == [875.0] * 4
+    assert [(t.x, t.y) for t in ps + [d]] == [(22.0, 31.0), (22.0, 33.0), (22.0, 35.0), (22.3, 34.0)]
+
+
+def test_the_revenge_tower_wakes_and_grows_with_the_buildings_destroyed():
+    mines = [Placement("gold_mine", 3 + 4 * k, 36, 18) for k in range(8)]
+    w = th18_world([Placement("revenge_tower", 20, 20, 1), *mines], {"pekka": 3}, {"pekka": 13}, hall=(36, 2))
+    rt = next(b for b in w.buildings if b.stats.name == "revenge_tower")
+    w.defenders[0].x = 99.0                                   # the longshot out of the way
+    ps = [pin(spawn(w, "pekka", 21.5 + 0.8 * k, 28.0)) for k in range(3)]
+    w.run(5.0)
+    assert rt in w._defenses and rt.stage == 0 and all(t.hp == t.stats.hp for t in ps)
+    for b in [b for b in w.buildings if b.stats.name == "gold_mine"][:5]:
+        w._damage_building(b, 1e9)
+    assert (w.destroyed_scored, rt.stage, rt.stats.attack_speed) == (5, 1, 1.2)
+    while all(t.hp == t.stats.hp for t in ps):
+        w.step()
+    assert sorted(t.stats.hp - t.hp for t in ps) == [0.0, 0.0, 450.0] and not w.ricochets
+    w.destroyed_scored = 25
+    w._revenge_stage()
+    assert (rt.stage, rt.stats.attack_speed, rt.stats.damage_per_hit) == (2, 0.6, 225.0)
+    for t in ps:
+        t.hp = t.stats.hp
+    while not w.ricochets:
+        w.step()
+    assert [t.stats.hp - t.hp for t in ps] == [225.0, 135.0, 0.0]   # one bounce, 40 % less
+    w.destroyed_scored = 50
+    w._revenge_stage()
+    for t in ps:
+        t.hp = t.stats.hp
+    del w.ricochets[:]
+    while len(w.ricochets) < 2:
+        w.step()
+    assert rt.stage == 3 and [t.stats.hp - t.hp for t in ps] == [225.0, 135.0, 81.0]   # two bounces
+    assert [r[2:] for r in w.ricochets] == [(ps[0].id, ps[1].id), (ps[1].id, ps[2].id)]
+    assert w._revenge == []                                   # nothing left to wait for
+
+
+def test_the_super_wizard_tower_bolt_chains_to_fifteen_more():
+    w = th18_world([Placement("super_wizard_tower", 20, 20, 1)], {"pekka": 18, "dragon": 2},
+                   {"pekka": 13, "dragon": 13}, hall=(36, 2))
+    w.defenders[0].x = 99.0
+    ps = [pin(spawn(w, "pekka", 21.5 + (k % 5) * 0.7, 27.0 + (k // 5) * 0.7)) for k in range(18)]
+    near_dragon = pin(spawn(w, "dragon", 22.0, 27.5))
+    far_dragon = pin(spawn(w, "dragon", 21.0, 40.0))
+    while not w.zaps:
+        w.step()
+    _, tower, hit = w.zaps[0]
+    target = next(t for t in ps + [near_dragon] if t.id == hit[0])
+    others = [t for t in ps + [near_dragon] if t.id in hit[1:]]
+    assert len(hit) == 16 and target.stats.hp - target.hp == 377.0
+    assert all(t.stats.hp - t.hp == pytest.approx(150.8) for t in others)
+    assert sum(t.hp < t.stats.hp for t in ps + [near_dragon, far_dragon]) == 16
+    assert far_dragon.hp == far_dragon.stats.hp
+
+
+def test_the_greedy_raven_goes_for_resources_near_its_hero_for_five_times_the_damage():
+    lay = [Placement("mortar", 20, 20, 18), Placement("gold_storage", 26, 20, 19), Placement("gold_mine", 10, 30, 18)]
+    w = th18_world(lay, {"barbarian_king": 1}, {"greedy_raven": 10}, hall=(36, 2),
+                   pets={"barbarian_king": "greedy_raven"})
+    w.defenders[0].x = 99.0
+    assert w.deploy("barbarian_king", 21.5, 27.0)
+    raven = w.troops[-1]
+    store = next(b for b in w.buildings if b.stats.name == "gold_storage")
+    while store.hp == store.stats.hp:
+        w.step()
+    assert raven.stats.name == "greedy_raven" and raven.target is store
+    assert store.stats.hp - store.hp == pytest.approx(5 * 65.1)
+
+
+def test_env_and_generator_at_town_hall_18():
+    layout = generate_base(18, np.random.default_rng(1))
+    names = Counter(p.name for p in layout)
+    assert (names["revenge_tower"], names["super_wizard_tower"], names["wizard_tower"], names["air_bomb"],
+            names["multi_gear_tower"]) == (1, 2, 2, 8, 1)
+    env = ClashAttackEnv(th_level=18, army=FULL_ARMIES[18], castle_troops=["pekka", "archer"])
+    check_env(env, skip_render_check=True)
+    assert env.observation_space["grid"].shape == (len(GRID_CHANNELS), 44, 44)
+    assert env.action_space.n == 1 + len(DEPLOY_TYPES) * 22 * 22
+    for name in ("revenge_tower_hp", "super_wizard_tower_hp"):
+        assert name in GRID_CHANNELS
+    assert not {"longshot", "smasher", "logger", "greedy_raven"} & set(DEPLOY_TYPES)
+    for army in (FULL_ARMIES[18], CHALLENGE_ARMIES[18]):
+        assert stats.army_problems(army, 18) == []
+    for agent in (RandomAgent(seed=0), FunnelAgent()):
+        run_episode(env, agent, seed=0)
+        assert env.world.destroyed_scored > 0
+    assert [d.stats.name for d in env.world.defenders if d.stats.guardian] == ["longshot"]
+    bases = sorted(Path(__file__).resolve().parents[1].glob("bases/th18_*.json"))
+    assert len(bases) == 6
+    w1 = scripted_attack(load_layout(bases[0]), FULL_ARMIES[18], 18, "line", 0)
+    w2 = scripted_attack(load_layout(bases[0]), FULL_ARMIES[18], 18, "line", 0)
+    assert world_digest(w1) == world_digest(w2)
 
 if __name__ == "__main__":
     import sys
