@@ -2257,7 +2257,7 @@ function th16UnitText(r, t, info) {
   if (info.decoy) more += " · every defense in range goes for it";
   if (info.hides) more += ` · hides itself and its hero ${info.hides[0]}s every ${info.hides[1]}s`;
   if (info.wash) more += ` · hides and sends its hero after defenses for ${info.wash}s`;
-  if (t.length > 7 && (t[7] & FLAG_WASHED)) more += " · going for defenses (its angry jelly)";
+  if (r._foxHidden.size && foxHiddenAt(r, f, t[0])) more += " · hidden by a spirit fox";
   return more;
 }
 // A siege barracks breaking apart: the roof flies off, the walls burst out in
