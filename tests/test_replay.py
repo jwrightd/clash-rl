@@ -16,8 +16,8 @@ import pytest
 from clashrl import layouts, stats, web
 from clashrl.baselines import RandomAgent
 from clashrl.env import CHALLENGE_ARMIES, ClashAttackEnv
-from clashrl.replay import (DATA_PLACEHOLDER, DEATH_BROKE, DEATH_EJECTED, DEATH_EXPLODED, DEATH_RECALLED, DEATH_SPENT,
-                            DEATH_TURNED, DEATH_VANISHED, FLAG_ANGRY, FLAG_CLONE, FLAG_EGG, FLAG_ICED, FLAG_FLYING, FLAG_FROZEN, FLAG_HASTED, FLAG_HIDDEN, FLAG_IMMUNE, FLAG_POISONED,
+from clashrl.replay import (DATA_PLACEHOLDER, DEATH_BROKE, DEATH_EJECTED, DEATH_EXPLODED, DEATH_JOINED, DEATH_RECALLED,
+                            DEATH_SPENT, DEATH_SPLIT, DEATH_TURNED, DEATH_VANISHED, FLAG_ANGRY, FLAG_BURNING, FLAG_HEROIC, FLAG_CLONE, FLAG_EGG, FLAG_ICED, FLAG_FLYING, FLAG_FROZEN, FLAG_HASTED, FLAG_HIDDEN, FLAG_IMMUNE, FLAG_POISONED,
                             FLAG_SHIELDED, FLAG_SLOWED, FLAG_SUMMONED, FLAG_TANTRUM, FLAG_UNDER, FLAG_VENOM, FLAG_WARDED, FLAG_WASHED,
                             SHIELD_BUILDING, SHIELD_UNIT, TRAP_ARMED, TRAP_SPENT, TRAP_TRIGGERED, Recorder,
                             _static, pack_replay, record_episode, unpack_replay, write_viewer)
@@ -437,6 +437,55 @@ def th16_replay():
     world = World(TH16_LAYOUT, TH16_ARMY, levels, seed=0, castle_troops=["pekka", "archer"], pets=TH16_PETS,
                   attacker_th=16)
     return drive(world, TH16_PLAN, seconds=90.0).replay("th16 · scripted")
+
+
+# Town hall 17: the level 17 town hall (its inferno artillery), a multi-gear
+# tower in each mode, a firespitter turned to face the attack (west), a giga
+# bomb on the way in and a wall in front. Giants and a meteor golem walk into
+# the giga bomb; the king comes with Sneezy; a sky wagon carries the castle
+# troops in its barrels; wizards follow, balloons come from the east, and a
+# heroic spell lands on the giants by the wall (they walk over it).
+TH17_LAYOUT = [
+    Placement("town_hall", 20, 20, 17),
+    Placement("multi_gear_tower", 14, 14, 2, mode="fast_attack"),
+    Placement("multi_gear_tower", 26, 26, 2),
+    Placement("firespitter", 14, 25, 2, facing=4),
+    Placement("cannon", 15, 20, 12), Placement("air_defense", 26, 15, 9), Placement("archer_tower", 25, 21, 12),
+    Placement("clan_castle", 30, 20, 10, troops=["wizard"]),
+    Placement("gold_storage", 37, 4, 16), Placement("elixir_storage", 4, 37, 16),
+    Placement("gold_mine", 8, 30, 15), Placement("elixir_collector", 8, 12, 15),
+    Placement("giga_bomb", 6, 17, 2),
+] + [Placement("wall", 12, y, 15) for y in range(12, 31)]
+TH17_ARMY = {"barbarian_king": 1, "meteor_golem": 1, "sky_wagon": 1, "giant": 4, "wizard": 4, "heroic_spell": 1,
+             "balloon": 2}
+TH17_PETS = {"barbarian_king": "sneezy"}
+TH17_PLAN = [(0.0, "giant", 4, 21), (0.1, "giant", 4, 22), (0.2, "giant", 4, 20), (0.3, "giant", 4, 23),
+             (0.5, "meteor_golem", 4, 19), (1.0, "sky_wagon", 3, 3), (1.5, "barbarian_king", 4, 26),
+             (2.0, "wizard", 4, 20), (2.1, "wizard", 4, 21), (2.2, "wizard", 4, 22), (2.3, "wizard", 4, 23),
+             (3.0, "balloon", 40, 20), (3.1, "balloon", 40, 21)]
+TH17_KEYS = ("av", "fp", "kb", "mh", "ms", "mj", "mw")
+
+
+@pytest.fixture(scope="module")
+def th17_replay():
+    levels = {n: 1 if stats.is_spell(n) else max(1, stats.troop_level_at_th(n, 17)) for n in TH17_ARMY}
+    world = World(TH17_LAYOUT, TH17_ARMY, levels, seed=0, castle_troops=["pekka", "archer"], pets=TH17_PETS,
+                  attacker_th=17)
+    rec = Recorder(world)
+    rec(world)
+    todo, heroic = list(TH17_PLAN), False
+    while not world.done and world.time < 90.0:
+        while todo and todo[0][0] <= world.time + 1e-9:
+            _, name, x, y = todo.pop(0)
+            assert world.deploy(name, x, y), name
+        giants = [t for t in world.troops if t.stats.name == "giant" and t.hp > 0]
+        if not heroic and world.time >= 8.0 and giants:
+            assert world.deploy("heroic_spell", giants[0].x, giants[0].y)
+            heroic = True
+        world.step()
+        rec(world)
+    assert heroic
+    return rec.replay("th17 · scripted")
 
 
 # ---------------------------------------------------------------- recorder
@@ -1355,6 +1404,134 @@ def test_th16_attack_records_ricochets_archers_witch_launcher_totem_fox_and_jell
     assert not any("totem" in s for s in th15_replay["spells"])
 
 
+def test_th17_attack_records_artillery_gear_tower_firespitter_giga_bomb_golem_wagon_sneezy_and_heroic(th17_replay, th16_replay):
+    r, S = th17_replay, th17_replay["static"]
+    frames, info, tick = r["frames"], S["troop_info"], S["tick"]
+    kinds = {d["id"]: d["troop"] for d in r["deploys"] if not d.get("spell")}
+    for m in r["summons"]:
+        kinds.update({m["id"] + k: m["troop"] for k in range(m["n"])})
+    rows = lambda i: {t[0]: t for t in frames[i]["tr"]}
+    # The town hall's inferno artillery: a weapon awake from the first frame, volleys of four fireballs.
+    hall = next(b for b in S["buildings"] if b["name"] == "town_hall")
+    weapon = stats.building("town_hall", 17)
+    assert hall["level"] == 17 and hall["weapon"] and hall["artillery"] and hall["max_targets"] == 4
+    assert hall["fire"] == [weapon.fire_radius, weapon.fire_time, weapon.fire_dps, weapon.fire_ramp]
+    assert "death_radius" not in hall and "death_slow" not in hall          # no blast: that is the giga bomb now
+    assert hall["id"] in frames[0].get("aw", [])
+    volleys = [(i, row) for i, f in enumerate(frames) for row in f.get("av", [])]
+    assert len(volleys) >= 3 and all(row[0] == hall["id"] and 2 <= len(row) <= 5 for _, row in volleys)
+    assert sum(len(row) == 5 for _, row in volleys) >= 3
+    gap = round(weapon.attack_speed / tick)
+    assert all(j - i == gap for (i, _), (j, _) in zip(volleys, volleys[1:]))
+    for i, row in volleys:
+        assert all(u in rows(i) or any(d[0] == u for d in frames[i].get("dd", [])) for u in row[1:])
+        assert {d[1] for d in frames[i]["fd"] if d[0] == hall["id"]} == set(row[1:])
+        assert any(p[5] == "town_hall" for p in frames[i + 1].get("pj", []))      # the fireballs fly
+    # Each fireball leaves a fire pool; units in one burn.
+    pools = [(i, row) for i, f in enumerate(frames) for row in f.get("fp", [])]
+    assert len(pools) >= len(volleys) and all(row[2:] == [weapon.fire_radius, weapon.fire_time] for _, row in pools)
+    assert pools[0][0] > volleys[0][0]
+    burning = [(i, t) for i, f in enumerate(frames) for t in f["tr"] if t[7] & FLAG_BURNING]
+    assert burning and all(not (t[7] & FLAG_FLYING) for _, t in burning)
+    assert min(i for i, _ in burning) >= pools[0][0]
+    # The multi-gear towers by their mode; the firespitter's arc and its line.
+    gears = {b["mode"]: b for b in S["buildings"] if b["name"] == "multi_gear_tower"}
+    fast = stats.building("multi_gear_tower", 2, "fast_attack")
+    assert set(gears) == {"long_range", "fast_attack"} and gears["long_range"]["range"] == 12 and gears["fast_attack"]["range"] == 8
+    assert gears["fast_attack"]["bursts"] == [fast.burst_shots, fast.attack_speed, fast.burst_pause]
+    assert "bursts" not in gears["long_range"]
+    assert any(p[5] == "multi_gear_tower" for f in frames for p in f.get("pj", []))
+    spitter = next(b for b in S["buildings"] if b["name"] == "firespitter")
+    assert spitter["facing"] == pytest.approx(math.pi, abs=1e-3) and spitter["arc"] == 150
+    assert spitter["line"] == [2, 0.5] and spitter["bursts"][0] == 20
+    shots = [row for f in frames for row in f["fd"] if row[0] == spitter["id"]]
+    assert len(shots) > 20
+    cx, cy = spitter["x"] + 1.5, spitter["y"] + 1.5
+    for row in shots:
+        a = math.atan2(row[3] - cy, row[2] - cx)
+        assert abs((a - spitter["facing"] + math.pi) % (2 * math.pi) - math.pi) <= math.radians(75) + 0.15
+    assert not any("arc" in b or "artillery" in b for b in S["buildings"] if b["name"] not in ("firespitter", "town_hall"))
+    # The giga bomb: seen from the start, set off by the crowd, goes off a second later and knocks them back.
+    bomb_i, bomb = next((i, t) for i, t in enumerate(S["traps"]) if t["name"] == "giga_bomb")
+    assert bomb["visible"] and bomb["size"] == 2 and bomb["group_housing"] == 18 and bomb["knockback"] == 1.0
+    assert not any("visible" in t for t in S["traps"] if t["name"] != "giga_bomb")
+    states = [(i, row) for i, f in enumerate(frames) for row in f.get("tp", []) if row[0] == bomb_i]
+    assert [row[1] for _, row in states] == [TRAP_TRIGGERED, TRAP_SPENT]
+    knocks = [(i, row) for i, f in enumerate(frames) for row in f.get("kb", [])]
+    assert len(knocks) == 1 and knocks[0][0] == states[1][0] and knocks[0][1][0] == bomb_i
+    assert states[1][0] - states[0][0] in (round(bomb["delay"] / tick) - 1, round(bomb["delay"] / tick))
+    k, row = knocks[0]
+    assert {kinds[u] for u in row[1:]} >= {"giant", "meteor_golem"}
+    bx, by = bomb["x"] + 1, bomb["y"] + 1
+    for u in row[1:]:
+        a, b = rows(k - 1)[u], rows(k)[u]
+        assert math.hypot(b[2] - bx, b[3] - by) > math.hypot(a[2] - bx, a[3] - by) + 0.5     # pushed away
+    # The meteor golem: each throw, it comes apart into two meteormites (summons by it), which join again.
+    golem = next(d["id"] for d in r["deploys"] if d.get("troop") == "meteor_golem")
+    assert info["meteor_golem"]["hurls"] == "meteormite" and len(info["meteor_golem"]["rejoin"]) == 2
+    hurls = [(i, row) for i, f in enumerate(frames) for row in f.get("mh", [])]
+    splits = [(i, row) for i, f in enumerate(frames) for row in f.get("ms", [])]
+    joins = [(i, row) for i, f in enumerate(frames) for row in f.get("mj", [])]
+    assert hurls[0][1][0] == golem and len(hurls) >= 3 and len(splits) == len(hurls) and len(joins) >= len(splits) - 1
+    for (i, h), (j, s) in zip(hurls, splits):
+        assert i == j and h[0] == s[0]
+        died = {d[0]: d[3] for d in frames[i]["dd"]}
+        assert died[s[0]] & DEATH_SPLIT
+        thrown, stayed = rows(i)[s[1]], rows(i)[s[2]]
+        assert math.hypot(thrown[2] - h[1], thrown[3] - h[2]) < 1.0
+        assert {m["from"] for m in r["summons"] if m["frame"] == i and m["troop"] == "meteormite"} == {s[0]}
+    for i, (g, a, b) in joins:
+        died = {d[0]: d[3] for d in frames[i]["dd"]}
+        assert died[a] & DEATH_JOINED and died[b] & DEATH_JOINED and kinds[g] == "meteor_golem"
+        m = next(m for m in r["summons"] if m["id"] == g)
+        assert m["by"] == "meteormite" and m["from"] == b
+    walking = {row[0] for f in frames for row in f.get("mw", [])}
+    assert walking and walking <= {s[2] for _, s in splits}
+    assert not any(d[3] & (DEATH_SPLIT | DEATH_JOINED) for f in frames for d in f.get("dd", [])
+                   if kinds.get(d[0]) not in ("meteor_golem", "meteormite"))
+    # The sky wagon: barrels at defenses, minions, a balloon and a baby dragon out of each, the castle troops among them.
+    wagon = next(d for d in r["deploys"] if d.get("troop") == "sky_wagon")
+    assert wagon.get("carries") and info["sky_wagon"]["siege"] and info["sky_wagon"]["throws"] == 4
+    assert [w[0] for w in info["sky_wagon"]["wagon"]] == ["minion", "balloon", "baby_dragon"]
+    barrels = [(i, row) for i, f in enumerate(frames) for row in f.get("br", [])]
+    assert len(barrels) >= 2 and all(row[0] == wagon["id"] for _, row in barrels)
+    per = {name: n for name, n, _ in info["sky_wagon"]["wagon"]}
+    for i, row in barrels:
+        came = [m for m in r["summons"] if m["frame"] == i and m.get("by") == "sky_wagon" and not m.get("castle")]
+        assert {m["troop"]: m["n"] for m in came} == per
+    castle = sorted(m["troop"] for m in r["summons"] if m.get("castle"))
+    assert castle == ["archer", "pekka"] and all(m["by"] == "sky_wagon" for m in r["summons"] if m.get("castle"))
+    # Sneezy: comes down with the king and sneezes boogers (summons by her).
+    sneezy = next(m for m in r["summons"] if m["troop"] == "sneezy")
+    assert sneezy["by"] == "barbarian_king" and info["sneezy"]["pet"] == "sneezy" and info["sneezy"]["boogers"] == "booger"
+    boogers = [m for m in r["summons"] if m["troop"] == "booger"]
+    assert boogers and all(m["by"] == "sneezy" and m["from"] == sneezy["id"] for m in boogers)
+    assert boogers[0]["frame"] - sneezy["frame"] == round(info["sneezy"]["booger_every"] / tick)
+    # The heroic spell: the giants in it are heroic (not iced) for its time, and walk over standing walls.
+    spell = next(s for s in r["spells"] if s["name"] == "heroic_spell")
+    sp = S["spell_info"]["heroic_spell"]
+    assert spell["effect"] == "heroic" and spell["duration"] == sp["duration"] > 0 and sp["reduction"] > 0 and sp["speed"] > 0
+    heroic = [(i, t) for i, f in enumerate(frames) for t in f["tr"] if t[7] & FLAG_HEROIC]
+    assert heroic and not any(t[7] & FLAG_ICED for f in frames for t in f["tr"])
+    assert min(i for i, _ in heroic) == spell["frame"]
+    assert max(i for i, _ in heroic) - spell["frame"] <= round(sp["duration"] / tick)
+    walls, hp, over = {(b["x"], b["y"]): b["id"] for b in S["buildings"] if b["name"] == "wall"}, {}, 0
+    for f in frames:
+        hp.update(dict(f["b"]))
+        over += sum(1 for t in f["tr"] if t[7] & FLAG_HEROIC and not t[7] & FLAG_FLYING
+                    and hp.get(walls.get((int(t[2]), int(t[3])), -1), 0) > 0)
+    assert over > 0
+    # Optional keys: only written when there is something to say; packing keeps them.
+    for key in TH17_KEYS:
+        assert any(key in f for f in frames) and all(key not in f or f[key] for f in frames)
+    assert unpack_replay(json.loads(json.dumps(pack_replay(r))))["frames"] == frames
+    # A town hall 16 replay has none of it.
+    for key in TH17_KEYS:
+        assert not any(key in f for f in th16_replay["frames"])
+    assert not any(t[7] & (FLAG_BURNING | FLAG_HEROIC) for f in th16_replay["frames"] for t in f["tr"])
+    assert not any(d[3] & (DEATH_SPLIT | DEATH_JOINED) for f in th16_replay["frames"] for d in f.get("dd", []))
+    assert not any("artillery" in b or "bursts" in b for b in th16_replay["static"]["buildings"])
+
 def test_old_replays_keep_playing_without_the_town_hall_12_keys(th11_replay, th12_replay):
     """Nothing a town hall 12 replay adds is required: the keys are optional."""
     for key in ("aw", "eb", "wt", "og", "sb"):
@@ -1586,7 +1763,8 @@ def test_editor_offers_what_town_hall_6_and_7_add():
     # What the facing and troops controls need, all from the stats tables.
     opts = data["options"]
     sweeper = stats.building("air_sweeper")
-    assert opts["sweepers"] == {"air_sweeper": {"range": sweeper.range, "min_range": sweeper.min_range, "cone": sweeper.cone}}
+    assert opts["sweepers"]["air_sweeper"] == {"range": sweeper.range, "min_range": sweeper.min_range, "cone": sweeper.cone}
+    assert set(opts["sweepers"]) <= {"air_sweeper", "firespitter"}        # a firespitter has a facing too (town hall 17)
     assert opts["holders"] == {"clan_castle": "troops", "hero_hall": "heroes"}
     assert opts["capacity"]["clan_castle"] == [stats.building("clan_castle", lv).capacity
                                                for lv in range(1, stats.max_level("building", "clan_castle") + 1)]
@@ -1691,7 +1869,7 @@ def test_editor_offers_what_town_hall_12_adds():
     # Art for the workshop, and the town hall at 12 with its weapon (the palette's icon follows the level).
     art = (web.WEB_DIR / "iso.js").read_text()
     assert re.search(r"^  workshop\(b(, ctx)?\) \{", art, re.M)
-    assert re.search(r"^  town_hall\(b, ctx\) \{\n(    if .*\n)?    if \(hasWeapon\(b\)\)", art, re.M)
+    assert re.search(r"^  town_hall\(b, ctx\) \{\n(    if .*\n)*    if \(hasWeapon\(b\)\)", art, re.M)
     assert re.search(r"^const hasWeapon = \(b\) => .*b\.level >= 12", art, re.M)
     page = (ROOT / "src" / "clashrl" / "editor.html").read_text()
     assert "function refreshHallIcon(" in page and "level: it.level" in page
@@ -1711,7 +1889,7 @@ def test_editor_offers_what_town_hall_13_adds():
     # Art for the scattershot, and the town hall at 13 with the Giga Inferno (the palette's icon follows the level).
     art = (web.WEB_DIR / "iso.js").read_text()
     assert re.search(r"^  scattershot\(b, ctx\) \{", art, re.M)
-    assert re.search(r"^  town_hall\(b, ctx\) \{\n    if \(hasInferno\(b\)\) \{ gigaInfernoHall", art, re.M)
+    assert re.search(r"^  town_hall\(b, ctx\) \{\n(    if .*\n)*    if \(hasInferno\(b\)\) \{ gigaInfernoHall", art, re.M)
     assert re.search(r"^const hasInferno = \(b\) => hasWeapon\(b\) && \(b\.level >= 13", art, re.M)
     for name in ("dragon_rider", "apprentice_warden", "royal_champion", "siege_barracks", "log_launcher", "recall_spell"):
         assert re.search(rf"^  {name}\(px, py, u\) \{{", art, re.M), name
@@ -1797,6 +1975,39 @@ def test_editor_offers_what_town_hall_16_adds():
     for name in ("ricochet_cannon", "multi_archer_tower"):
         assert re.search(rf"\b{name}: [0-9.]+", art.split("const TOPZ")[1].split("};")[0]), name
         assert re.search(rf"\b{name}: [0-9.]+", art.split("const MUZZLE_Z")[1].split("};")[0]), name
+
+def test_editor_offers_what_town_hall_17_adds():
+    data = web.editor_data()
+    caps = layouts.building_caps(17)
+    assert 17 in data["ths"] and data["caps"]["17"] == caps
+    assert caps["multi_gear_tower"] == 1 and caps["firespitter"] == 2 and caps["giga_bomb"] == 1
+    for name in ("multi_gear_tower", "firespitter", "giga_bomb"):
+        assert data["caps"]["16"].get(name, 0) == 0
+        assert data["levels"]["17"][name] == layouts.max_building_level(name, 17) >= 1
+    catalog = {b["name"]: b for b in data["catalog"]}
+    assert catalog["multi_gear_tower"]["size"] == catalog["firespitter"]["size"] == 3 and catalog["giga_bomb"]["size"] == 2
+    assert catalog["giga_bomb"]["category"] == "trap"
+    assert data["levels"]["17"]["town_hall"] == 17
+    # The multi-gear tower's mode picker, the firespitter's facing (90 degree steps, its arc as the cone).
+    gear = data["options"]["modes"]["multi_gear_tower"]
+    assert gear["modes"] == ["long_range", "fast_attack"] and gear["default"] == "long_range"
+    assert gear["ranges"] == {m: stats.building("multi_gear_tower", 1, m).range for m in gear["modes"]}
+    spit = data["options"]["sweepers"]["firespitter"]
+    assert spit == {"range": stats.building("firespitter").range, "min_range": stats.building("firespitter").min_range,
+                    "cone": stats.building("firespitter").arc, "step": 2, "fire": True}
+    assert "firespitter" not in data["options"]["modes"] and "giga_bomb" not in data["options"]["modes"]
+    assert "facingStep" in (web.WEB_DIR.parent / "editor.html").read_text()
+    # Art: the level 17 hall, the new defenses and trap, the new units, pet and spell.
+    art = (web.WEB_DIR / "iso.js").read_text()
+    for name in ("multi_gear_tower", "firespitter", "giga_bomb"):
+        assert re.search(rf"^  {name}\(b, ctx\) \{{", art, re.M), name
+    assert "function infernoArtilleryHall(b, ctx)" in art and "if (hasArtillery(b)) { infernoArtilleryHall" in art
+    for name in ("meteor_golem", "meteormite", "sky_wagon", "sneezy", "booger", "heroic_spell"):
+        assert re.search(rf"^  {name}\(px, py, u\) \{{", art, re.M), name
+    for name in ("multi_gear_tower", "firespitter"):
+        assert re.search(rf"\b{name}: [0-9.]+", art.split("const TOPZ")[1].split("};")[0]), name
+        assert re.search(rf"\b{name}: [0-9.]+", art.split("const MUZZLE_Z")[1].split("};")[0]), name
+
 
 def test_simulator_refuses_every_banner_overlap():
     """A hero banner on a building, on a trap or on another banner is refused
@@ -2761,8 +2972,8 @@ process.stdout.write(JSON.stringify({ replays: n, frames }));
 
 
 @pytest.mark.skipif(NODE is None, reason="node is not installed")
-def test_viewer_draws_every_frame_without_an_error(th16_replay, th15_replay, th14_replay, th13_replay, th12_replay, tmp_path):
-    replays = [th16_replay, th15_replay, th14_replay, th13_replay, th12_replay, OLD_FORMAT_REPLAY]
+def test_viewer_draws_every_frame_without_an_error(th17_replay, th16_replay, th15_replay, th14_replay, th13_replay, th12_replay, tmp_path):
+    replays = [th17_replay, th16_replay, th15_replay, th14_replay, th13_replay, th12_replay, OLD_FORMAT_REPLAY]
     page = write_viewer(replays, tmp_path / "v.html")
     (tmp_path / "draw.cjs").write_text(DRAW_EVERY_FRAME)
     done = subprocess.run([NODE, str(tmp_path / "draw.cjs"), str(page)], capture_output=True, text=True)
@@ -2860,6 +3071,7 @@ def _agreement_cases() -> list[tuple[str, list[dict], int | None]]:
     cases += _town_hall_14_cases()
     cases += _town_hall_15_cases()
     cases += _town_hall_16_cases()
+    cases += _town_hall_17_cases()
     cases.append(("empty", [], None))
     cases.append(("only traps", [{"name": "bomb", "x": 3, "y": 3, "level": 1}, {"name": "air_bomb", "x": 4, "y": 3, "level": 1}], None))
     return cases
@@ -3262,6 +3474,58 @@ def _town_hall_16_cases() -> list[tuple[str, list[dict], int | None]]:
         cases.append((f"th16: {path.stem} as it is", json.loads(path.read_text()), None))
     return cases
 
+def _town_hall_17_cases() -> list[tuple[str, list[dict], int | None]]:
+    """What town hall 17 adds: a multi-gear tower with its two modes, two
+    firespitters (each faces one way, in steps of 90 degrees), the giga bomb
+    (a 2x2 trap), the town hall at 17, and every town hall 17 base as it is."""
+    cases = []
+    base = json.loads((ROOT / "bases" / "th17_corner.json").read_text())
+    size = {d["name"]: stats.building(d["name"]).size for d in base}
+    taken = {(d["x"] + i, d["y"] + j) for d in base for i in range(size[d["name"]]) for j in range(size[d["name"]])}
+    at = {name: next(i for i, d in enumerate(base) if d["name"] == name) for name in size}
+    caps = layouts.building_caps(17)
+    assert base[at["town_hall"]]["level"] == 17
+    for name, n, s in (("multi_gear_tower", 1, 3), ("firespitter", 2, 3), ("giga_bomb", 1, 2)):
+        assert size[name] == s and sum(d["name"] == name for d in base) == caps[name] == n, name
+    patch = _free_patch(taken, 3)
+    wall = next(d for d in base if d["name"] == "wall")
+
+    def variant(name, change, th=None):
+        layout = [dict(d) for d in base]
+        change(layout)
+        cases.append((f"th17: {name}", layout, th))
+
+    def add(name, **more):
+        return lambda L: L.append({"name": name, "x": patch[0], "y": patch[1], "level": 1, **more})
+
+    variant("as it is, checked as town hall 17", lambda L: None, th=17)
+    variant("checked as town hall 16 (no multi-gear tower, firespitter or giga bomb)", lambda L: None, th=16)
+    variant("one multi-gear tower too many", add("multi_gear_tower"))
+    variant("one firespitter too many", add("firespitter"))
+    variant("one giga bomb too many", add("giga_bomb"))
+    variant("a cannon (merged into the multi-gear tower)", add("cannon"))
+    variant("multi-gear tower above its highest level", lambda L: L[at["multi_gear_tower"]].update(
+        level=stats.max_level("building", "multi_gear_tower") + 1))
+    variant("giga bomb above its highest level", lambda L: L[at["giga_bomb"]].update(level=stats.max_level("building", "giga_bomb") + 1))
+    variant("town hall above level 17", lambda L: L[at["town_hall"]].update(level=18))
+    variant("multi-gear tower in fast attack mode", lambda L: L[at["multi_gear_tower"]].update(mode="fast_attack"))
+    variant("multi-gear tower in long range mode", lambda L: L[at["multi_gear_tower"]].update(mode="long_range"))
+    variant("multi-gear tower with a mode it has not", lambda L: L[at["multi_gear_tower"]].update(mode="multi"))
+    variant("firespitter with a mode", lambda L: L[at["firespitter"]].update(mode="fast_attack"))
+    for k in range(8):
+        variant(f"firespitter facing {k}", lambda L, k=k: L[at["firespitter"]].update(facing=k))
+    variant("both firespitters facing, moved", lambda L: [d.update(facing=6, x=d["x"], y=d["y"]) for d in L if d["name"] == "firespitter"]
+            and L[at["firespitter"]].update(x=patch[0], y=patch[1]))
+    variant("facing on a multi-gear tower", lambda L: L[at["multi_gear_tower"]].update(facing=2))
+    variant("giga bomb on a wall", lambda L: L[at["giga_bomb"]].update(x=wall["x"], y=wall["y"]))
+    variant("giga bomb half off the map", lambda L: L[at["giga_bomb"]].update(x=43, y=0))
+    variant("firespitter on the multi-gear tower", lambda L: L[at["firespitter"]].update(
+        x=base[at["multi_gear_tower"]]["x"] + 1, y=base[at["multi_gear_tower"]]["y"] + 1))
+    for path in sorted((ROOT / "bases").glob("th17_*.json")):
+        cases.append((f"th17: {path.stem} as it is", json.loads(path.read_text()), None))
+    return cases
+
+
 AGREEMENT_CHECK = r"""
 const fs = require("node:fs");
 const L = require(process.argv[2]);
@@ -3279,7 +3543,11 @@ const out = cases.map(([name, layout, th]) => {
   const plain = L.validateLayout(items, catalog, data.map_size, rules);
   if (JSON.stringify(plain.issues) !== JSON.stringify(mirror)) throw new Error(name + ": option checks changed the other issues");
   const facings = [];
-  items.forEach((it, i) => { if (data.options.sweepers[it.name]) facings.push([it.x, it.y, Number.isFinite(it.facing) ? ((it.facing % 8) + 8) % 8 : L.autoFacing(items, catalog, i)]); });
+  items.forEach((it, i) => {
+    const sw = data.options.sweepers[it.name]; if (!sw) return;
+    const step = sw.step || 1, k = ((it.facing % 8) + 8) % 8;     // a firespitter turns in steps of 2
+    facings.push([it.x, it.y, Number.isFinite(it.facing) ? k - (k % step) : L.autoFacing(items, catalog, i, step)]);
+  });
   return { name, kinds: mirror.map((i) => i.kind).sort(), th: plain.th, errors: mirror.filter((i) => i.severity === "error").length,
     optionErrors: option.filter((i) => i.severity === "error").length, optionWarnings: option.filter((i) => i.severity === "warning").length,
     facings, written: L.serializeLayout(items) };
@@ -3327,7 +3595,7 @@ def test_editor_validation_agrees_with_validate_layout(tmp_path):
             else:
                 world = World(placements, {})
                 # A sweeper points where the page draws it: its facing, or away from the middle of the base.
-                sweepers = [(b.x, b.y, round(b.facing / (math.pi / 4)) % 8) for b in world.buildings if b.stats.push > 0]
+                sweepers = [(b.x, b.y, round(b.facing / (math.pi / 4)) % 8) for b in world.buildings if b.stats.push > 0 or b.arc]
                 assert sorted(map(tuple, editor[name]["facings"])) == sorted(sweepers), name
     # The shipped bases are valid in both (with nothing to say about options), and the cases reach every kind of problem.
     shipped = [p.name for p in (ROOT / "bases").glob("*.json")]
@@ -3360,6 +3628,23 @@ def test_editor_validation_agrees_with_validate_layout(tmp_path):
         assert th7(name) == ([], 1, 0), name
     assert th7("facing on a cannon") == ([], 0, 1) and th7("troops on a trap") == ([], 0, 1)
     assert set(th7("options and an overlap")[0]) == {"overlap"} and th7("options and an overlap")[1:] == (0, 0)
+
+    # Town hall 17: the new caps, the multi-gear tower's modes, the firespitter's facing in 90 degree steps.
+    def th17(name):
+        row = editor[f"th17: {name}"]
+        return row["kinds"], row["optionErrors"], row["optionWarnings"]
+    for name in ("as it is, checked as town hall 17", "multi-gear tower in fast attack mode", "multi-gear tower in long range mode",
+                 "both firespitters facing, moved"):
+        assert th17(name) == ([], 0, 0), name
+    for name in ("one multi-gear tower too many", "one firespitter too many", "one giga bomb too many",
+                 "a cannon (merged into the multi-gear tower)"):
+        assert th17(name) == (["cap"], 0, 0), name
+    assert {"cap", "th_mismatch"} <= set(th17("checked as town hall 16 (no multi-gear tower, firespitter or giga bomb)")[0])
+    assert th17("multi-gear tower with a mode it has not")[1] == 1 and th17("firespitter with a mode")[1] == 1
+    for k in range(8):
+        assert th17(f"firespitter facing {k}") == ([], 0, k % 2), k       # an odd facing is read one step back
+    assert th17("facing on a multi-gear tower") == ([], 0, 1)
+    assert set(th17("giga bomb on a wall")[0]) == {"overlap"} and th17("giga bomb half off the map")[0] == ["bounds"]
 
     # Town hall 11: banners have a cap of their own and take room like a building; the eagle, the crafting
     # station and the tornado trap are capped too; the Warden may defend.

@@ -16,6 +16,8 @@ const DEATH_RECALLED = 16;
 const DEATH_TURNED = 32;
 // A furnace that burnt out (its time ran out: no death, no wreck).
 const DEATH_SPENT = 64;
+// Town hall 17: a meteor golem that came apart into two meteormites, meteormites that joined back (neither is lost).
+const DEATH_SPLIT = 128, DEATH_JOINED = 256;
 const FLAG_FLYING = 1, FLAG_BOOSTED = 2, FLAG_SUMMONED = 4;
 // Town hall 8-9 states on a unit row (see clashrl/replay.py).
 const FLAG_HASTED = 8, FLAG_FROZEN = 16, FLAG_POISONED = 32, FLAG_HIDDEN = 64, FLAG_SLOWED = 128, FLAG_TANTRUM = 256;
@@ -33,13 +35,15 @@ const FLAG_ICED = 32768;
 const FLAG_EGG = 65536, FLAG_ANGRY = 131072;
 // Town hall 16: a hero an angry jelly sends after defenses.
 const FLAG_WASHED = 262144;
+// Town hall 17: burning in an inferno artillery's fire pool; under a heroic spell.
+const FLAG_BURNING = 524288, FLAG_HEROIC = 1048576;
 // What a royal champion's seeking shield hit ("rs"): a building or a unit of the base.
 const SHIELD_BUILDING = 0, SHIELD_UNIT = 1;
 // What a unit that was not dropped from the army comes out of, for replays
 // whose "summons" do not say ("by"); the troop table's own links come first.
 const SUMMONED_BY = { golemite: "golem", lava_pup: "lava_hound", skeleton: "witch", spell_skeleton: "skeleton_spell",
   henchman: "minion_prince", trap_skeleton: "skeleton_trap", bat: "bat_spell", yetimite: "yeti",
-  ruin_knight: "ruin_witch", totem: "totem_spell" };
+  ruin_knight: "ruin_witch", totem: "totem_spell", meteormite: "meteor_golem", booger: "sneezy" };
 const HEAL_MOVING = 0, HEAL_ON = 1, HEAL_PULSE = 2;
 const HIT_DEFENDER = 0, HIT_TROOP = 1;
 // A stun shorter than this many frames would be invisible while playing.
@@ -362,7 +366,24 @@ function prepareReplay(r) {
       }
     });
   }
-  const order = { deploy: 0, spell: 0, ability: 1, castle: 1, turn: 1, revive: 1, barrel: 1, knight: 1, wash: 1, defender: 2, tower: 2 };
+  // Town hall 17: the units a heroic spell made heroic, a giga bomb going off
+  // and what it knocked back, Sneezy sneezing a booger.
+  for (const e of log) if (e.kind === "spell" && (r._spellInfo[e.troop] || {}).effect === "heroic") {
+    const now = new Set();
+    for (let k = e.frame; k <= Math.min(nF - 1, e.frame + 2); k++) for (const t of frames[k].tr || []) if (t.length > 7 && (t[7] & FLAG_HEROIC)) now.add(t[0]);
+    e.heroic = now.size;
+  }
+  frames.forEach((f, i) => {
+    for (const [id, ...ids] of f.kb || []) {
+      const trap = (S.traps || [])[id]; if (!trap) continue;
+      const units = {};
+      for (const u of ids) { const k = r._kind[u] || "unknown"; units[k] = (units[k] || 0) + 1; }
+      log.push({ kind: "giga", frame: i, t: f.t, troop: trap.name, n: ids.length, units, x: trap.x, y: trap.y, level: trap.level });
+    }
+  });
+  for (const m of r._summons) if ((r._info[m.by] || {}).boogers === m.troop || (!r._info[m.by] && m.troop === "booger"))
+    log.push({ kind: "sneeze", frame: m.frame, t: m.t, troop: m.by || "sneezy", n: m.n || 1, booger: m.troop, x: Math.floor(m.x), y: Math.floor(m.y) });
+  const order = { deploy: 0, spell: 0, ability: 1, castle: 1, turn: 1, revive: 1, barrel: 1, knight: 1, wash: 1, sneeze: 1, defender: 2, tower: 2, giga: 2 };
   log.forEach((e, i) => (e.i = i));
   log.sort((a, b) => a.frame - b.frame || order[a.kind] - order[b.kind] || a.i - b.i);
   r._log = log;
@@ -760,7 +781,8 @@ function prepareReplay(r) {
       const from = row ? [row[2], row[3]] : d ? [d.x, d.y] : [x, y];
       const ids = [];
       for (const m of r._summons) if (m.frame === i && m.from === id) for (let k = 0; k < (m.n || 1); k++) ids.push(m.id + k);
-      r._barrels.push({ frame: i, id, x, y, from, ids, dropped: d ? d.frame : r._bornAt.has(id) ? r._bornAt.get(id) : 0 });
+      r._barrels.push({ frame: i, id, x, y, from, ids, dropped: d ? d.frame : r._bornAt.has(id) ? r._bornAt.get(id) : 0,
+        wagon: !!(r._info[r._kind[id]] || {}).wagon || r._kind[id] === "sky_wagon" });
     }
   });
   r._barrelAt = bucket(r._barrels, (e) => e.frame, nF);
@@ -788,6 +810,68 @@ function prepareReplay(r) {
   r._hasTh16 = r._ricochets.length > 0 || !!r._archerAims || !!r._witchRows || r._clears.length > 0 || r._knights.length > 0 ||
     r._barrels.length > 0 || r._totemIds.size > 0 || r._foxHides.length > 0;
 
+  // ---- town hall 17: the inferno artillery's volleys and fire pools, the
+  // giga bomb, the meteor golem coming apart and together, Sneezy's boogers.
+  r._volleys = [];
+  frames.forEach((f, i) => { for (const [id, ...ids] of f.av || []) r._volleys.push({ frame: i, id, ids }); });
+  r._volleyAt = bucket(r._volleys, (e) => e.frame, nF);
+  r._pools = [];
+  frames.forEach((f, i) => {
+    for (const [x, y, radius, seconds] of f.fp || []) r._pools.push({ frame: i, id: r._pools.length, x, y, radius, until: i + Math.round(seconds / tick) });
+  });
+  r._poolAt = bucket(r._pools, (e) => e.frame, nF);
+  // A giga bomb going off: where, how far it reaches, and each unit it knocked back (from where to where).
+  r._knocks = [];
+  frames.forEach((f, i) => {
+    for (const [id, ...ids] of f.kb || []) {
+      const trap = r._traps[id]; if (!trap) continue;
+      const units = [];
+      for (const u of ids) {
+        const a = rowAt(r, Math.max(0, i - 1), u), b = rowAt(r, i, u);
+        if (a && b) units.push({ id: u, from: [a[2], a[3]], to: [b[2], b[3]], air: isFlying(r, b) });
+      }
+      r._knocks.push({ frame: i, trap: id, x: trap.x + (trap.size || 1) / 2, y: trap.y + (trap.size || 1) / 2, radius: trap.splash || 4, ids, units });
+    }
+  });
+  r._knockAt = bucket(r._knocks, (e) => e.frame, nF);
+  // The meteor golem: each throw (from where it stood to where the meteormite
+  // landed), each time it came apart, and each time two halves joined again.
+  r._hurls = [];
+  frames.forEach((f, i) => {
+    for (const [id, x, y] of f.mh || []) {
+      const g = rowAt(r, Math.max(0, i - 1), id) || rowAt(r, i, id);
+      r._hurls.push({ frame: i, id, x, y, from: g ? [g[2], g[3]] : [x, y] });
+    }
+  });
+  r._hurlAt = bucket(r._hurls, (e) => e.frame, nF);
+  r._splits = []; r._joins = [];
+  r._meteorOf = new Map();           // unit id -> how it came about ({how: "thrown" | "stayed" | "joined", by})
+  frames.forEach((f, i) => {
+    for (const [id, thrown, stayed] of f.ms || []) {
+      const d = (deaths[i] || []).find((e) => e.id === id), t = rowAt(r, i, stayed);
+      r._splits.push({ frame: i, id, thrown, stayed, x: d ? d.x : t ? t[2] : 0, y: d ? d.y : t ? t[3] : 0 });
+      r._meteorOf.set(thrown, { how: "thrown", by: id }); r._meteorOf.set(stayed, { how: "stayed", by: id });
+    }
+    for (const [id, a, b] of f.mj || []) {
+      const t = rowAt(r, i, id);
+      r._joins.push({ frame: i, id, a, b, x: t ? t[2] : 0, y: t ? t[3] : 0 });
+      r._meteorOf.set(id, { how: "joined", by: b });
+    }
+  });
+  r._splitAt = bucket(r._splits, (e) => e.frame, nF);
+  r._joinAt = bucket(r._joins, (e) => e.frame, nF);
+  r._rejoined = new Set(r._joins.map((e) => e.id));
+  r._hasWalkers = frames.some((f) => f.mw);
+  // Sneezy sneezing: where she was, the booger that came out.
+  r._sneezes = [];
+  for (const m of r._summons) if ((r._info[m.by] || {}).boogers === m.troop || (!r._info[m.by] && m.troop === "booger"))
+    r._sneezes.push({ frame: m.frame, id: m.id, from: m.from === undefined ? -1 : m.from, x: m.x, y: m.y });
+  r._sneezeAt = bucket(r._sneezes, (e) => e.frame, nF);
+  r._heroics = r._spells.filter((s) => s.effect === "heroic");
+  r._hasTh17 = r._volleys.length > 0 || r._pools.length > 0 || r._knocks.length > 0 || r._hurls.length > 0 || r._splits.length > 0 ||
+    r._joins.length > 0 || r._hasWalkers || r._sneezes.length > 0 || r._heroics.length > 0 ||
+    B.some((b) => b.artillery || b.arc > 0 || b.bursts) || (S.traps || []).some((t) => t.visible);
+
   r._prep = true;
   return r;
 }
@@ -809,6 +893,15 @@ function rubbleLeft(r, f, id) {
   const from = r._clearFrom.get(id);
   if (from === undefined || f < from) return 1;
   return 1 - (f - from) / Math.max(1, done - from);
+}
+// Town hall 17 lookups.
+// Fire pools burning at frame f.
+function poolsAt(r, f) {
+  return (r._pools || []).filter((e) => e.frame <= f && f < e.until);
+}
+// Meteormites walking back to their other half at frame f: [[walker id, other id]].
+function walkersAt(r, f) {
+  return (r.frames[f] && r.frames[f].mw) || [];
 }
 // Is unit `id` hidden by its spirit fox at frame f?
 function foxHiddenAt(r, f, id) {
@@ -1010,6 +1103,7 @@ function armyAt(r, f) {
   for (const k of Object.keys(out)) if (out[k].recalled === 0) delete out[k].recalled;
   for (const t of r.frames[f].tr) {
     const k = typeName(r, t), by = r._summonedBy[t[0]];
+    if (r._rejoined && r._rejoined.has(t[0]) && k in army) { row(k).alive++; continue; }    // a meteor golem whole again
     if (r._castleIds && r._castleIds.has(t[0]) && !(by in army)) {
       // Clan castle troops dropped without a siege machine: under the castle.
       const n = row("clan_castle");
@@ -1059,7 +1153,7 @@ if (typeof module !== "undefined" && module.exports) {
     trapStateAt, trapPosAt, stunnedAt, hiddenAt, lastingAt, trapEventAt, armyAt, defendersAt, shotProgress, shotOrigin,
     troopFlag, defenderFlag, summonerOf, jumpedAt, frozenAt, sinceHit, rowAt, beamsAt, awakeAt, bannerHero,
     tangledAt, weightAt, buildersAt, firesAt, cloudsAt, isPetOrBear, cloakedAt, castsAt, rechargingAt,
-    archersAt, witchAt, rubbleLeft, foxHiddenAt, FLAG_WASHED, FLAG_EGG, FLAG_ANGRY, DEATH_SPENT, FLAG_ICED, DEATH_TURNED, FLAG_VENOM, DEATH_BROKE, FLAG_WARDED, DEATH_RECALLED, SHIELD_BUILDING, SHIELD_UNIT,
+    archersAt, witchAt, rubbleLeft, foxHiddenAt, poolsAt, walkersAt, FLAG_BURNING, FLAG_HEROIC, DEATH_SPLIT, DEATH_JOINED, FLAG_WASHED, FLAG_EGG, FLAG_ANGRY, DEATH_SPENT, FLAG_ICED, DEATH_TURNED, FLAG_VENOM, DEATH_BROKE, FLAG_WARDED, DEATH_RECALLED, SHIELD_BUILDING, SHIELD_UNIT,
     FLAG_SHIELDED, FLAG_IMMUNE, TRAP_ARMED, TRAP_TRIGGERED, TRAP_SPENT, DEATH_EJECTED, DEATH_EXPLODED, DEATH_VANISHED, FLAG_FLYING, FLAG_BOOSTED,
     FLAG_SUMMONED, FLAG_HASTED, FLAG_FROZEN, FLAG_POISONED, FLAG_HIDDEN, FLAG_SLOWED, FLAG_TANTRUM, FLAG_UNDER, FLAG_CLONE,
     HEAL_MOVING, HEAL_ON, HEAL_PULSE, HIT_DEFENDER, HIT_TROOP };
