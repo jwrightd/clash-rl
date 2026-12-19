@@ -2618,6 +2618,82 @@ def test_viewer_logic_reads_town_hall_15_towers_cloaks_stuns_breaths_fires_and_r
     assert done.returncode == 0, done.stderr
 
 
+TH16_VIEWER_CHECK = r"""
+const fs = require("node:fs"), assert = require("node:assert");
+const V = require(process.argv[2]);
+const load = (name) => V.prepareReplay(JSON.parse(fs.readFileSync(process.argv[3] + "/" + name + ".json", "utf8")));
+const r = load("th16"), S = r.static, nF = r.frames.length, B = S.buildings;
+assert.ok(r._hasTh16);
+
+// Ricochets: one event per bounce, each between two units.
+const rc = r.frames.flatMap((f) => f.rc || []);
+assert.strictEqual(r._ricochets.length, rc.length);
+assert.ok(r._ricochets.every((e) => e.from !== e.to && r._ricochetAt[e.frame].includes(e)));
+// The multi-archer tower's targets carry on between the frames they change, then end.
+const mat = B.find((b) => b.archers > 0);
+const first = r.frames.findIndex((f) => f.ma);
+assert.ok(first > 0 && V.archersAt(r, first - 1, mat.id).length === 0 && V.archersAt(r, first, mat.id).length > 0);
+assert.ok(V.archersAt(r, first + 1, mat.id).length > 0 && V.archersAt(r, nF - 1, mat.id).length === 0);
+// The ruin witch: her rubble shrinks while she clears it and is gone after; a knight comes out of it.
+assert.ok(r._clears.length >= 3);
+for (const c of r._clears) {
+  const from = r._clearFrom.get(c.id);
+  assert.ok(from < c.frame && V.rubbleLeft(r, from - 1, c.id) === 1 && V.rubbleLeft(r, c.frame, c.id) === 0);
+  const mid = V.rubbleLeft(r, Math.floor((from + c.frame) / 2), c.id);
+  assert.ok(mid > 0 && mid < 1);
+  assert.deepStrictEqual(V.witchAt(r, from, c.witch), [c.id, 1]);
+}
+assert.ok(r._knights.length >= 3 && r._knights.every((k) => r._clears.some((c) => c.id === k.rubble && c.frame < k.frame)));
+const kn = r._log.filter((e) => e.kind === "knight");
+assert.strictEqual(kn.length, r._knights.length);
+assert.ok(kn.every((e) => e.by === "ruin_witch" && e.rubble));
+assert.ok(V.armyAt(r, r._knights[0].frame).ruin_witch.brought.ruin_knight >= 1);
+// Barrels: where they land, what came out of each (a line each, the castle troops on it).
+const br = r._log.filter((e) => e.kind === "barrel");
+assert.ok(br.length >= 3 && br.length === r._barrels.length);
+assert.ok(r._barrels.every((e) => e.ids.length >= 7 && e.dropped <= e.frame));
+assert.strictEqual(br.reduce((n, e) => n + e.castle, 0), 2);
+assert.ok(!r._log.some((e) => e.kind === "castle"));
+assert.ok(br.every((e) => e.units.giant === 1 && e.units.barbarian === 2));
+assert.ok((V.armyAt(r, r._barrels[0].frame).troop_launcher.brought || {}).barbarian >= 1);
+// The totem: what it stunned, its unit, and its line.
+assert.strictEqual(r._totems.length, 1);
+const totem = r._totems[0];
+assert.ok(totem.stunned.length >= 1 && r._totemIds.has(totem.id));
+assert.ok(r._log.find((e) => e.kind === "spell" && e.troop === "totem_spell").stunned === totem.stunned.length);
+assert.ok((V.armyAt(r, totem.frame).totem_spell.brought || {}).totem === 1);
+// The spirit fox hides itself and its hero for its hide time, again and again.
+assert.ok(r._foxHides.length >= 3);
+const hide = r._foxHides[0], span = Math.round(S.troop_info.spirit_fox.hides[0] / S.tick);
+assert.ok(V.foxHiddenAt(r, hide.frame, hide.hero) && V.foxHiddenAt(r, hide.frame + span - 1, hide.fox));
+assert.ok(!V.foxHiddenAt(r, hide.frame + span, hide.hero) && !V.foxHiddenAt(r, hide.frame - 1, hide.hero));
+// The angry jelly sends its hero on: a line under the hero.
+const wash = r._log.filter((e) => e.kind === "wash");
+assert.ok(wash.length >= 1 && wash.every((e) => e.troop === "angry_jelly" && e.hero === "archer_queen"));
+assert.ok(r.frames.some((f) => f.tr.some((t) => t[7] & V.FLAG_WASHED)));
+
+// Older replays: none of it, and nothing breaks.
+for (const name of ["th15", "old"]) {
+  const o = load(name);
+  assert.deepStrictEqual([o._ricochets.length, o._archerAims, o._witchRows, o._clears.length, o._knights.length, o._barrels.length,
+    o._totems.length, o._totemIds.size, o._foxHides.length, o._hasTh16], [0, null, null, 0, 0, 0, 0, 0, 0, false]);
+  assert.ok(o._log.every((e) => !["knight", "barrel", "wash"].includes(e.kind) && e.stunned === undefined));
+  assert.strictEqual(V.rubbleLeft(o, o.frames.length - 1, 0), 1);
+}
+"""
+
+
+@pytest.mark.skipif(NODE is None, reason="node is not installed")
+def test_viewer_logic_reads_town_hall_16_ricochets_archers_rubble_barrels_totems_and_pets(th16_replay, th15_replay, tmp_path):
+    for name, r in [("th16", th16_replay), ("th15", th15_replay), ("old", OLD_FORMAT_REPLAY)]:
+        (tmp_path / f"{name}.json").write_text(json.dumps(r))
+    check = tmp_path / "check.cjs"
+    check.write_text(TH16_VIEWER_CHECK)
+    done = subprocess.run([NODE, str(check), str(web.WEB_DIR / "replay_logic.js"), str(tmp_path)],
+                          capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+
+
 # Runs a built viewer page under node with a DOM and canvas that accept every
 # call and do nothing, and draws every frame of every replay in it: what the
 # page draws is not checked, only that drawing never throws.
@@ -2661,8 +2737,8 @@ process.stdout.write(JSON.stringify({ replays: n, frames }));
 
 
 @pytest.mark.skipif(NODE is None, reason="node is not installed")
-def test_viewer_draws_every_frame_without_an_error(th15_replay, th14_replay, th13_replay, th12_replay, tmp_path):
-    replays = [th15_replay, th14_replay, th13_replay, th12_replay, OLD_FORMAT_REPLAY]
+def test_viewer_draws_every_frame_without_an_error(th16_replay, th15_replay, th14_replay, th13_replay, th12_replay, tmp_path):
+    replays = [th16_replay, th15_replay, th14_replay, th13_replay, th12_replay, OLD_FORMAT_REPLAY]
     page = write_viewer(replays, tmp_path / "v.html")
     (tmp_path / "draw.cjs").write_text(DRAW_EVERY_FRAME)
     done = subprocess.run([NODE, str(tmp_path / "draw.cjs"), str(page)], capture_output=True, text=True)
