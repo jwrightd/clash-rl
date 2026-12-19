@@ -43,6 +43,7 @@ import torch
 from .. import layouts
 from ..world import MAP_SIZE, Placement
 from .catalog import building_catalog
+from .geometry import shift_corners
 from .exemplar import (SIZE_BONUS, Candidate, ExemplarLibrary, MatchMaps, colour_signature, extract, ground_colours,
                        sprite_map)
 
@@ -480,7 +481,7 @@ def allowed_at(levels: list[int] | None):
 
 
 def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = None,
-                     thresholds: dict[int, float] | None = None) -> Decoded:
+                     thresholds: dict[int, float] | None = None, find_phase: bool = True) -> Decoded:
     """Screenshot + map corners -> layout that respects the town hall's caps.
     `th` fixes the town hall level; by default it is read from the picture.
 
@@ -488,9 +489,17 @@ def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = 
     given, those of that level; otherwise the town hall sprite is matched
     first and the levels it leaves open (`town_hall_levels`) decide. That
     saves time (a Town Hall 4 picture is not searched for Town Hall 10
-    sprites) and keeps sprites of higher levels from claiming look-alikes."""
+    sprites) and keeps sprites of higher levels from claiming look-alikes.
+
+    First the grid's half-tile phase is checked (`ExemplarLibrary.grid_phase`,
+    unless `find_phase` is off): a grid half a tile off is moved before
+    anything is matched. `Decoded.shift` includes that move."""
     thr = library.all_thresholds(thresholds)
     given = th is not None
+    phase = (0, 0)
+    if find_phase:
+        phase, totals = library.grid_phase(image, corners)
+        corners = shift_corners(corners, phase, library.frame)
     levels = [th] if given else town_hall_levels(library, image, corners)
     maps = library.match_groups(image, corners, allowed=allowed_at(levels))
     report = {}
@@ -515,7 +524,11 @@ def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = 
         dec.shortfalls.pop("town_hall", None)
         report = {}
         dec.notes.insert(0, "town hall NOT RECOGNISED; best guess from the rest of the base: " + guess.text())
-    dec.maps, dec.shift = maps, maps.shift
+    dec.maps, dec.shift = maps, (maps.shift[0] + phase[0], maps.shift[1] + phase[1])
+    if phase != (0, 0):
+        dec.notes.insert(0, f"grid moved half a tile ({phase[0]:+d}, {phase[1]:+d} px of the frame) before matching: "
+                            f"the sprites match far better there ({', '.join(f'{t:.0f}' for t in totals)} "
+                            f"for no move and half a tile along x, y and both)")
     judge_levels(dec, maps, library.sizes, library=library)
     read_modes(dec, library, maps)
     if report:

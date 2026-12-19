@@ -25,7 +25,7 @@ from PIL import Image
 
 from ..world import MAP_SIZE, Placement
 from .exemplar import ExemplarLibrary
-from .geometry import MapGeometry
+from .geometry import MapGeometry, shift_corners
 from .grid import GridEstimate, detect_grid
 from .labels import load_labels
 from .rules import TownHallGuess, check_layout, parse_with_rules, simulated, to_simulator_footprints
@@ -137,12 +137,7 @@ def default_parser(labels_dir: str | Path = DEFAULT_LABELS, image_dirs=()):
 
 def refine_corners(corners, shift: tuple[int, int], frame) -> np.ndarray:
     """Map corners moved by the offset the matcher found (frame pixels)."""
-    if tuple(shift) == (0, 0):
-        return np.asarray(corners, dtype=np.float64)
-    dx, dy = shift[0] / frame.tile_w, shift[1] / frame.tile_h
-    delta = np.array([dx + dy, dy - dx])
-    n = MAP_SIZE
-    return MapGeometry(corners).tile_to_pixel(np.array([[0, 0], [n, 0], [n, n], [0, n]], dtype=np.float64) + delta)
+    return shift_corners(corners, shift, frame)
 
 
 def parse_image(image: Image.Image, parser, corners=None, th: int | None = None) -> ParseResult:

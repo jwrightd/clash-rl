@@ -275,6 +275,9 @@ OWN_SHARE = 4            # ... judged by templates of which the picture itself s
 ALIGN_PER_TYPE = 24      # pieces of one type that vote on a labelled picture's offset
 SHIFT_REACH = 6          # largest offset tried, frame pixels (a fifth of a tile)
 SHIFTS = tuple((dx, dy) for dx in (-2, 0, 2) for dy in (-2, 0, 2) if (dx, dy) != (0, 0))
+PHASE_STRIDE = 8         # the grid's phase is probed on every 8th template pixel
+PHASE_FLOOR = 0.5        # ... by how far the anchors' best matches rise above this
+PHASE_GAIN = 1.5         # ... and a half-tile phase is taken when that adds up to this much more
 
 
 @dataclass
@@ -495,11 +498,13 @@ class ExemplarLibrary:
         lib.offsets = {label.image_name: shift for label, shift in zip(labels, shifts)}
         return lib
 
-    def _best_shift(self, total, reach: int = SHIFT_REACH) -> tuple[int, int]:
+    def _best_shift(self, total, reach: int = SHIFT_REACH, centre: tuple[int, int] = (0, 0)) -> tuple[int, int]:
         """Argmax of total(dx, dy) over whole-pixel shifts: every other pixel
-        within `reach`, then the neighbours of the best."""
-        coarse = {(dx, dy): total(dx, dy) for dx in range(-reach, reach + 1, 2) for dy in range(-reach, reach + 1, 2)}
-        bx, by = max(coarse, key=lambda k: (coarse[k], -abs(k[0]) - abs(k[1])))
+        within `reach` of `centre`, then the neighbours of the best."""
+        cx, cy = centre
+        coarse = {(cx + dx, cy + dy): total(cx + dx, cy + dy)
+                  for dx in range(-reach, reach + 1, 2) for dy in range(-reach, reach + 1, 2)}
+        bx, by = max(coarse, key=lambda k: (coarse[k], -abs(k[0] - cx) - abs(k[1] - cy)))
         fine = {(bx + dx, by + dy): total(bx + dx, by + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1) if (dx, dy) != (0, 0)}
         fine[(bx, by)] = coarse[(bx, by)]
         return max(fine, key=lambda k: (fine[k], -abs(k[0]) - abs(k[1])))
@@ -744,6 +749,45 @@ class ExemplarLibrary:
             out.groups[size], out.scores[size] = groups, score_map
         out.frame_img = img
         return out
+
+    def grid_phase(self, image, corners, allowed=None) -> tuple[tuple[int, int], list[float]]:
+        """The half-tile phase of a picture's grid: the frame shift, among no
+        shift and half a tile along x, along y and along both, at which the
+        best matches of every footprint size add up highest (on a sparse
+        sample of template pixels). A detected grid can be right in size and
+        whole tiles and still a third or half a tile off; every sprite then
+        falls between two anchors, out of reach of `match_groups`' offset
+        search. Returns the shift (frame pixels; (0, 0) unless another phase
+        wins by `PHASE_GAIN`) and the four totals."""
+        src = to_tensor(image)
+        src = torch.cat([src, torch.ones_like(src[:1])])
+        img = to_iso_frame(src, MapGeometry(corners), self.frame)
+        img, inside = img[:3], img[3:]
+        img = torch.nn.functional.avg_pool2d(img[None], 3, stride=1, padding=1)[0]
+        hx, hy = self.frame.tile_w // 4, self.frame.tile_h // 4          # half a tile along x is (w/4, h/4)
+        phases = [(0, 0), (hx, hy), (-hx, hy), (0, 2 * hy)]
+        totals = [0.0] * len(phases)
+        for size in self.keys:
+            templates = [t.sampled(PHASE_STRIDE) for t in self.templates(size)
+                         if allowed is None or allowed(t.key.name, t.key.level)]
+            if not templates:
+                continue
+            n = N - size + 1
+            gx, gy = np.meshgrid(np.arange(n), np.arange(n), indexing="ij")
+            xs, ys = gx.ravel(), gy.ravel()
+            whole = extract(inside, self.frame, size, xs, ys)[:, 0].min(dim=1).values.numpy() > 0.995
+            xs, ys = xs[whole], ys[whole]
+            if not len(xs):
+                continue
+            for k, shift in enumerate(phases):
+                best = torch.full((len(xs),), -1.0)
+                for start in range(0, len(xs), 512):
+                    crops = extract(img, self.frame, size, xs[start:start + 512], ys[start:start + 512], shift)
+                    for t in templates:
+                        best[start:start + 512] = torch.maximum(best[start:start + 512], t.score(crops))
+                totals[k] += float((best - PHASE_FLOOR).clamp_min(0).sum()) * (1 if size == 1 else 3)
+        k = int(np.argmax(totals))
+        return (phases[k] if totals[k] > totals[0] * PHASE_GAIN else (0, 0)), totals
 
     def read_modes(self, maps: "MatchMaps", layout: list[Placement]) -> dict[int, tuple[str | None, str]]:
         """The mode of every placed building that has modes (MODES), read by
