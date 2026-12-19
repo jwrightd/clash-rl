@@ -5037,7 +5037,9 @@ def test_env_and_generator_at_town_hall_15():
     for agent in (RandomAgent(seed=0), FunnelAgent()):
         run_episode(env, agent, seed=0)
         assert env.world.destroyed_scored > 0
-    assert set(env.world.pets.values()) == {"mighty_yak", "unicorn", "electro_owl", "lassi"}
+    # The Dragon Duke takes the phoenix (his wiki page's most common pet).
+    assert env.world.pets == {"barbarian_king": "mighty_yak", "archer_queen": "unicorn",
+                              "grand_warden": "electro_owl", "dragon_duke": "phoenix"}
     bases = sorted(Path(__file__).resolve().parents[1].glob("bases/th15_*.json"))
     assert len(bases) == 6
     w1 = scripted_attack(load_layout(bases[0]), FULL_ARMIES[15], 15, "line", 0)
@@ -5279,6 +5281,10 @@ def test_env_and_generator_at_town_hall_16():
     for agent in (RandomAgent(seed=0), FunnelAgent()):
         run_episode(env, agent, seed=0)
         assert env.world.destroyed_scored > 0
+    assert env.world.pets == {"barbarian_king": "mighty_yak", "archer_queen": "unicorn",
+                              "grand_warden": "electro_owl", "dragon_duke": "phoenix"}
+    assert stats.default_pets(14, ["barbarian_king", "archer_queen", "grand_warden", "royal_champion"]) == \
+        stats.default_pets(16, ["barbarian_king", "archer_queen", "grand_warden", "royal_champion"])
     bases = sorted(Path(__file__).resolve().parents[1].glob("bases/th16_*.json"))
     assert len(bases) == 6
     w1 = scripted_attack(load_layout(bases[0]), FULL_ARMIES[16], 16, "line", 0)

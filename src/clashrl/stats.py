@@ -571,9 +571,15 @@ def pet_level_at_th(name: str, th: int) -> int:
 # The pairing each pet's wiki page recommends (strategy sections, revisions in
 # SOURCES.md): the yak breaks walls for the king, the unicorn heals a queen
 # walk, the owl adds damage to the warden, L.A.S.S.I jumps walls with the
-# champion.
+# champion. From town hall 15 the Dragon Duke takes the phoenix, the first of
+# the two pets his page calls by far the most common with him (the other, the
+# angry jelly, comes at town hall 16). The town hall 15 and 16 pets' own pages
+# recommend heroes that already have a pet here (frosty and the warden, diggy
+# and the spirit fox with the champion, the poison lizard and the angry jelly
+# with the king), so those pairs stay.
 _PET_PAIRS = {"barbarian_king": "mighty_yak", "archer_queen": "unicorn",
-              "grand_warden": "electro_owl", "royal_champion": "lassi"}
+              "grand_warden": "electro_owl", "royal_champion": "lassi",
+              "dragon_duke": "phoenix"}
 
 
 def default_pets(th: int, heroes) -> dict[str, str]:

@@ -1278,8 +1278,15 @@ Rules followed:
   assumption, the player chooses): the town hall 14 pairs (king and mighty
   yak, queen and unicorn, warden and electro owl, champion and L.A.S.S.I),
   then every hero without one takes the first pet left in the data's order
-  (L.A.S.S.I, then frosty, diggy, poison lizard, phoenix): with the env's
-  king, queen, warden and Duke, the Duke gets L.A.S.S.I.
+  (L.A.S.S.I, then frosty, diggy, poison lizard, phoenix). From the sim
+  round of town hall 16 the Dragon Duke takes the phoenix first: his page
+  (`Dragon_Duke` 626495) calls the phoenix and the angry jelly by far the
+  most common pets with him. With the env's king, queen, warden and Duke the
+  pets are yak, unicorn, owl and phoenix (before: the Duke had L.A.S.S.I;
+  the town hall 15 result digests changed with it, town hall 1-14 did not).
+  The town hall 15 pets' own pages recommend heroes that already have a pet
+  (frosty: warden; diggy: champion; poison lizard: king), so those pairs
+  stay.
 - **Town hall 15 counts and capacities**: from the reference (320 army camp
   space, 11 spell space, 4 hero slots, 4 hero banners, clan castle 50 + 1
   siege machine, two spell towers, one monolith, 325 walls, the trap counts
@@ -1442,7 +1449,9 @@ Simplified or assumed (UNVERIFIED unless a source is named):
 - Equipment: the Stun Blaster (the Dragon Duke's, blacksmith 9) is not
   modelled (only default pieces are); the extra epic equipment levels of town
   hall 16 are not used.
-- Default pets do not change: the new pets are used only when asked for
-  (`pets=`).
+- Default pets: the spirit fox's page recommends the champion and the angry
+  jelly's the king, who already have a pet, so neither is a default; they are
+  used only when asked for (`pets=`). The Duke keeps the phoenix (town hall
+  15 section).
 - The env's `FULL_ARMIES[16]` and `CHALLENGE_ARMIES[16]` are made up for
   training (valid for town hall 16), not taken from a source.
