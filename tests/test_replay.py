@@ -1868,7 +1868,7 @@ def test_editor_offers_what_town_hall_12_adds():
     # Art for the workshop, and the town hall at 12 with its weapon (the palette's icon follows the level).
     art = (web.WEB_DIR / "iso.js").read_text()
     assert re.search(r"^  workshop\(b(, ctx)?\) \{", art, re.M)
-    assert re.search(r"^  town_hall\(b, ctx\) \{\n(    if .*\n)?    if \(hasWeapon\(b\)\)", art, re.M)
+    assert re.search(r"^  town_hall\(b, ctx\) \{\n(    if .*\n)*    if \(hasWeapon\(b\)\)", art, re.M)
     assert re.search(r"^const hasWeapon = \(b\) => .*b\.level >= 12", art, re.M)
     page = (ROOT / "src" / "clashrl" / "editor.html").read_text()
     assert "function refreshHallIcon(" in page and "level: it.level" in page
@@ -1888,7 +1888,7 @@ def test_editor_offers_what_town_hall_13_adds():
     # Art for the scattershot, and the town hall at 13 with the Giga Inferno (the palette's icon follows the level).
     art = (web.WEB_DIR / "iso.js").read_text()
     assert re.search(r"^  scattershot\(b, ctx\) \{", art, re.M)
-    assert re.search(r"^  town_hall\(b, ctx\) \{\n    if \(hasInferno\(b\)\) \{ gigaInfernoHall", art, re.M)
+    assert re.search(r"^  town_hall\(b, ctx\) \{\n(    if .*\n)*    if \(hasInferno\(b\)\) \{ gigaInfernoHall", art, re.M)
     assert re.search(r"^const hasInferno = \(b\) => hasWeapon\(b\) && \(b\.level >= 13", art, re.M)
     for name in ("dragon_rider", "apprentice_warden", "royal_champion", "siege_barracks", "log_launcher", "recall_spell"):
         assert re.search(rf"^  {name}\(px, py, u\) \{{", art, re.M), name
@@ -2938,8 +2938,8 @@ process.stdout.write(JSON.stringify({ replays: n, frames }));
 
 
 @pytest.mark.skipif(NODE is None, reason="node is not installed")
-def test_viewer_draws_every_frame_without_an_error(th16_replay, th15_replay, th14_replay, th13_replay, th12_replay, tmp_path):
-    replays = [th16_replay, th15_replay, th14_replay, th13_replay, th12_replay, OLD_FORMAT_REPLAY]
+def test_viewer_draws_every_frame_without_an_error(th17_replay, th16_replay, th15_replay, th14_replay, th13_replay, th12_replay, tmp_path):
+    replays = [th17_replay, th16_replay, th15_replay, th14_replay, th13_replay, th12_replay, OLD_FORMAT_REPLAY]
     page = write_viewer(replays, tmp_path / "v.html")
     (tmp_path / "draw.cjs").write_text(DRAW_EVERY_FRAME)
     done = subprocess.run([NODE, str(tmp_path / "draw.cjs"), str(page)], capture_output=True, text=True)
