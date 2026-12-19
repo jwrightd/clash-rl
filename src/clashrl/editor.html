@@ -172,7 +172,7 @@ kbd { font: 11px ui-monospace, monospace; background: var(--panel-2); border: 1p
           <span>tile</span><b id="sel-pos"></b>
           <span>level</span><select id="sel-level"></select>
           <span id="sel-facing-label" hidden title="Where the sweeper points: it blows air troops back inside the cone drawn on the map (R turns it)">facing</span><select id="sel-facing" hidden></select>
-          <span id="sel-mode-label" hidden title="An X-Bow shoots ground only (longer range) or ground and air; an inferno tower burns one target ever hotter (single) or several at once (multi, longer range); a skeleton trap lets out ground or flying skeletons">mode</span><select id="sel-mode" hidden></select>
+          <span id="sel-mode-label" hidden title="An X-Bow shoots ground only (longer range) or ground and air; an inferno tower burns one target ever hotter (single) or several at once (multi, longer range); a spell tower holds rage (from level 1), poison (from level 2) or invisibility (from level 3); a skeleton trap lets out ground or flying skeletons">mode</span><select id="sel-mode" hidden></select>
         </div>
         <div id="sel-troops-box" hidden>
           <label for="sel-troops" id="sel-troops-label"></label>
@@ -226,7 +226,7 @@ kbd { font: 11px ui-monospace, monospace; background: var(--panel-2); border: 1p
       <kbd>Esc</kbd> select · <kbd>T</kbd> screenshot/art · <kbd>0</kbd> fit view · <kbd>B</kbd> building list ·
       <kbd>D</kbd> this panel.
       Traps may touch buildings but not share a tile with anything (a giant bomb takes 2×2 tiles, the others one).
-      Select an air sweeper to set where it points, a clan castle or hero hall to set who defends it, an X-Bow, an inferno tower or a skeleton trap to set its mode.
+      Select an air sweeper to set where it points, a clan castle or hero hall to set who defends it, <span id="help-modes">an X-Bow, an inferno tower, a spell tower or a skeleton trap</span> to set its mode.
       Work is saved in this browser automatically.
     </p>
   </aside>
@@ -256,6 +256,11 @@ const REAL_SIZES = (DATA && DATA.real_sizes) || {};
 const OPTIONS = (DATA && DATA.options) || {};
 const SWEEPERS = OPTIONS.sweepers || {}, HOLDERS = OPTIONS.holders || {};
 const MODES = OPTIONS.modes || {}, SLOTS = OPTIONS.slots || {};
+// The help names every building and trap with a mode, from what the simulator has.
+{
+  const names = Object.keys(MODES).map((n) => (n === "x_bow" ? "an X-Bow" : `${/^[aeiou]/.test(n) ? "an" : "a"} ${NICE(n)}`));
+  if (names.length) $("help-modes").textContent = names.length > 1 ? `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}` : names[0];
+}
 // Facing steps as they look on screen (0 = +x runs down-right on the map).
 const FACING_ARROWS = ["↘", "↓", "↙", "←", "↖", "↑", "↗", "→"];
 // Town hall levels on offer: the ones the build says bases can be made for
@@ -927,9 +932,11 @@ function refreshPanels() {
   const modes = it ? MODES[it.name] : null;
   $("sel-mode-label").hidden = $("sel-mode").hidden = !modes;
   if (modes) {
-    const label = (m) => NICE(m) + (modes.ranges[m] ? ` · range ${modes.ranges[m]}` : "");
+    // A mode the level cannot hold (a spell tower's poison below level 2) is offered greyed out, with the level it needs.
+    const needs = (m) => (modes.from && modes.from[m] > it.level ? modes.from[m] : 0);
+    const label = (m) => NICE(m) + (modes.ranges[m] ? ` · range ${modes.ranges[m]}` : "") + (needs(m) ? ` (from level ${needs(m)})` : "");
     $("sel-mode").innerHTML = `<option value="default">default (${label(modes.default)})</option>` +
-      modes.modes.map((m) => `<option value="${m}">${label(m)}</option>`).join("") +
+      modes.modes.map((m) => `<option value="${m}"${needs(m) && it.mode !== m ? " disabled" : ""}>${label(m)}</option>`).join("") +
       (typeof it.mode === "string" && !modes.modes.includes(it.mode) ? `<option value="${it.mode}">${it.mode} (not a mode)</option>` : "");
     $("sel-mode").value = typeof it.mode === "string" ? it.mode : "default";
   }
