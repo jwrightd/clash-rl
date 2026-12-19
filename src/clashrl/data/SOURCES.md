@@ -1322,3 +1322,126 @@ Simplified or assumed (UNVERIFIED unless a source is named):
   (the reference rows).
 - The env's `FULL_ARMIES[15]` and `CHALLENGE_ARMIES[15]` are made up for
   training (valid for town hall 15), not taken from a source.
+
+## Town hall 16
+
+Numbers: every level row up to town hall 16 and laboratory 14 (pet house 10,
+workshop 8, hero hall 10, spell factory 9, barracks 18, dark barracks 13),
+the level 16 town hall and its Giga Inferno, the ricochet cannon, the
+multi-archer tower, the thrower, the ruin witch and her ruin knight, the
+troop launcher, the totem spell and its totem, the spirit fox and the angry
+jelly, from the project's reference tables `reference/stats/*.json`
+(`scripts/check_reference.py` compares every one: 9211 values, 0
+mismatches). Rules, from wiki page text as recorded in
+`reference/SOURCES.md` (Town Hall 16):
+
+| Rule | Wiki page, revision, date |
+|---|---|
+| DEF-30 Ricochet Cannon | `Ricochet_Cannon` 626589, 2026-11-19 |
+| DEF-31 Multi-Archer Tower | `Multi-Archer_Tower` 626590, 2026-11-19 |
+| DEF-32 Giga Inferno (TH16) | `Town_Hall/Giga_Inferno_(TH16)` 626904, 2026-11-28 |
+| MISC-19 Thrower | `Thrower` 627147, 2026-12-15 |
+| MISC-20 Ruin Witch and Ruin Knight | `Ruin_Witch` 626854, 2026-11-27; `Ruin_Witch/Ruin_Knight` 626711, 2026-11-21 |
+| MISC-21 Troop Launcher | `Troop_Launcher` 626020, 2026-11-13 |
+| MISC-22 Spirit Fox | `Spirit_Fox` 626772, 2026-11-25 |
+| MISC-23 Angry Jelly | `Angry_Jelly` 626907, 2026-11-28 |
+| SPELL-19 Totem Spell | `Totem_Spell` 626323, 2026-11-16 |
+
+Rules followed:
+
+- **Ricochet cannon** (DEF-30): a ground-only cannon (range 9, a ball every
+  0.8 s). When a ball hits its target, it bounces to the nearest other live,
+  visible attacking ground unit within 3.5 tiles of where the target stood
+  (it may be out of the cannon's range; ties: the one put down first) for
+  30 % less (201.6 of a level 1 cannon's 288). No second unit, no bounce.
+  `World.ricochets` lists every bounce (tick, cannon, first unit, second).
+- **Multi-archer tower** (DEF-31): three archers, ground and air, range 10,
+  every 0.6 s. Each archer keeps its target while it lives, stays in range
+  and can be seen; free archers take the nearest new units (ties: put down
+  first). With three targets each gets one arrow, with two the closer gets
+  two, with one it gets all three. A volley counts as three shots.
+- **Giga Inferno, town hall 16** (DEF-32): the town hall 15 weapon with more
+  hit points (10000) and a 1100 blast; its other numbers are the reference's.
+- **Thrower** (MISC-19): an ordinary ranged troop (range 6, ground and air,
+  no favourite target, one target a hit).
+- **Ruin witch** (MISC-20): never attacks on offense. She waits for a
+  building (not a wall) to be destroyed, walks to the nearest rubble no one
+  has used or taken that she can reach without breaking a wall, clears it for
+  4 s, and 2 s later a ruin knight of level `summon_level` comes out at the
+  rubble's center (also if she fell meanwhile). A rubble is used once. After
+  `summon_max` knights she is gone (not lost). She keeps the battle going
+  while she lives. `World.knights` lists every knight (tick, witch, knight).
+- **Ruin knight**: melee, ground only, no favourite target, three times the
+  damage on walls; summoned (not part of the army).
+- **Troop launcher** (MISC-21): a siege machine that stands where it is put,
+  never attacks and loses its hit points evenly over its lifetime. Once an
+  attacking unit of 2 or more housing space or a hero is on the field (not a
+  spell skeleton, bat, furnace, firemite or siege machine) it throws its
+  first barrel, then the rest evenly over its lifetime (lifetime / barrels
+  apart). Each barrel lands at once on the attacking ground unit with the
+  most housing space within 5 tiles of it (ties: put down first; itself if
+  there is none) and lets out the barrel's units (giant first, then
+  barbarians, archers, wall breakers) at `barrel_level`, plus one clan castle
+  troop (the smallest first) while any are left if it carries the castle.
+  After its last barrel, when it falls or when its lifetime ends it breaks
+  apart and lets out the castle troops left (the siege rule, MISC-7).
+  `World.barrels` lists every barrel (tick, launcher, x, y).
+- **Totem spell** (SPELL-19): puts a totem down where it lands. The defenses
+  with any part within its 5 tiles (and a woken town hall) are stunned for
+  1 s and drop their targets; the base's units inside freeze for 1 s and
+  drop theirs. The totem never moves or attacks, sets off no trap, alerts
+  no clan castle and no spell tower, and loses 334 hit points a second. Every
+  defense (ground-only, air-only and both) may target it as one more unit at
+  its position (the nearest is still chosen), and splash hits it. Its fall
+  costs no troop and does not count toward the end of the battle; it holds
+  the eagle artillery's count as 5 housing space.
+- **Spirit fox** (MISC-22): a pet that fights near its hero (4.5 tiles, the
+  "near" rule) on the ground. When it comes down, and every 6 s after while
+  it lives, it hides itself and its hero (if he is up and still has it) for
+  `invisible` seconds (3 at level 1, 4 at level 10): no defense or defending
+  unit targets them and those on them let go. `World.fox_cloaks` lists
+  every cloak (tick, fox, hero or -1).
+- **Angry jelly** (MISC-23): a flying pet that hits its hero's target (ground
+  and air). For `brainwash` seconds after it comes down (25 at level 1), or
+  until its hero falls, its hero goes for defenses (and still fights the
+  base's units that come at him), and no defense, defending unit or trap goes
+  for the jelly; afterwards it is an ordinary flying pet.
+- **Town hall 16 counts and capacities**: from the reference (320 army camp
+  space, 11 spell space, 4 hero slots, clan castle 50 + 2 siege machines, 2
+  ricochet cannons, 2 multi-archer towers, 3 cannons, 4 archer towers, 325
+  walls, the trap counts of town hall 15). The cannon and archer tower counts
+  are after merging (two level 21 cannons or archer towers make one of the
+  new defenses).
+
+Simplified or assumed (UNVERIFIED unless a source is named):
+
+- Ricochet cannon and multi-archer tower: projectile speeds (12 and 18 tiles
+  a second, homing) are made up. The bounce is instant from the impact and
+  goes to the nearest unit (the wiki says only "within 3.5 tiles"). A
+  multi-archer tower's archers all shoot at the same moment and share one
+  wind-up; which archers take the closer of two targets does not matter here.
+  Supercharge levels are not modelled.
+- Ruin witch: the "not enclosed by walls" rule is read as "reachable without
+  breaking a wall"; she does not count toward destruction and does not
+  attack defending units; as a clan castle troop she does not fight (the
+  wiki: 25 a second on defense). Ruin knight speed: the movement speed page
+  does not list it; 14 is taken as 1.75 tiles a second (the usual 12.5 to 1).
+- Troop launcher: the start rule leaves out "two 1-housing units close
+  together"; the group radius (5 tiles) is made up; barrels land at once (no
+  flight time); the decay rate is hit points / lifetime (none given); the
+  heal it gives ground units within 1 tile (a hidden wiki stat) is not
+  modelled.
+- Totem: the landing stun (1 s) is made up (the wiki gives none); it is not
+  healed and no spell but damaging ones touches it; the base's units do not
+  target it.
+- Spirit fox: the 6 s cycle counts from when it comes down, not from the end
+  of each cloak.
+- Angry jelly: it goes for its hero's target instead of "staying above the
+  hero and attacking defenses in range"; range 1.5 tiles is the reference's.
+- Equipment: the Stun Blaster (the Dragon Duke's, blacksmith 9) is not
+  modelled (only default pieces are); the extra epic equipment levels of town
+  hall 16 are not used.
+- Default pets do not change: the new pets are used only when asked for
+  (`pets=`).
+- The env's `FULL_ARMIES[16]` and `CHALLENGE_ARMIES[16]` are made up for
+  training (valid for town hall 16), not taken from a source.

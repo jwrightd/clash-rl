@@ -590,6 +590,20 @@ Facts that apply to every defense first, then one line per defense.
 - **DEF-29 [likely]** Giga Inferno (Town Hall 15): DEF-26 hitting harder (300
   a second, a 1000 blast), the blast and its poison cloud 4.5 tiles wide.
   Source: wiki `Town_Hall/Giga_Inferno_(TH15)` (revision 626903, 2026-11-28).
+- **DEF-30 [likely]** Ricochet Cannon (Town Hall 16, two level 21 cannons
+  merged): a ground-only cannon whose ball, after hitting its target,
+  ricochets to one more ground unit within 3.5 tiles of it (possibly out of
+  range) for 30 % less; nothing if there is none. Which unit and how soon
+  are not given [unsure]. Source: wiki `Ricochet_Cannon` (revision 626589,
+  2026-11-19).
+- **DEF-31 [likely]** Multi-Archer Tower (Town Hall 16, two level 21 archer
+  towers merged): three archers, ground and air. With three or more units in
+  range each takes a different one; with two, two shoot the closer; with
+  one, all three shoot it. Source: wiki `Multi-Archer_Tower` (revision
+  626590, 2026-11-19).
+- **DEF-32 [likely]** Giga Inferno (Town Hall 16): DEF-29 with more hit
+  points and an 1100 blast. Source: wiki `Town_Hall/Giga_Inferno_(TH16)`
+  (revision 626904, 2026-11-28).
 
 ## 7. Traps
 
@@ -755,6 +769,13 @@ Unlock levels in this table are from memory and belong to the stats tables.
   in its 6 tiles (ground and air) switch to targeting defenses for 7 s; those
   that already go for defenses are not affected; the spell area stays 5 s.
   Source: wiki `Angry_Spell` (revision 626757, 2026-11-25).
+- **SPELL-19 [likely]** Totem (Town Hall 16, 1 housing): drops a totem that
+  briefly stuns the buildings and defending troops within its radius as it
+  lands (no duration given [unsure]); defenses then target it as both a
+  ground and an air unit (a closer unit can still be chosen). It does not
+  attack, loses 334 hit points a second, sets off no traps, clan castle or
+  spell tower, and counts as 5 housing space for the eagle artillery.
+  Source: wiki `Totem_Spell` (revision 626323, 2026-11-16).
 
 ## 10. Clan castle and heroes
 
@@ -920,6 +941,31 @@ Unlock levels in this table are from memory and belong to the stats tables.
   when its hero is knocked out it brings him back unhurt for a few seconds,
   then he falls for good and it hatches and fights). Sources: wiki `Frosty`
   (626769), `Diggy` (625907), `Poison_Lizard` (627038), `Phoenix` (626784).
+- **MISC-19 [likely]** Thrower (Town Hall 16, 16 housing): a long-range
+  (6 tiles) single-target troop that hits ground and air, no favourite
+  target. Source: wiki `Thrower` (revision 627147, 2026-12-15).
+- **MISC-20 [likely]** Ruin Witch (Town Hall 16, 26 housing, dark): does not
+  attack on offense; waits until a building is destroyed, walks to its
+  rubble (not rubble enclosed by walls), clears it for 4 s, and 2 s later a
+  Ruin Knight (melee, ground) comes out, even if she has fallen. Rubble is
+  used once. After her last knight she is gone. Sources: wiki `Ruin_Witch`
+  (626854), `Ruin_Witch/Ruin_Knight` (626711).
+- **MISC-21 [likely]** Troop Launcher (Town Hall 16 siege machine): does not
+  move or attack; once a unit of 2+ housing space is on the field it throws
+  barrels (giant, barbarians, archers, wall breakers at its own level, plus
+  one clan castle troop while any remain, the smallest first) at the
+  attacking group with the most housing space, evenly over its lifetime,
+  losing hit points slowly; then it breaks and drops the castle troops left.
+  Source: wiki `Troop_Launcher` (revision 626020, 2026-11-13).
+- **MISC-22 [likely]** Spirit Fox (Town Hall 16 pet): fights ground targets
+  within 4.5 tiles of its hero; on coming down, and again every 6 s while it
+  lives, it makes itself and its hero invisible for a few seconds (3 at
+  level 1). Source: wiki `Spirit_Fox` (revision 626772, 2026-11-25).
+- **MISC-23 [likely]** Angry Jelly (Town Hall 16 pet, flying): for a while
+  after it comes down (25 s at level 1) or until its hero falls, the hero
+  targets defenses first and no defense or trap targets the jelly; then it
+  is an ordinary flying pet that attacks its hero's target. Source: wiki
+  `Angry_Jelly` (revision 626907, 2026-11-28).
 
 ---
 
