@@ -124,6 +124,14 @@ FULL_ARMIES = {
          "barbarian_king": 1, "archer_queen": 1, "grand_warden": 1, "royal_champion": 1,
          "rage_spell": 2, "freeze_spell": 2, "poison_spell": 1, "earthquake_spell": 1,
          "ice_block_spell": 1, "recall_spell": 1},
+    # Town hall 15: 320 camp space, 11 spell space, four hero slots (the
+    # Dragon Duke takes the royal champion's); the root rider, the furnace,
+    # the battle drill and the revive and angry spells.
+    15: {"archer": 4, "wizard": 4, "healer": 2, "bowler": 6, "electro_dragon": 1, "electro_titan": 1,
+         "root_rider": 2, "druid": 2, "furnace": 1, "yeti": 2, "headhunter": 2, "super_wall_breaker": 2,
+         "apprentice_warden": 1, "battle_drill": 1, "barbarian_king": 1, "archer_queen": 1, "grand_warden": 1,
+         "dragon_duke": 1, "rage_spell": 2, "freeze_spell": 2, "poison_spell": 1, "earthquake_spell": 1,
+         "revive_spell": 1, "angry_spell": 1},
 }
 # Deliberately under-strength so that *how* you attack matters: with a full
 # army even random deployment does well. Only TH3 is tuned so far.
@@ -157,6 +165,10 @@ CHALLENGE_ARMIES = {
          "ice_golem": 1, "yeti": 3, "headhunter": 1, "super_wall_breaker": 1, "apprentice_warden": 1,
          "flame_flinger": 1, "rage_spell": 1, "freeze_spell": 1, "invisibility_spell": 1,
          "ice_block_spell": 1, "overgrowth_spell": 1, "recall_spell": 1},
+    15: {"archer": 10, "wizard": 4, "healer": 1, "bowler": 6, "electro_dragon": 1, "root_rider": 1, "furnace": 1,
+         "druid": 1, "ice_golem": 1, "yeti": 2, "headhunter": 1, "super_wall_breaker": 1, "apprentice_warden": 1,
+         "battle_drill": 1, "rage_spell": 1, "freeze_spell": 1, "invisibility_spell": 1, "overgrowth_spell": 1,
+         "revive_spell": 1, "angry_spell": 1},
 }
 
 
@@ -393,7 +405,7 @@ class ClashAttackEnv(gym.Env):
     def _threat_maps(self) -> tuple[np.ndarray, np.ndarray]:
         """(ground, air) threat layers. Cached: they only change when a defense dies."""
         w = self.world
-        alive = (w.defenses_alive, w.reveals, w.overgrowths)
+        alive = (w.defenses_alive, w.reveals, w.overgrowths, w.cloakings)
         if self._threat is not None and self._threat[0] == alive:
             return self._threat[1]
         xs = np.arange(self.size) + 0.5 - self.ring
@@ -437,7 +449,7 @@ class ClashAttackEnv(gym.Env):
                 base[_building_channel(b.stats), b.x + r:b.x1 + r, b.y + r:b.y1 + r] = b.hp / b.stats.hp
             del w.damaged[:]
         # Traps are deliberately absent: the attacker cannot see them.
-        key = (w.destroyed_scored, w.walls_destroyed, w.reveals, w.overgrowths, w.defenses_alive)
+        key = (w.destroyed_scored, w.walls_destroyed, w.reveals, w.overgrowths, w.defenses_alive, w.cloakings)
         if self._base_key != key:
             self._base_key = key
             base[ch["deployable"]] = self._tile_mask()
