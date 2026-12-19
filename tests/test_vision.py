@@ -3,6 +3,7 @@ import dataclasses
 the exemplar matcher, the detector's decoding and training, and the metrics."""
 
 import json
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -125,22 +126,63 @@ def test_catalog_comes_from_stats_and_knows_real_extras():
 
 # ----------------------------------------------------------- grid detection
 
-# These seeds include small-tile views, where the comb used to
-# be read at the end of its range instead of at a peak.
-# New buildings in the catalog change these random scenes. Since the pet house,
-# seed 5 is read about 10 tiles off; since the Town Hall 16 defenses, seed 2 is
-# read about 11 tiles off (of seeds 1-24, 2, 16, 20 and 24 fail). Grid detection
-# is also what fails on real classic-scenery screenshots, so it is the next thing to fix.
-_GRID_MISS = pytest.mark.xfail(reason="grid read about 10 tiles off on this scene; see the note above", strict=False)
+# These seeds include small-tile views, where the comb used to be read at
+# the end of its range instead of at a peak. New buildings in the catalog
+# change these random scenes. Seed 5 (an unclear tile pattern, a field
+# outline a little uneven) is settled by the lattice of strong edges. Since
+# the Town Hall 16 defenses, seeds 2, 16, 20 and 24 of 1-24 are read wrong,
+# and confidently: 2 locks on two thirds of the tile; in 16, 20 and 24 a
+# bright diamond of the wrong size passes as the field's outline (the
+# synthetic scenes have no rough ground around the field, so the smooth-field
+# check of real screenshots cannot catch it).
+_GRID_MISS = pytest.mark.xfail(reason="grid read wrong on this synthetic scene; see the note above", strict=False)
 
 
-@pytest.mark.parametrize("seed", [1, pytest.param(2, marks=_GRID_MISS), 3, 4, pytest.param(5, marks=_GRID_MISS)])
+@pytest.mark.parametrize("seed", [1, pytest.param(2, marks=_GRID_MISS), 3, 4, 5, 12, 17,
+                                  pytest.param(24, marks=_GRID_MISS)])
 def test_grid_detection_on_game_like_view(seed):
     ex = synth.make_example([5, seed], size=(1600, 900), game_view=True)
     assert min(ex.corners[0, 1], ex.corners[3, 0]) < 0          # corners really are off screen
     grid = detect_grid(ex.image)
     assert corner_error_tiles(grid.corners, ex.corners) < 0.25
     assert all(grid.anchored)
+
+
+# Real screenshots the grid used to misread (the pictures are not in the
+# repository: these run only where data/screenshots holds them). Labelled
+# ones are checked against their label; the others against corners checked
+# by eye on an overlay.
+SCREENSHOTS = Path(__file__).resolve().parents[1] / "data" / "screenshots"
+LABEL_DIR = Path(__file__).resolve().parents[1] / "data" / "labels"
+GRID_CHECKED = {
+    "th10_defence_221": [[1280, -177], [2257, 555], [1280, 1288], [303, 555]],
+    "th10_defence_275": [[1309, -224], [2342, 550], [1309, 1325], [276, 550]],
+    "th10_defence_281": [[1274, -283], [2505, 640], [1274, 1564], [42, 640]],
+    "th10_defence_283": [[1307, -125], [2366, 669], [1307, 1463], [248, 669]],
+    "th10_farm_230": [[1304, -138], [2308, 615], [1304, 1367], [300, 615]],
+    "th10_farm_231": [[1354, -170], [2397, 612], [1354, 1395], [310, 612]],
+    "th10_war_205": [[1303, -226], [2380, 582], [1303, 1389], [227, 582]],
+    "th9_defence_257": [[1323, -221], [2339, 541], [1323, 1304], [306, 541]],
+    "th9_farm_197": [[1258, -284], [2236, 450], [1258, 1183], [280, 450]],
+}
+
+
+@pytest.mark.parametrize("name", ["th9_defence_258", "th10_defence_282", "th8_defence_286", "th7_defence_248",
+                                  "th7_farm_284", *GRID_CHECKED])
+def test_grid_detection_on_screenshots_it_used_to_misread(name):
+    from PIL import Image
+    path = SCREENSHOTS / f"{name}.jpg"
+    if not path.exists():
+        pytest.skip("screenshot not available")
+    grid = detect_grid(Image.open(path))
+    if name in GRID_CHECKED:
+        truth = np.array(GRID_CHECKED[name], dtype=float)
+        limit = 0.25
+    else:
+        truth = load_label(LABEL_DIR / f"{name}.json").corners
+        limit = 0.75                                     # th10_defence_282 is read 0.6 tiles off at the far corner
+    assert grid.confident
+    assert corner_error_tiles(grid.corners, truth) < limit
 
 
 # --------------------------------------------------------- exemplar matcher
@@ -339,6 +381,25 @@ def test_levels_that_cannot_be_read_fall_back_to_the_town_hall_maximum_with_a_fl
     assert by[("wall", 10, 10)] == 4 and ("wall", 10, 10) in dec.level_flags    # the village's usual wall level
     assert ("wall", 8, 10) not in dec.level_flags
     assert check_layout(dec.layout) == []
+
+
+def test_colour_signature_tells_wall_colours_apart():
+    from clashrl.vision.exemplar import colour_signature
+    d = 16
+    black = torch.full((30, 3, d), 0.12)
+    gold = black.clone()
+    gold[:, 0, ::4], gold[:, 1, ::4], gold[:, 2, ::4] = 0.85, 0.65, 0.15       # every fourth pixel gold trim
+    lava = torch.stack([torch.full((30, d), 0.9), torch.full((30, d), 0.4), torch.full((30, d), 0.1)], dim=1)
+    ones = torch.ones(30, d)
+    sig = {k: colour_signature(v, ones) for k, v in (("black", black), ("gold", gold), ("lava", lava))}
+    for v in sig.values():
+        assert abs(float(v.sum()) - 1.0) < 1e-5
+    dist = lambda a, b: float((sig[a] - sig[b]).abs().sum())
+    assert 0.3 < dist("black", "gold") < dist("black", "lava")
+    # pixels without weight (the ground) do not count
+    mixed = torch.cat([black, lava])
+    weights = torch.cat([ones, torch.zeros(30, d)])
+    assert float((colour_signature(mixed, weights) - sig["black"]).abs().sum()) < 1e-5
 
 
 def test_parse_result_reports_town_hall_validity_and_doubts():

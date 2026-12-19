@@ -38,10 +38,13 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 import numpy as np
+import torch
 
 from .. import layouts
 from ..world import MAP_SIZE, Placement
-from .exemplar import SIZE_BONUS, Candidate, ExemplarLibrary, MatchMaps
+from .catalog import building_catalog
+from .exemplar import (SIZE_BONUS, Candidate, ExemplarLibrary, MatchMaps, colour_signature, extract, ground_colours,
+                       sprite_map)
 
 N = MAP_SIZE
 
@@ -61,8 +64,10 @@ REACH_OUT = 3            # a weak match, and any wall piece, is only believed th
 RUN_GAP = 2              # longest hidden gap in a straight wall run that is closed
 HALF_HIDDEN = 0.3        # wall score that closes a gap whose piece is hidden only at the foot
 TALL = frozenset({"air_bomb"})   # one-tile pieces that hide what stands behind them (balloons)
-EDGE = 1                 # tiles along the map's border nothing stands on (none of the labels has a
-                         # piece closer; trees and stumps there look like builder huts and mortars)
+EDGE = 1                 # tiles along the map's border where nothing is placed. 25 labelled pieces do stand
+                         # on the outermost ring (now that labels frame the smooth field), but there trees,
+                         # stumps and the war base's edge decorations look like huts, mortars and walls:
+                         # allowing the ring cost more than it gained (war bases 206/207 lost 28 pieces)
 LEVEL_MARGIN = 0.05      # a level is "read" when it beats every other allowed level by this much
 TH_SPREAD = 0.2          # town hall levels whose sprite matches within this of the best one stay in question
 TH_SEEN = 0.4            # ... when the best one matches at least this well (else every level does)
@@ -511,7 +516,7 @@ def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = 
         report = {}
         dec.notes.insert(0, "town hall NOT RECOGNISED; best guess from the rest of the base: " + guess.text())
     dec.maps, dec.shift = maps, maps.shift
-    judge_levels(dec, maps, library.sizes)
+    judge_levels(dec, maps, library.sizes, library=library)
     read_modes(dec, library, maps)
     if report:
         dec.notes.insert(0, "town hall level: " + ", ".join(
@@ -544,17 +549,67 @@ def level_scores(maps: MatchMaps, name: str, x: int, y: int, size: int, allows=N
     return out
 
 
-def judge_levels(dec: Decoded, maps: MatchMaps, sizes: dict[str, int], margin: float = LEVEL_MARGIN) -> None:
+WALL_PICTURE_MIN = 12    # wall pieces from which the picture's wall level is decided for all of them together
+WALL_COLOUR = 1.0        # weight of the colour signature's distance (L1, 0..2) against the mean template score
+WALL_TIE = 0.06          # levels whose total comes this close to the best count as tied: the highest of them is taken
+
+
+def picture_wall_level(dec: Decoded, maps: MatchMaps, library: ExemplarLibrary) -> tuple[int | None, dict]:
+    """The one wall level of the whole picture, from all its wall pieces
+    together: per level the town hall allows, the mean template score of the
+    pieces less the distance between the colours of the picture's walls and
+    of the library's walls of that level (`colour_signature`). A base's walls
+    are almost always of one level, and one piece's sprite tells level 8, 9
+    and 10 apart far less surely than a few hundred pieces' colours."""
+    rules = dec.rules
+    assumed = {(p.x, p.y) for p in dec.assumed}
+    walls = [p for p in dec.layout if p.name == "wall" and (p.x, p.y) not in assumed]
+    signatures = {lv: sig for lv, sig in library.colour_signatures("wall").items() if rules.allows("wall", lv)}
+    if len(walls) < WALL_PICTURE_MIN or not signatures or maps.frame_img is None:
+        return None, {}
+    img = maps.frame_img
+    full = torch.cat([img, sprite_map(img, ground_colours(img, library.frame, dec.layout, building_catalog()))])
+    crops = extract(full, library.frame, 1, [p.x for p in walls], [p.y for p in walls], maps.shift)
+    seen = colour_signature(crops[:, :3], crops[:, 3])
+    report = {}
+    for level, sig in signatures.items():
+        scores = [level_scores(maps, "wall", p.x, p.y, 1).get(level) for p in walls]
+        scores = [v for v in scores if v is not None]
+        mean = float(np.mean(scores)) if scores else 0.0
+        dist = float((seen - sig).abs().sum())
+        report[level] = {"template": mean, "colour": dist, "total": mean - WALL_COLOUR * dist}
+    # Levels 8 and 9 (black stone, the latter with gold trim) come out
+    # within a few hundredths of each other; layout pictures show bases
+    # built up to their town hall, so a near tie goes to the higher level.
+    top = max(report[lv]["total"] for lv in report)
+    best = max(lv for lv in report if report[lv]["total"] >= top - WALL_TIE)
+    return best, report
+
+
+def judge_levels(dec: Decoded, maps: MatchMaps, sizes: dict[str, int], margin: float = LEVEL_MARGIN,
+                 library: ExemplarLibrary | None = None) -> None:
     """Replace levels that were not really read by the town hall's maximum
-    (walls: by the level most of the picture's walls show) and flag them."""
+    and flag them. Walls all take the picture's wall level
+    (`picture_wall_level`) when there are enough of them, else the level
+    most of the picture's walls show where a piece's own is unclear."""
     rules = dec.rules
     if rules.th is None:
         return
     assumed = {(p.x, p.y) for p in dec.assumed}
     wall_levels = [p.level for p in dec.layout if p.name == "wall" and (p.x, p.y) not in assumed]
     common_wall = max(set(wall_levels), key=wall_levels.count) if wall_levels else rules.max_level("wall")
+    picture_level, report = picture_wall_level(dec, maps, library) if library is not None else (None, {})
+    if picture_level is not None:
+        changed = 0
+        for i, p in enumerate(dec.layout):
+            if p.name == "wall" and p.level != picture_level:
+                dec.layout[i] = Placement(p.name, p.x, p.y, int(picture_level))
+                changed += 1
+        dec.notes.append(f"walls: level {picture_level} for the whole picture, from all its pieces' colours and "
+                         f"matches together ({changed} pieces changed); "
+                         + ", ".join(f"L{lv} {v['total']:.2f}" for lv, v in sorted(report.items())))
     for i, p in enumerate(dec.layout):
-        if p.name == "town_hall":
+        if p.name == "town_hall" or (p.name == "wall" and picture_level is not None):
             continue
         fallback = common_wall if p.name == "wall" else rules.max_level(p.name)
         if p.name == "wall" and (p.x, p.y) in assumed:
