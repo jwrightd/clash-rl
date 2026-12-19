@@ -42,6 +42,15 @@ TH_PRESETS: dict[int, dict] = {th: _preset(th) for th in stats.th_levels()}
 EDGE = 3
 
 
+def _tower_ok(mode: str, level: int) -> bool:
+    """Can a spell tower of this level hold this spell (DEF-28)?"""
+    try:
+        stats.building("spell_tower", level, mode)
+    except ValueError:
+        return False
+    return True
+
+
 class _Grid:
     def __init__(self):
         self.occ = np.zeros((MAP_SIZE, MAP_SIZE), dtype=bool)
@@ -117,6 +126,12 @@ def _generate(th_level: int, rng: np.random.Generator, wall_gap_prob: float,
         elif name == "inferno_tower":
             # Every second inferno tower is set to multi mode (DEF-16).
             p.mode = "multi" if sum(q.name == name for q in out) % 2 else "single"
+        elif name == "spell_tower":
+            # DEF-28: invisibility, rage, then poison, as far as the level allows
+            # (the layouts' rule).
+            k = sum(q.name == name for q in out)
+            allowed = [m for m in ("invisibility", "rage", "poison") if _tower_ok(m, p.level)] or ["rage"]
+            p.mode = allowed[k % len(allowed)]
         out.append(p)
 
     def place_near(name: str, cx: float, cy: float, spread: float, pad: int) -> None:

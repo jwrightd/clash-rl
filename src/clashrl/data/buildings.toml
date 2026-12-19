@@ -430,8 +430,9 @@ levels = [
 
 # Town hall 15 (DEF-27, wiki Monolith, revision 626321). Shoots one unit,
 # ground or air, every `attack_speed` seconds: `damage_per_hit` plus
-# `bonus_percent` percent of the target's hit points (its full hit points,
-# equipment and auras left out). A rage spell tower boosts only the first part.
+# `bonus_percent` percent of the target's full hit points (a hero's with his
+# equipment's; not what he has left). A rage spell tower boosts only the
+# first part.
 [monolith]
 category = "defense"
 size = 3

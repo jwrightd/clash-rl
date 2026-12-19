@@ -1317,7 +1317,8 @@ def compare_spells(docs: dict, rep: Report) -> list[str]:
                                   ("speed_increase", ("speed_increase",)), ("radius", ("radius",)),
                                   ("max_dps", ("max_dps",)), ("speed_decrease", ("speed_decrease_percent",)),
                                   ("attack_rate_decrease", ("attack_rate_decrease_percent",)),
-                                  ("reduction", ("damage_reduction_percent",))):
+                                  ("reduction", ("damage_reduction_percent",)),
+                                  ("hero_percent", ("hero_heal_percent",)), ("anger_time", ("anger_duration",))):
                 if key in lv:
                     rep.add("spell", name, f"L{i} {key}", lv[key],
                             None if rl is None else next((rl[k] for k in ref_keys if k in rl), None))

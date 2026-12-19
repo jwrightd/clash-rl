@@ -1172,3 +1172,153 @@ Simplified or assumed (UNVERIFIED unless a source is named):
   freeze spell on the base's units.
 - The env's `FULL_ARMIES[14]` and `CHALLENGE_ARMIES[14]` are made up for
   training (valid for town hall 14), not taken from a source.
+
+## Town hall 15
+
+Numbers: every level row up to town hall 15 and laboratory 13 (pet house 8,
+blacksmith 8, workshop 7, hero hall 9), the level 15 town hall's Giga
+Inferno, the monolith, the spell tower, the root rider, the furnace and its
+firemites, the battle drill, the revive and angry spells, the Dragon Duke
+with his two default pieces of equipment (fire heart, flame blower), the
+frosty, diggy, poison lizard and phoenix pets, and L.A.S.S.I and the mighty
+yak to level 15 (their levels 11 to 15 need pet house 5 and 7), from the
+project's reference tables `reference/stats/*.json` (as pinned there;
+`scripts/check_reference.py` compares every one, 0 mismatches). Rules, from
+wiki page text as recorded in `reference/SOURCES.md` (Town Hall 15):
+
+| Rule | Wiki page, revision, date |
+|---|---|
+| DEF-27 Monolith | `Monolith` 626321, 2026-11-16 |
+| DEF-28 Spell Tower | `Spell_Tower` 626656, 2026-11-21 |
+| DEF-29 Giga Inferno (TH15) | `Town_Hall/Giga_Inferno_(TH15)` 626903, 2026-11-28 |
+| MISC-15 Root Rider | `Root_Rider` 627175, 2026-12-16 |
+| MISC-16 Furnace and firemites | `Furnace` 626674, 2026-11-21; `Furnace/Firemite` 625356, 2026-09-14 |
+| MISC-17 Battle Drill | `Battle_Drill` 626726, 2026-11-21 |
+| MISC-18 Town hall 15 pets | `Frosty` 626769, 2026-11-25; `Diggy` 625907, 2026-11-11; `Poison_Lizard` 627038, 2026-12-07; `Phoenix` 626784, 2026-11-26 |
+| HERO-8 Dragon Duke | `Dragon_Duke` 626495, 2026-11-18; `Fire_Heart` 625757, 2026-10-21; `Flame_Blower` 624519, 2026-07-16 |
+| SPELL-17 Revive Spell | `Revive_Spell` 626425, 2026-11-17 |
+| SPELL-18 Angry Spell | `Angry_Spell` 626757, 2026-11-25 |
+
+Rules followed:
+
+- **Monolith** (DEF-27): one unit, ground or air, range 11, a bolt every
+  1.5 s of `damage_per_hit` plus `bonus_percent` of the target's full hit
+  points (a hero's with his equipment's); a rage spell tower boosts only the
+  first part.
+- **Spell tower** (DEF-28): a defense (troops that go for defenses go for
+  it) that never shoots; the defender loads one spell (`Placement.mode`,
+  checked against the tower's level: rage from 1, poison from 2,
+  invisibility from 3). Rage and poison go off once attacking units (ground
+  or air, not underground or cloaked) have stayed within 9 tiles of it for
+  1.2 s without a break. Rage is cast on the tower, 5 tiles wide, for 18 s:
+  the defenses whose center is inside shoot 60 % harder (their shots and
+  beams; the Giga weapons' blasts and clouds and the monolith's share are
+  not boosted) and the base's units inside hit 60 % harder (heroes 30 %).
+  Poison is cast on the nearest attacking unit: a cloud like the TH14 Giga
+  Inferno's (DEF-26), 5 tiles wide, for 12 s, up to 60 a second. Invisibility
+  goes off when a building (not a wall) whose center is within 4.5 tiles of
+  the tower is damaged; at the end of that tick every building (not walls,
+  not a hidden tesla still underground, not a tangled building) whose center
+  is within 4.5 tiles is hidden for 4.5 s: no attacker targets or damages it
+  (those after one look for another), it drops out of the defenses troops
+  look for, and the defenses among them keep shooting. A tower casts again
+  `recharge` seconds (70, invisibility 50) after its spell ends.
+  `World.tower_casts` lists every cast; `World.cloakings` counts hides and
+  reveals (the env's observation cache uses it).
+- **Giga Inferno, town hall 15** (DEF-29): DEF-26 with 300 a second, a 1000
+  blast, the blast and its poison cloud 4.5 tiles wide.
+- **Root rider** (MISC-15): goes for defenses, ground only; on a wall piece
+  she hits for `wall_hit` (4000) every 0.4 s with no wind-up, so she rides
+  through; her walls cost the pathfinder a fifth of an ordinary troop's.
+- **Furnace** (MISC-16): put down, it stands for 60 s and lets out its
+  firemites (19 at level 1, 20 at level 2) evenly over that time, of its own
+  level; then it is gone (not lost). Defenses shoot it; healers and the
+  unicorn do not heal it (the healing spell does). A firemite has no
+  favourite target, runs at the nearest one (ground or air units of the base
+  too), blows up on it (its damage to everything within 0.8 tiles) and
+  leaves a fire there (`fire_dps` a second for 10 s, the flame flinger's
+  fire, MISC-14).
+- **Battle drill** (MISC-17): a siege machine that goes for defenses and
+  burrows like a miner (no traps, no one targets it underground). Each time
+  it comes up it stuns the defenses whose footprint is within 2.5 tiles for
+  2 s and breaks every wall piece within 1.5 tiles. `World.stuns` lists every
+  stun.
+- **Revive spell** (SPELL-17): brings back the knocked-out hero (of this
+  attack; not one recalled, not one a phoenix holds up) who fell nearest to
+  where it lands, within 8 tiles, at the spot where he fell, with
+  `hero_percent` of his hit points (60 % at level 1), his ability as it was
+  and his pet if it lives. `World.revives` lists every revive.
+- **Angry spell** (SPELL-18): every 0.3 s for its 5 s, the attacking units
+  inside its 6 tiles that do not go for defenses go for them for the next 7 s
+  (they look for a target at once the first time, unless they already hit a
+  defense or fight a unit). Not pets, healers, siege machines, the Grand
+  Warden or wall breakers.
+- **Dragon Duke** (HERO-8): a flying hero with no favourite target that hits
+  ground and air at melee range. Royal rampage, attacking only: with no other
+  flying unit of his side within 6 tiles (his own pet left out) his hits do
+  twice the damage and come 1.5 times as often (the baby dragon's tantrum).
+  Fire heart: he heals `self_heal` a second while on the field; when he is
+  knocked out (not ejected), `defeat_damage` hits every building (not walls)
+  within reach of 4 tiles and every unit of the base whose center is.
+  Flame blower (his ability): `cone_damage` to every building (not walls) and
+  unit of the base whose center is within 12 tiles and 30 degrees of the line
+  to what he fights (else the nearest building). `World.breaths` lists every
+  breath.
+- **Pets** (MISC-18): frosty stays near its hero (4.5 tiles) and fights like
+  a plain pet; diggy goes for its hero's target, burrows there and stuns it
+  (a defense) as it comes up (2 s at level 1, 2.5 s at 5, 3 s at 10); the
+  poison lizard goes first for the base's heroes and units near its hero,
+  else its hero's target, and poisons what it spits on; the phoenix starts
+  as an egg that goes with its hero and that nothing sees or hurts. When its
+  hero is knocked out (not ejected) he is back at full health and takes no
+  damage for `revive_time` seconds (6.5 at level 1); then he is knocked out
+  for good (the fire heart goes off then) and the phoenix hatches, a flying
+  pet that splashes its hero's target. If its hero leaves another way
+  (recalled) the egg hatches. Default pets (`stats.default_pets`, an
+  assumption, the player chooses): the town hall 14 pairs (king and mighty
+  yak, queen and unicorn, warden and electro owl, champion and L.A.S.S.I),
+  then every hero without one takes the first pet left in the data's order
+  (L.A.S.S.I, then frosty, diggy, poison lizard, phoenix): with the env's
+  king, queen, warden and Duke, the Duke gets L.A.S.S.I.
+- **Town hall 15 counts and capacities**: from the reference (320 army camp
+  space, 11 spell space, 4 hero slots, 4 hero banners, clan castle 50 + 1
+  siege machine, two spell towers, one monolith, 325 walls, the trap counts
+  of town hall 14).
+
+Simplified or assumed (UNVERIFIED unless a source is named):
+
+- Spell tower: the 1.2 s an attacker must stay in range comes from the
+  reference's notes, not a number the wiki shows; the recharge counts from
+  the end of the spell, not the cast; poison slows speed and attack rate by
+  the same 35 % (the wiki: attack rate 25 %); the rage boost for units of
+  the base is the rage spell's rule (heroes half); a spell tower with no mode
+  holds rage. The fixtures and the generators load the first tower with
+  invisibility, the second with rage, a third with poison (what players
+  load is not in any source). Invisibility does not hide the base's units
+  (the wiki: it does), and the tower itself is hidden with the rest. The
+  earthquake tower (level 4, town hall 17) is not modelled.
+- Monolith: its bolt flies at 18 tiles a second, homing (no source).
+- Root rider: wall cost class 0.2 for the pathfinder (no source); her wall
+  hits skip the wind-up of her other hits.
+- Furnace: the interval between firemites is lifetime / count (the wiki says
+  only "at a fixed interval"); damage to it does not cost firemites (the
+  wiki: it does). Firemite: splash 0.8 tiles and fire radius 0.8 tiles (none
+  given), speed 4 tiles a second (its page shows 32; no internal value),
+  fire 10 s (`flame_duration`).
+- Battle drill: stun 2 s, stun radius 2.5 tiles and wall break radius 1.5
+  tiles are made up (the wiki gives no numbers).
+- Angry spell: it lasts (pulses - 1) x 0.3 s = 4.8 s, not 5.
+- Dragon Duke: the flame blower's cone is 60 degrees wide (the wiki gives
+  only its reach); the trap damage cut of his rampage (20 %) is not
+  modelled; the Haste Vial and his other non-default equipment are not
+  modelled (only default pieces are). Defending, he is a plain flying hero
+  (no rampage numbers are changed for defense here; he is not one of the
+  default guards).
+- Pets: frosty's frostmites and slow are not modelled; diggy stuns only a
+  defense it targets (the page's summary; its history says all targets);
+  the phoenix's splash is 1 tile (none given) and it revives on the first
+  knock-out (the summary; the history's 2026-11-16 change is not modelled).
+  Pet levels 11 to 15 of L.A.S.S.I and the mighty yak need pet house 5 and 7
+  (the reference rows).
+- The env's `FULL_ARMIES[15]` and `CHALLENGE_ARMIES[15]` are made up for
+  training (valid for town hall 15), not taken from a source.
