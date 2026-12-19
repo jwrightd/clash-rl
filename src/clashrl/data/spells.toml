@@ -41,6 +41,7 @@ levels = [
   { damage = 560, lab = 10 },
   { damage = 600, lab = 13 },
   { damage = 640, lab = 14 },
+  { damage = 680, lab = 15 },
 ]
 
 
@@ -63,6 +64,7 @@ levels = [
   { heal = 50, lab = 11 },
   { heal = 55, lab = 13 },
   { heal = 60, lab = 14 },
+  { heal = 67, lab = 15 },
 ]
 
 [rage_spell]
@@ -114,6 +116,7 @@ levels = [
   { max_dps = 300, speed_decrease = 46, attack_rate_decrease = 68, lab = 12 },
   { max_dps = 320, speed_decrease = 48, attack_rate_decrease = 70, lab = 13 },
   { max_dps = 340, speed_decrease = 50, attack_rate_decrease = 72, lab = 14 },
+  { max_dps = 360, speed_decrease = 51, attack_rate_decrease = 73, lab = 15 },
 ]
 
 # SPELL-8 [likely]. Town hall 8, dark spell. Five pulses 0.4 s apart; together
@@ -191,6 +194,7 @@ levels = [
   { speed_increase = 40, duration = 20, lab = 8 },
   { speed_increase = 46, duration = 25, lab = 8 },
   { speed_increase = 52, duration = 30, lab = 9 },
+  { speed_increase = 56, duration = 30, lab = 15 },
 ]
 
 # Town hall 9 (SPELL-10). `count` skeletons (spell_skeleton in troops.toml) come
@@ -257,6 +261,7 @@ levels = [
   { count = 16, summon_level = 1, lab = 9 },
   { count = 21, summon_level = 1, lab = 10 },
   { count = 23, summon_level = 1, lab = 13 },
+  { count = 25, summon_level = 1, lab = 15 },
 ]
 
 # Town hall 11 (spell factory level 6, SPELL-13, wiki Invisibility_Spell,
@@ -323,6 +328,7 @@ levels = [
   { capacity = 95, lab = 12 },
   { capacity = 101, lab = 13 },
   { capacity = 107, lab = 14 },
+  { capacity = 113, lab = 15 },
 ]
 
 # Town hall 14 (dark spell factory 7, wiki Ice_Block_Spell, revision 626763,
@@ -344,6 +350,7 @@ levels = [
   { reduction = 88, duration = 7, lab = 12 },
   { reduction = 90, duration = 7, lab = 13 },
   { reduction = 92, duration = 7, lab = 14 },
+  { reduction = 94, duration = 7, lab = 15 },
 ]
 
 # Town hall 15 (spell factory 8, wiki Revive_Spell, revision 626425,
@@ -361,6 +368,7 @@ levels = [
   { hero_percent = 60, lab = 0 },
   { hero_percent = 65, lab = 13 },
   { hero_percent = 70, lab = 14 },
+  { hero_percent = 75, lab = 15 },
 ]
 
 # Town hall 15 (dark spell factory 8, wiki Angry_Spell, revision 626757,
@@ -378,7 +386,8 @@ radius = 6.0
 pulse_interval = 0.3
 levels = [
   { anger_time = 7, duration = 5, lab = 0 },
-  { anger_time = 8, duration = 5, lab = 14 }
+  { anger_time = 8, duration = 5, lab = 14 },
+  { anger_time = 10, duration = 5, lab = 15 },
 ]
 
 # Town hall 16 (spell factory 9, wiki Totem_Spell, SPELL-19). Puts down a
@@ -399,5 +408,26 @@ summons = "totem"
 levels = [
   { totem_hp = 10000, lab = 0 },
   { totem_hp = 11000, lab = 14 },
+  { totem_hp = 12000, lab = 15 },
 ]
 
+# Town hall 17 (spell factory 10, wiki Heroic_Spell, revision 626882,
+# SPELL-20). The attacker's units inside when it lands (not siege machines)
+# get, for `duration` seconds: `speed_increase` faster (on the game's speed
+# scale; heroes and units with a favourite target half, `hero_percent`),
+# `reduction` percent less damage taken, and ground units walk over walls.
+# It does not stack with effects of its kind: the speed is a haste's (the
+# larger stays; it adds to a rage's like a haste, an ASSUMPTION), the damage
+# cut an ice block's (the larger stays). ASSUMPTION: it acts once, on the
+# units inside when it lands (the wiki does not say whether units that walk
+# in later get it).
+[heroic_spell]
+housing = 2
+spell_factory = 10
+effect = "heroic"
+radius = 5.0
+hero_percent = 50
+levels = [
+  { duration = 9.75, speed_increase = 5, reduction = 34, lab = 0 },
+  { duration = 10.75, speed_increase = 6, reduction = 36, lab = 15 },
+]

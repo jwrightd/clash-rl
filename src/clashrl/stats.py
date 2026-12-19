@@ -155,6 +155,16 @@ class TroopStats:
     invisible: float = 0.0        # spirit fox (MISC-22): seconds it hides itself and its hero ...
     invisible_every: float = 0.0  # ... every this many seconds
     brainwash: float = 0.0        # angry jelly (MISC-23): seconds its hero goes for defenses
+    # Town hall 17.
+    hurls: str = ""               # meteor golem (MISC-24): what each attack throws (and it comes apart into) ...
+    rejoin_radius: float = 0.0    # ... the two halves join again this near each other ...
+    rejoin_shield: float = 0.0    # ... and the golem takes no damage for this long
+    wagon: tuple = ()             # sky wagon (MISC-25): (troop, how many, level) in each barrel ...
+    throws: int = 0               # ... barrels before it breaks apart
+    boogers: str = ""             # sneezy (MISC-26): what she sneezes ...
+    booger_every: float = 0.0     # ... every this many seconds ...
+    booger_max: int = 0           # ... at most this many alive ...
+    keep_away: float = 0.0        # ... and she keeps this far from her hero while he is up
 
     @property
     def is_spell(self) -> bool:
@@ -238,6 +248,7 @@ class SpellStats:
     anger_time: float = 0.0      # angry (SPELL-18): seconds a unit goes for defenses
     landing_stun: float = 0.0    # totem (SPELL-19): seconds it stuns what is inside as it lands ...
     eagle_weight: int = 0        # ... and what it counts toward waking the eagle artillery (0: 5 x housing)
+    hero_time: float = 0.0       # heroic (SPELL-20): seconds its speed, damage cut and wall walk last
 
     @property
     def is_spell(self) -> bool:
@@ -372,6 +383,29 @@ class BuildingStats:
     chain_distance: float = 0.0
     chain_decay: float = 0.0
     archers: int = 0
+    # Town hall 17. Inferno artillery (DEF-33): a town hall weapon that is a
+    # defense from the start and fires volleys of `max_targets` fireballs,
+    # each leaving a fire pool (`fire_radius` tiles, `fire_time` seconds, up
+    # to `fire_dps`, reached after `fire_ramp` seconds in fire). Bursts
+    # (DEF-34 multi-gear tower in fast mode, DEF-35 firespitter):
+    # `burst_shots` shots `attack_speed` apart, then `burst_pause` seconds.
+    # Firespitter: each shot hits the first `line_targets` units on its line
+    # (`line_width` either side), and it turns only `arc` degrees. Giga bomb
+    # (TRAP-9): set off by `group_housing` housing space in its trigger
+    # radius, `visible` to the attacker, knocks units back `knockback` tiles.
+    artillery: bool = False
+    fire_dps: float = 0.0
+    fire_time: float = 0.0
+    fire_radius: float = 0.0
+    fire_ramp: float = 0.0
+    burst_shots: int = 0
+    burst_pause: float = 0.0
+    line_targets: int = 0
+    line_width: float = 0.0
+    arc: float = 0.0
+    group_housing: int = 0
+    visible: bool = False
+    knockback: float = 0.0
 
     @property
     def is_defense(self) -> bool:
@@ -932,6 +966,15 @@ def troop(name: str, level: int = 1) -> TroopStats:
         invisible=float(lv.get("invisible", 0.0)),
         invisible_every=float(raw.get("invisible_every", 0.0)),
         brainwash=float(lv.get("brainwash", 0.0)),
+        hurls=str(raw.get("hurls", "")),
+        rejoin_radius=float(raw.get("rejoin_radius", 0.0)),
+        rejoin_shield=float(raw.get("rejoin_shield", 0.0)),
+        wagon=tuple(zip(raw.get("wagon", ()), lv.get("wagon", ()), lv.get("wagon_levels", ()))) if raw.get("wagon") else (),
+        throws=int(lv.get("throws", 0)),
+        boogers=str(raw.get("boogers", "")),
+        booger_every=float(raw.get("booger_every", 0.0)),
+        booger_max=int(raw.get("booger_max", 0)),
+        keep_away=float(raw.get("keep_away", 0.0)),
     )
 
 
@@ -997,6 +1040,7 @@ def spell(name: str, level: int = 1) -> SpellStats:
         anger_time=float(lv.get("anger_time", 0.0)),
         landing_stun=float(raw.get("landing_stun", 0.0)),
         eagle_weight=int(raw.get("eagle_weight", 0)),
+        hero_time=float(lv.get("duration", 0.0)) if raw["effect"] == "heroic" else 0.0,
     )
 
 
@@ -1022,6 +1066,8 @@ def building(name: str, level: int = 1, mode: str | None = None) -> BuildingStat
         raise ValueError(f"a {name} has no mode")
     level = max(1, min(level, len(raw["levels"])))
     lv = raw["levels"][level - 1]
+    if mode and isinstance(lv.get(mode), dict):
+        lv = {**lv, **lv[mode]}       # DEF-34: what a level does in this mode
     weapon = raw.get("weapon")
     if weapon is not None and level >= weapon["from_level"]:
         # The town hall's weapon (DEF-22: the Giga Tesla), with what its level
@@ -1085,7 +1131,7 @@ def building(name: str, level: int = 1, mode: str | None = None) -> BuildingStat
         dps3=float(lv.get("dps3", 0.0)),
         ramp_times=tuple(float(v) for v in raw.get("ramp_times", ())) if raw.get("ramp") else (),
         multi=bool(raw.get("multi", False)),
-        max_targets=int(lv.get("max_targets", 0)) if raw.get("multi") else 0,
+        max_targets=int(lv.get("max_targets", 0)) if raw.get("multi") or raw.get("artillery") else 0,
         activation=int(raw.get("activation", 0)),
         burst=int(raw.get("burst", 0)),
         burst_interval=float(raw.get("burst_interval", 0.0)),
@@ -1120,6 +1166,19 @@ def building(name: str, level: int = 1, mode: str | None = None) -> BuildingStat
         chain_distance=float(raw.get("chain_distance", 0.0)),
         chain_decay=float(raw.get("chain_decay", 0.0)) / 100.0,
         archers=int(raw.get("archers", 0)),
+        artillery=bool(raw.get("artillery", False)),
+        fire_dps=float(raw.get("fire_dps", 0.0)),
+        fire_time=float(raw.get("fire_time", 0.0)),
+        fire_radius=float(raw.get("fire_radius", 0.0)),
+        fire_ramp=float(raw.get("fire_ramp", 0.0)),
+        burst_shots=int(raw.get("burst_shots", 0)),
+        burst_pause=float(raw.get("burst_pause", 0.0)),
+        line_targets=int(raw.get("line_targets", 0)),
+        line_width=float(raw.get("line_width", 0.0)),
+        arc=float(raw.get("arc", 0.0)),
+        group_housing=int(raw.get("group_housing", 0)),
+        visible=bool(raw.get("visible", False)),
+        knockback=float(raw.get("knockback", 0.0)),
     )
 
 

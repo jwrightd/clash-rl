@@ -113,6 +113,31 @@ def extract(frame_img: torch.Tensor, frame: IsoFrame, size: int, xs, ys, shift=(
     return frame_img[:, rows, cols].permute(1, 0, 2)      # (n, channels, d)
 
 
+# ------------------------------------------------------------ colour signature
+
+HUE_BINS = 12
+
+
+def colour_signature(crops: torch.Tensor, weights: torch.Tensor) -> torch.Tensor:
+    """Histogram of the colours of many crops together ((n, 3, d) in 0..1),
+    each pixel counted by its weight ((n, d): how unlike the ground it is):
+    three bins of grey by brightness, and for coloured pixels twelve hues
+    times dark or light. Sums to 1. Walls of neighbouring levels differ
+    mostly in colour (level 8 black, 9 black with gold, 10 lava orange),
+    which a whole picture's walls show far more surely than one piece."""
+    r, g, b = crops[:, 0], crops[:, 1], crops[:, 2]
+    hi, lo = crops.max(dim=1).values, crops.min(dim=1).values
+    span = (hi - lo).clamp_min(1e-6)
+    hue = torch.where(hi == r, ((g - b) / span) % 6, torch.where(hi == g, (b - r) / span + 2, (r - g) / span + 4)) / 6
+    sat = (hi - lo) / hi.clamp_min(1e-6)
+    grey_bin = (hi * 3).clamp(0, 2.999).long()
+    colour_bin = 3 + (hue * HUE_BINS).long().clamp(0, HUE_BINS - 1) * 2 + (hi >= 0.5).long()
+    idx = torch.where(sat < 0.3, grey_bin, colour_bin)
+    hist = torch.zeros(3 + 2 * HUE_BINS)
+    hist.index_add_(0, idx.reshape(-1), weights.reshape(-1).float())
+    return hist / hist.sum().clamp_min(1e-9)
+
+
 # ---------------------------------------------------------------- the ground
 
 REACH, REACH_WALL = 1.5, 0.7           # tile-heights a building / a wall piece can rise above its footprint
@@ -385,6 +410,7 @@ class ExemplarLibrary:
     thresholds: dict[int, float] = field(default_factory=dict)
     offsets: dict[str, tuple[int, int]] = field(default_factory=dict, compare=False)   # shift each picture was cut at
     _templates: dict[int, list[Template]] = field(default_factory=dict, repr=False, compare=False)
+    _signatures: dict[str, dict[int, torch.Tensor]] = field(default_factory=dict, repr=False, compare=False)
 
     DEFAULT_THRESHOLDS = {1: 0.5, 2: 0.5, 3: 0.45, 4: 0.45}
 
@@ -433,6 +459,7 @@ class ExemplarLibrary:
                 prev = store.get(size)
                 store[size] = rows if prev is None else torch.cat([prev, rows])
         self._templates.clear()
+        self._signatures.clear()
 
     @classmethod
     def from_labels(cls, labels, catalog: Catalog | None = None, frame: IsoFrame | None = None,
@@ -578,6 +605,20 @@ class ExemplarLibrary:
                    clear={int(s): t.float() for s, t in d["clear"].items()},
                    unhidden={int(s): t.float() for s, t in d["unhidden"].items()},
                    thresholds={int(s): float(t) for s, t in d["thresholds"].items()})
+
+    def colour_signatures(self, name: str) -> dict[int, torch.Tensor]:
+        """Per level of `name` (one-tile pieces: walls), the colour signature
+        (`colour_signature`) of all its sightings together."""
+        if name not in self._signatures:
+            out = {}
+            size = self.sizes.get(name)
+            if size is not None:
+                keys = self.keys[size]
+                for level in sorted({k.level for k in keys if k.name == name}):
+                    idx = [i for i, k in enumerate(keys) if k.name == name and k.level == level]
+                    out[level] = colour_signature(self.crops[size][idx], self.maps[size][idx])
+            self._signatures[name] = out
+        return self._signatures[name]
 
     # ------------------------------------------------------------ matching
 

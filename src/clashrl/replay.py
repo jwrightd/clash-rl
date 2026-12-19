@@ -87,6 +87,32 @@ replays of a sim without that feature, still load):
                                                          points a second it heals him
                                       "revive"           a phoenix: seconds its hero is back unhurt
                                                          ("tantrum" on the Duke is his royal rampage)
+                                      # town hall 16, each only on the units it applies to:
+                                      "rubble", "clear", "rise", "knights"   a ruin witch: what she
+                                                         raises from rubble, the seconds she clears
+                                                         one and it then takes to come out, how
+                                                         many she raises before she is gone
+                                      "barrel", "barrels", "group"   a troop launcher: [[troop, n]] in
+                                                         a barrel, barrels it throws over its
+                                                         "lifetime", the reach of the group it
+                                                         throws them at
+                                      "decoy"            a totem: every defense may go for it
+                                      "hides"            a spirit fox: [seconds it hides itself and
+                                                         its hero, every this many seconds]
+                                      "wash"             an angry jelly: seconds its hero goes for
+                                                         defenses (and it cannot be seen)
+                                      # town hall 17, each only on the units it applies to:
+                                      "hurls", "rejoin"  a meteor golem: what each hit throws (it comes
+                                                         apart into two of them), [tiles apart the
+                                                         halves join again, seconds it then takes no
+                                                         damage]
+                                      "wagon", "throws"  a sky wagon: [[troop, n, level]] in each barrel
+                                                         it throws at a defense, barrels before it
+                                                         breaks apart
+                                      "boogers", "booger_every", "booger_max", "keep_away"   Sneezy:
+                                                         what she sneezes, every this many seconds,
+                                                         at most this many alive, and how near her
+                                                         hero she keeps while he is up
                                       }},
                 "spell_info": {name: {"radius", "housing", "stun", "damage",     optional
                                       "effect", "duration", "interval",
@@ -95,8 +121,14 @@ replays of a sim without that feature, still load):
                                                          in it do not take
                                       "share",           a revive spell: share of his hit points a
                                                          hero comes back with
-                                      "anger"}},         an angry spell: seconds a unit goes for
+                                      "anger",           an angry spell: seconds a unit goes for
                                                          defenses after its last pulse
+                                      "landing_stun",    a totem spell: seconds it stuns what it
+                                                         lands on ("summons": the totem)
+                                      "speed"}},         a heroic spell: what it adds to speed (the
+                                                         units in it also take "reduction" less
+                                                         damage and ground units walk over walls,
+                                                         for "duration" seconds)
                 "buildings": [{"id", "name", "category", "x", "y", "size",
                                "level", "range", "min_range", "splash",
                                "air", "ground",
@@ -151,6 +183,25 @@ replays of a sim without that feature, still load):
                                                         range before rage or poison goes off, a
                                                         rage's boost (a share), a poison's damage
                                                         a second and slow (a share)
+                               "ricochet": [targets, reach, decay]   town hall 16 (a ricochet
+                                                        cannon): units one ball hits, each within
+                                                        reach tiles of the last, each this share
+                                                        weaker
+                               "archers"                a multi-archer tower: arrows a volley,
+                                                        spread over its nearest units
+                               "artillery", "fire"      town hall 17 (the inferno artillery, a
+                                                        "weapon" awake from the start): volleys of
+                                                        "max_targets" fireballs, each leaving a fire
+                                                        pool [radius, seconds, most damage a second,
+                                                        seconds in fire to reach it]
+                               "bursts": [shots, gap, pause]   a multi-gear tower in fast_attack
+                                                        mode ("mode"; long_range otherwise) or a
+                                                        firespitter: shots in a burst, seconds
+                                                        apart, then a pause
+                               "facing", "arc", "line"  a firespitter: where it faces (radians, as
+                                                        an air sweeper), the arc it covers (degrees),
+                                                        [units one fireball burns, tiles either
+                                                        side of its line]
                                }],
                 "banners": [{"id", "name", "x", "y", "size", "hero"}],   optional: hero banners,
                                                   the posts of the defending heroes (ids are
@@ -164,8 +215,13 @@ replays of a sim without that feature, still load):
                            "size", "min_housing",                                the rest optional
                            "spawned", "mode",     a skeleton trap: how many skeletons, and the
                                                   layer it watches ("ground" or "air")
-                           "duration", "pull"}],  a tornado trap: seconds it turns, and how
+                           "duration", "pull",    a tornado trap: seconds it turns, and how
                                                   fast it pulls (tiles a second)
+                           "visible", "group_housing", "knockback", "damage"}],   a giga bomb
+                                                  (town hall 17): the attacker sees it; set off
+                                                  by this much housing space in its trigger
+                                                  radius, it hits everything in its splash and
+                                                  knocks it back this many tiles
                 "projectiles": bool},      optional: the sim reported shots in flight
      "deploys": [{"frame", "t", "troop", "x", "y", "id",          a troop (or hero), or
                   "carries", "back", "hp"}                  optional: "carries": true on the siege
@@ -182,7 +238,10 @@ replays of a sim without that feature, still load):
                                                      how long things stay frozen; a skeleton
                                                      spell: how long skeletons keep coming)
                  "walls": [wall id],                 a jump spell: the walls it opened
-                 "recalled": [troop id]}],           a recall spell: the units it took back
+                 "recalled": [troop id],             a recall spell: the units it took back
+                 "totem"}],                          a totem spell: the totem's unit id (the
+                                                     defenses it reached are in "stunned", for its
+                                                     "stun" seconds)
      "abilities": [{"frame", "t", "hero", "id", "x", "y", "auto"}],             optional: a hero's
                                                      ability went off (auto: as he fell)
      "summons": [{"frame", "t", "troop", "x", "y", "id", "n",                   optional: troops that
@@ -231,8 +290,14 @@ replays of a sim without that feature, still load):
                                                          that is still an egg (it rides with its
                                                          hero; nothing can see or hurt it),
                                                          131072 = angry (an angry spell: it goes
-                                                         for defenses); 128 on an attacking
-                                                         unit: slowed by the Giga Inferno
+                                                         for defenses), 262144 = a hero an angry
+                                                         jelly sends after defenses, 524288 =
+                                                         burning in an inferno artillery's fire
+                                                         pool, 1048576 = under a heroic spell
+                                                         (faster, takes less damage, a ground unit
+                                                         walks over walls; not also 32768); 128 on
+                                                         an attacking unit: slowed by the Giga
+                                                         Inferno
                  "sh": [[defense id, troop id]]          who each defense aims at
                  "fd": [[defense id, troop id, x, y]]    defense shots this tick
                  "ft": [[troop id, building id, x, y, exploded]]  troop hits this tick
@@ -256,7 +321,10 @@ replays of a sim without that feature, still load):
                                                          (World.transforms; the bear is a
                                                          summons "by" the druid), 64 = a
                                                          furnace that burnt out (its time ran
-                                                         out; not lost)
+                                                         out; not lost), 128 = a meteor golem
+                                                         that came apart into two meteormites,
+                                                         256 = meteormites that joined back into
+                                                         a meteor golem (neither is lost)
                  "bs": [[building id, seconds]]          defenses that are stunned
                  "pj": [[id, x, y, target x, target y, kind, splash, start x, start y]]
                                                          shots in flight (kind = name of
@@ -345,6 +413,42 @@ replays of a sim without that feature, still load):
                  "fb": [[hero id, direction]]            the Dragon Duke's flame blower this tick
                                                          (radians, as "gu"; World.breaths)
                  "fi": [[x, y, radius, seconds]]         fires a firemite left this tick
+                 # town hall 16:
+                 "rc": [[cannon id, unit id, unit id]]   a ricochet cannon's ball bounced this tick
+                                                         from the unit it hit to the second one
+                                                         (World.ricochets)
+                 "ma": [[tower id, unit id, ...]]        a multi-archer tower's targets, in the
+                                                         frames they changed (a row with only the
+                                                         id: none now); each volley is in "fd",
+                                                         a row per unit an arrow went to
+                 "ru": [[witch id, building id, clearing]]   a ruin witch's rubble in the frames it
+                                                         changed (-1: none now; clearing 1 = at it)
+                 "rx": [[witch id, building id]]         rubble a ruin witch finished clearing this
+                                                         tick (its knight is a summons "by" her)
+                 "br": [[launcher id, x, y]]             barrels a troop launcher threw this tick
+                                                         and where they landed (World.barrels);
+                                                         the troops in them are summons "by" it
+                 "fx": [[fox id, hero id]]               a spirit fox hid itself and its hero this
+                                                         tick (-1: no hero; World.fox_cloaks)
+                 # town hall 17:
+                 "av": [[town hall id, unit id, ...]]    an inferno artillery volley this tick: the
+                                                         unit each fireball flies at (one id a
+                                                         fireball; one that landed within the tick is
+                                                         left out, but for the one at the nearest
+                                                         unit; "fd" has a row per unit)
+                 "fp": [[x, y, radius, seconds]]         fire pools a fireball left this tick
+                 "kb": [[trap id, unit id, ...]]         a giga bomb went off this tick and the
+                                                         units it knocked back (World.knockbacks)
+                 "mh": [[golem id, x, y]]                a meteor golem threw a meteormite this tick
+                                                         and where it landed (World.hurls)
+                 "ms": [[golem id, thrown id, stayed id]]   the golem came apart this tick into the
+                                                         meteormite it threw and the one where it
+                                                         stood (summons "by" it)
+                 "mj": [[golem id, walker id, other id]]   two meteormites joined into a meteor golem
+                                                         this tick, where the other one stood (a
+                                                         summons "by" meteormite, "from" the other)
+                 "mw": [[walker id, other id]]           meteormites walking back to their other
+                                                         half, every frame they are
                 }]}
 
 A trap is hidden until something sets it off, so the viewer only shows the
@@ -370,7 +474,16 @@ a bear leaves the field (flag 32) and the bear is a summons "by" him. At town
 hall 15 a furnace's firemites are summons "by" it; a hero a revive spell
 brings back is a new unit listed in "revives", not in "summons" (he counts as
 the army's hero again); a building an invisibility spell tower hides ("cl")
-is not one of the hidden buildings of "rv".
+is not one of the hidden buildings of "rv". At town hall 16 a ruin witch's
+knights and the troops out of a troop launcher's barrels are summons "by"
+them, a totem is a summons "by" the totem spell (a unit every defense may go
+for), a spirit fox or angry jelly is a pet like any other (its hiding is a
+unit's invisible flag). At town hall 17 the inferno artillery is a town hall
+weapon awake from the first frame ("aw" in frame 0); its fireballs are shots
+in flight ("pj", kind "town_hall"). A sky wagon's barrels are in "br" like a
+troop launcher's (tell them apart by the thrower's unit type) and their
+troops are summons "by" it; Sneezy's boogers are summons "by" her. A giga
+bomb is a trap the attacker sees ("visible"): drawn from the start.
 
 The recorder only relies on the long-standing parts of the sim (World.buildings /
 troops / time / destruction / stars and the basic Building and Troop fields);
@@ -416,11 +529,14 @@ FLAG_VENOM = 8192                                 # town hall 12: poisoned by a 
 FLAG_WARDED = 16384                               # town hall 13: an apprentice warden's aura hit points
 FLAG_ICED = 32768                                 # town hall 14: in an ice block
 FLAG_EGG, FLAG_ANGRY = 65536, 131072              # town hall 15: a phoenix's egg; an angry spell
+FLAG_WASHED = 262144                              # town hall 16: a hero an angry jelly sends after defenses
+FLAG_BURNING, FLAG_HEROIC = 524288, 1048576       # town hall 17: in a fire pool; under a heroic spell
 DEATH_EJECTED, DEATH_EXPLODED, DEATH_VANISHED = 1, 2, 4
 DEATH_BROKE = 8                                   # a siege machine broke apart (not lost)
 DEATH_RECALLED = 16                               # town hall 13: taken back by a recall spell (not lost)
 DEATH_TURNED = 32                                 # town hall 14: a druid turned into a bear (not lost)
 DEATH_SPENT = 64                                  # town hall 15: a furnace burnt out (not lost)
+DEATH_SPLIT, DEATH_JOINED = 128, 256              # town hall 17: a meteor golem came apart; meteormites joined
 # What a seeking shield hit ("rs").
 SHIELD_BUILDING, SHIELD_UNIT = 0, 1
 # Trap states as stored in "tp".
@@ -516,7 +632,15 @@ def _unit_flags(t, tick: int | None = None) -> int:
         if _num(t, "immune") > tick:
             flags |= FLAG_IMMUNE
         if _num(t, "block_until") > tick:
-            flags |= FLAG_ICED
+            # An ice block also freezes the units in it; a heroic spell's
+            # damage cut does not (town hall 17).
+            flags |= FLAG_ICED if _num(t, "frozen") > tick else FLAG_HEROIC
+        if _num(t, "heroic_until") > tick:
+            flags |= FLAG_HEROIC
+        if _num(t, "burn") > 0.0:
+            flags |= FLAG_BURNING
+        if _num(t, "washed_until") > tick:
+            flags |= FLAG_WASHED
     return flags
 
 
@@ -693,6 +817,11 @@ def _spell_info(name: str, level: int = 1) -> dict | None:
         info["share"] = round(_num(sp, "revive_share"), 3)       # a revive spell
     if _num(sp, "anger_time") > 0:
         info["anger"] = _num(sp, "anger_time")                    # an angry spell
+    if _num(sp, "landing_stun") > 0:
+        info["landing_stun"] = _num(sp, "landing_stun")           # a totem spell
+    if _num(sp, "hero_time") > 0:
+        info["duration"] = round(_num(sp, "hero_time"), 2)        # a heroic spell
+        info["speed"] = _num(sp, "speed_add")
     return info
 
 
@@ -790,6 +919,20 @@ def _static(w, troop_types: list[str] | None = None, troop_info: dict | None = N
                 row["boost"] = round(_num(st, "boost"), 3)
             if _num(st, "poison_dps") > 0:
                 row.update(poison_dps=_num(st, "poison_dps"), poison_slow=round(_num(st, "poison_slow"), 3))
+        # Town hall 16.
+        if _num(st, "chain_targets") > 1:
+            row["ricochet"] = [int(_num(st, "chain_targets")), _num(st, "chain_distance"), round(_num(st, "chain_decay"), 3)]
+        if _num(st, "archers") > 0:
+            row["archers"] = int(_num(st, "archers"))
+        # Town hall 17.
+        if getattr(st, "artillery", False) is True:
+            row.update(artillery=True, max_targets=int(_num(st, "max_targets")),
+                       fire=[_num(st, "fire_radius"), _num(st, "fire_time"), _num(st, "fire_dps"), _num(st, "fire_ramp")])
+        if _num(st, "burst_shots") > 0:
+            row["bursts"] = [int(_num(st, "burst_shots")), _num(st, "attack_speed"), _num(st, "burst_pause")]
+        if _num(st, "arc") > 0:
+            row.update(facing=round(_num(b, "facing"), 4), arc=_num(st, "arc"),
+                       line=[int(_num(st, "line_targets")), _num(st, "line_width")])
         buildings.append(row)
     # Hero banners: who stands at each (a defending hero's home is his banner).
     posted = {}
@@ -826,6 +969,12 @@ def _static(w, troop_types: list[str] | None = None, troop_info: dict | None = N
             row["mode"] = "air" if getattr(trap, "air", False) else "ground"
         if _num(st, "duration") > 0:
             row.update(duration=_num(st, "duration"), pull=_num(st, "pull"))
+        if getattr(st, "visible", False) is True:
+            row["visible"] = True                     # a giga bomb (town hall 17): the attacker sees it
+        if _num(st, "group_housing") > 0:
+            row["group_housing"] = int(_num(st, "group_housing"))
+        if _num(st, "knockback") > 0:
+            row.update(knockback=_num(st, "knockback"), damage=_num(st, "damage"))
         traps.append(row)
     army = getattr(w, "army_total", None)
     if not isinstance(army, dict):
@@ -1017,6 +1166,23 @@ class Recorder:
         self._cloaked: dict[int, int] = {}     # building id -> tick its cloak ends (as last recorded)
         self._fires: dict[int, object] = {}    # id() of a fire already seen -> the fire
         self._raised: list[str] = []           # heroes a revive spell brought back, not yet seen as units
+        # Town hall 16.
+        self._n_ricochets = 0                  # World.ricochets read so far
+        self._n_knights = 0                    # World.knights read so far
+        self._knight_of: dict[int, int] = {}   # knight id -> the ruin witch who raised it
+        self._n_barrels = 0                    # World.barrels read so far
+        self._barrels: list[list] = []         # [launcher id, x, y] of the barrels thrown since the last frame
+        self._n_foxes = 0                      # World.fox_cloaks read so far
+        self._volleys: dict[int, tuple] = {}   # multi-archer tower id -> its targets in the last "ma" row
+        self._witches: dict[int, tuple] = {}   # ruin witch id -> (rubble id, clearing, knights) last recorded
+        # Town hall 17.
+        self._shells: dict[int, int] = {}      # defense id -> shots left in its burst at the last frame
+        self._n_hurls = 0                      # World.hurls read so far
+        self._n_knockbacks = 0                 # World.knockbacks read so far
+        self._pools: dict[int, object] = {}    # id() of a fire pool already recorded -> the pool
+        self._split: set[int] = set()          # meteor golems that came apart
+        self._joined: set[int] = set()         # meteormites that joined back into a golem
+        self._meteor_rows: tuple[list, list] = ([], [])   # this frame's "ms" and "mj" rows
 
     def _type_index(self, t) -> int:
         name = t.stats.name
@@ -1128,6 +1294,42 @@ class Recorder:
                 info["wall_break"] = _num(st, "wall_break_radius")
             if _num(st, "revive_time") > 0:
                 info["revive"] = _num(st, "revive_time")
+            # Town hall 16: only on the units they apply to.
+            rubble = getattr(st, "rubble_summons", "")
+            if isinstance(rubble, str) and rubble:
+                info.update(rubble=rubble, clear=_num(st, "vacuum_time"), rise=_num(st, "summon_delay"),
+                            knights=int(_num(st, "summon_max")))
+            barrel = []
+            for item in getattr(st, "barrel", None) or ():
+                try:
+                    barrel.append([str(item[0]), int(item[1])])
+                except (TypeError, ValueError, IndexError):
+                    continue
+            if barrel:
+                info.update(barrel=barrel, barrels=int(_num(st, "barrels")), lifetime=_num(st, "lifetime"),
+                            group=_num(st, "group_radius"))
+            if getattr(st, "decoy", False) is True:
+                info["decoy"] = True
+            if _num(st, "invisible") > 0:
+                info["hides"] = [_num(st, "invisible"), _num(st, "invisible_every")]
+            if _num(st, "brainwash") > 0:
+                info["wash"] = _num(st, "brainwash")
+            # Town hall 17: only on the units they apply to.
+            hurls = getattr(st, "hurls", "")
+            if isinstance(hurls, str) and hurls:
+                info.update(hurls=hurls, rejoin=[_num(st, "rejoin_radius"), _num(st, "rejoin_shield")])
+            wagon = []
+            for item in getattr(st, "wagon", None) or ():
+                try:
+                    wagon.append([str(item[0]), int(item[1]), int(item[2])])
+                except (TypeError, ValueError, IndexError):
+                    continue
+            if wagon:
+                info.update(wagon=wagon, throws=int(_num(st, "throws")))
+            boogers = getattr(st, "boogers", "")
+            if isinstance(boogers, str) and boogers:
+                info.update(boogers=boogers, booger_every=_num(st, "booger_every"),
+                            booger_max=int(_num(st, "booger_max")), keep_away=_num(st, "keep_away"))
             if getattr(st, "hero", False):
                 gear = getattr(self.w, "_gear", None)
                 try:
@@ -1215,6 +1417,7 @@ class Recorder:
         recalls = self._recalls(w)
         self._transforms(w)
         self._revives(w)
+        self._arrivals(w)
         army = getattr(w, "army_total", None)
         army = army if isinstance(army, dict) else None
         left = getattr(w, "army_left", None)
@@ -1234,6 +1437,7 @@ class Recorder:
                     name = w.troops[tid].stats.name
                     given[name] = given.get(name, 0) + 1
         self._left = dict(left) if left is not None else None
+        self._meteor_rows = ([], [])
         if not new:
             return
         castle = {}
@@ -1279,6 +1483,14 @@ class Recorder:
                 if t.id in self._turned and 0 <= self._turned[t.id] < len(w.troops):
                     druid = w.troops[self._turned[t.id]]
                     by, src = str(druid.stats.name), int(druid.id)      # a druid that turned into a bear
+                elif t.id in self._knight_of and 0 <= self._knight_of[t.id] < len(w.troops):
+                    witch = w.troops[self._knight_of[t.id]]
+                    by, src = str(witch.stats.name), int(witch.id)      # a ruin witch's knight
+                elif (meteor := self._meteor(w, t)) is not None:
+                    by, src = meteor                                         # a meteor golem came apart, or joined again
+                elif self._barrel_of(w, t) is not None:
+                    launcher = self._barrel_of(w, t)
+                    by, src = str(launcher.stats.name), int(launcher.id)    # out of a troop launcher's (or sky wagon's) barrel
                 else:
                     by, src = self._clone_source(w, t) if clone else self._source(w, t, w.troops, self._dead, heroes)
                 self._add_summon(frame, when, t, by, src)
@@ -1330,6 +1542,69 @@ class Recorder:
             self._turned[bear] = druid
             self._turned_from.add(druid)
         self._n_transforms = len(turned)
+
+    def _arrivals(self, w) -> None:
+        """Town hall 16 units that came out since the last frame: a ruin
+        witch's knights (World.knights) and troop launcher barrels (World.barrels)."""
+        raised = getattr(w, "knights", None)
+        if isinstance(raised, list):
+            for item in raised[self._n_knights:]:
+                try:
+                    self._knight_of[int(item[2])] = int(item[1])
+                except (TypeError, ValueError, IndexError):
+                    continue
+            self._n_knights = len(raised)
+        thrown = getattr(w, "barrels", None)
+        self._barrels = []
+        if isinstance(thrown, list):
+            for item in thrown[self._n_barrels:]:
+                try:
+                    self._barrels.append([int(item[1]), _r2(item[2]), _r2(item[3])])
+                except (TypeError, ValueError, IndexError):
+                    continue
+            self._n_barrels = len(thrown)
+
+    def _meteor(self, w, t) -> tuple[str, int] | None:
+        """Town hall 17: where a new meteormite or meteor golem came from, as
+        (name, unit id): the golem that came apart (a meteormite with its
+        golem set; the one that stayed stands where the golem stood) or the
+        meteormite where two joined (a golem that is a summons). None for
+        anything else. Notes the split or join for the frame and the deaths."""
+        golem = getattr(t, "golem", None)
+        old = w.troops[:self._n_troops]
+        if golem is not None and getattr(t, "partner", None) is not None:
+            stay = t if getattr(t, "rejoin", False) else t.partner
+            thrown = stay.partner if stay is not t else t
+            for g in old:
+                if (not _alive(g) and g.id not in self._dead and g.stats.name == getattr(golem, "name", None)
+                        and (g.x - stay.x) ** 2 + (g.y - stay.y) ** 2 < 1e-6):
+                    if g.id not in self._split:
+                        self._split.add(g.id)
+                        self._meteor_rows[0].append([int(g.id), int(thrown.id), int(stay.id)])
+                    return str(g.stats.name), int(g.id)
+            return None
+        hurls = getattr(t.stats, "hurls", "")
+        if not (isinstance(hurls, str) and hurls and getattr(t, "summoned", False)):
+            return None
+        for b in old:
+            a = getattr(b, "partner", None)
+            if (b.stats.name == hurls and not _alive(b) and b.id not in self._dead and a is not None
+                    and not _alive(a) and (b.x - t.x) ** 2 + (b.y - t.y) ** 2 < 1e-6):
+                if b.id not in self._joined:
+                    self._joined.update((int(a.id), int(b.id)))
+                    self._meteor_rows[1].append([int(t.id), int(a.id), int(b.id)])
+                return str(b.stats.name), int(b.id)
+        return None
+
+    def _barrel_of(self, w, t):
+        """The troop launcher whose barrel unit `t` came out of (a barrel that
+        landed since the last frame, right where it stands), or None."""
+        best, best_d = None, 1.0
+        for lid, x, y in self._barrels:
+            d = (t.x - x) ** 2 + (t.y - y) ** 2
+            if d <= best_d and 0 <= lid < len(w.troops):
+                best, best_d = w.troops[lid], d
+        return best
 
     def _revives(self, w) -> None:
         """Heroes brought back since the last frame (World.revives): by a
@@ -1399,13 +1674,19 @@ class Recorder:
             when = round(_num(sp, "time", w.time), 1)
             info = _spell_info(name, level) or {}
             stun = info.get("stun", 0.0)
+            totem = info.get("effect") == "totem"
+            if totem:
+                stun = info.get("landing_stun", 0.0)     # a totem stuns the defenses it lands among
             # The sim stuns the defenses a strike leaves standing, usually for
             # less than the tick between two frames, so it is worked out here.
             stunned = []
             if stun > 0:
                 for b in w.buildings:
                     st = b.stats
-                    if not (getattr(st, "is_defense", False) and _alive(b)) or getattr(st, "lightning_immune", False):
+                    if totem:
+                        if not ((getattr(st, "is_defense", False) or getattr(b, "awake", False)) and _alive(b)):
+                            continue
+                    elif not (getattr(st, "is_defense", False) and _alive(b)) or getattr(st, "lightning_immune", False):
                         continue
                     if getattr(b, "hidden", False):
                         continue
@@ -1428,6 +1709,12 @@ class Recorder:
                 self._grow_cast = True
             if info.get("effect") == "recall" and self._recall_queue:
                 entry["recalled"] = self._recall_queue.pop(0)
+            if totem:
+                summons = info.get("summons", "totem")
+                standing = [t for t in w.troops if t.stats.name == summons and _alive(t)
+                            and (t.x - x) ** 2 + (t.y - y) ** 2 < 1e-6]
+                if standing:
+                    entry["totem"] = int(standing[-1].id)
             if info.get("effect") == "jump":
                 walls = [int(b.id) for b in w.buildings if _num(b, "jumped") > 0 and _alive(b)
                          and getattr(b.stats, "category", "") == "wall" and _footprint_d2(b, x, y) <= radius * radius]
@@ -1537,6 +1824,18 @@ class Recorder:
             return cd == _num(b.stats, "attack_speed") and cd > 0
         return cd > before + 1e-9
 
+    def _burst_fired(self, b, w) -> bool:
+        """Did a defense that fires in bursts (a firespitter, a multi-gear
+        tower in fast_attack mode) fire on this tick? Several shots can fall
+        in one tick, so its cooldown does not tell; the shots left in its
+        burst (`shells`) change on every tick it fires."""
+        shells = getattr(b, "shells", None)
+        if not isinstance(shells, int) or isinstance(shells, bool):
+            return _num(b.stats, "attack_speed") > 0 and self._fired(b, w)
+        before = self._shells.get(b.id)
+        self._shells[b.id] = shells
+        return w.time > 0 and before is not None and shells != before
+
     def __call__(self, w) -> None:
         self._new_troops(w)
         self._new_spells(w)
@@ -1615,6 +1914,10 @@ class Recorder:
                     flags |= DEATH_TURNED
                 if _burnt_out(t, tick):
                     flags |= DEATH_SPENT
+                if t.id in self._split:
+                    flags |= DEATH_SPLIT
+                if t.id in self._joined:
+                    flags |= DEATH_JOINED
                 deaths.append([t.id, _r2(t.x), _r2(t.y), flags])
         self._siege_breaks(w, deaths)
         shields, logs = self._throws(w)
@@ -1636,12 +1939,16 @@ class Recorder:
             if b.id not in self._awake and _alive(b) and getattr(b, "awake", False):
                 self._awake.add(b.id)
                 woke.append(int(b.id))
+        volleys = []
         for b in w.buildings:
             st = b.stats
             tgt = getattr(b, "target", None)
             if not (_alive(b) and _shoots(b)):
                 continue
-            shot = _num(st, "attack_speed") > 0 and self._fired(b, w)
+            if _num(st, "burst_shots") > 0:
+                shot = self._burst_fired(b, w)       # town hall 17: bursts (several shots in a tick)
+            else:
+                shot = _num(st, "attack_speed") > 0 and self._fired(b, w)
             if tgt is None and b.id in self._awake:
                 # An eagle artillery aims at a spot, by the unit it picked: while a burst is on.
                 aim = getattr(b, "aim", None)
@@ -1664,6 +1971,23 @@ class Recorder:
             # The shot that kills its target still counts as fired.
             if shot:
                 fired.append([b.id, tgt.id, _r2(tgt.x), _r2(tgt.y)])
+                if _num(st, "archers") > 0:
+                    # A multi-archer tower's volley: a row for each other unit an arrow went to.
+                    for u in getattr(b, "beams", None) or ():
+                        if u is not tgt and hasattr(u, "id") and hasattr(u, "x"):
+                            fired.append([b.id, int(u.id), _r2(u.x), _r2(u.y)])
+                if getattr(st, "artillery", False) is True:
+                    # An inferno artillery's volley: the unit each new fireball flies at.
+                    aimed = [p.target for p in getattr(w, "projectiles", None) or ()
+                             if getattr(p, "source", None) is b and id(p) not in self._shots
+                             and hasattr(getattr(p, "target", None), "id")]
+                    if tgt not in aimed:
+                        aimed.insert(0, tgt)       # its first fireball (at the nearest unit) landed at once
+                    if aimed:
+                        volleys.append([int(b.id), *(int(u.id) for u in aimed)])
+                        for u in dict.fromkeys(aimed):
+                            if u is not tgt and hasattr(u, "x"):
+                                fired.append([b.id, int(u.id), _r2(u.x), _r2(u.y)])
         hits = []
         unit_hits = []
         drops = []
@@ -1709,6 +2033,8 @@ class Recorder:
         defenders, defenders_died, defender_hits = self._defenders(w)
         builders, repairs, flings, clouds, pulses = self._th14(w)
         casts, cloaks, stuns, breaths, fires = self._th15(w, flings)
+        ricochets, aims, rubble, cleared, foxes = self._th16(w)
+        pools, knocks, hurls, walkers = self._th17(w)
         gusts = getattr(w, "gusts", None) or ()
         blown = [[int(g[1]), round(float(g[2]), 3)] for g in gusts[self._n_gusts:]]
         self._n_gusts = len(gusts)
@@ -1726,7 +2052,10 @@ class Recorder:
                           ("og", tangled), ("sb", drops), ("rs", shields), ("lg", logs),
                           ("bu", builders), ("rp", repairs), ("ff", flings), ("pc", clouds), ("ea", pulses),
                           ("hc", chains_healed), ("tc", casts), ("cl", cloaks), ("su", stuns), ("fb", breaths),
-                          ("fi", fires)):
+                          ("fi", fires), ("rc", ricochets), ("ma", aims), ("ru", rubble), ("rx", cleared),
+                          ("br", self._barrels), ("fx", foxes), ("av", volleys), ("fp", pools), ("kb", knocks),
+                          ("mh", hurls), ("ms", self._meteor_rows[0]), ("mj", self._meteor_rows[1]),
+                          ("mw", walkers)):
             if rows:
                 frame[key] = rows
         self.frames.append(frame)
@@ -1842,6 +2171,99 @@ class Recorder:
                     fires.append(row)
             self._fires = seen
         return casts, cloaks, stuns, breaths, fires
+
+    def _th16(self, w) -> tuple[list, list, list, list, list]:
+        """What town hall 16 adds to a frame: ricochets, multi-archer tower
+        targets (when they changed), ruin witches' rubble (when it changed)
+        and the rubble they finished clearing, and spirit foxes hiding.
+        (Barrels are read with the new units, in _arrivals.)"""
+        ricochets, volleys, rubble, cleared, foxes = [], [], [], [], []
+        done = getattr(w, "ricochets", None)
+        if isinstance(done, list):
+            for item in done[self._n_ricochets:]:
+                try:
+                    ricochets.append([int(item[1]), int(item[2]), int(item[3])])
+                except (TypeError, ValueError, IndexError):
+                    continue
+            self._n_ricochets = len(done)
+        for b in w.buildings:
+            if _num(b.stats, "archers") <= 0:
+                continue
+            ids = tuple(int(u.id) for u in (getattr(b, "beams", None) or ()) if _alive(u) and hasattr(u, "id")) \
+                if _alive(b) else ()
+            if ids != self._volleys.get(b.id, ()):
+                self._volleys[b.id] = ids
+                volleys.append([int(b.id), *ids])
+        for t in w.troops:
+            if not getattr(t.stats, "rubble_summons", ""):
+                continue
+            before = self._witches.get(t.id)
+            knights = int(_num(t, "knights"))
+            if before is not None and knights > before[2] and before[0] >= 0:
+                cleared.append([int(t.id), before[0]])      # done with it: its knight comes out a little later
+            if not _alive(t):
+                if before is not None and (before[0] >= 0 or knights > before[2]):
+                    self._witches[t.id] = (-1, 0, knights)
+                continue
+            r = getattr(t, "rubble", None)
+            now = (_building_id(r), int(_num(t, "vac_end") > 0 and r is not None), knights)
+            if now != before:
+                if now[:2] != (before or (-1, 0))[:2]:
+                    rubble.append([int(t.id), now[0], now[1]])
+                self._witches[t.id] = now
+        hid = getattr(w, "fox_cloaks", None)
+        if isinstance(hid, list):
+            for item in hid[self._n_foxes:]:
+                try:
+                    foxes.append([int(item[1]), int(item[2])])
+                except (TypeError, ValueError, IndexError):
+                    continue
+            self._n_foxes = len(hid)
+        return ricochets, volleys, rubble, cleared, foxes
+
+    def _th17(self, w) -> tuple[list, list, list, list]:
+        """What town hall 17 adds to a frame, from the sim's lists: fire pools
+        an inferno artillery's fireballs left (World._pools: [end tick, x, y,
+        radius squared, ...]), giga bombs going off and the units they knocked
+        back, meteor golem throws, and meteormites walking back to their
+        other half. (Splits and joins are read with the new units.)"""
+        pools, knocks, hurls, walkers = [], [], [], []
+        tick = _last_tick(w)
+        live = getattr(w, "_pools", None)
+        if isinstance(live, list) and (live or self._pools):
+            seen = {}
+            for pool in live:
+                seen[id(pool)] = pool
+                if id(pool) in self._pools:
+                    continue
+                try:
+                    pools.append([_r2(pool[1]), _r2(pool[2]), _r2(math.sqrt(float(pool[3]))),
+                                  round(max(0, int(pool[0]) - tick) * _tick_seconds(), 1)])
+                except (TypeError, ValueError, IndexError):
+                    continue
+            self._pools = seen
+        done = getattr(w, "knockbacks", None)
+        if isinstance(done, list):
+            for item in done[self._n_knockbacks:]:
+                try:
+                    knocks.append([int(item[1]), *(int(i) for i in item[2])])
+                except (TypeError, ValueError, IndexError):
+                    continue
+            self._n_knockbacks = len(done)
+        done = getattr(w, "hurls", None)
+        if isinstance(done, list):
+            for item in done[self._n_hurls:]:
+                try:
+                    hurls.append([int(item[1]), _r2(item[2]), _r2(item[3])])
+                except (TypeError, ValueError, IndexError):
+                    continue
+            self._n_hurls = len(done)
+            if done:
+                for t in w.troops:
+                    p = getattr(t, "partner", None)
+                    if getattr(t, "rejoin", False) is True and _alive(t) and p is not None and _alive(p):
+                        walkers.append([int(t.id), int(p.id)])
+        return pools, knocks, hurls, walkers
 
     def _heal_chains(self, w) -> list:
         """The druids that healed this tick and the units each heal reached,

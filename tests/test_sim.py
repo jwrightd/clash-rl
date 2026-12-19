@@ -4517,8 +4517,8 @@ def test_town_hall_14_data():
                                                       "wall_breaker", "recall_spell")] == [2, 2, 4, 2, 85, 60, 30, 10, 3]
     assert [stats.troop_level_at_th(n, 13) for n in ("electro_titan", "druid", "flame_flinger",
                                                       "ice_block_spell")] == [0] * 4
-    assert [stats.pet_level_at_th(n, 14) for n in stats.pet_names()] == [10] * 4 + [0] * 6    # TH15 and TH16 pets last
-    assert [stats.pet_level_at_th(n, 13) for n in stats.pet_names()] == [0] * 10
+    assert [stats.pet_level_at_th(n, 14) for n in stats.pet_names()] == [10] * 4 + [0] * 7    # TH15-17 pets last
+    assert [stats.pet_level_at_th(n, 13) for n in stats.pet_names()] == [0] * 11
     hall = stats.building("town_hall", 14)
     assert (hall.hp, hall.dps, hall.attack_speed, hall.max_targets, hall.death_damage, hall.death_slow,
             hall.death_slow_time, hall.death_poison) == (8900.0, 280.0, 0.128, 4, 900.0, 0.5, 12.0, 180.0)
@@ -5290,6 +5290,357 @@ def test_env_and_generator_at_town_hall_16():
     w1 = scripted_attack(load_layout(bases[0]), FULL_ARMIES[16], 16, "line", 0)
     w2 = scripted_attack(load_layout(bases[0]), FULL_ARMIES[16], 16, "line", 0)
     assert world_digest(w1) == world_digest(w2)
+
+
+# ------------------------------------------------------------- town hall 17
+
+def th17_world(extra, army, levels=None, hall=(2, 2), **kw):
+    """A town hall 17 base: the town hall (with its Inferno Artillery) and a
+    plain builder hut out of the way, plus `extra`. No pets unless asked for."""
+    kw.setdefault("pets", {})
+    return World([Placement("town_hall", hall[0], hall[1], 17), Placement("builder_hut", 40, 40), *extra],
+                 army, levels or {}, seed=0, attacker_th=kw.pop("attacker_th", 17), **kw)
+
+
+def test_town_hall_17_data():
+    assert 17 in stats.th_levels()
+    counts, traps = stats.building_counts(17), stats.trap_counts(17)
+    assert [counts.get(n, 0) for n in ("multi_gear_tower", "firespitter", "ricochet_cannon", "multi_archer_tower",
+                                       "cannon", "archer_tower", "eagle_artillery", "wall")] == [1, 2, 3, 3, 0, 2, 0, 325]
+    assert traps == {"bomb": 8, "spring_trap": 9, "air_bomb": 7, "giant_bomb": 8, "seeking_air_mine": 9,
+                     "skeleton_trap": 4, "tornado_trap": 1, "giga_bomb": 1}
+    assert (stats.camp_capacity(17), stats.spell_capacity(17), stats.hero_slots(17)) == (340, 11, 4)
+    assert (stats.siege_capacity(17), stats.castle_capacity(17)) == (2, 55)
+    names = ("meteor_golem", "sky_wagon", "heroic_spell", "barbarian_king", "archer_queen", "minion_prince",
+             "grand_warden", "royal_champion", "dragon_duke", "pekka", "thrower", "troop_launcher")
+    assert [stats.troop_level_at_th(n, 17) for n in names] == [2, 2, 2, 100, 100, 90, 75, 50, 20, 12, 3, 4]
+    assert [stats.troop_level_at_th(n, 16) for n in names[:3]] == [0] * 3
+    assert [stats.pet_level_at_th(n, 17) for n in ("sneezy", "unicorn", "frosty", "poison_lizard", "phoenix")] == \
+        [10, 15, 15, 15, 10]
+    assert stats.pet_level_at_th("sneezy", 16) == 0
+    hall = stats.building("town_hall", 17)
+    assert (hall.hp, hall.artillery, hall.multi, hall.max_targets, hall.damage_per_hit, hall.range,
+            hall.attack_speed, hall.death_damage, hall.wake_at, hall.fire_dps, hall.fire_time) == \
+        (10400.0, True, False, 4, 210.0, 12.0, 3.5, 0.0, 0.0, 75.0, 6.8)
+    lr, fa = stats.building("multi_gear_tower", 1), stats.building("multi_gear_tower", 1, "fast_attack")
+    assert (lr.mode, lr.hp, lr.range, lr.attack_speed, lr.damage_per_hit, lr.burst_shots) == \
+        ("long_range", 4000.0, 12.0, 1.0, 350.0, 0)
+    assert (fa.mode, fa.range, fa.attack_speed, fa.damage_per_hit, fa.dps, fa.burst_shots, fa.burst_pause) == \
+        ("fast_attack", 8.0, 0.192, 156.0, 650.0, 4, 0.383)
+    fs = stats.building("firespitter", 2)
+    assert (fs.hp, fs.range, fs.damage_per_hit, fs.attack_speed, fs.burst_shots, fs.burst_pause, fs.line_targets,
+            fs.arc, fs.hits_air) == (5000.0, 16.0, 49.05, 0.064, 20, 1.0167, 2, 150.0, True)
+    gb = stats.building("giga_bomb", 3)
+    assert (gb.damage, gb.trigger_radius, gb.splash_radius, gb.group_housing, gb.visible, gb.size, gb.hits_air) == \
+        (1300.0, 3.5, 4.5, 18, True, 2, True)
+    mg, mm = stats.troop("meteor_golem", 2), stats.troop("meteormite", 2)
+    assert (mg.hp, mg.damage_per_hit, mg.housing, mg.range, mg.wall_damage_mult, mg.hurls, mg.speed) == \
+        (16900.0, 530.0, 40, 5.0, 5.0, "meteormite", 1.5)
+    assert (mm.hp, mm.damage_per_hit, mm.housing, mm.range, mm.jumps, mm.hits_air, mm.speed) == \
+        (8450.0, 315.0, 20, 0.8, True, False, 2.0)
+    sw = stats.troop("sky_wagon", 1)
+    assert (sw.hp, sw.damage_per_hit, sw.throws, sw.siege, sw.flying, sw.targets, sw.range, sw.attack_speed) == \
+        (3600.0, 8.0, 4, True, True, "defenses", 5.5, 8.0)
+    assert sw.wagon == (("minion", 2, 10), ("balloon", 1, 9), ("baby_dragon", 1, 8))
+    assert stats.troop("sky_wagon", 2).wagon == (("minion", 3, 11), ("balloon", 1, 10), ("baby_dragon", 1, 9))
+    sn, bg = stats.troop("sneezy", 10), stats.troop("booger", 10)
+    assert (sn.hp, sn.dps, sn.pet_rule, sn.flying, sn.boogers, sn.booger_every, sn.booger_max, sn.keep_away) == \
+        (4650.0, 450.0, "sneezy", True, "booger", 10.0, 2, 5.5)
+    assert (bg.hp, bg.dps, bg.housing, bg.triggers_traps, bg.flying, bg.hits_air) == (2000.0, 150.0, 4, False, True, True)
+    hs = stats.spell("heroic_spell", 2)
+    assert (hs.housing, hs.radius, hs.hero_time, hs.reduction, hs.hero_factor, hs.lab) == (2, 5.0, 10.75, 0.36, 0.5, 15)
+    assert hs.speed_add == pytest.approx(6 * stats.SHOWN_SPEED_TO_TILES)
+    # Everything else stays as it was below town hall 17.
+    assert stats.building("town_hall", 16).artillery is False and stats.troop("pekka", 11).hp == 7700.0
+
+
+def test_inferno_artillery_fires_volleys_of_four_from_the_start():
+    w = th17_world([Placement("gold_mine", 36, 36, 17)], {"dragon": 1}, {"dragon": 12}, hall=(20, 20))
+    hall = w._hall
+    assert hall.awake and hall in w._defenses               # a defense from the start (DEF-33)
+    a = pin(spawn(w, "dragon", 22.0, 31.0))                  # 9 tiles from its center; in the air: no pool burns it
+    while w._shots_fired == 0:
+        w.step()
+    assert w._tick == 16                                     # one wind-up (1.5 s) after it sees it
+    assert w._shots_fired == 4 and all(p.target is a for p in w.projectiles)
+    w.run(1.5)
+    assert a.stats.hp - a.hp == pytest.approx(4 * 210.0)
+    assert len(w._pools) == 4 and w._pools[0][1:4] == [a.x, a.y, 2.25]
+    # Three units: the nearest takes two fireballs.
+    w = th17_world([Placement("gold_mine", 36, 36, 17)], {"pekka": 3}, {"pekka": 12}, hall=(20, 20))
+    near = pin(spawn(w, "pekka", 22.0, 28.0))
+    mid = pin(spawn(w, "pekka", 22.0, 30.0))
+    far = pin(spawn(w, "pekka", 22.0, 32.0))
+    while w._shots_fired == 0:
+        w.step()
+    assert Counter(p.target.id for p in w.projectiles) == {near.id: 2, mid.id: 1, far.id: 1}
+    # The next volley 3.5 s later.
+    shots = w._shots_fired
+    w.run(3.4)
+    assert w._shots_fired == shots
+    w.run(0.2)
+    assert w._shots_fired == shots + 4
+
+
+def test_inferno_artillery_fire_pools_burn_ground_units_and_climb():
+    w = th17_world([], {"pekka": 2, "balloon": 1}, {"pekka": 12})
+    p = pin(spawn(w, "pekka", 30.0, 30.0))
+    b = pin(spawn(w, "balloon", 30.0, 30.0))
+    w._pools.append([w._tick + 68, 30.0, 30.0, 1.5 ** 2, 75.0, 2.0])
+    w.run(3.0)
+    # Each tick in fire adds 0.1 s of heat; full heat after 2 s.
+    want = sum(75.0 * min(1.0, 0.1 * j / 2.0) * 0.1 for j in range(1, 31))
+    assert p.stats.hp - p.hp == pytest.approx(want) == pytest.approx(153.75)
+    assert b.hp == b.stats.hp                              # it burns on the ground only
+    # Two pools do not add up: the heat only climbs twice as fast.
+    w = th17_world([], {"pekka": 1}, {"pekka": 12})
+    p = pin(spawn(w, "pekka", 30.0, 30.0))
+    w._pools += [[w._tick + 68, 30.0, 30.0, 2.25, 75.0, 2.0], [w._tick + 68, 30.5, 30.0, 2.25, 75.0, 2.0]]
+    w.run(3.0)
+    assert p.stats.hp - p.hp == pytest.approx(sum(75.0 * min(1.0, 0.2 * j / 2.0) * 0.1 for j in range(1, 31)))
+    # Out of the pool it cools down; the pools go out after 6.8 s.
+    p.x = 35.0
+    w.step()
+    assert p.burn == 0.0
+    w.run(4.0)
+    assert w._pools == []
+
+
+def test_inferno_artillery_is_a_target_for_troops_that_go_for_defenses():
+    w = th17_world([Placement("gold_mine", 30, 30, 17)], {"hog_rider": 1}, hall=(20, 20))
+    hog = spawn(w, "hog_rider", 31.0, 36.0)
+    w.step()
+    assert hog.target is w._hall
+
+
+def test_multi_gear_tower_long_range_and_fast_attack():
+    w = th17_world([Placement("multi_gear_tower", 20, 20, 1)], {"pekka": 1}, {"pekka": 12})
+    a = pin(spawn(w, "pekka", 21.5, 32.5))                    # 11 tiles: only in long range
+    w.run(8.0)
+    tower = next(b for b in w.buildings if b.stats.name == "multi_gear_tower")
+    assert tower.stats.mode == "long_range" and w._shots_fired == 7
+    assert a.stats.hp - a.hp in (6 * 350.0, 7 * 350.0)
+    w = th17_world([Placement("multi_gear_tower", 20, 20, 1, mode="fast_attack")], {"pekka": 2}, {"pekka": 12})
+    far = pin(spawn(w, "pekka", 21.5, 32.5))
+    near = pin(spawn(w, "pekka", 21.5, 28.0))                 # 6.5 tiles
+    while w._shots_fired == 0:
+        w.step()
+    w.run(9.6)
+    # Bursts of four 0.192 s apart, 0.959 s from burst to burst: 41 shots in 9.6 s after the first.
+    assert w._shots_fired == 41
+    assert far.hp == far.stats.hp
+
+
+def test_firespitter_burns_the_first_two_units_on_its_line_within_its_arc():
+    w = th17_world([Placement("firespitter", 20, 20, 1, facing=0)], {"pekka": 4}, {"pekka": 12})
+    a = pin(spawn(w, "pekka", 27.5, 21.5))
+    b = pin(spawn(w, "pekka", 30.5, 21.6))                    # behind it on the line
+    c = pin(spawn(w, "pekka", 33.5, 21.5))                    # third on the line
+    d = pin(spawn(w, "pekka", 21.5, 25.0))                    # nearer, but 90 degrees off
+    while w._shots_fired == 0:
+        w.step()
+    spitter = next(x for x in w.buildings if x.stats.name == "firespitter")
+    assert spitter.target is a
+    assert a.stats.hp - a.hp == b.stats.hp - b.hp == pytest.approx(46.03)
+    assert c.hp == c.stats.hp and d.hp == d.stats.hp
+    # Twenty fireballs 0.064 s apart, then a 1.0167 s pause.
+    w.run(1.2)
+    assert w._shots_fired == 19                              # the 20th is due 1.216 s after the first
+    w.step()
+    assert w._shots_fired == 20 and a.stats.hp - a.hp == pytest.approx(20 * 46.03)
+    w.run(0.9)
+    assert w._shots_fired == 20
+    # Facing the other way it never shoots at them.
+    w = th17_world([Placement("firespitter", 20, 20, 1, facing=4)], {"pekka": 1}, {"pekka": 12})
+    pin(spawn(w, "pekka", 27.5, 21.5))
+    w.run(3.0)
+    assert w._shots_fired == 0
+    # An odd facing turns to the step below; left out, it faces away from the base.
+    w = th17_world([Placement("firespitter", 20, 20, 1, facing=3), Placement("gold_mine", 10, 20, 17)], {})
+    spitter = next(x for x in w.buildings if x.stats.name == "firespitter")
+    assert spitter.facing == pytest.approx(np.pi / 2)
+    w = th17_world([Placement("firespitter", 30, 20, 1), Placement("gold_mine", 10, 20, 17)], {})
+    spitter = next(x for x in w.buildings if x.stats.name == "firespitter")
+    assert spitter.facing == 0.0
+
+
+def test_giga_bomb_waits_for_enough_housing_then_knocks_back():
+    w = th17_world([Placement("giga_bomb", 30, 30, 1), Placement("gold_mine", 36, 36, 17)],
+                   {"valkyrie": 3, "dragon": 1}, {"valkyrie": 11, "dragon": 12})
+    bomb = w.traps[0]
+    assert bomb.revealed                                      # the attacker sees it (TRAP-9)
+    v1, v2 = pin(spawn(w, "valkyrie", 30.0, 31.0)), pin(spawn(w, "valkyrie", 32.0, 31.0))
+    w._trip_traps(v1)
+    w._trip_traps(v2)
+    assert bomb.armed                                         # 16 housing space: not enough
+    v3 = pin(spawn(w, "valkyrie", 31.0, 33.0))
+    bal = pin(spawn(w, "dragon", 31.0, 29.0))
+    w._trip_traps(v3)
+    assert not bomb.armed
+    w.step()
+    w.run(1.0)
+    assert [v.stats.hp - v.hp for v in (v1, v2, v3, bal)] == [1100.0] * 4
+    assert (v1.x, v1.y) == pytest.approx((29.0, 31.0)) and (v2.x, v2.y) == pytest.approx((33.0, 31.0))
+    assert (v3.x, v3.y) == pytest.approx((31.0, 34.0)) and (bal.x, bal.y) == pytest.approx((31.0, 28.0))
+    # Set off before the first tick, it went off in the tenth (1 s later).
+    assert w.knockbacks == [(9, bomb.id, [v1.id, v2.id, v3.id, bal.id])]
+
+
+def test_meteor_golem_throws_comes_apart_and_joins_again():
+    w = th17_world([Placement("gold_storage", 20, 20, 18)], {"meteor_golem": 1}, {"meteor_golem": 2})
+    g = spawn(w, "meteor_golem", 27.0, 21.5)                 # 4 tiles from the storage
+    store = next(b for b in w.buildings if b.stats.name == "gold_storage")
+    while not w.hurls:
+        w.step()
+    assert w.hurls == [(w._tick - 1, g.id, 23.0, 21.5)] and g.hp == 0 and w.troops_lost == 0
+    assert store.stats.hp - store.hp == 530.0
+    thrown, stay = w.troops[-2:]
+    assert thrown.stats.name == stay.stats.name == "meteormite" and thrown.stats.level == 2
+    assert thrown.hp == stay.hp == g.stats.hp / 2
+    assert (stay.x, stay.y) == (27.0, 21.5) and stay.rejoin and thrown.partner is stay
+    assert 22.5 < thrown.x <= 23.0                             # on the near side of the storage
+    w._damage_troop(stay, 1000.0)
+    while w.troops[-1].stats.name != "meteor_golem":
+        w.step()
+    again = w.troops[-1]
+    # Joined where the thrown one was, hit points added up, and no damage for 1 s.
+    assert thrown.hp == 0 and stay.hp == 0 and w.troops_lost == 0
+    assert again.hp == g.stats.hp - 1000.0 and (again.x, again.y) == (thrown.x, thrown.y)
+    assert again.immune == w._tick + 5
+    w._damage_troop(again, 500.0)
+    assert again.hp == g.stats.hp - 1000.0
+    # Next to its target it throws again one wind-up (1 s) later; the halves
+    # are together again the tick after.
+    before = len(w.hurls)
+    w.run(1.1)
+    assert len(w.hurls) == before + 1 and w.troops[-1].stats.name == "meteormite"
+    w.step()
+    assert w.troops[-1].stats.name == "meteor_golem"
+
+
+def test_defenses_keep_the_meteor_golem_as_it_comes_apart_and_joins():
+    w = th17_world([Placement("gold_storage", 20, 20, 18), Placement("cannon", 30, 18, 21)],
+                   {"meteor_golem": 1}, {"meteor_golem": 2})
+    g = spawn(w, "meteor_golem", 27.0, 21.5)
+    cannon = next(b for b in w.buildings if b.stats.name == "cannon")
+    while not w.hurls:
+        w.step()
+    thrown, stay = w.troops[-2:]
+    assert cannon.target is stay and g.hp == 0
+    while w.troops[-1].stats.name != "meteor_golem":
+        w.step()
+    assert cannon.target is w.troops[-1]
+
+
+def test_meteormite_whose_partner_fell_fights_on():
+    w = th17_world([Placement("gold_storage", 20, 20, 18)], {"meteor_golem": 1}, {"meteor_golem": 2})
+    spawn(w, "meteor_golem", 27.0, 21.5)
+    while not w.hurls:
+        w.step()
+    thrown, stay = w.troops[-2:]
+    w._damage_troop(thrown, 1e9)
+    w.step()
+    assert not stay.rejoin and stay.partner is None
+    assert w.troops_lost == 1
+    w.run(3.0)
+    assert stay.target is not None and stay.hp > 0
+
+
+def test_sky_wagon_throws_barrels_then_breaks_apart():
+    w = th17_world([Placement("mortar", 20, 20, 17), Placement("mortar", 26, 20, 17), Placement("mortar", 20, 26, 17)],
+                   {"sky_wagon": 1}, {"sky_wagon": 1}, castle_troops=["pekka", "archer"], hall=(38, 2))
+    wagon = spawn(w, "sky_wagon", 21.5, 30.0)
+    mortars = [b for b in w.buildings if b.stats.name == "mortar"]
+    while not w.barrels:
+        w.step()
+    assert wagon.target is mortars[2] and [m.stats.hp - m.hp for m in mortars] == [0.0, 0.0, 8.0]
+    w.step()
+    came = Counter((t.stats.name, t.stats.level) for t in w.troops[1:])
+    assert came == {("minion", 10): 2, ("balloon", 9): 1, ("baby_dragon", 8): 1, ("archer", 13): 1}
+    assert [st.name for st in w._castle_left] == ["pekka"]
+    while wagon.hp > 0:
+        w.step()
+    # Four barrels (on the mortars, then on the town hall: a defense at town
+    # hall 17), the pekka riding in the last; then it breaks apart.
+    assert [b[2:] for b in w.barrels] == [(21.5, 29), (21.5, 23), (26, 23), (38, 6)]
+    assert w.siege_breaks[-1] == (w.barrels[-1][0], wagon.id)
+    w.step()
+    assert w._castle_left == [] and [t.stats.name for t in w.troops].count("pekka") == 1
+
+
+def test_sneezy_follows_her_hero_and_sneezes_boogers():
+    w = th17_world([Placement("gold_mine", 20, 20, 17), Placement("mortar", 30, 30, 17)],
+                   {"barbarian_king": 1}, {"sneezy": 10, "barbarian_king": 100},
+                   pets={"barbarian_king": "sneezy"}, hall=(40, 2))
+    spawn(w, "barbarian_king", 21.5, 34.0)
+    king, sn = w._heroes["barbarian_king"], w._pets_out["barbarian_king"]
+    w.run(25.0)
+    boogers = [t for t in w.troops if t.stats.name == "booger"]
+    assert [round(t.deployed_at, 1) for t in boogers] == [10.0, 20.0]
+    assert all(t.stats.level == 10 and t.stats.hp == 2000.0 for t in boogers)
+    assert np.hypot(sn.x - king.x, sn.y - king.y) <= 5.5 + 3.0 * 0.1
+    assert sn.target is None                                  # she does not fight while he is up
+    # A third booger waits while two of hers are alive.
+    w.run(10.0)
+    assert all(t.hp > 0 for t in boogers) and sum(t.stats.name == "booger" for t in w.troops) == 2
+    w._damage_troop(boogers[0], 1e9)
+    w.run(10.0)
+    assert sum(t.stats.name == "booger" for t in w.troops) == 3
+    # Her hero down, she goes for defenses.
+    w._damage_troop(king, 1e9)
+    w.run(0.5)
+    assert sn.target is not None and sn.target in w._defenses
+
+
+def test_heroic_spell_lets_ground_units_walk_over_walls():
+    def world():
+        return th17_world([Placement("gold_mine", 20, 20, 17), *wall_ring(17, 17, 25, 25, 18)],
+                          {"pekka": 1, "heroic_spell": 1}, {"pekka": 12, "heroic_spell": 1})
+    w = world()
+    p = spawn(w, "pekka", 30.0, 21.5)
+    assert w.deploy("heroic_spell", 30.0, 21.5)
+    assert p.heroic_until == w._tick + 98 and p.haste_add == pytest.approx(5 * stats.SHOWN_SPEED_TO_TILES)
+    hp = p.hp
+    w._damage_troop(p, 100.0)
+    assert hp - p.hp == pytest.approx(66.0)                     # 34 % less
+    w.run(6.0)
+    walls = [b for b in w.buildings if b.is_wall]
+    mine = next(b for b in w.buildings if b.stats.name == "gold_mine")
+    assert all(b.hp == b.stats.hp for b in walls) and mine.hp < mine.stats.hp
+    # Without it the pekka breaks a wall to get in.
+    w = world()
+    p = spawn(w, "pekka", 30.0, 21.5)
+    w.run(6.0)
+    assert any(b.hp < b.stats.hp for b in w.buildings if b.is_wall)
+
+
+def test_env_and_generator_at_town_hall_17():
+    layout = generate_base(17, np.random.default_rng(1))
+    names = Counter(p.name for p in layout)
+    assert (names["multi_gear_tower"], names["firespitter"], names["ricochet_cannon"], names["multi_archer_tower"],
+            names["cannon"], names["archer_tower"], names["eagle_artillery"], names["giga_bomb"]) == \
+        (1, 2, 3, 3, 0, 2, 0, 1)
+    env = ClashAttackEnv(th_level=17, army=FULL_ARMIES[17], castle_troops=["pekka", "archer"])
+    check_env(env, skip_render_check=True)
+    assert env.observation_space["grid"].shape == (len(GRID_CHANNELS), 44, 44)
+    assert env.action_space.n == 1 + len(DEPLOY_TYPES) * 22 * 22
+    for name in ("multi_gear_tower_hp", "firespitter_hp", "meteor_golem", "sky_wagon"):
+        assert name in GRID_CHANNELS
+    assert {"meteor_golem", "sky_wagon", "heroic_spell"} <= set(DEPLOY_TYPES)
+    assert not {"meteormite", "sneezy", "booger"} & set(DEPLOY_TYPES)
+    for army in (FULL_ARMIES[17], CHALLENGE_ARMIES[17]):
+        assert stats.army_problems(army, 17) == []
+    for agent in (RandomAgent(seed=0), FunnelAgent()):
+        run_episode(env, agent, seed=0)
+        assert env.world.destroyed_scored > 0
+    assert env.world.pets == {"barbarian_king": "mighty_yak", "archer_queen": "unicorn",
+                              "grand_warden": "electro_owl", "dragon_duke": "phoenix"}
+    bases = sorted(Path(__file__).resolve().parents[1].glob("bases/th17_*.json"))
+    assert len(bases) == 6
+    w1 = scripted_attack(load_layout(bases[0]), FULL_ARMIES[17], 17, "line", 0)
+    w2 = scripted_attack(load_layout(bases[0]), FULL_ARMIES[17], 17, "line", 0)
+    assert world_digest(w1) == world_digest(w2)
+
 
 if __name__ == "__main__":
     import sys

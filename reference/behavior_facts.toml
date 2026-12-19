@@ -2728,3 +2728,190 @@ args = { distance = 4.6 }
 expect = 0.0
 tolerance = 0.0
 status = "check"
+
+[[fact]]
+id = "inferno_artillery_one_unit_takes_the_volley"
+th = 17
+claim = "With one unit in range all four fireballs of the Inferno Artillery's volley go to it: 4 x 210 = 840."
+source = "reference buildings.json town_hall.weapon.inferno_artillery (max_targets 4, damage_per_hit 210, notes: 1 unit: all four); wiki Town_Hall/Inferno_Artillery"
+scenario = "artillery_volley"
+args = { units = 1 }
+expect = 840.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "inferno_artillery_three_units_nearest_takes_two"
+th = 17
+claim = "With three units in range the nearest takes two of the four fireballs: 420."
+source = "reference buildings.json town_hall.weapon.inferno_artillery notes (3: two at the nearest)"
+scenario = "artillery_volley"
+args = { units = 3 }
+expect = 420.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "inferno_artillery_four_units_one_each"
+th = 17
+claim = "With four or more units in range each takes one fireball: 210."
+source = "reference buildings.json town_hall.weapon.inferno_artillery notes (4+ units: one each)"
+scenario = "artillery_volley"
+args = { units = 5 }
+expect = 210.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "multi_gear_tower_fast_burst"
+th = 17
+claim = "In fast attack mode a level 1 multi-gear tower fires a burst of four 156-damage shots 0.192 s apart, then pauses 0.383 s: 624 in the first second."
+source = "reference defenses.json multi_gear_tower.modes.fast_attack (attack_speed 0.192, shots_per_burst 4, time_between_bursts 0.383, levels[0].damage_per_hit 156); wiki Multi-Gear_Tower"
+scenario = "multi_gear_burst"
+args = { mode = "fast_attack" }
+expect = 624.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "multi_gear_tower_long_range_shot"
+th = 17
+claim = "In long range mode a level 1 multi-gear tower hits once a second for 350."
+source = "reference defenses.json multi_gear_tower.modes.long_range (attack_speed 1, levels[0].damage_per_hit 350)"
+scenario = "multi_gear_burst"
+args = { mode = "long_range" }
+expect = 350.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "firespitter_hits_two_on_its_line"
+th = 17
+claim = "A firespitter fireball hits at most two units."
+source = "reference defenses.json firespitter.max_targets_per_shot 2; wiki Firespitter"
+scenario = "firespitter_line"
+args = { units = 3 }
+expect = 2.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "giga_bomb_needs_18_housing"
+th = 17
+claim = "Two valkyries (16 housing space) do not set off a giga bomb; it needs 18."
+source = "reference traps.json giga_bomb.trigger_housing_space 18; wiki Giga_Bomb"
+scenario = "giga_bomb_set_off"
+args = { valkyries = 2 }
+expect = 0.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "giga_bomb_set_off_by_24_housing"
+th = 17
+claim = "Three valkyries (24 housing space) within 3.5 tiles set off a giga bomb."
+source = "reference traps.json giga_bomb (trigger_radius 3.5, trigger_housing_space 18)"
+scenario = "giga_bomb_set_off"
+args = { valkyries = 3 }
+expect = 1.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "giga_bomb_blast_hits_air"
+th = 17
+claim = "A level 1 giga bomb does 1100 to an air unit 4.4 tiles from its center."
+source = "reference traps.json giga_bomb (damage_radius 4.5, hits_air, levels[0].damage 1100)"
+scenario = "giga_bomb_blast"
+args = { distance = 4.4 }
+expect = 1100.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "giga_bomb_blast_radius"
+th = 17
+claim = "Outside 4.5 tiles a giga bomb does no damage."
+source = "reference traps.json giga_bomb.damage_radius 4.5"
+scenario = "giga_bomb_blast"
+args = { distance = 4.6 }
+expect = 0.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "meteor_golem_halves"
+th = 17
+claim = "A full level 2 meteor golem (16900 hit points) comes apart into two meteormites with half its hit points each."
+source = "reference troops.json meteor_golem.levels[1].hp 16900, notes (each half half its current hit points); wiki Meteor_Golem"
+scenario = "meteor_halves"
+args = { level = 2 }
+expect = 8450.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "sky_wagon_barrel_units"
+th = 17
+claim = "A level 1 sky wagon's barrel lets out 2 minions, a balloon and a baby dragon."
+source = "reference siege_machines.json sky_wagon.levels[0] (barrel_minions 2, barrel_balloons 1, barrel_baby_dragons 1); wiki Sky_Wagon"
+scenario = "wagon_barrel"
+args = { level = 1 }
+expect = 4.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "sneezy_booger_every_10_s"
+th = 17
+claim = "Sneezy sneezes a booger every 10 s: two in her first 25 s."
+source = "reference pets.json sneezy.booger.spawn_interval 10; wiki Sneezy"
+scenario = "sneezy_boogers"
+args = { seconds = 25.0 }
+expect = 2.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "sneezy_at_most_two_boogers"
+th = 17
+claim = "At most two of Sneezy's boogers are alive: none dies here, so still two after 35 s (the third would be due at 30 s)."
+source = "reference pets.json sneezy.booger.max_alive 2"
+scenario = "sneezy_boogers"
+args = { seconds = 35.0 }
+expect = 2.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "heroic_spell_damage_cut"
+th = 17
+claim = "A level 1 heroic spell cuts the damage a unit takes by 34 %."
+source = "reference spells.json heroic_spell.levels[0].damage_reduction_percent 34; wiki Heroic_Spell"
+scenario = "heroic"
+args = { what = "cut" }
+expect = 66.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "heroic_spell_speed"
+th = 17
+claim = "A level 1 heroic spell makes a unit with no favourite target 5 faster on the game's scale: 0.625 tiles a second."
+source = "reference spells.json heroic_spell.levels[0].speed_increase 5; a shown speed of 16 is 2 tiles a second (wiki Troop_Movement_Speed: internal speed / 100 tiles a second, shown = internal / 12.5)"
+scenario = "heroic"
+args = { what = "speed" }
+expect = 0.625
+tolerance = 0.001
+status = "check"
+
+[[fact]]
+id = "heroic_spell_hero_speed"
+th = 17
+claim = "A hero gets half the heroic spell's speed: 0.3125 tiles a second at level 1."
+source = "reference spells.json heroic_spell notes (halved for heroes)"
+scenario = "heroic"
+args = { what = "hero_speed" }
+expect = 0.3125
+tolerance = 0.001
+status = "check"
