@@ -1637,16 +1637,22 @@ class _Tiles:
         hall = next((b for b in world.buildings if b.stats.category == "town_hall"), None)
         self.hall = (hall.x + hall.stats.size / 2, hall.y + hall.stats.size / 2) if hall else None
         # Spells that act on the attacker's troops where they were cast:
-        # name -> "heal" or "boost" (more damage, more speed, over walls).
-        # An ice block (town hall 14) shields the troops it lands on, so it
-        # goes where they are hurt, as a heal does.
+        # name -> "heal", "boost" (more damage, more speed, over walls) or
+        # "revive". An ice block (town hall 14) shields the troops it lands
+        # on, so it goes where they are hurt, as a heal does; an angry spell
+        # (town hall 15) sends the troops in it at the defenses, so it goes
+        # on their way, as a boost does; a revive spell (town hall 15) brings
+        # back a hero who fell where it lands, so it goes where the army was
+        # hurt, a while after.
         self.lasting = {}
         for n in names:
             if stats.is_spell(n):
                 sp = stats.spell(n)
                 if sp.heal > 0 or sp.block_time > 0:
                     self.lasting[n] = "heal"
-                elif sp.damage_mult > 1.0 or sp.speed_add > 0 or sp.jump_time > 0:
+                elif sp.effect == "revive":
+                    self.lasting[n] = "revive"
+                elif sp.damage_mult > 1.0 or sp.speed_add > 0 or sp.jump_time > 0 or sp.effect == "angry":
                     self.lasting[n] = "boost"
         scored = [b for b in world.buildings if not b.stats.is_wall and not b.hidden]
         centers = [(b.x + b.stats.size / 2, b.y + b.stats.size / 2) for b in scored]
@@ -2030,9 +2036,11 @@ def _openers(army: dict[str, int], troop_level: Levels, tiles: _Tiles, world: Wo
         for name in casts:
             sp = stats.spell(name, levels[name])
             # An ice block goes like a freeze: on the most dangerous defense
-            # as the main group gets there (it shields the troops there).
+            # as the main group gets there (it shields the troops there); so
+            # does a totem (town hall 16: it stuns the defenses around it and
+            # draws their fire while it stands).
             timed = leaders and (sp.freeze > 0 or sp.max_dps > 0 or sp.capacity > 0
-                                 or sp.block_time > 0)
+                                 or sp.block_time > 0 or sp.effect == "totem")
             if timed and sp.capacity > 0:
                 # A clone: on the main group soon after it goes in, while it
                 # is still together.
@@ -2061,11 +2069,14 @@ def _openers(army: dict[str, int], troop_level: Levels, tiles: _Tiles, world: Wo
                 cx, cy = tiles.center
                 dist = math.hypot(cx - ex, cy - ey)
                 pace = stats.troop(lead, levels[lead]).speed / 2.5
-                heal = tiles.lasting[name] == "heal"
+                heal = tiles.lasting[name] in ("heal", "revive")
+                # A revive: where the heroes are likely to have fallen, well
+                # after they got there.
+                late = 300 if tiles.lasting[name] == "revive" else 30 if heal else 0
                 for i in range(army[name]):
                     f = min(max((i + 1) / (army[name] + 1) + (0.1 if heal else -0.1), 0.15), 0.9)
                     x, y = tiles.place(name, ex + f * (cx - ex), ey + f * (cy - ey))
-                    when = int(10 * f * dist / max(pace, 0.1)) + (30 if heal else 0)
+                    when = int(10 * f * dist / max(pace, 0.1)) + late
                     out.append(Group(name, 1, x, y, x, y, when, 1))
                 continue
             where = spots.get(name) or [(*tiles.center, 0.0)]
@@ -2232,14 +2243,19 @@ def _mutate(groups: list[Group], tiles: _Tiles, rng: np.random.Generator,
         free = tiles.zone[g.troop].free
         op = rng.choice(ops + ["follow"] * 8) if track and g.troop in tiles.lasting else rng.choice(ops)
         if op == "follow":
-            if tiles.lasting[g.troop] == "heal":
+            kind = tiles.lasting[g.troop]
+            if kind in ("heal", "revive"):
                 # Where the army was hurt, the worse the likelier.
                 hurt = np.array([row[5] for row in track], dtype=float) + 1.0
                 when, _, _, x, y, _ = track[int(rng.choice(len(track), p=hurt / hurt.sum()))]
             else:
                 when, x, y, _, _, _ = track[int(rng.integers(len(track)))]
             start = min(o.tick for o in groups if o.ability is None)
-            when = max(start + when - int(rng.integers(0, 50)), 0)
+            if kind == "revive":
+                # After a hero has fallen there, not before.
+                when = start + when + int(rng.integers(0, 200))
+            else:
+                when = max(start + when - int(rng.integers(0, 50)), 0)
             x, y = tiles.place(g.troop, x, y)
             if g.n > 1:
                 groups[i] = replace(g, n=g.n - 1)
@@ -2831,6 +2847,29 @@ def _siege_for(army: dict[str, int], th_level: int, machines: list | None = None
     return by_kind.get(want) or next(iter(by_kind.values()))
 
 
+# The second siege machine to bring (town hall 16 has room for two) by the
+# kind of the first: one to the town hall goes with one to the defenses.
+_SECOND_SIEGE = {"blimp": "slammer", "slammer": "blimp", "wrecker": "flinger", "flinger": "wrecker",
+                 "barracks": "wrecker"}
+
+
+def _sieges_for(army: dict[str, int], th_level: int, machines: list | None = None,
+                want: str | None = None) -> list[str]:
+    """The siege machines to bring with an army: `_siege_for`'s, and where
+    the town hall has room for a second one (town hall 16), one of the other
+    kind (`_SECOND_SIEGE`). The first named carries the clan castle troops."""
+    if machines is None:
+        machines = [u for u in _units_at(th_level)[0] if u.siege]
+    first = _siege_for(army, th_level, machines, want)
+    out = [first]
+    if stats.siege_capacity(th_level) >= 2:
+        kind = _siege_kind(stats.troop(first))
+        second = _siege_for(army, th_level, machines, _SECOND_SIEGE.get(kind, "wrecker"))
+        if second != first:
+            out.append(second)
+    return out
+
+
 def castle_for(army: dict[str, int], th_level: int) -> list[list]:
     """The clan castle troops to ask for with an army, as [name, level]
     pairs, donated at the best level the town hall allows: as many of the
@@ -3010,7 +3049,8 @@ def army_candidates(th_level: int) -> list[tuple[str, dict[str, int]]]:
         army = {k: v for k, v in army.items() if v > 0}
         if machines and stats.siege_capacity(th_level) > 0 and not any(
                 stats.is_siege(n) for n in army):
-            army[_siege_for(army, th_level, machines, siege)] = 1
+            for name in _sieges_for(army, th_level, machines, siege):
+                army[name] = 1
         if (any(not stats.is_spell(n) and not stats.is_hero(n) for n in army)
                 and not stats.army_problems(army, th_level) and all(army != a for _, a in out)):
             out.append((label, army))
@@ -3063,7 +3103,7 @@ def army_candidates(th_level: int) -> list[tuple[str, dict[str, int]]]:
             add("lavaloon", {**pack([(shield, 2 * shield.housing / camp), (bomber, 0.55),
                                      (flier, 0.2)]),
                              **cast([("boost", 2), ("freeze", 1), ("ice_block", 1), ("poison", 1),
-                                     ("haste", 2), ("strike", None)]), **flyers})
+                                     ("haste", 2), ("totem", 1), ("strike", None)]), **flyers})
         queen = next((h for h in heroes if stats.hero(h, stats.troop_level_at_th(h, th_level)).range
                       >= 4.0 and not stats.hero(h, stats.troop_level_at_th(h, th_level)).support), None)
         # The healers that fly after her (not the druid, town hall 14, who walks).
@@ -3073,7 +3113,7 @@ def army_candidates(th_level: int) -> list[tuple[str, dict[str, int]]]:
             # side, the miners and hog riders follow.
             add("queen", {**pack([(medic, 4 * medic.housing / camp), (burrower, 0.4),
                                   (jumper, 0.25), (shooter, 0.0)]),
-                          **cast([("boost", 1), ("heal", None), ("poison", 1)]),
+                          **cast([("boost", 1), ("revive", 1), ("heal", None), ("poison", 1)]),
                           **lords_for(first=(queen,))})
         ranged_ = kinds.get("ranged", [])
         summoner = max((u for u in ranged_ if u.summon), key=worth, default=None)
@@ -3094,7 +3134,7 @@ def army_candidates(th_level: int) -> list[tuple[str, dict[str, int]]]:
             # (the electro dragon, whose bolt chains through buildings):
             # alone, and with balloons for the defenses.
             spells_for = cast([("boost", 3), ("freeze", 2), ("ice_block", 1), ("poison", 1),
-                               ("strike", None)])
+                               ("totem", 1), ("strike", None)])
             add("edrag", {**pack([(heavy, 0.8), (bomber, 0.2)]), **spells_for, **flyers}, "blimp")
             add("edrag_loon", {**pack([(heavy, 0.6), (bomber, 0.4)]), **spells_for, **flyers},
                 "slammer")
@@ -3116,7 +3156,7 @@ def army_candidates(th_level: int) -> list[tuple[str, dict[str, int]]]:
             # defenses, with balloons beside them and a few cheap fliers.
             add("riders", {**pack([(rider, 0.6), (bomber, 0.3), (flier, 0.1)]),
                            **cast([("boost", 3), ("freeze", 2), ("ice_block", 1), ("poison", 1),
-                                   ("strike", None)]), **flyers}, "blimp")
+                                   ("totem", 1), ("strike", None)]), **flyers}, "blimp")
         titan = max((u for u in kinds.get("melee", []) if getattr(u, "aura_radius", 0) > 0),
                     key=lambda u: u.hp, default=None)
         if titan is not None:
@@ -3128,6 +3168,19 @@ def army_candidates(th_level: int) -> list[tuple[str, dict[str, int]]]:
             add("titan", {**pack([(titan, 0.45), (walker, 2 * walker.housing / camp) if walker else (None, 0.0),
                                   (bouncer or ranged, 0.25), (ranged, 0.1), (breaker, 0.03)]),
                           **cast([("boost", 2), ("ice_block", 1), ("freeze", 1), ("poison", 1),
+                                  ("heal", None)]),
+                          **lords}, "flinger")
+        roots = max((u for u in kinds.get("tank", []) if getattr(u, "wall_hit", 0) > 0),
+                    key=lambda u: u.hp, default=None)
+        if roots is not None:
+            # Root riders (town hall 15): tanks for the defenses that ride
+            # through the walls and open them for the rest, druids healing
+            # them, hog riders through the openings and ranged troops
+            # behind; rage, a freeze, an ice block and a totem for the core.
+            walker = max((u for u in kinds.get("healer", []) if not u.flying), key=worth, default=healer)
+            add("roots", {**pack([(roots, 0.45), (walker, 2 * walker.housing / camp) if walker else (None, 0.0),
+                                  (jumper, 0.2), (bouncer or ranged, 0.15)]),
+                          **cast([("boost", 2), ("ice_block", 1), ("freeze", 1), ("totem", 1), ("poison", 1),
                                   ("heal", None)]),
                           **lords}, "flinger")
     return out
@@ -3142,9 +3195,11 @@ def mutate_army(army: dict[str, int], th_level: int, rng: np.random.Generator) -
     troops, spells, heroes = _units_at(th_level)
     machines = [u.name for u in troops if u.siege]
     mine_siege = [n for n in machines if army.get(n, 0) > 0]
-    if mine_siege and len(machines) > 1 and rng.random() < 0.15:
-        others = [n for n in machines if n not in mine_siege]
-        out = {k: v for k, v in army.items() if k not in mine_siege}
+    others = [n for n in machines if n not in mine_siege]
+    if mine_siege and others and rng.random() < 0.15:
+        # One machine for another (the others the army brings stay).
+        gone = mine_siege[int(rng.integers(len(mine_siege)))]
+        out = {k: v for k, v in army.items() if k != gone}
         out[others[int(rng.integers(len(others)))]] = 1
         return None if stats.army_problems(out, th_level) else out
     benched = [h for h in heroes if not army.get(h)]
