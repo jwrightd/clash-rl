@@ -1217,6 +1217,123 @@ def sample_traps(layout: Iterable[Placement], th: int | None = None,
     return out
 
 
+# How the generators' hidden buildings (hidden teslas) are drawn back
+# (`sample_hidden`). A tesla is a small point defense: the generators give it
+# a tight walled room of its own while walls last (`_Canvas.house`) and
+# otherwise put it on the innermost free ring, away from the other defenses
+# (`_shield`). Fit on 90 generated town hall 13-17 bases (seeds of their own,
+# not the fixtures), a tesla at a time: a walled-in empty 2x2 room is a tesla
+# all but always (every one of them was), other spots go by depth from the
+# base's anchor and distance from the other defenses. -2.25 nats a tesla
+# under these weights against -4.41 under the solver's own guess
+# (`solve._hidden_weights`, made for real bases).
+_HIDDEN_ROOM = 1000.0      # weight of an empty 2x2 room closed by walls on every side
+_HIDDEN_TOUCHING = 0.3     # of a spot next to a building or a wall (the first choice keeps a tile clear)
+_HIDDEN_DEPTH = 0.4        # weight exp(-distance / (this * the base's reach)) from the anchor
+_HIDDEN_APART = 3.0        # extra weight per 10 tiles from the nearest defense (up to 20)
+
+
+def _hidden_spot_weights(building: np.ndarray, wall: np.ndarray, blocked: np.ndarray, s: int,
+                         anchor: tuple[float, float], reach: float,
+                         defenses: list[tuple[float, float]]) -> np.ndarray:
+    """Weight of each top-left tile for an s x s hidden building (see
+    `sample_hidden`): 0 where it would overlap anything or leave the border."""
+    n = MAP_SIZE
+    xs, ys = np.meshgrid(np.arange(n), np.arange(n), indexing="ij")
+    free = _box_sum(building | wall | blocked, s, s, 0) == 0
+    free &= (xs >= EDGE) & (ys >= EDGE) & (xs + s <= n - EDGE) & (ys + s <= n - EDGE)
+    clear = free & (_box_sum(building, s, s, 1) == 0) & (_box_sum(wall, s, s, 1) == 0)
+    # A room: every tile along the four sides a wall (corners may be cut).
+    pad = np.pad(wall, 1)
+    corners = np.zeros((n, n), dtype=np.int64)
+    for dx, dy in ((-1, -1), (s, -1), (-1, s), (s, s)):
+        corners += pad[np.clip(xs + dx + 1, 0, n + 1), np.clip(ys + dy + 1, 0, n + 1)]
+    sides = _box_sum(wall, s, s, 1) - _box_sum(wall, s, s, 0) - corners
+    room = free & (sides >= 4 * s)
+    weight = np.where(clear, 1.0, np.where(free, _HIDDEN_TOUCHING, 0.0))
+    weight = np.where(room, _HIDDEN_ROOM, weight)
+    cx, cy = xs + s / 2, ys + s / 2
+    weight = weight * np.exp(-np.hypot(cx - anchor[0], cy - anchor[1]) / (_HIDDEN_DEPTH * reach))
+    if defenses:
+        far = np.min([np.hypot(cx - dx_, cy - dy_) for dx_, dy_ in defenses], axis=0)
+        weight = weight * (1.0 + _HIDDEN_APART * np.clip(far / 10.0, 0.0, 2.0))
+    return weight
+
+
+def sample_hidden(layout: Iterable[Placement], th: int | None = None,
+                  rng: np.random.Generator | None = None,
+                  anchor: tuple[float, float] | None = None) -> list[Placement]:
+    """`layout` with its own hidden buildings (hidden teslas) replaced by a
+    set drawn the way the base generators place them, for a solver to plan
+    against teslas it cannot see, as `sample_traps` does for traps. Nothing
+    the generators make changes.
+
+    As many as a generated base has (the town hall's cap), at the level the
+    generators give them, one at a time on free ground inside the border, on
+    no building, wall, trap or hero banner: an empty 2x2 room closed by walls
+    is taken first (the generators wall a tesla in while walls last), then a
+    spot by its depth from the anchor and its distance from the defenses,
+    less where it touches a building or a wall (`_HIDDEN_*`). The anchor is
+    read from the layout as in `sample_traps` (the town hall's middle or the
+    middle of the defenses, one of the two at random each draw) unless
+    given. The new buildings go in just before the first trap; the rest
+    keeps its order.
+    """
+    rng = rng if rng is not None else np.random.default_rng()
+    layout = list(layout)
+    seen = [p for p in layout if not getattr(_sim_stats(p.name), "hidden", False)]
+    th = int(th) if th is not None else infer_th(seen)
+    caps = building_caps(th)
+    kinds = [name for name in sim_buildings()
+             if caps.get(name, 0) > 0 and getattr(_sim_stats(name), "hidden", False)]
+    if not kinds:
+        return seen
+    n = MAP_SIZE
+    building = np.zeros((n, n), dtype=bool)
+    wall = np.zeros((n, n), dtype=bool)
+    blocked = np.zeros((n, n), dtype=bool)        # traps and hero banners: not to stand on
+    centers, defenses, hall = [], [], None
+    for p in seen:
+        st = _sim_stats(p.name)
+        x1, y1 = p.x + int(st.size), p.y + int(st.size)
+        if p.name in _BANNERS or _is_trap(p.name):
+            blocked[max(p.x, 0):x1, max(p.y, 0):y1] = True
+            continue
+        if st.category == "wall":
+            wall[max(p.x, 0):x1, max(p.y, 0):y1] = True
+            continue
+        building[max(p.x, 0):x1, max(p.y, 0):y1] = True
+        c = (p.x + st.size / 2, p.y + st.size / 2)
+        centers.append(c)
+        if st.category == "defense":
+            defenses.append(c)
+        if st.category == "town_hall":
+            hall = c
+    if not centers:
+        return seen
+    if anchor is None:
+        options = [a for a in (hall, tuple(np.mean(defenses, axis=0)) if defenses else None) if a is not None]
+        anchor = options[int(rng.integers(len(options)))] if options else tuple(np.mean(centers, axis=0))
+    reach = max(math.hypot(cx - anchor[0], cy - anchor[1]) for cx, cy in centers) + 1.0
+    placed: list[Placement] = []
+    for name in kinds:
+        count = int(caps[name])
+        if name in _TYPICAL:
+            count = min(count, _TYPICAL[name][th - 1])
+        s = int(_sim_stats(name).size)
+        level = max(1, min(max_building_level(name, th) or th, _sim_levels(name)))
+        for _ in range(count):
+            w = _hidden_spot_weights(building, wall, blocked, s, anchor, reach, defenses).ravel()
+            total = w.sum()
+            if total <= 0:
+                break
+            x, y = divmod(int(rng.choice(w.size, p=w / total)), n)
+            building[x:x + s, y:y + s] = True
+            placed.append(Placement(name, int(x), int(y), int(level)))
+    at = next((i for i, p in enumerate(seen) if _is_trap(p.name)), len(seen))
+    return seen[:at] + placed + seen[at:]
+
+
 # ------------------------------------------------------------------ styles
 
 def _center(rng: np.random.Generator, jitter: int = 2) -> tuple[float, float]:

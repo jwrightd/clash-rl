@@ -520,19 +520,41 @@ class _PastDeadline(Exception):
     """A task's deadline passed before its attack was played out (`_play`)."""
 
 
-# Ticks between looks at the clock when an attack has a deadline.
+# Ticks between looks at the clock when an attack has a deadline, and
+# between looks at whether the army has reached a clan castle.
 _CLOCK_EVERY = 50
+_CASTLE_EVERY = 5
+
+
+def _castle_spots(w: World) -> list[tuple[float, float, float]]:
+    """(x, y, squared trigger radius) of each clan castle of the base."""
+    return [(b.x + b.stats.size / 2, b.y + b.stats.size / 2, b.stats.trigger_radius ** 2)
+            for b in w.buildings if b.stats.name == CASTLE and b.stats.trigger_radius > 0]
+
+
+def _near_castle(w: World, spots: list[tuple[float, float, float]]) -> bool:
+    """Is an attacking unit that brings castle troops out (not a summoned
+    skeleton, CC-1) inside a clan castle's trigger radius?"""
+    for t in w.live_troops():
+        if t.hp > 0 and t.stats.triggers_traps:
+            for cx, cy, r2 in spots:
+                if (t.x - cx) ** 2 + (t.y - cy) ** 2 <= r2:
+                    return True
+    return False
 
 
 def _play(w: World, events: Iterable[Event], potential: dict | None = None,
-          strict: bool = False, track: list | None = None, deadline: float | None = None) -> bool:
+          strict: bool = False, track: list | None = None, deadline: float | None = None,
+          castle: list | None = None) -> bool:
     """Drive a fresh world through the events, then play the attack out.
 
     With `potential` the attack stops as soon as 3 stars are out of reach;
     returns True if it stopped. With `strict` a drop the sim refuses raises
     ValueError; without, it goes to the nearest allowed point. `track`
-    collects where the army was every few seconds (`_where`). Past
-    `deadline` (`_now()`) it raises `_PastDeadline`.
+    collects where the army was every few seconds (`_where`). `castle` gets
+    the tick at which an attacking unit first came inside a clan castle's
+    trigger radius (when its defenders come out, if it has any), looked at
+    every half second. Past `deadline` (`_now()`) it raises `_PastDeadline`.
     """
     events = list(events)
     drops = [e for e in events if e[2] is not None]
@@ -545,6 +567,8 @@ def _play(w: World, events: Iterable[Event], potential: dict | None = None,
     mark = _TRACK_EVERY if track is not None else never
     clock = 0 if deadline is not None else never
     scored = [b for b in w.buildings if not b.stats.is_wall] if potential is not None else []
+    spots = _castle_spots(w) if castle is not None else []
+    near = 0 if spots else never
     i, n = 0, len(drops)
     while not w.done:
         while i < n and drops[i][0] <= tick:
@@ -572,6 +596,12 @@ def _play(w: World, events: Iterable[Event], potential: dict | None = None,
             if here is not None:
                 track.append(here)
             mark = tick + _TRACK_EVERY
+        if tick >= near:
+            if _near_castle(w, spots):
+                castle.append(tick)
+                near = never
+            else:
+                near = tick + _CASTLE_EVERY
     return False
 
 
@@ -792,6 +822,11 @@ def trap_caps(th_level: int) -> dict[str, tuple[int, int]]:
 # the weights above: a plan has to hold up against both.
 TRAP_DEPTHS = (1, 2, 4, 8)      # depth exponents of the trap styles (`sample_traps`)
 GENERATOR_TRAPS = 0.5           # share of trap placements drawn by `layouts.sample_traps`
+# The same for the hidden teslas: the fixtures' teslas are -1.6 to -2.4 nats
+# a tesla under the generators' rule (`layouts.sample_hidden`) and -3.0 to
+# -6.0 under the weights below (`_hidden_weights`, TH13-17), so half the
+# placements follow the generators' rule.
+GENERATOR_HIDDEN = 0.5          # share of hidden building placements drawn by `layouts.sample_hidden`
 
 
 def _trap_weights(base: list[Placement], depth: float = 4) -> np.ndarray:
@@ -868,7 +903,8 @@ def _core(base: list[Placement]) -> np.ndarray:
     return 0.05 + np.clip(1.0 - np.hypot(xs - cx, ys - cy) / reach, 0.0, 1.0)
 
 
-def sample_traps(layout: list[Placement], seed: int, th_level: int | None = None) -> list[Placement]:
+def sample_traps(layout: list[Placement], seed: int, th_level: int | None = None,
+                 generated: bool = False) -> list[Placement]:
     """The layout with its own traps replaced by a random plausible set.
 
     Every trap the town hall level allows is placed (a defender has no reason
@@ -876,16 +912,16 @@ def sample_traps(layout: list[Placement], seed: int, th_level: int | None = None
     (`_trap_weights`; giant bombs likelier next to walls), no two side by
     side. Each seed also picks the base's style first: how tight in the core
     the traps are kept (`TRAP_DEPTHS`). A share of the seeds
-    (`GENERATOR_TRAPS`, by a draw of their own) places them by the rule the
-    fixture bases were made with instead (`layouts.sample_traps`). The same
-    seed gives the same placement.
+    (`GENERATOR_TRAPS`, by a draw of their own), and every seed with
+    `generated`, places them by the rule the fixture bases were made with
+    instead (`layouts.sample_traps`). The same seed gives the same placement.
     """
     base = strip_traps(layout)
     th = th_level if th_level is not None else th_level_of(base)
     caps = trap_caps(th) if th is not None else {}
     if not caps:
         return base
-    if np.random.default_rng([int(seed), 4241]).random() < GENERATOR_TRAPS:
+    if generated or np.random.default_rng([int(seed), 4241]).random() < GENERATOR_TRAPS:
         from .layouts import sample_traps as generator_traps
         return generator_traps(base, th, np.random.default_rng([int(seed), 7927]))
     rng = np.random.default_rng([int(seed), 7919])
@@ -1013,19 +1049,26 @@ def _hidden_weights(seen: list[Placement]) -> np.ndarray:
     return weight
 
 
-def sample_hidden(layout: list[Placement], seed: int, th_level: int | None = None) -> list[Placement]:
+def sample_hidden(layout: list[Placement], seed: int, th_level: int | None = None,
+                  generated: bool = False) -> list[Placement]:
     """The layout with its hidden buildings replaced by a random plausible set.
 
     Every hidden building the town hall level allows is placed, at its
     highest level, on free ground where a defender would put it
-    (`_hidden_weights`). The same seed gives the same placement. The new
-    buildings come after the ones that can be seen and before the traps.
+    (`_hidden_weights`). A share of the seeds (`GENERATOR_HIDDEN`, by a draw
+    of their own), and every seed with `generated`, places them the way the
+    fixture bases were made instead (`layouts.sample_hidden`). The same seed
+    gives the same placement. The new buildings come after the ones that can
+    be seen and before the traps.
     """
     seen = strip_hidden(layout)
     th = th_level if th_level is not None else th_level_of(seen)
     caps = hidden_caps(th) if th is not None else {}
     if not caps:
         return seen
+    if generated or np.random.default_rng([int(seed), 4243]).random() < GENERATOR_HIDDEN:
+        from .layouts import sample_hidden as generator_hidden
+        return generator_hidden(seen, th, np.random.default_rng([int(seed), 7933]))
     weight = _hidden_weights(seen)
     rng = np.random.default_rng([int(seed), 104729])
     placed = []
@@ -1133,6 +1176,7 @@ class Scenario(NamedTuple):
     hidden: int | None = None   # seed of a random placement of the hidden buildings (`sample_hidden`)
     castle: int | None = None   # which set of castle defenders (`castle_fills`; 0 = empty)
     taps: int | None = None     # seed of the tap error on every drop (`jitter`)
+    generated: int | None = None   # 1: traps and hidden buildings only the way the base generators place them
 
 
 def _scenario(sc) -> Scenario:
@@ -1180,6 +1224,7 @@ class Outcome:
     standing: tuple = ()     # centers of (some of) the buildings still standing
     cut: bool = False        # stopped early: it could no longer reach 3 stars
     track: tuple = ()        # where the army was every few seconds (`_where`)
+    castle_at: int | None = None   # tick the army first came inside a clan castle's trigger radius
 
     @property
     def score(self) -> float:
@@ -1192,7 +1237,7 @@ class Outcome:
         return s
 
 
-def _outcome(w: World, cut: bool = False, track: tuple = ()) -> Outcome:
+def _outcome(w: World, cut: bool = False, track: tuple = (), castle_at: int | None = None) -> Outcome:
     scored = [b for b in w.buildings if not b.stats.is_wall]
     damage = sum(1.0 - b.hp / b.stats.hp for b in scored) / max(len(scored), 1)
     housing = alive = 0
@@ -1203,7 +1248,7 @@ def _outcome(w: World, cut: bool = False, track: tuple = ()) -> Outcome:
     standing = tuple((round(b.x + b.stats.size / 2, 1), round(b.y + b.stats.size / 2, 1))
                      for b in scored if b.hp > 0)[:12]
     return Outcome(int(w.stars), float(w.destruction), float(w.time), float(damage),
-                   alive / housing if housing else 0.0, standing, cut, track)
+                   alive / housing if housing else 0.0, standing, cut, track, castle_at)
 
 
 # Equipment levels past the top of the data: read as the top level.
@@ -1336,13 +1381,13 @@ class _Sim:
     def layout_for(self, scenario) -> list[Placement]:
         """The base as it is in a scenario."""
         sc = _scenario(scenario)
-        key = (sc.traps, sc.hidden, sc.castle)
+        key = (sc.traps, sc.hidden, sc.castle, sc.generated)
         if key not in self._layouts:
             out = self.layout
             if sc.hidden is not None:
-                out = sample_hidden(out, sc.hidden)
+                out = sample_hidden(out, sc.hidden, generated=bool(sc.generated))
             if sc.traps is not None:
-                out = sample_traps(out, sc.traps)
+                out = sample_traps(out, sc.traps, generated=bool(sc.generated))
             if sc.castle is not None:
                 out = fill_castles(out, sc.castle)
             self._layouts[key] = out
@@ -1397,13 +1442,14 @@ class _Sim:
                 continue
             w = self.world(sc, key)
             track: list = []
+            castle: list = []
             try:
                 cut = _play(w, events if sc.taps is None else jitter(events, sc.taps), potential,
-                            track=track, deadline=deadline)
+                            track=track, deadline=deadline, castle=castle)
             except _PastDeadline:
                 out.append(None)
                 continue
-            out.append(_outcome(w, cut, tuple(track)))
+            out.append(_outcome(w, cut, tuple(track), castle[0] if castle else None))
         return out
 
 
@@ -1468,7 +1514,7 @@ def wilson(wins: int, n: int, z: float = 1.645) -> tuple[float, float]:
 def robustness(layout: list[Placement], plan: dict, n_seeds: int = 20,
                workers: int = 1, first_seed: int = 1000, random_traps: bool = False, *,
                random_hidden: bool = False, castles: bool = False, tap_error: bool = False,
-               evaluator: _Evaluator | None = None) -> dict:
+               generated: bool = False, evaluator: _Evaluator | None = None) -> dict:
     """Replay the plan under `n_seeds` other sim seeds.
 
     The sim seed drives the random parts of the rules (what a wall costs a
@@ -1483,9 +1529,14 @@ def robustness(layout: list[Placement], plan: dict, n_seeds: int = 20,
     castles        the sets of defenders a clan castle may hold
                    (`castle_fills`, the empty castle among them), in turn
     tap_error      every drop a little off in place and time (`jitter`)
+    generated      the random traps and hidden buildings placed only the
+                   way the base generators place them (`layouts.sample_traps`,
+                   `layouts.sample_hidden`): for a fixture base, versions of
+                   it as it might have come out of its generator
     """
     return robustness_many(layout, plan, {"": dict(random_traps=random_traps, random_hidden=random_hidden,
-                                                   castles=castles, tap_error=tap_error)},
+                                                   castles=castles, tap_error=tap_error,
+                                                   generated=generated)},
                            n_seeds, workers, first_seed, evaluator)[""]
 
 
@@ -1493,7 +1544,7 @@ def robustness_many(layout: list[Placement], plan: dict, kinds: dict[str, dict],
                     workers: int = 1, first_seed: int = 1000,
                     evaluator: _Evaluator | None = None) -> dict[str, dict]:
     """`robustness` for several kinds of check at once (name -> its keyword
-    arguments: random_traps, random_hidden, castles, tap_error), all of
+    arguments: random_traps, random_hidden, castles, tap_error, generated), all of
     them sent to the workers together so that none waits for the slowest
     run of another."""
     events = tuple(_plan_events(plan))
@@ -1505,7 +1556,8 @@ def robustness_many(layout: list[Placement], plan: dict, kinds: dict[str, dict],
         fills = layout_castle_fills(layout) if what.get("castles") else []
         every.append((name, what, fills, [
             Scenario(s if what.get("random_traps") else None, s, s if what.get("random_hidden") else None,
-                     i % len(fills) if fills else None, s if what.get("tap_error") else None)
+                     i % len(fills) if fills else None, s if what.get("tap_error") else None,
+                     1 if what.get("generated") else None)
             for i, s in enumerate(seeds)]))
     ev = evaluator or _Evaluator(layout, min(workers, n_seeds * max(len(kinds), 1)))
     try:
@@ -1523,10 +1575,11 @@ def _robustness_summary(outs: list[Outcome], what: dict, fills: list) -> dict:
     random_traps, random_hidden = what.get("random_traps"), what.get("random_hidden")
     tap_error = what.get("tap_error")
     wins = sum(o.stars == 3 for o in outs)
+    drawn = "generated" if what.get("generated") else "random"
     out = {
         "seeds": n_seeds,
-        "traps": "random" if random_traps else "layout",
-        "hidden": "random" if random_hidden else "layout",
+        "traps": drawn if random_traps else "layout",
+        "hidden": drawn if random_hidden else "layout",
         "castle": "fills" if fills else "layout",
         "taps": "off" if tap_error else "exact",
         "three_star_rate": wins / n_seeds,
@@ -1636,6 +1689,11 @@ class _Tiles:
             names.append(CASTLE)
         hall = next((b for b in world.buildings if b.stats.category == "town_hall"), None)
         self.hall = (hall.x + hall.stats.size / 2, hall.y + hall.stats.size / 2) if hall else None
+        # The base's clan castle, and the spells that hurt its defenders (a
+        # poison): they go on it when its troops come out.
+        keep = next((b for b in world.buildings if b.stats.name == CASTLE), None)
+        self.castle = (keep.x + keep.stats.size / 2, keep.y + keep.stats.size / 2) if keep else None
+        self.poisons = [n for n in names if stats.is_spell(n) and stats.spell(n).max_dps > 0]
         # Spells that act on the attacker's troops where they were cast:
         # name -> "heal", "boost" (more damage, more speed, over walls) or
         # "revive". An ice block (town hall 14) shields the troops it lands
@@ -2029,6 +2087,18 @@ def _openers(army: dict[str, int], troop_level: Levels, tiles: _Tiles, world: Wo
         pace = stats.troop(lead, levels[lead]).speed / 2.0
         return int(10 * max(math.hypot(x - ex, y - ey) - 3.0, 0.0) / max(pace, 0.1))
 
+    keep = next((b for b in world.buildings if b.stats.name == CASTLE), None)
+    trigger = keep.stats.trigger_radius if keep is not None else 0.0
+
+    def reach(theta: float, x: float, y: float, r: float) -> int:
+        """Ticks until the main group, going in from `theta` at full speed,
+        is within `r` of (x, y): when a clan castle there sends its
+        defenders out."""
+        lead = leaders[0]
+        ex, ey = tiles.entry(lead, theta)
+        pace = stats.troop(lead, levels[lead]).speed
+        return int(10 * max(math.hypot(x - ex, y - ey) - r, 0.0) / max(pace, 0.1))
+
     def spells(k: int, theta: float) -> list[Group]:
         out = []
         quake_left = {n: army[n] for n in quakes}
@@ -2059,6 +2129,12 @@ def _openers(army: dict[str, int], troop_level: Levels, tiles: _Tiles, world: Wo
                 for i in range(army[name]):
                     x, y, _ = where[(k + i) % len(where)]
                     when = arrival(theta, x, y) + (20 if sp.max_dps > 0 else 10 if sp.block_time > 0 else 0)
+                    if sp.max_dps > 0 and tiles.castle is not None and trigger > 0 \
+                            and math.hypot(x - tiles.castle[0], y - tiles.castle[1]) < 1.0:
+                        # On a clan castle: as the main group comes inside its
+                        # trigger radius, when the defenders start to come out
+                        # one at a time and walk through the cloud.
+                        when = reach(theta, x, y, trigger) + 20
                     out.append(Group(name, 1, x, y, x, y, max(when, 0), 1))
                 continue
             if name in tiles.lasting and leaders:
@@ -2217,19 +2293,55 @@ _OPS = ["nudge", "nudge", "jump", "join", "stretch", "widen", "slide", "slide", 
         "retime", "retime", "delay_rest", "gap", "split", "give", "merge", "swap_time"]
 
 
+# Share of the changes that put a poison on the clan castle as the army
+# reaches it, when the plan has one and the castle's reach is known.
+_CASTLE_SHARE = 0.12
+
+
+def _castle_poison(groups: list[Group], tiles: _Tiles, rng: np.random.Generator,
+                   castle_at: int) -> list[Group]:
+    """The plan with one of its poisons on the clan castle, cast as the army
+    first comes inside the castle's trigger radius (`castle_at`, ticks into
+    the attack) or a little after: its defenders come out one at a time
+    there and walk through the cloud. Other spells are left alone."""
+    mine = [j for j, g in enumerate(groups) if g.ability is None and g.troop in tiles.poisons]
+    if not mine or tiles.castle is None:
+        return groups
+    j = mine[int(rng.integers(len(mine)))]
+    g = groups[j]
+    start = min(o.tick for o in groups if o.ability is None)
+    when = max(start + castle_at + int(rng.choice([0, 5, 10, 20, 40])), 0)
+    cx, cy = tiles.castle
+    if rng.random() < 0.3:
+        cx, cy = cx + rng.normal(0, 1.5), cy + rng.normal(0, 1.5)
+    x, y = tiles.place(g.troop, cx, cy)
+    out = list(groups)
+    if g.n > 1:
+        out[j] = replace(g, n=g.n - 1)
+        out.append(Group(g.troop, 1, x, y, x, y, when, 1))
+    else:
+        out[j] = Group(g.troop, 1, x, y, x, y, when, 1)
+    return out
+
+
 def _mutate(groups: list[Group], tiles: _Tiles, rng: np.random.Generator,
-            standing: tuple = (), track: tuple = ()) -> list[Group]:
+            standing: tuple = (), track: tuple = (), castle_at: int | None = None) -> list[Group]:
     """A copy of the plan with one change (sometimes two).
 
     `standing` are the centers of buildings the plan left standing; when
     there are some, one of the possible changes is to send a few troops (or a
     spell) straight at one of them. `track` is where the plan's army was
     every few seconds (`_where`); with it, a spell that lasts can be moved to
-    where the army was, or was hurt, at some moment.
+    where the army was, or was hurt, at some moment. `castle_at` is when the
+    army first came inside the clan castle's trigger radius; with it, a
+    poison can be put on the castle then (`_castle_poison`).
     """
     groups = list(groups)
     ops = _OPS + (["help"] * 4 if standing else [])
     for _ in range(1 + int(rng.random() < 0.3)):
+        if castle_at is not None and tiles.poisons and rng.random() < _CASTLE_SHARE:
+            groups = _castle_poison(groups, tiles, rng, castle_at)
+            continue
         i = int(rng.integers(len(groups)))
         g = groups[i]
         if g.ability is not None:
@@ -2602,6 +2714,14 @@ def search(layout: list[Placement], army: dict[str, int], troop_level: Levels, *
                 return o.standing
         return ()
 
+    def reached(outs: list[Outcome]) -> int | None:
+        """When the plan's army first reached the clan castle's trigger
+        radius: in the first scenario it failed in, else in the first."""
+        for o in outs:
+            if o.stars < 3 and o.castle_at is not None:
+                return o.castle_at
+        return next((o.castle_at for o in outs if o.castle_at is not None), None)
+
     try:
         first = list(start_from or [])
         if openers:
@@ -2627,7 +2747,8 @@ def search(layout: list[Placement], army: dict[str, int], troop_level: Levels, *
                 a = parent[1]
                 if rng.random() < 0.2 and len(pop) > 1:
                     a = _crossover(a, pop[int(rng.integers(len(pop)))][1], {**army, CASTLE: 1}, rng)
-                cands.append(_mutate(a, tiles, rng, failed(parent[3]), parent[3][0].track))
+                cands.append(_mutate(a, tiles, rng, failed(parent[3]), parent[3][0].track,
+                                     reached(parent[3])))
             done = run(cands)
         outcomes = best[2] if best else None
         redo = [j for j in range(n_sc) if j >= len(outcomes) or outcomes[j].cut] if best else []
@@ -2938,6 +3059,10 @@ def _units_at(th_level: int) -> tuple[list, list, list[str]]:
 # others' (TH15 and TH16 fixtures, solver round 8).
 FULL_UNTIL = 13
 
+# From this town hall the air army brings a poison for the clan castle's
+# defenders (a castle there holds 45 archers or more).
+POISON_FROM = 13
+
 
 def army_candidates(th_level: int) -> list[tuple[str, dict[str, int]]]:
     """Armies worth trying at a town hall, as (label, army). Each fills the
@@ -2949,7 +3074,8 @@ def army_candidates(th_level: int) -> list[tuple[str, dict[str, int]]]:
 
     ground     tanks in front, wall breakers, ranged troops behind, a healer
     air        the strongest flier that goes for anything, with enough
-               striking spells to take out an air defense
+               striking spells to take out an air defense (and from town
+               hall 13, `POISON_FROM`, a poison for the castle's defenders)
     bombers    fliers that go for defenses, with cheap fliers to clean up
     jump       troops that go for defenses over the walls, with healing spells
     burrow     troops that travel under walls and traps (miners, town hall
@@ -3090,7 +3216,11 @@ def army_candidates(th_level: int) -> list[tuple[str, dict[str, int]]]:
                    **cast([("heal", 1), ("boost", 1), ("strike", None)]), **lords})
     if air is not None:
         kills = strikes_for_an_air_defense()
-        order = [("strike", kills), ("boost", None), ("heal", None)] if kills else [("boost", None)]
+        # From town hall 13 a poison for the clan castle's defenders: a
+        # castle of 45 archers or more shreds the fliers (solver round 9).
+        poison = [("poison", 1)] if th_level >= POISON_FROM else []
+        order = ([("strike", kills)] + poison + [("boost", None), ("heal", None)] if kills
+                 else poison + [("boost", None)])
         add("air", {**pack([(air, 1.0), (flier, 0.0)]), **cast(order + [("strike", None)]), **flyers},
             "slammer")
     if bomber is not None:
@@ -3355,7 +3485,10 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
              report the 3-star rate: with the layout as it is, and with each
              thing an attacker cannot know or do exactly varied in turn
              (traps, hidden buildings, castle defenders, tap error) and all
-             at once. 0 to skip.
+             at once, and with the traps and hidden buildings placed again
+             the way the base generators place them ("robustness_generated":
+             the layout as it might have come out of its generator). 0 to
+             skip.
 
     What the attacker cannot see. With each flag the search and the refining
     run on random plausible versions instead of what the layout says, so the
@@ -3447,7 +3580,7 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
     refine = None
     checks: dict[str, dict | None] = dict.fromkeys(
         ("robustness", "robustness_random_traps", "robustness_random_hidden",
-         "robustness_castle", "robustness_taps", "robustness_everything"))
+         "robustness_castle", "robustness_taps", "robustness_everything", "robustness_generated"))
 
     with _Evaluator(layout, workers) as ev:
         stage_done("start")
@@ -3716,6 +3849,13 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
             kinds["robustness_taps"] = {"tap_error": True}
             kinds["robustness_everything"] = {"random_traps": traps, "random_hidden": teslas,
                                               "castles": castle, "tap_error": True}
+            if traps or teslas:
+                # The layout as it might have come out of its generator: its
+                # traps and hidden teslas placed again by the generators'
+                # rules, the rest as it is. A fairer "as in the layout" than
+                # the layout's one placement, which a plan can be unlucky on.
+                kinds["robustness_generated"] = {"random_traps": traps, "random_hidden": teslas,
+                                                 "generated": True}
             checks.update(robustness_many(layout, plan, kinds, check_seeds, first_seed=first, evaluator=ev))
         stage_done("checks")
 

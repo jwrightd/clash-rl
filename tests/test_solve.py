@@ -1457,3 +1457,56 @@ def test_the_full_army_is_left_out_from_town_hall_13():
     for th in (13, 14, 15, 16):
         labels = [label for label, _ in S.army_candidates(th)]
         assert "full" not in labels and "edrag" in labels
+
+
+def test_the_army_reaching_the_castle_is_noted_and_a_poison_goes_there():
+    layout = fixture("th14_corner")
+    castle = next(p for p in layout if p.name == S.CASTLE)
+    size = stats.building(castle.name, castle.level).size
+    cx, cy = castle.x + size / 2, castle.y + size / 2
+    army = {"balloon": 2, "poison_spell": 1}
+    levels = S.default_levels(14, army)
+    sim = S._Sim(layout, army, levels)
+    # A balloon dropped beside the castle reaches it at once; one dropped on
+    # the far side of the map later or never.
+    near = ((0, "balloon", round(cx - 6.0, 1), round(cy, 1)),)
+    far = ((0, "balloon", 42.5, 42.5),)
+    o_near, o_far = sim.run((near, (S.Scenario(None, 0),), False))[0], sim.run((far, (S.Scenario(None, 0),), False))[0]
+    assert o_near.castle_at is not None and o_near.castle_at <= 10
+    assert o_far.castle_at is None or o_far.castle_at > o_near.castle_at
+    # The change puts the poison on the castle at that moment or a little after.
+    world = S.new_world(layout, army, levels, 0)
+    tiles = S._Tiles(world, army)
+    assert tiles.poisons == ["poison_spell"] and tiles.castle == (cx, cy)
+    groups = [S.Group("balloon", 2, 2.0, 2.0, 2.0, 2.0, 30, 1),
+              S.Group("poison_spell", 1, 20.0, 20.0, 20.0, 20.0, 400, 1)]
+    for k in range(10):
+        out = S._castle_poison(groups, tiles, np.random.default_rng(k), castle_at=55)
+        poison = [g for g in out if g.troop == "poison_spell"]
+        assert len(poison) == 1 and 30 + 55 <= poison[0].tick <= 30 + 55 + 40
+        assert abs(poison[0].ax - cx) < 6 and abs(poison[0].ay - cy) < 6
+        assert [g for g in out if g.troop == "balloon"] == groups[:1]
+    # Without a poison nothing changes; the air army brings one from town hall 13.
+    assert S._castle_poison(groups[:1], tiles, np.random.default_rng(0), 55) == groups[:1]
+    assert dict(S.army_candidates(13))["air"].get("poison_spell") == 1
+    assert "poison_spell" not in dict(S.army_candidates(12))["air"]
+
+
+def test_generated_scenarios_place_traps_and_teslas_like_the_generators():
+    from clashrl import layouts as L
+    layout = fixture("th13_corner")
+    picks = [np.random.default_rng([s, 4243]).random() < S.GENERATOR_HIDDEN for s in range(40)]
+    assert 10 < sum(picks) < 30
+    s = picks.index(True)
+    assert S.sample_hidden(layout, s, 13) == L.sample_hidden(
+        S.strip_hidden(layout), 13, np.random.default_rng([s, 7933]))
+    sim = S._Sim(layout)
+    for seed in (picks.index(False), 7):
+        got = sim.layout_for(S.Scenario(seed, 0, seed, None, None, 1))
+        want = S.sample_traps(L.sample_hidden(S.strip_hidden(layout), 13, np.random.default_rng([seed, 7933])),
+                              seed, 13, generated=True)
+        assert got == want
+        assert L.validate_layout(got, 13) == []
+    plan = random_plan(fixture("th7_turtle"), seed=2)
+    r = S.robustness(fixture("th7_turtle"), plan, 2, random_traps=True, random_hidden=True, generated=True)
+    assert (r["traps"], r["hidden"]) == ("generated", "generated")

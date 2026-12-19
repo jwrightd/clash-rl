@@ -182,6 +182,8 @@ CHECKS = [
     ("robustness_castle", "castle empty and with likely defenders, in turn", "castle"),
     ("robustness_taps", f"every tap up to {S.TAP_TILES:g} tile and {S.TAP_SECONDS:g}s off", "taps"),
     ("robustness_everything", "all of these at once", "all"),
+    ("robustness_generated", "traps and hidden teslas placed again the way the base generators place them",
+     "gen"),
 ]
 
 
@@ -307,7 +309,9 @@ def run_replay(args, layout, name: str) -> None:
                  "robustness_castle": {"castles": True} if castle else None,
                  "robustness_taps": {"tap_error": True},
                  "robustness_everything": {"random_traps": traps, "random_hidden": teslas,
-                                           "castles": castle, "tap_error": True}}
+                                           "castles": castle, "tap_error": True},
+                 "robustness_generated": {"random_traps": traps, "random_hidden": teslas, "generated": True}
+                 if traps or teslas else None}
         print_robustness({key: S.robustness(layout, plan, args.check_seeds, workers=args.workers,
                                             first_seed=plan["sim_seed"] + 1000, **what)
                           for key, what in kinds.items() if what is not None})
