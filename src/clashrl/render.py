@@ -76,6 +76,11 @@ TROOP_COLORS = {
     "ruin_knight": (100, 100, 120),
     "troop_launcher": (140, 110, 80),
     "totem": (200, 180, 120),
+    "meteor_golem": (130, 80, 60),
+    "meteormite": (170, 100, 70),
+    "sky_wagon": (150, 120, 90),
+    "sneezy": (120, 210, 120),
+    "booger": (150, 200, 90),
 }
 DEFENDER_COLOR = (150, 60, 200)      # clan castle troops
 TROOP_RADIUS = {"giant": 5, "balloon": 6, "healer": 5, "barbarian_king": 6, "dragon": 7, "hog_rider": 4,
@@ -84,12 +89,13 @@ TROOP_RADIUS = {"giant": 5, "balloon": 6, "healer": 5, "barbarian_king": 6, "dra
                 "miner": 4, "bowler": 5, "bat": 2, "electro_dragon": 7, "ice_golem": 7, "grand_warden": 6,
                 "super_wall_breaker": 4, "super_archer": 4, "root_rider": 6, "furnace": 6, "firemite": 2,
                 "battle_drill": 5, "dragon_duke": 7, "thrower": 5, "ruin_witch": 5, "ruin_knight": 6,
-                "troop_launcher": 6, "totem": 6}
+                "troop_launcher": 6, "totem": 6, "meteor_golem": 8, "meteormite": 6, "sky_wagon": 6,
+                "sneezy": 4, "booger": 3}
 DEFENSE_LABEL = {"cannon": "C", "archer_tower": "A", "mortar": "M", "air_defense": "AD",
                  "wizard_tower": "W", "air_sweeper": "AS", "hidden_tesla": "T", "bomb_tower": "BT",
                  "x_bow": "X", "inferno_tower": "IT", "eagle_artillery": "EA", "crafting_station": "CS",
                  "scattershot": "SS", "monolith": "MO", "spell_tower": "ST", "ricochet_cannon": "RC",
-                 "multi_archer_tower": "MA"}
+                 "multi_archer_tower": "MA", "multi_gear_tower": "MG", "firespitter": "FS"}
 HIDDEN_COLOR = (95, 115, 80)         # a hidden tesla that has not shown itself yet
 TRAP_COLORS = {"armed": (70, 70, 70), "triggered": (255, 200, 0), "spent": (60, 100, 50)}
 SPELL_FLASH = 0.6  # seconds a spell stays drawn

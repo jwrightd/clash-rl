@@ -1455,3 +1455,149 @@ Simplified or assumed (UNVERIFIED unless a source is named):
   15 section).
 - The env's `FULL_ARMIES[16]` and `CHALLENGE_ARMIES[16]` are made up for
   training (valid for town hall 16), not taken from a source.
+
+## Town hall 17
+
+Numbers: every level row up to town hall 17 and laboratory 15 (pet house 11,
+workshop 9, hero hall 11, spell factory 10, barracks 19, blacksmith 10), the
+level 17 town hall and its Inferno Artillery, the multi-gear tower, the
+firespitter, the giga bomb, the meteor golem and its meteormite, the heroic
+spell, the sky wagon, Sneezy and her booger, from the project's reference
+tables `reference/stats/*.json` (`scripts/check_reference.py` compares every
+one: 10131 values, 0 mismatches). Rules, from wiki page text as recorded in
+`reference/SOURCES.md` (Town Hall 17):
+
+| Rule | Wiki page, revision, date |
+|---|---|
+| DEF-33 Inferno Artillery | `Town_Hall/Inferno_Artillery` 626908, 2026-11-28 |
+| DEF-34 Multi-Gear Tower | `Multi-Gear_Tower` 626707, 2026-11-21 |
+| DEF-35 Firespitter | `Firespitter` 626611, 2026-11-19 |
+| TRAP-9 Giga Bomb | `Giga_Bomb` 626916, 2026-11-28 |
+| MISC-24 Meteor Golem and Meteormite | `Meteor_Golem` 626831, 2026-11-26; `Meteor_Golem/Meteormite` 627185, 2026-12-17 |
+| MISC-25 Sky Wagon | `Sky_Wagon` 626730, 2026-11-21 |
+| MISC-26 Sneezy and Booger | `Sneezy` 627034, 2026-12-07; `Sneezy/Booger` 625695, 2026-10-16 |
+| SPELL-20 Heroic Spell | `Heroic_Spell` 626882, 2026-11-27 |
+
+What town hall 17 really added, and what comes later: the reference's town
+hall table (`reference/stats/town_halls.json`, entries 17 to 19) gives the
+first town hall of every item. At 17: the Inferno Artillery, the multi-gear
+tower, the firespitter, the giga bomb, the meteor golem, the heroic spell, the
+sky wagon, Sneezy and the Electro Fangs. Not before 18: the revenge tower, the
+super wizard tower, the Guardians (they replace the town hall's weapon) and
+the greedy raven; not before 19: the spiky tower, the firecracker tower and
+the guardian shrine. Those stay out.
+
+Rules followed:
+
+- **Inferno Artillery** (DEF-33): the level 17 town hall's weapon, a defense
+  from the start of the battle (troops that go for defenses take the town
+  hall; a lightning spell or a totem stuns it). Every 3.5 s it fires a volley
+  of four homing fireballs at the nearest attacking units within 12 tiles,
+  ground or air, invisible units and miners underground left out (ties: put
+  down first): with four or more each takes one, with three the nearest takes
+  two, with two each takes two, with one it takes all four; 210 a fireball.
+  The first volley comes one wind-up (1.5 s, DEF-3) after a unit is in range.
+  Each fireball leaves a fire pool where it hits, for 6.8 s; the attacking
+  ground units in a pool burn, the damage a second climbing to 75 with the
+  seconds they have spent in fire, faster in several pools (they do not add
+  up). No blast when the town hall falls (that is the giga bomb now).
+- **Multi-gear tower** (DEF-34): one target at a time (DEF-2), ground and
+  air. `long_range` (range 12): 350 every second (level 1). `fast_attack`
+  (range 8): bursts of four shots 0.192 s apart, then a 0.383 s pause, 156 a
+  shot. The defender sets the mode (`Placement.mode`).
+- **Firespitter** (DEF-35): ground and air, range 16, bursts of 20 fireballs
+  0.064 s apart (several in one tick when the gap is shorter than a tick),
+  then a 1.0167 s pause; 46.03 a fireball. It takes targets only within 75
+  degrees either side of where it faces; it faces one of four directions
+  (`Placement.facing` 0, 2, 4 or 6; left out: away from the middle of the
+  base, like an air sweeper). Each fireball flies along the line from the
+  firespitter through its target and hits the first two attacking units on
+  it, ground or air, its target or not.
+- **Giga bomb** (TRAP-9): the attacker sees it (`Trap.revealed` is true from
+  the start). It goes off once attacking units that set off traps of 18
+  housing space or more in all (`trap_housing`) are within 3.5 tiles of its
+  center, ground and air counted together (checked when one of them moves);
+  1 s later every attacking unit within 4.5 tiles, ground and air, takes the
+  damage (1100 at level 1) and those left standing are knocked straight away
+  from its center (siege machines are not) and look for a new target.
+  `World.knockbacks` lists every blast (tick, trap, units pushed).
+- **Meteor golem** (MISC-24): range 5, one attack a second on any building
+  (5 times the damage on walls), ground and air. Each attack throws a
+  meteormite: its damage lands on the buildings around the near point of the
+  target, and the golem comes apart into two meteormites of its level with
+  half its hit points each, one where the throw landed and one where it
+  stood. The one left behind walks straight to the other and when they meet
+  they are a meteor golem again (hit points added up, at most the full
+  amount) where the thrown one was, which then attacks again. A meteormite
+  whose partner fell pairs with the nearest other lone meteormite, or fights
+  on (melee, ground only, jumps walls). Coming apart or together loses no
+  troop; a meteormite that falls is one troop lost. Defenses, shots in flight
+  and the base's units that were after the golem go on with the meteormite
+  that stayed; those after either meteormite go on with the golem they
+  become (no new wind-up). `World.hurls` lists every throw (tick, golem, x,
+  y).
+- **Sky wagon** (MISC-25): a flying siege machine (2 tiles a second) that
+  goes for defenses, range 5.5. Every 8 s it throws a barrel at its target: 8
+  damage (level 1), and out come 2 minions (level 10), a balloon (9) and a
+  baby dragon (8) (level 2: 3 minions 11, balloon 10, baby dragon 9), plus
+  one clan castle troop it carries (the smallest first). After four barrels
+  it breaks apart and lets the castle troops left out (the siege rule); spells
+  and healers do nothing to it. Its barrels go in `World.barrels`.
+- **Sneezy** (MISC-26): a flying pet. Every 10 s after she comes down she
+  sneezes a booger of her level while fewer than two of hers are alive.
+  While her hero is up and has her she does not attack and flies after him,
+  keeping within 5.5 tiles. Once he is down she goes for defenses (range
+  1.5, ground and air) and keeps sneezing.
+- **Booger**: flies, goes for any building and fights the base's units
+  (ground and air), 4 housing space, sets off no trap and no clan castle.
+- **Heroic spell** (SPELL-20): the attacker's units inside its 5 tiles when
+  it lands (not siege machines, not a miner underground) get, for 9.75 s
+  (level 1): 5 faster on the game's speed scale (a hero or a unit with a
+  favourite target half), 34 % less damage taken, and ground units walk over
+  walls (they plan and walk like a unit that jumps walls; a unit walking to
+  or hitting a wall plans again at once, and plans again when it wears off).
+- **Town hall 17 counts and capacities**: from the reference (340 army camp
+  space, 11 spell space, 4 hero slots, clan castle 55 + 3 spells + 2 siege
+  machines, 1 multi-gear tower, 2 firespitters, 3 ricochet cannons, 3
+  multi-archer towers, no cannons, 2 archer towers, no eagle artillery, 325
+  walls, 8 giant bombs, 9 seeking air mines, 1 giga bomb).
+
+Simplified or assumed (UNVERIFIED unless a source is named):
+
+- Inferno Artillery: the pool radius (1.5 tiles), the climb to full heat (2 s
+  in fire), the fireball speed (10 tiles a second, homing) are made up (the
+  wiki gives none). Pools burn ground units only (they lie on the ground); a
+  unit out of every pool cools down at once. A fireball whose target fell
+  before it landed is lost with its pool (U-11). Its levels 2-5 are one stat
+  line in the reference (folded on 2026-11-16).
+- Multi-gear tower: `long_range` is the default mode (the wiki names none);
+  its shots fly like a cannon's (12 tiles a second, homing; made up).
+- Firespitter: the fireballs land at once, the line is 0.5 tiles wide either
+  side, they do not scatter far away (the wiki: less accurate), and the
+  facing is fixed for the battle.
+- Giga bomb: the knockback distance (1 tile) is made up; a pushed ground unit
+  stays put if the spot is not open ground; "about a second" is 1 s.
+- Meteor golem: the splash radius (1 tile, the wiki gives none), the throw
+  landing at once, the rejoin distance (1 tile), the 0.5 s without damage
+  after joining ("briefly"), the straight walk back (over walls and through
+  buildings) and that what was after it keeps the body as its target are
+  made up. Next to its target the halves join again the tick after a throw,
+  so it throws every 1.1 s there (one wind-up after joining), and is without
+  damage for 0.5 s of each 1.1 s. Against the base's units it fights like a troop and does not come
+  apart. A rage or other boost on the golem is not passed on to its halves.
+- Sky wagon: barrels land at once at the near point of the target, and hit
+  only the target (the reference's assumption); the units come out on a
+  small circle there (as from a siege machine).
+- Sneezy: her first booger comes 10 s after she does; while her hero is up
+  she takes no part in the fight (defenses can still shoot her). Her +1 %
+  rage when the hero falls is left out. She is not a default pet (no hero's
+  page names her); she comes only when asked for (`pets=`).
+- Booger: its level is Sneezy's (the reference's assumption) and its range,
+  1 tile, is made up.
+- Heroic spell: it acts once, on the units inside when it lands; its speed
+  is a haste's (the larger stays; it adds to a rage's) and its damage cut an
+  ice block's (the larger stays).
+- Equipment: the Electro Fangs (blacksmith 10) are not modelled (only
+  default pieces are).
+- The env's `FULL_ARMIES[17]` and `CHALLENGE_ARMIES[17]` are made up for
+  training (valid for town hall 17), not taken from a source.

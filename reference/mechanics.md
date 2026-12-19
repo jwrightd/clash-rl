@@ -604,6 +604,25 @@ Facts that apply to every defense first, then one line per defense.
 - **DEF-32 [likely]** Giga Inferno (Town Hall 16): DEF-29 with more hit
   points and an 1100 blast. Source: wiki `Town_Hall/Giga_Inferno_(TH16)`
   (revision 626904, 2026-11-28).
+- **DEF-33 [likely]** Inferno Artillery (Town Hall 17 weapon, the Giga
+  Inferno and a level 7 eagle artillery merged): active from the start of the
+  battle; every 3.5 s a volley of four homing fireballs at the closest units
+  within 12 tiles, ground and air (four or more: one each; three: two at the
+  nearest; two: two each; one: all four); each leaves a fire pool that burns
+  units up to 75 a second for 6.8 s (pools do not stack, they only reach full
+  strength faster; no slow). No death blast. The pool radius is not given
+  [unsure]. Source: wiki `Town_Hall/Inferno_Artillery` (revision 626908,
+  2026-11-28).
+- **DEF-34 [likely]** Multi-Gear Tower (Town Hall 17, the geared-up cannon
+  and archer tower merged): ground and air, two modes: long range (12 tiles,
+  one shot a second) and fast attack (8 tiles, bursts of four shots 0.192 s
+  apart, then a 0.383 s pause). Which mode a new one starts in is not given
+  [unsure]. Source: wiki `Multi-Gear_Tower` (revision 626707, 2026-11-21).
+- **DEF-35 [likely]** Firespitter (Town Hall 17): ground and air, range 16,
+  bursts of 20 fireballs then a pause; each fireball can hit two units; it
+  faces one of four directions and covers about 150 degrees. Projectile
+  travel and spread are not given [unsure]. Source: wiki `Firespitter`
+  (revision 626611, 2026-11-19).
 
 ## 7. Traps
 
@@ -662,6 +681,11 @@ Facts that apply to every defense first, then one line per defense.
   units; for several seconds it damages the attacking units around it and
   pulls them toward its center. Source: wiki `Tornado_Trap` (revision 619079);
   pull speeds not found.
+- **TRAP-9 [likely]** Giga Bomb (Town Hall 17): visible to the attacker; set
+  off by 18 housing space of attacking units within 3.5 tiles; about a second
+  later it damages ground and air units within 4.5 tiles and knocks them back.
+  The knockback distance is not given [unsure]. Source: wiki `Giga_Bomb`
+  (revision 626916, 2026-11-28).
 
 ## 8. Air units
 
@@ -776,6 +800,12 @@ Unlock levels in this table are from memory and belong to the stats tables.
   attack, loses 334 hit points a second, sets off no traps, clan castle or
   spell tower, and counts as 5 housing space for the eagle artillery.
   Source: wiki `Totem_Spell` (revision 626323, 2026-11-16).
+- **SPELL-20 [likely]** Heroic (Town Hall 17, 2 housing): friendly units
+  inside for 9.75 s (level 1) move faster (5 on the game's scale, half for
+  heroes and units with a favourite target), take 34 % less damage and, on
+  the ground, pass over walls; it does not stack with effects of its kind.
+  Whether units that enter later are affected is not given [unsure]. Source:
+  wiki `Heroic_Spell` (revision 626882, 2026-11-27).
 
 ## 10. Clan castle and heroes
 
@@ -966,6 +996,26 @@ Unlock levels in this table are from memory and belong to the stats tables.
   targets defenses first and no defense or trap targets the jelly; then it
   is an ordinary flying pet that attacks its hero's target. Source: wiki
   `Angry_Jelly` (revision 626907, 2026-11-28).
+- **MISC-24 [likely]** Meteor Golem (Town Hall 17, 40 housing): range 5,
+  splash, five times the damage on walls; each attack throws one of its two
+  meteormites at the target and it splits, each half with half its current
+  hit points; the halves join again (briefly invulnerable). Meteormites are
+  melee, ground only and jump walls. Splash radius and how the halves find
+  each other are not given [unsure]. Sources: wiki `Meteor_Golem` (revision
+  626831, 2026-11-26), `Meteor_Golem/Meteormite` (revision 627185,
+  2026-12-17).
+- **MISC-25 [likely]** Sky Wagon (Town Hall 17 siege machine, flying): goes
+  for defenses (range 5.5) and every 8 s throws a barrel that lets out
+  minions, a balloon and a baby dragon (plus one clan castle troop per barrel,
+  the smallest first); after its barrels it breaks and drops the castle
+  troops left; spells do not affect it. Source: wiki `Sky_Wagon` (revision
+  626730, 2026-11-21).
+- **MISC-26 [likely]** Sneezy (Town Hall 17 pet, flying): while her hero
+  fights she does not attack, stays about 5.5 tiles from him and sneezes a
+  booger every 10 s (at most two alive); when he is down she attacks
+  defenses. Boogers fly, attack anything, count 4 housing space and set off
+  no traps. Sources: wiki `Sneezy` (revision 627034, 2026-12-07),
+  `Sneezy/Booger` (revision 625695, 2026-10-16).
 
 ---
 

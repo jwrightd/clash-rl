@@ -13,7 +13,8 @@ of the footprint on the 44x44 map (see PLAN.md). Load one with
 `clashrl.basegen.load_layout`. Two optional keys, which the bases here do not
 use: `"facing"` on an air sweeper (where it points, 0 to 7 in steps of 45
 degrees, 0 = +x, 2 = +y; without it the sweeper points away from the middle of
-the base) and `"troops"` on a clan castle (the defending troops inside, names
+the base) or a firespitter (0, 2, 4 or 6: it turns in steps of 90 degrees, the
+same default) and `"troops"` on a clan castle (the defending troops inside, names
 or `[name, level]` pairs; none without it). A skeleton trap (town hall 8 on)
 has `"mode"`: `"ground"` or `"air"`, the kind of attacker it lets its
 skeletons out for; the bases here set every second one to air. An X-Bow (town
@@ -57,6 +58,15 @@ to a second unit near the first) and two multi-archer towers (3x3, three
 archers that spread their arrows over up to three units). Each is made by
 merging two level 21 cannons or archer towers, so the bases here have 3
 cannons and 4 archer towers, the counts with every merge done.
+
+Town hall 17 adds the multi-gear tower (3x3, ground and air; `"mode"`
+`"long_range"`, the default the bases here use, or `"fast_attack"`: shorter
+range, bursts of four shots), two firespitters (3x3, bursts of fireballs that
+each burn the first two units on their line, only within 150 degrees of where
+it faces) and the giga bomb trap (2x2, the attacker can see it). The town hall
+shoots from the start (the Inferno Artillery: volleys of four fireballs that
+leave fire pools), so there is no eagle artillery; with the last merges there
+are no cannons, 2 archer towers, 3 ricochet cannons and 3 multi-archer towers.
 
 Traps sit next to buildings, in front of doors and deeper in the base than
 not; how deep is the base's trap style, an exponent drawn from 1, 2, 4 or 8
@@ -158,6 +168,12 @@ not; how deep is the base's trap style, an exponent drawn from 1, 2, 4 or 8
 | `th16_funnel.json` | 16 | funnel | 143 | 325 | 4 | One ring with deliberate doors that lead troops into lanes between the defenses; the town hall sits in the middle (in its own keep when walls allow). |
 | `th16_spread.json` | 16 | spread | 143 | 325 | 4 | Anti-3-star: every defense on its own walled island, the rest two tiles apart so the base is as wide as it can be, builder huts in the map corners to run out the clock. |
 | `th16_corner.json` | 16 | corner | 143 | 325 | 8 | The whole base pushed into one corner of the map with the town hall deepest, so it can only be approached from two sides. |
+| `th17_turtle.json` | 17 | turtle | 145 | 325 | 2 | Town hall in the walled core next to the splash defense, other defenses in rooms around it, storages and the rest packed outside as a shield. |
+| `th17_compartment.json` | 17 | compartment | 145 | 325 | 1 | Every defense in its own small room, rooms sharing walls, so one breach opens only one building. |
+| `th17_farming.json` | 17 | farming | 145 | 325 | 8 | Storages and the splash defense in the core, town hall left outside far from the base: gives up a star to keep the loot. |
+| `th17_funnel.json` | 17 | funnel | 145 | 325 | 1 | One ring with deliberate doors that lead troops into lanes between the defenses; the town hall sits in the middle (in its own keep when walls allow). |
+| `th17_spread.json` | 17 | spread | 145 | 325 | 4 | Anti-3-star: every defense on its own walled island, the rest two tiles apart so the base is as wide as it can be, builder huts in the map corners to run out the clock. |
+| `th17_corner.json` | 17 | corner | 145 | 325 | 2 | The whole base pushed into one corner of the map with the town hall deepest, so it can only be approached from two sides. |
 
 Town hall 1 has no walls, so the two styles that are only about walls
 (compartment, funnel) start at town hall 2.

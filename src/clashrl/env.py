@@ -139,6 +139,14 @@ FULL_ARMIES = {
          "apprentice_warden": 1, "battle_drill": 1, "troop_launcher": 1, "barbarian_king": 1, "archer_queen": 1,
          "grand_warden": 1, "dragon_duke": 1, "rage_spell": 2, "freeze_spell": 2, "totem_spell": 1,
          "poison_spell": 1, "earthquake_spell": 1, "revive_spell": 1},
+    # Town hall 17: 340 camp space, 11 spell space, two siege machines; the
+    # meteor golem (in the thrower's place), the sky wagon and the heroic
+    # spell (in the revive spell's place).
+    17: {"archer": 6, "wizard": 7, "healer": 3, "bowler": 6, "electro_titan": 1, "root_rider": 2, "druid": 2,
+         "meteor_golem": 1, "ruin_witch": 1, "furnace": 1, "headhunter": 2, "super_wall_breaker": 1,
+         "apprentice_warden": 1, "sky_wagon": 1, "troop_launcher": 1, "barbarian_king": 1, "archer_queen": 1,
+         "grand_warden": 1, "dragon_duke": 1, "rage_spell": 2, "freeze_spell": 2, "totem_spell": 1,
+         "poison_spell": 1, "earthquake_spell": 1, "heroic_spell": 1},
 }
 # Deliberately under-strength so that *how* you attack matters: with a full
 # army even random deployment does well. Only TH3 is tuned so far.
@@ -180,6 +188,10 @@ CHALLENGE_ARMIES = {
          "druid": 1, "ice_golem": 1, "yeti": 2, "headhunter": 1, "super_wall_breaker": 1, "apprentice_warden": 1,
          "troop_launcher": 1, "rage_spell": 1, "freeze_spell": 1, "invisibility_spell": 1, "totem_spell": 1,
          "overgrowth_spell": 1, "revive_spell": 1},
+    17: {"archer": 10, "wizard": 4, "healer": 1, "bowler": 6, "electro_dragon": 1, "meteor_golem": 1,
+         "ruin_witch": 1, "druid": 1, "ice_golem": 1, "yeti": 2, "headhunter": 1, "super_wall_breaker": 1,
+         "apprentice_warden": 1, "sky_wagon": 1, "rage_spell": 1, "freeze_spell": 1, "invisibility_spell": 1,
+         "totem_spell": 1, "heroic_spell": 1, "revive_spell": 1},
 }
 
 
