@@ -284,10 +284,10 @@
    "level": 7
   },
   {
-   "name": "dark_elixir_storage",
+   "name": "crafting_station",
    "x": 6,
    "y": 6,
-   "level": 2
+   "level": 1
   },
   {
    "name": "dark_spell_factory",
