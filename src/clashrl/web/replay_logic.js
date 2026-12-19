@@ -12,6 +12,8 @@ const DEATH_EJECTED = 1, DEATH_EXPLODED = 2, DEATH_VANISHED = 4;
 const DEATH_BROKE = 8;
 // Town hall 13: a unit a recall spell took back (not lost: it can be dropped again).
 const DEATH_RECALLED = 16;
+// Town hall 14: a druid that turned into a bear (it goes on as the bear, not lost).
+const DEATH_TURNED = 32;
 const FLAG_FLYING = 1, FLAG_BOOSTED = 2, FLAG_SUMMONED = 4;
 // Town hall 8-9 states on a unit row (see clashrl/replay.py).
 const FLAG_HASTED = 8, FLAG_FROZEN = 16, FLAG_POISONED = 32, FLAG_HIDDEN = 64, FLAG_SLOWED = 128, FLAG_TANTRUM = 256;
@@ -23,6 +25,8 @@ const FLAG_SHIELDED = 2048, FLAG_IMMUNE = 4096;
 const FLAG_VENOM = 8192;
 // Town hall 13: hit points from an apprentice warden's aura.
 const FLAG_WARDED = 16384;
+// Town hall 14: held in an ice block spell's ice.
+const FLAG_ICED = 32768;
 // What a royal champion's seeking shield hit ("rs"): a building or a unit of the base.
 const SHIELD_BUILDING = 0, SHIELD_UNIT = 1;
 // What a unit that was not dropped from the army comes out of, for replays
@@ -255,7 +259,7 @@ function prepareReplay(r) {
     if (s) { e.recalled = {}; for (const id of s.recalled) { const k = r._kind[id] || "unknown"; e.recalled[k] = (e.recalled[k] || 0) + 1; } }
   }
   for (const a of r._abilities) {
-    const brought = r._summons.filter((m) => m.frame === a.frame || m.frame === a.frame + 1);
+    const brought = r._summons.filter((m) => (m.frame === a.frame || m.frame === a.frame + 1) && !isPetOrBear(r, m));
     log.push({ kind: "ability", frame: a.frame, t: a.t, troop: a.hero, n: 1, x: Math.floor(a.x), y: Math.floor(a.y),
       auto: !!a.auto, summoned: brought.reduce((n, m) => n + (m.n || 1), 0), summons: brought.length ? brought[0].troop : "" });
   }
@@ -280,7 +284,20 @@ function prepareReplay(r) {
     }
     e.n += m.n || 1; e.units[m.troop] = (e.units[m.troop] || 0) + (m.n || 1);
   }
-  const order = { deploy: 0, spell: 0, ability: 1, castle: 1, defender: 2 };
+  // Town hall 14: a hero's line says which pet came out with him; a druid
+  // turning into a bear is a line of its own.
+  for (const e of log) if (e.kind === "deploy" && e.hero) {
+    const m = r._summons.find((x) => x.by === e.troop && (r._info[x.troop] || {}).pet && x.frame >= e.frame && x.frame <= e.frame + 3);
+    if (m) e.pet = m.troop;
+  }
+  frames.forEach((f, i) => {
+    for (const [id, x, y, flags] of f.dd || []) if (flags & DEATH_TURNED) {
+      const kind = r._kind[id] || "druid", bear = r._summons.find((m) => m.from === id && Math.abs(m.frame - i) <= 1);
+      log.push({ kind: "turn", frame: i, t: f.t, troop: bear ? bear.troop : (r._info[kind] || {}).turns_into || "bear",
+        from: kind, n: 1, x: Math.floor(x), y: Math.floor(y) });
+    }
+  });
+  const order = { deploy: 0, spell: 0, ability: 1, castle: 1, turn: 1, defender: 2 };
   log.forEach((e, i) => (e.i = i));
   log.sort((a, b) => a.frame - b.frame || order[a.kind] - order[b.kind] || a.i - b.i);
   r._log = log;
@@ -508,8 +525,71 @@ function prepareReplay(r) {
   // Buildings whose blast slows (the Giga Inferno's).
   for (const bl of r._blasts) { const b = B[bl.id]; if (b && b.death_slow > 0) { bl.slow = b.death_slow; bl.until = bl.frame + Math.round((b.death_slow_time || 0) / tick); } }
 
+  // ---- town hall 14: pets, builders, the electro titan, druids, the flame
+  // flinger, ice blocks and the Giga Inferno's poison cloud.
+  // Druids that turned into bears: where, and the bear that came out.
+  r._turns = [];
+  frames.forEach((f, i) => {
+    for (const d of deaths[i] || []) if (d.flags & DEATH_TURNED) {
+      const bear = r._summons.find((m) => m.from === d.id && Math.abs(m.frame - i) <= 1);
+      r._turns.push({ frame: i, id: d.id, x: d.x, y: d.y, kind: d.kind, bear: bear ? bear.id : -1,
+        into: bear ? bear.troop : (r._info[d.kind] || {}).turns_into || "bear" });
+    }
+  });
+  r._turnAt = bucket(r._turns, (e) => e.frame, nF);
+  r._bearOf = new Map();
+  for (const e of r._turns) if (e.bear >= 0) r._bearOf.set(e.bear, e.id);
+  // The builders of the armed builder's huts: the rows last written, carried on.
+  r._hasBuilders = frames.some((f) => f.bu);
+  r._builderRows = new Array(nF);
+  let bu = [];
+  frames.forEach((f, i) => { if (f.bu) bu = f.bu; r._builderRows[i] = bu; });
+  // Repairs, flame flinger fires, poison clouds, titan aura hits, druid heal chains.
+  const repairs = [], fires = [], clouds = [], pulses = [], healChains = [];
+  frames.forEach((f, i) => {
+    for (const [hut, id, hp] of f.rp || []) repairs.push({ frame: i, hut, id, hp });
+    for (const [id, x, y] of f.ff || []) {
+      const fire = (r._info[r._kind[id]] || {}).fire || [1.5, 0, 0];
+      fires.push({ frame: i, id, x, y, radius: fire[0] || 1.5, until: i + Math.round((fire[1] || 0) / tick), dps: fire[2] || 0 });
+    }
+    for (const [x, y, radius, seconds] of f.pc || []) clouds.push({ frame: i, x, y, radius, until: i + Math.round(seconds / tick) });
+    for (const id of f.ea || []) pulses.push({ frame: i, id });
+    for (const [id, ...ids] of f.hc || []) healChains.push({ frame: i, id, ids });
+  });
+  r._repairs = repairs; r._repairAt = bucket(repairs, (e) => e.frame, nF);
+  r._fires = fires; r._fireAt = bucket(fires, (e) => e.frame, nF);
+  r._clouds = clouds;
+  r._pulseAt = bucket(pulses, (e) => e.frame, nF);
+  r._hasHealChains = healChains.length > 0;
+  r._healChainAt = bucket(healChains, (e) => e.frame, nF);
+  // Troop type index -> an electro titan's aura ({radius, hits, every}).
+  r._titanTypes = new Map();
+  (S.troop_types || []).forEach((name, i) => { const info = r._info[name]; if (info && info.aura_hits > 0) r._titanTypes.set(i, info); });
+
   r._prep = true;
   return r;
+}
+
+// A pet that came out with its hero, or the bear a druid turned into (not
+// something a hero's ability brought).
+function isPetOrBear(r, m) {
+  if ((r._info[m.troop] || {}).pet) return true;
+  const from = r._kind && r._kind[m.from];
+  return !!(from && (r._info[from] || {}).turns_into === m.troop);
+}
+// The builders out at frame f ([hut id, x, y, building id, busy]); a builder
+// whose hut has fallen is gone.
+function buildersAt(r, f) {
+  const rows = (r._builderRows && r._builderRows[f]) || [];
+  return rows.filter((row) => !r._byId[row[0]] || hpAt(r, f, row[0]) > 0);
+}
+// Flame flinger fires burning at frame f.
+function firesAt(r, f) {
+  return (r._fires || []).filter((e) => e.frame <= f && f < e.until);
+}
+// Poison clouds hanging at frame f.
+function cloudsAt(r, f) {
+  return (r._clouds || []).filter((e) => e.frame <= f && f < e.until);
 }
 
 // What a summoned-only unit comes out of: the troop whose "splits_into" or
@@ -712,7 +792,7 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports = { prepareReplay, unpackReplay, typeName, troopInfo, isFlying, isBoosted, isSummoned, isSpell, hpAt,
     trapStateAt, trapPosAt, stunnedAt, hiddenAt, lastingAt, trapEventAt, armyAt, defendersAt, shotProgress, shotOrigin,
     troopFlag, defenderFlag, summonerOf, jumpedAt, frozenAt, sinceHit, rowAt, beamsAt, awakeAt, bannerHero,
-    tangledAt, weightAt, FLAG_VENOM, DEATH_BROKE, FLAG_WARDED, DEATH_RECALLED, SHIELD_BUILDING, SHIELD_UNIT,
+    tangledAt, weightAt, buildersAt, firesAt, cloudsAt, isPetOrBear, FLAG_ICED, DEATH_TURNED, FLAG_VENOM, DEATH_BROKE, FLAG_WARDED, DEATH_RECALLED, SHIELD_BUILDING, SHIELD_UNIT,
     FLAG_SHIELDED, FLAG_IMMUNE, TRAP_ARMED, TRAP_TRIGGERED, TRAP_SPENT, DEATH_EJECTED, DEATH_EXPLODED, DEATH_VANISHED, FLAG_FLYING, FLAG_BOOSTED,
     FLAG_SUMMONED, FLAG_HASTED, FLAG_FROZEN, FLAG_POISONED, FLAG_HIDDEN, FLAG_SLOWED, FLAG_TANTRUM, FLAG_UNDER, FLAG_CLONE,
     HEAL_MOVING, HEAL_ON, HEAL_PULSE, HIT_DEFENDER, HIT_TROOP };

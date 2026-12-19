@@ -366,6 +366,10 @@ function drawEffects(r, f) {
         if (age <= 8) blast(x, y, 0, info.splash || 2, age / 8, kind === "yetimite" ? "150, 215, 255" : "255, 120, 30");
       } else if (info.slam > 0) {
         if (age <= 12) slammerDrop(x, y, hx, hy, info, age);
+      } else if (info.fire) {
+        continue;                                   // its pots are drawn from "ff"
+      } else if (info.aura_hits > 0) {
+        titanWhip(x, y, hx, hy, age);
       } else if (info.siege && !air) {
         if (age <= 5) ramHit(x, y, hx, hy, age);
       } else if (info.chain > 1 && r._hasChains) {
@@ -409,7 +413,8 @@ function drawEffects(r, f) {
     for (const d of r._deaths[k] || []) {
       const info = r._info[d.kind] || {};
       if (d.flags & DEATH_EXPLODED) continue;          // its own explosion is drawn above
-      if (d.flags & DEATH_BROKE) { siegeBreak(d, info, age); continue; }
+      if (d.flags & DEATH_TURNED) continue;          // the change to a bear is drawn with town hall 14
+      if (d.flags & DEATH_BROKE) { if (info.spawns) barracksBreak(d, info, age); else siegeBreak(d, info, age); continue; }
       if (d.flags & DEATH_RECALLED) { recallOut(d, info, age); continue; }
       if (d.flags & DEATH_VANISHED) {
         // A clone whose time ran out: it fades into a few cyan glints, no death.
@@ -489,6 +494,7 @@ function drawEffects(r, f) {
   drawTh11Effects(r, f);
   drawTh12Effects(r, f);
   drawTh13Effects(r, f);
+  drawTh14Effects(r, f);
   // Shots in flight right now.
   for (const p of r.frames[f].pj || []) drawShot(r, r.frames[f], p);
   // Buildings collapsing: a dust cloud.
@@ -512,7 +518,7 @@ const SPELL_TINT = { heal: ["255, 220, 90", "255, 240, 170"], rage: ["190, 70, 2
   freeze: ["120, 200, 255", "225, 248, 255"], quake: ["150, 105, 60", "230, 200, 150"],
   jump: ["90, 220, 80", "200, 255, 180"], skeletons: ["90, 60, 130", "200, 180, 240"],
   invisibility: ["150, 170, 255", "225, 232, 255"], overgrowth: ["70, 150, 40", "190, 245, 140"],
-  recall: ["240, 170, 50", "255, 232, 160"] };
+  recall: ["240, 170, 50", "255, 232, 160"], ice_block: ["150, 210, 250", "240, 252, 255"] };
 // Spells whose effect is shared with another (a bat spell calls units like a
 // skeleton spell) are told apart by name; a clone has its own effect.
 const SPELL_TINT_BY_NAME = { bat_spell: ["70, 35, 110", "190, 150, 255"], clone_spell: ["80, 220, 235", "205, 252, 255"] };
@@ -606,6 +612,21 @@ function drawSpellAreas(r, f) {
         for (const k of [-1, 0, 1]) { c.moveTo(qx + k * U * 0.06, qy); c.lineTo(qx + k * U * 0.12, qy - U * 0.22 * grow); }
       }
       c.stroke();
+    } else if (s.effect === "ice_block") {
+      // Frost spreading over the ground, ice crystals standing up out of it.
+      const rand = rng(Math.round(s.x * 43 + s.y * 11)), grow = Math.min(1, (f - s.frame + 1) / 5);
+      groundEllipse(s.x, s.y, R * grow, `rgba(200, 240, 255, ${0.22 * fade})`, null);
+      c.strokeStyle = `rgba(245, 252, 255, ${0.6 * fade})`; c.lineWidth = lw(0.04);
+      for (let i = 0; i < 8; i++) {
+        const a = rand() * Math.PI * 2, d0 = R * 0.15, d1 = R * grow * (0.6 + rand() * 0.35);
+        const [ax, ay] = iso(s.x + Math.cos(a) * d0, s.y + Math.sin(a) * d0), [bx, by] = iso(s.x + Math.cos(a) * d1, s.y + Math.sin(a) * d1);
+        c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.stroke();
+      }
+      for (let i = 0; i < 9; i++) {
+        const a = rand() * Math.PI * 2, d = Math.sqrt(rand()) * R * 0.9 * grow, [sx, sy] = iso(s.x + Math.cos(a) * d, s.y + Math.sin(a) * d);
+        const h = U * (0.25 + rand() * 0.35) * grow, w = U * 0.09;
+        poly([[sx - w, sy], [sx, sy - h], [sx + w, sy], [sx, sy + w * 0.5]], `rgba(215, 245, 255, ${0.85 * fade})`, `rgba(90, 160, 210, ${0.8 * fade})`);
+      }
     } else if (s.effect === "skeletons") {
       const rand = rng(Math.round(s.x * 31 + s.y * 7));
       for (let i = 0; i < 5; i++) {       // small graves
@@ -633,7 +654,7 @@ function drawSpellOverlays(r, f) {
         const [sx, sy] = iso(s.x + Math.cos(a) * d, s.y + Math.sin(a) * d, 0.3 + ph * 2.2);
         circle(sx, sy, U * (0.08 + 0.1 * rand()), `rgba(${i & 1 ? "150, 70, 200" : "140, 200, 60"}, ${0.6 * (1 - ph) * fade})`);
       }
-    } else if (s.effect === "freeze") {
+    } else if (s.effect === "freeze" || s.effect === "ice_block") {
       for (let i = 0; i < 6; i++) {
         const a = rand() * Math.PI * 2, d = Math.sqrt(rand()) * R * 0.85;
         const [sx, sy] = iso(s.x + Math.cos(a) * d, s.y + Math.sin(a) * d, 0.8 + rand() * 1.5);
@@ -760,6 +781,7 @@ function drawUnitState(px, py, top, flags, defender) {
     circle(px + U * 0.32, top - U * 0.05, U * 0.17, "rgba(30, 90, 160, .75)");
     flakeGlyph(px + U * 0.32, top - U * 0.05, U * 0.15, "#e6f6ff");
   }
+  if (flags & FLAG_ICED) { iceBlockOn(px, py, top); return; }
   if (flags & FLAG_FROZEN) {
     c.fillStyle = "rgba(170, 225, 255, .45)"; c.strokeStyle = "rgba(235, 250, 255, .95)"; c.lineWidth = lw(0.04);
     c.beginPath(); c.rect(px - U * 0.38, top - U * 0.1, U * 0.76, h + U * 0.12); c.fill(); c.stroke();
@@ -775,6 +797,7 @@ function drawTh9Effects(r, f) {
     for (const m of r._summonAt[k] || []) {
       const by = m.by || summonerOf(r, m.troop), info = r._info[by] || {};
       if (m.castle) { castleOut(r, fr, m, age); continue; }
+      if (isPetOrBear(r, m)) continue;               // drawn with town hall 14
       if (info.spawns) {
         // Out of a siege barracks' door: a burst of dust and a flash.
         if (age > 6) continue;
@@ -876,7 +899,18 @@ function drawTh9Effects(r, f) {
     if (state === HEAL_MOVING) continue;
     const h = fr.tr.find((t) => t[0] === hid), pt = fr.tr.find((t) => t[0] === pid);
     if (!h || !pt) continue;
-    const [sx, sy] = iso(h[2], h[3], flyLift(h[0]) + 0.6), [ex, ey] = iso(pt[2], pt[3], (isFlying(r, pt) ? FLY_Z : 0) + 0.5);
+    const hinfo = r._info[typeName(r, h)] || {};
+    if (hinfo.heal_chain > 0 && r._hasHealChains) continue;   // a druid's heal is drawn from "hc"
+    const [sx, sy] = iso(h[2], h[3], (isFlying(r, h) ? flyLift(h[0]) : 0) + 0.6), [ex, ey] = iso(pt[2], pt[3], (isFlying(r, pt) ? FLY_Z : 0) + 0.5);
+    if (hinfo.pet) {
+      // The unicorn's heal on its hero: a pink and violet ribbon with glints.
+      line(sx, sy, ex, ey, "rgba(255, 140, 220, .45)", lw(0.16));
+      line(sx, sy, ex, ey, "rgba(255, 235, 250, .9)", lw(0.04));
+      const q = (animFrame * 0.15) % 1;
+      star4(lerp(sx, ex, q), lerp(sy, ey, q), U * 0.16, "rgba(255, 250, 220, .95)");
+      if (state === HEAL_PULSE) { c.lineWidth = lw(0.06); groundEllipse(pt[2], pt[3], 0.6, "rgba(255, 150, 220, .2)", "rgba(255, 210, 245, .9)"); }
+      continue;
+    }
     line(sx, sy, ex, ey, "rgba(255, 235, 140, .55)", lw(0.08));
     if (state === HEAL_PULSE) { c.lineWidth = lw(0.06); groundEllipse(pt[2], pt[3], 0.8, "rgba(255, 230, 120, .25)", "rgba(255, 245, 190, .9)"); }
   }
@@ -1119,6 +1153,7 @@ function drawAuras(r, fr) {
   for (const t of fr.tr) {
     const R = r._auraTypes.get(t[1]);
     if (!R) continue;
+    if (r._titanTypes && r._titanTypes.has(t[1])) { c.setLineDash([]); titanAura(r, t, R); c.setLineDash([U * 0.35, U * 0.22]); continue; }
     // An apprentice warden's aura in teal, the Grand Warden's in gold.
     if ((r._info[typeName(r, t)] || {}).ward > 0) groundEllipse(t[2], t[3], R, "rgba(90, 230, 200, .07)", "rgba(130, 240, 215, .75)");
     else groundEllipse(t[2], t[3], R, "rgba(255, 215, 90, .07)", "rgba(255, 225, 120, .7)");
@@ -1309,21 +1344,34 @@ function infernoBlast(bl, age) {
 // A scattershot's rock landing on (hit.x, hit.y): it bursts, and its pieces
 // spray into the cone behind the target (seen from the scattershot).
 function scatterImpact(r, hit, age) {
-  if (age > 8) return;
+  if (age > 12) return;
   const start = r._projStart.get(hit.id), bid = start && r._centerOf ? r._centerOf.get(`${start[0]},${start[1]}`) : undefined;
   const b = bid !== undefined ? r._byId[bid] : null;
   const [cone, inner, outer] = (b && b.scatter) || [90, 1, 5];
   const from = start || [hit.x - 1, hit.y - 1], a = Math.atan2(hit.y - from[1], hit.x - from[0]), half = ((cone / 2) * Math.PI) / 180;
-  const p = age / 8;
-  if (age <= 4) blast(hit.x, hit.y, 0.3, 0.9, age / 4, "200, 175, 140");
-  c.lineWidth = lw(0.05);
-  groundSector(hit.x, hit.y, 0.2, Math.max(inner, outer * Math.min(1, p * 1.6)), a - half, a + half,
-    `rgba(170, 140, 100, ${0.22 * (1 - p)})`, `rgba(240, 220, 180, ${0.7 * (1 - p)})`);
+  const p = age / 12, reach = Math.max(inner, outer * Math.min(1, age / 5));
+  // The rock bursts on the target: a flash and a cloud of grit.
+  if (age <= 2) { const [sx, sy] = iso(hit.x, hit.y, 0.6); star4(sx, sy, U * (1.0 - age * 0.25), "rgba(255, 240, 200, .95)"); }
+  if (age <= 6) blast(hit.x, hit.y, 0.3, 1.2, age / 6, "215, 185, 140");
+  // The cone it sprays into: a fan of dust, its edge rolling out, streaks along it.
+  c.lineWidth = lw(0.09 * (1 - p) + 0.03);
+  groundSector(hit.x, hit.y, 0.2, reach, a - half, a + half, `rgba(180, 145, 100, ${0.32 * (1 - p)})`, `rgba(250, 232, 195, ${0.95 * (1 - p)})`);
+  c.strokeStyle = `rgba(255, 245, 220, ${0.7 * (1 - p)})`; c.lineWidth = lw(0.05);
+  for (let i = -2; i <= 2; i++) {
+    const ang = a + (i / 2) * half * 0.85, [ax, ay] = iso(hit.x + Math.cos(ang) * 0.4, hit.y + Math.sin(ang) * 0.4), [bx, by] = iso(hit.x + Math.cos(ang) * reach * 0.95, hit.y + Math.sin(ang) * reach * 0.95);
+    c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.stroke();
+  }
   const rand = rng(hit.id * 13 + 7);
-  for (let i = 0; i < 7; i++) {                      // the pieces, flying out and down
-    const ang = a + (rand() - 0.5) * 2 * half, d = (0.5 + rand() * 0.5) * outer * Math.min(1, p * 1.4);
-    const [sx, sy] = iso(hit.x + Math.cos(ang) * d, hit.y + Math.sin(ang) * d, 0.2 + Math.sin(Math.PI * Math.min(1, p * 1.4)) * (0.6 + rand() * 0.6));
-    boulderShape(sx, sy, U * (0.08 + rand() * 0.06));
+  for (let i = 0; i < 12; i++) {                     // the pieces, flying out and down, a puff where each lands
+    const ang = a + (rand() - 0.5) * 2 * half, d = (0.35 + rand() * 0.65) * outer, q = Math.min(1, age / (3 + rand() * 3));
+    const gx = hit.x + Math.cos(ang) * d * q, gy = hit.y + Math.sin(ang) * d * q;
+    if (q < 1) {
+      const [sx, sy] = iso(gx, gy, 0.3 + Math.sin(Math.PI * q) * (0.7 + rand() * 0.8));
+      boulderShape(sx, sy, U * (0.1 + rand() * 0.07));
+    } else {
+      rand(); rand();
+      puff(gx, gy, 0.2, Math.min(1, (age - 3) / 8), "200, 180, 150", 0.28);
+    }
   }
 }
 // A unit a recall spell took back: it rises in a column of golden light and is gone.
@@ -1435,6 +1483,284 @@ function drawTh13Effects(r, f) {
         `rgba(255, ${200 + i * 15}, 110, ${0.9 * (1 - p)})`);
     }
   }
+}
+
+// ================================================================ town hall 14
+// A builder of an armed builder's hut at frame f: walking with a bob, or at
+// work with his hammer going. Standing inside his hut he is drawn at its door.
+function builderPos(r, row) {
+  const hut = r._byId[row[0]];
+  let x = row[1], y = row[2];
+  if (hut && x > hut.x && x < hut.x + hut.size && y > hut.y && y < hut.y + hut.size) {
+    if (x - hut.x > y - hut.y) x = hut.x + hut.size + 0.2; else y = hut.y + hut.size + 0.2;
+  }
+  return [x, y];
+}
+function drawBuilder(r, f, row) {
+  const [x, y] = builderPos(r, row), busy = row[4] === 1, walking = !busy && row[3] >= 0;
+  groundEllipse(x, y, 0.2, "rgba(0,0,0,.25)", null);
+  c.lineWidth = lw(0.04);
+  groundEllipse(x, y, 0.26, null, "rgba(120, 200, 255, .8)");
+  const [px, py] = iso(x, y, walking ? Math.abs(Math.sin(animFrame * 0.9 + row[0])) * 0.15 : 0);
+  const swing = busy ? 0.5 + 0.5 * Math.sin(animFrame * 1.4 + row[0]) : 0;
+  builderFigure(px, py, U * 1.45, swing);
+  if (busy && swing < 0.15) {
+    // The hammer comes down: a spark where it lands.
+    const b = r._byId[row[3]];
+    if (b) { const [sx, sy] = iso(lerp(x, b.x + b.size / 2, 0.25), lerp(y, b.y + b.size / 2, 0.25), 0.5); star4(sx, sy, U * 0.2, "rgba(255, 240, 170, .95)"); }
+  }
+}
+// A repair landing on a building: green plus signs rising off it and a ring.
+function repairMark(r, e, age) {
+  const b = r._byId[e.id]; if (!b || age > 10) return;
+  const p = age / 10, cx = b.x + b.size / 2, cy = b.y + b.size / 2;
+  c.lineWidth = lw(0.07 * (1 - p) + 0.02);
+  groundEllipse(cx, cy, b.size * 0.45 + p * 0.6, `rgba(110, 230, 120, ${0.18 * (1 - p)})`, `rgba(170, 255, 170, ${0.9 * (1 - p)})`, Math.min(1.5, topZ(b) * 0.4));
+  const rand = rng(e.id * 31 + e.frame);
+  for (let i = 0; i < 3; i++) {
+    const [sx, sy] = iso(cx + (rand() - 0.5) * b.size * 0.6, cy + (rand() - 0.5) * b.size * 0.6, topZ(b) * 0.8 + p * 1.4 + i * 0.25);
+    c.globalAlpha = 1 - p; plusGlyph(sx, sy, U * 0.16, "#8af07a", "rgba(20, 80, 20, .8)"); c.globalAlpha = 1;
+  }
+}
+// The electro titan's aura on the ground: a ring of crackling light that turns.
+function titanAura(r, t, R) {
+  const ph = animFrame * 0.12 + t[0];
+  c.lineWidth = lw(0.07);
+  groundEllipse(t[2], t[3], R, "rgba(90, 210, 255, .08)", "rgba(140, 230, 255, .7)");
+  c.lineWidth = lw(0.05);
+  for (let i = 0; i < 3; i++) groundSector(t[2], t[3], R * 0.96, R * 1.0, ph + i * 2.09, ph + i * 2.09 + 0.7, null, "rgba(230, 250, 255, .9)");
+}
+// Her aura going off: the ring flashes out, and bolts jump to what it hit.
+function titanPulse(r, e, f) {
+  const age = f - e.frame; if (age > 3) return;
+  const t = rowAt(r, e.frame, e.id); if (!t) return;
+  const info = r._info[r._kind[e.id]] || {}, R = info.aura || 3.5, fade = 1 - age / 4;
+  c.lineWidth = lw(0.12 * fade);
+  groundEllipse(t[2], t[3], R * (0.6 + age * 0.13), `rgba(120, 220, 255, ${0.16 * fade})`, `rgba(225, 250, 255, ${fade})`);
+  const [ox, oy] = iso(t[2], t[3], 1.2);
+  let n = 0;
+  for (const b of r._byId) {
+    if (n >= 5 || b.category === "wall" || hpAt(r, e.frame, b.id) <= 0) continue;
+    const dx = Math.max(b.x - t[2], 0, t[2] - (b.x + b.size)), dy = Math.max(b.y - t[3], 0, t[3] - (b.y + b.size));
+    if (dx * dx + dy * dy > R * R) continue;
+    const [ex, ey] = iso(b.x + b.size / 2, b.y + b.size / 2, Math.min(1.6, topZ(b) * 0.5));
+    boltPath(zigzag([[ox, oy], [ex, ey]], e.id * 13 + b.id * 7 + e.frame, U * 0.45), 0.85 * fade);
+    n++;
+  }
+}
+// The electro titan's whip on what she hits: a lash of lightning.
+function titanWhip(x, y, hx, hy, age) {
+  if (age > 2) return;
+  const fade = 1 - age / 3, [sx, sy] = iso(x, y, 0.9), [ex, ey] = iso(hx, hy, 0.5);
+  const mx = (sx + ex) / 2, my = Math.min(sy, ey) - U * 0.8;
+  c.strokeStyle = `rgba(120, 220, 255, ${0.5 * fade})`; c.lineWidth = lw(0.2);
+  c.beginPath(); c.moveTo(sx, sy); c.quadraticCurveTo(mx, my, ex, ey); c.stroke();
+  c.strokeStyle = `rgba(240, 252, 255, ${fade})`; c.lineWidth = lw(0.06);
+  c.beginPath(); c.moveTo(sx, sy); c.quadraticCurveTo(mx, my, ex, ey); c.stroke();
+  star4(ex, ey, U * 0.4 * fade, `rgba(220, 248, 255, ${fade})`);
+}
+// A druid's heal: green light from the druid to the patient, then on from
+// each unit it reached to the next, a leaf and a plus on each.
+function healChain(r, e, f) {
+  const age = f - e.frame; if (age > 4) return;
+  const fade = 1 - age / 5, pos = (id) => {
+    const t = rowAt(r, e.frame, id);
+    return t ? iso(t[2], t[3], (isFlying(r, t) ? FLY_Z : 0) + 0.55) : null;
+  };
+  const pts = [pos(e.id), ...e.ids.map(pos)].filter(Boolean);
+  if (pts.length < 2) return;
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, ay] = pts[i - 1], [bx, by] = pts[i], mx = (ax + bx) / 2, my = (ay + by) / 2 - U * 0.5;
+    c.strokeStyle = `rgba(120, 230, 90, ${0.45 * fade})`; c.lineWidth = lw(0.2);
+    c.beginPath(); c.moveTo(ax, ay); c.quadraticCurveTo(mx, my, bx, by); c.stroke();
+    c.strokeStyle = `rgba(225, 255, 200, ${0.95 * fade})`; c.lineWidth = lw(0.05);
+    c.beginPath(); c.moveTo(ax, ay); c.quadraticCurveTo(mx, my, bx, by); c.stroke();
+    // A leaf riding along the bounce.
+    const q = Math.min(1, (age + 1) / 3), lx = (1 - q) * (1 - q) * ax + 2 * (1 - q) * q * mx + q * q * bx, ly = (1 - q) * (1 - q) * ay + 2 * (1 - q) * q * my + q * q * by;
+    c.fillStyle = `rgba(120, 210, 70, ${fade})`; c.beginPath(); c.ellipse(lx, ly, U * 0.13, U * 0.07, age + i, 0, Math.PI * 2); c.fill();
+    c.globalAlpha = fade; plusGlyph(bx, by - U * 0.55 - age * U * 0.1, U * 0.14, "#b8ff8a", "rgba(30, 90, 20, .8)"); c.globalAlpha = 1;
+  }
+}
+// A druid turning into a bear: leaves whirl round him, a green flash, and the
+// bear comes out of it (the druid fades as it does).
+function druidTurn(r, e, f) {
+  const age = f - e.frame; if (age < -6 || age > 14) return;
+  const rand = rng(e.id * 37 + 5), [gx, gy] = [e.x, e.y];
+  // The whirl starts a little before (the frames are all known) and dies away after.
+  const p = (age + 6) / 20, R = 1.3 * (1 - Math.abs(p - 0.4));
+  for (let i = 0; i < 12; i++) {
+    const a = rand() * Math.PI * 2 + age * 0.45, z = 0.2 + rand() * 1.6 + p * 0.6;
+    const [sx, sy] = iso(gx + Math.cos(a) * R, gy + Math.sin(a) * R, z);
+    c.fillStyle = `rgba(${i & 1 ? "120, 200, 70" : "90, 160, 50"}, ${Math.min(1, 1.4 - p)})`;
+    c.beginPath(); c.ellipse(sx, sy, U * 0.15, U * 0.07, a, 0, Math.PI * 2); c.fill();
+  }
+  if (age < 0) {
+    // The druid himself glows green before he changes.
+    const [sx, sy] = iso(gx, gy, 0.6);
+    circle(sx, sy, U * (0.5 + (age + 6) * 0.06), `rgba(150, 240, 110, ${0.1 + (age + 6) * 0.06})`);
+    return;
+  }
+  if (age <= 6) {
+    const q = age / 6;
+    c.lineWidth = lw(0.12 * (1 - q) + 0.03);
+    groundEllipse(gx, gy, 0.6 + q * 1.6, `rgba(130, 230, 90, ${0.3 * (1 - q)})`, `rgba(210, 255, 180, ${1 - q})`);
+    const [sx, sy] = iso(gx, gy, 0.8);
+    circle(sx, sy, U * (1.1 - q * 0.6), `rgba(200, 255, 170, ${0.6 * (1 - q)})`);
+    star4(sx, sy - U * 0.4, U * 0.7 * (1 - q), `rgba(255, 255, 230, ${1 - q})`);
+    // The druid, fading out where the bear comes in.
+    if (age <= 3) { const [fx, fy] = iso(gx, gy, 0); c.globalAlpha = 1 - age / 4; troopFigure(fx, fy, "druid", r._info.druid); c.globalAlpha = 1; }
+  }
+}
+// A pet coming out by its hero: a ring in the pet's color and a few glints.
+function petArrives(r, fr, m, age) {
+  if (age > 8) return;
+  const row = fr.tr.find((t) => t[0] === m.id), x = row ? row[2] : m.x, y = row ? row[3] : m.y;
+  const air = row ? isFlying(r, row) : !!(r._info[m.troop] || {}).flying, z = air ? FLY_Z : 0, p = age / 8;
+  c.lineWidth = lw(0.08 * (1 - p) + 0.03);
+  groundEllipse(x, y, 0.3 + p * 0.9, null, `rgba(255, 240, 200, ${1 - p})`, z);
+  const rand = rng(m.id * 11 + 3);
+  for (let i = 0; i < 4; i++) {
+    const [sx, sy] = iso(x + (rand() - 0.5) * 0.8, y + (rand() - 0.5) * 0.8, z + 0.3 + rand() + p);
+    star4(sx, sy, U * 0.15 * (1 - p), `rgba(255, 235, 170, ${1 - p})`);
+  }
+}
+// A flame flinger's pot in flight (it lands `left` frames from now), from (x0, y0) to (x1, y1).
+const FLING_FRAMES = 7;
+function flungPot(x0, y0, x1, y1, left) {
+  const p = 1 - left / FLING_FRAMES, gx = lerp(x0, x1, p), gy = lerp(y0, y1, p);
+  const d = Math.hypot(x1 - x0, y1 - y0), z = 1.3 + Math.sin(Math.PI * p) * (1.5 + d * 0.35);
+  groundEllipse(gx, gy, 0.22, "rgba(0,0,0,.2)", null);
+  for (let i = 3; i >= 1; i--) {             // a trail of sparks and smoke behind it
+    const q = Math.max(0, p - i * 0.04), tx = lerp(x0, x1, q), ty = lerp(y0, y1, q), tz = 1.3 + Math.sin(Math.PI * q) * (1.5 + d * 0.35);
+    const [sx, sy] = iso(tx, ty, tz);
+    circle(sx, sy, U * (0.18 - i * 0.03), `rgba(255, ${120 + i * 30}, 40, ${0.55 - i * 0.12})`);
+  }
+  const [sx, sy] = iso(gx, gy, z);
+  circle(sx, sy, U * 0.17, "#4a3a2e", OUTLINE);
+  flame(sx, sy - U * 0.08, U * 0.42, U * 0.2, Math.round(gx * 7 + gy * 3), true);
+}
+// Where a flame flinger's pot came down: a burst of fire.
+function potBurst(e, age) {
+  if (age > 7) return;
+  blast(e.x, e.y, 0.3, e.radius, age / 7, "255, 110, 20");
+  if (age <= 3) {
+    const rand = rng(e.id * 17 + e.frame);
+    for (let i = 0; i < 6; i++) {             // shards of the pot
+      const a = rand() * Math.PI * 2, d = (0.3 + rand()) * e.radius * (age + 1) / 4;
+      const [sx, sy] = iso(e.x + Math.cos(a) * d, e.y + Math.sin(a) * d, 0.4 + Math.sin(Math.PI * (age + 1) / 5) * 0.8);
+      circle(sx, sy, U * 0.06, "#5a4a3e");
+    }
+  }
+}
+// A fire left burning: scorched ground (under everything), flames (over it).
+function fireGround(e, f) {
+  const fade = Math.min(1, (e.until - f) / 20, (f - e.frame + 1) / 3);
+  groundEllipse(e.x, e.y, e.radius, `rgba(40, 20, 10, ${0.35 * fade})`, null);
+  c.lineWidth = lw(0.05);
+  groundEllipse(e.x, e.y, e.radius * 0.92, `rgba(255, 90, 20, ${0.14 * fade})`, `rgba(255, 150, 60, ${0.55 * fade})`);
+}
+function fireFlames(e, f) {
+  const fade = Math.min(1, (e.until - f) / 20, (f - e.frame + 1) / 3), rand = rng(e.id * 101 + e.frame * 7);
+  c.globalAlpha = fade;
+  for (let i = 0; i < 6; i++) {
+    const a = rand() * Math.PI * 2, d = Math.sqrt(rand()) * e.radius * 0.8, [sx, sy] = iso(e.x + Math.cos(a) * d, e.y + Math.sin(a) * d, 0.2);
+    const h = U * (0.45 + 0.35 * Math.abs(Math.sin(animFrame * 0.5 + i * 1.7)));
+    flame(sx, sy, h, U * 0.2, i * 13 + e.frame, (animFrame + i) & 1);
+  }
+  for (let i = 0; i < 2; i++) {               // smoke going up
+    const ph = (animFrame * 0.04 + i * 0.5 + e.id * 0.13) % 1, [sx, sy] = iso(e.x, e.y, 1 + ph * 3);
+    circle(sx + Math.sin(ph * 6 + i) * U * 0.2, sy, U * (0.2 + ph * 0.3), `rgba(70, 60, 55, ${0.35 * (1 - ph)})`);
+  }
+  c.globalAlpha = 1;
+}
+// The poison cloud the Giga Inferno's blast leaves: a sick green haze on the
+// ground (under everything) and slow puffs drifting in it (over it).
+function cloudGround(e, f) {
+  const fade = Math.min(1, (e.until - f) / 20, (f - e.frame + 1) / 5);
+  c.lineWidth = lw(0.05);
+  groundEllipse(e.x, e.y, e.radius, `rgba(110, 170, 50, ${0.2 * fade})`, `rgba(170, 230, 90, ${0.55 * fade})`);
+  groundEllipse(e.x, e.y, e.radius * 0.6, `rgba(130, 70, 160, ${0.12 * fade})`, null);
+}
+function cloudPuffs(e, f) {
+  const fade = Math.min(1, (e.until - f) / 20, (f - e.frame + 1) / 5), rand = rng(Math.round(e.x * 17 + e.y * 5));
+  for (let i = 0; i < 12; i++) {
+    const a = rand() * Math.PI * 2 + f * 0.01 * (i & 1 ? 1 : -1), d = Math.sqrt(rand()) * e.radius * 0.85, ph = (f * 0.02 + rand()) % 1;
+    const [sx, sy] = iso(e.x + Math.cos(a) * d, e.y + Math.sin(a) * d, 0.4 + ph * 1.6);
+    circle(sx, sy, U * (0.3 + rand() * 0.3), `rgba(${i % 3 ? "120, 180, 60" : "140, 80, 170"}, ${0.22 * Math.sin(Math.PI * ph) * fade})`);
+  }
+}
+// A unit held in an ice block: a clear cube of ice round it, a flake on top.
+function iceBlockOn(px, py, top) {
+  const h = py - top + U * 0.15, w = U * 0.48, d = U * 0.2;
+  c.fillStyle = "rgba(180, 230, 255, .42)"; c.strokeStyle = "rgba(240, 252, 255, .95)"; c.lineWidth = lw(0.04);
+  c.beginPath();
+  c.moveTo(px - w, py - d * 0.2); c.lineTo(px, py + d); c.lineTo(px + w, py - d * 0.2);
+  c.lineTo(px + w, py - h); c.lineTo(px, py - h - d * 1.2); c.lineTo(px - w, py - h); c.closePath(); c.fill(); c.stroke();
+  c.beginPath(); c.moveTo(px - w, py - h); c.lineTo(px, py - h + d * 1.2); c.lineTo(px + w, py - h);
+  c.moveTo(px, py - h + d * 1.2); c.lineTo(px, py + d); c.stroke();
+  c.strokeStyle = "rgba(255, 255, 255, .8)"; c.lineWidth = lw(0.05);
+  c.beginPath(); c.moveTo(px - w * 0.7, py - h * 0.75); c.lineTo(px - w * 0.4, py - h * 0.45); c.stroke();
+}
+function drawTh14Effects(r, f) {
+  if (!r._turnAt) return;
+  const fr = r.frames[f], nF = r.frames.length;
+  for (let k = Math.max(1, f - 10); k <= f; k++) {
+    for (const e of r._pulseAt[k] || []) titanPulse(r, e, f);
+    for (const e of r._healChainAt[k] || []) healChain(r, e, f);
+    for (const e of r._repairAt[k] || []) repairMark(r, e, f - k);
+    for (const e of r._fireAt[k] || []) potBurst(e, f - k);
+    for (const m of r._summonAt[k] || []) if ((r._info[m.troop] || {}).pet) petArrives(r, fr, m, f - k);
+  }
+  for (let k = Math.max(0, f - 14); k <= Math.min(nF - 1, f + 6); k++) for (const e of r._turnAt[k] || []) druidTurn(r, e, f);
+  // Flame flinger pots on their way: each lands at a frame still to come.
+  for (let k = f + 1; k <= Math.min(nF - 1, f + FLING_FRAMES - 1); k++) for (const e of r._fireAt[k] || []) {
+    const t = rowAt(r, f, e.id) || rowAt(r, k, e.id);
+    if (t) flungPot(t[2], t[3], e.x, e.y, k - f);
+  }
+}
+// The electro titan's aura rings (ground), fires and poison clouds on the ground.
+function drawTh14Ground(r, f) {
+  if (!r._fires) return;
+  for (const e of firesAt(r, f)) fireGround(e, f);
+  for (const e of cloudsAt(r, f)) cloudGround(e, f);
+}
+function drawTh14Over(r, f) {
+  if (!r._fires) return;
+  for (const e of cloudsAt(r, f)) cloudPuffs(e, f);
+  for (const e of firesAt(r, f)) fireFlames(e, f);
+}
+// A siege barracks breaking apart: the roof flies off, the walls burst out in
+// planks, its banner falls and a ring of dust rolls out.
+function barracksBreak(d, info, age) {
+  if (age > 16) return;
+  const p = age / 16, rand = rng(d.id * 41 + 3);
+  if (age <= 3) { const [sx, sy] = iso(d.x, d.y, 0.8); star4(sx, sy, U * (1.4 - age * 0.3), "rgba(255, 240, 200, .95)"); }
+  c.lineWidth = lw(0.12 * (1 - p) + 0.03);
+  groundEllipse(d.x, d.y, 0.6 + p * 2.6, `rgba(170, 150, 120, ${0.3 * (1 - p)})`, `rgba(235, 220, 190, ${1 - p})`);
+  // The roof, turning as it goes up and comes down.
+  const rz = 1.6 + Math.sin(Math.PI * Math.min(1, p * 1.3)) * 2.2 - p * 1.4, [rx, ry] = iso(d.x + p * 1.2, d.y - p * 0.8, Math.max(0, rz)), spin = age * 0.35;
+  c.save(); c.translate(rx, ry); c.rotate(spin); c.globalAlpha = 1 - p * 0.7;
+  poly([[-U * 0.6, U * 0.15], [U * 0.6, U * 0.15], [U * 0.28, -U * 0.2], [-U * 0.28, -U * 0.2]], "#c0402e");
+  c.restore(); c.globalAlpha = 1;
+  for (let i = 0; i < 16; i++) {             // planks, out in every direction
+    const a = rand() * Math.PI * 2, sp = 0.8 + rand() * 2, sp2 = rand() * 6 + age * (0.4 + rand() * 0.5);
+    const gx = d.x + Math.cos(a) * sp * Math.min(1, p * 1.5), gy = d.y + Math.sin(a) * sp * Math.min(1, p * 1.5);
+    const z = Math.max(0.05, 0.6 + Math.sin(Math.PI * Math.min(1, p * 1.6)) * (0.8 + rand() * 1.4));
+    const [sx, sy] = iso(gx, gy, z), L = U * (0.18 + rand() * 0.18);
+    c.strokeStyle = i % 4 ? `rgba(168, 116, 58, ${1 - p * 0.6})` : `rgba(90, 60, 30, ${1 - p * 0.6})`; c.lineWidth = lw(0.1);
+    c.beginPath(); c.moveTo(sx - Math.cos(sp2) * L, sy - Math.sin(sp2) * L * 0.6); c.lineTo(sx + Math.cos(sp2) * L, sy + Math.sin(sp2) * L * 0.6); c.stroke();
+  }
+  if (age <= 10) for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2 + 0.3;
+    puff(d.x + Math.cos(a) * p * 1.6, d.y + Math.sin(a) * p * 1.6, 0.3, age / 10, "200, 185, 160", 0.5);
+  }
+  // The banner on its pole, toppling.
+  const fall = Math.min(1, p * 2), [bx, by] = iso(d.x + 0.2, d.y + 0.2, 0.1), ang = -Math.PI / 2 + fall * 1.4;
+  const tx = bx + Math.cos(ang) * U * 1.1, ty = by + Math.sin(ang) * U * 1.1;
+  c.globalAlpha = 1 - p * 0.5;
+  line(bx, by, tx, ty, "#4a3520", lw(0.05));
+  poly([[tx, ty], [tx + Math.cos(ang + 1.4) * U * 0.4, ty + Math.sin(ang + 1.4) * U * 0.4], [bx + Math.cos(ang) * U * 0.75, by + Math.sin(ang) * U * 0.75]], "#d8443a");
+  c.globalAlpha = 1;
 }
 
 // The base's own units (castle troops, defending heroes, skeletons from a
@@ -1674,6 +2000,7 @@ function draw() {
   }
 
   drawSpellAreas(r, f);
+  drawTh14Ground(r, f);
   drawAuras(r, fr);
   // Ground marks: where lightning struck and where bombs went off.
   for (const s of r._spells) if (s.frame <= f && s.effect === "lightning") {
@@ -1690,9 +2017,15 @@ function draw() {
     for (const g of r._groups) {
       if (g.frame > f) break;
       if (g.spell) {
-        c.setLineDash([U * 0.25, U * 0.25]);
-        groundEllipse(g.x, g.y, g.radius || 1, null, troopColor(g.troop));
-        c.setLineDash([]);
+        // The area only while the spell acts (an instant one: a moment), then just its mark.
+        const sp = r._spells.find((x) => x.frame === g.frame && x.name === g.troop), until = sp ? sp.until + 12 : g.frame + 12;
+        if (f <= until) {
+          c.globalAlpha = Math.min(1, (until - f) / 6);
+          c.setLineDash([U * 0.25, U * 0.25]);
+          groundEllipse(g.x, g.y, g.radius || 1, null, troopColor(g.troop));
+          c.setLineDash([]);
+          c.globalAlpha = 1;
+        }
         const [sx, sy] = iso(g.x, g.y);
         spellGlyph(g.troop, sx, sy, U * 0.32, troopColor(g.troop), "rgba(0,0,0,.5)");
       } else groundEllipse(g.tx + 0.5, g.ty + 0.5, 0.45, "rgba(255,255,255,.12)", troopColor(g.troop));
@@ -1759,6 +2092,8 @@ function draw() {
     else items.push({ k: v.trap.x + v.trap.y + 1, v });
   }
   collectDefenders(r, fr, items, flyers);
+  // A builder with nothing to do stays in his hut.
+  if (r._hasBuilders) for (const row of buildersAt(r, f)) if (row[3] >= 0) { const [x, y] = builderPos(r, row); items.push({ k: x + y, bu: row }); }
   // Troops don't collide in the sim, so a group often sits on one exact spot.
   // Fan each stack out into a small crowd (visual only) so you can see how many.
   const stackRank = new Map();
@@ -1798,6 +2133,7 @@ function draw() {
     else if (it.v) drawTrapOnGround(it.v);
     else if (it.under) drawBurrow(r, f, it.under);
     else if (it.def) drawDefender(it, 0);
+    else if (it.bu) drawBuilder(r, f, it.bu);
     else drawUnit(r, it.t, it.name, it.ox, it.oy, it.info, 0);
   }
 
@@ -1854,6 +2190,7 @@ function draw() {
     else drawUnit(r, it.t, it.name, it.ox, it.oy, it.info, flyLift(it.t[0]));
   }
   drawSpellOverlays(r, f);
+  drawTh14Over(r, f);
 
   if ($("t-targets").checked) {
     c.lineWidth = lw(0.04);
@@ -1968,8 +2305,13 @@ const icon = (name, spell) => `<img class="uicon" alt="" src="${unitIcon(name, s
 const panel = { army: "", defense: "", current: -2, clock: "" };
 const plural = (n, name) => `${n} ${NICE(name)}${n === 1 ? "" : name.endsWith("s") ? "es" : "s"}`;
 // The units something brought in, as indented lines under it.
+// A pet says so; a bear is what a druid turned into.
+const broughtHint = (k) => {
+  const info = (st.r && st.r._info[k]) || {};
+  return info.pet ? ' <span class="hint">(pet)</span>' : Object.values(st.r ? st.r._info : {}).some((i) => i && i.turns_into === k) ? ' <span class="hint">(a druid turned)</span>' : "";
+};
 const broughtRows = (brought) => Object.keys(brought).map((k) =>
-  `<span></span><span class="sub">${icon(k, false)}${NICE(k)}</span><b class="sub">${brought[k]} alive</b>`).join("");
+  `<span></span><span class="sub">${icon(k, false)}${NICE(k)}${broughtHint(k)}</span><b class="sub">${brought[k]} alive</b>`).join("");
 // The attacker's clan castle troops when no siege machine carries them: a group of their own.
 function castleRows(n) {
   if (!n || !n.castle) return "";
@@ -2000,6 +2342,29 @@ function teslaIcon(b) {
   _teslaIcons.set(level, url);
   return url;
 }
+// The builders of the armed builder's huts, as lines of the base's units card.
+function builderRows(r, f) {
+  if (!r._hasBuilders) return "";
+  const out = new Map((r._builderRows[f] || []).map((row) => [row[0], row]));
+  return r._byId.filter((b) => b.name === "builder_hut" && b.repair > 0).map((b) => {
+    const row = out.get(b.id), tg = row && row[3] >= 0 ? r._byId[row[3]] : null;
+    const state = hpAt(r, f, b.id) <= 0 ? "hut destroyed" : !row ? "at home" : row[4] === 1 && tg ? `repairing the ${NICE(tg.name)}`
+      : tg ? `on the way to the ${NICE(tg.name)}` : "at home";
+    return `${builderIcon()}<span>builder <span class="hint">(hut lvl ${b.level})</span></span><b>${state}</b>`;
+  }).join("");
+}
+let _builderIcon = "";
+function builderIcon() {
+  if (!_builderIcon) {
+    const dpr = window.devicePixelRatio || 1, cv = document.createElement("canvas");
+    cv.width = cv.height = Math.round(22 * dpr);
+    const saved = U;
+    U = (cv.height * 0.94) / 0.7 / 1.8;
+    try { withContext(cv.getContext("2d"), () => builderFigure(cv.width / 2, cv.height * 0.97, U * 1.8, 0.6)); } finally { U = saved; }
+    _builderIcon = `<img class="uicon" alt="" src="${cv.toDataURL()}">`;
+  }
+  return _builderIcon;
+}
 function updatePanel() {
   const r = st.r, fr = r.frames[st.frame], last = r.frames[r.frames.length - 1];
   const clock = `${fr.t.toFixed(1)}s / ${last.t.toFixed(1)}s`;
@@ -2027,9 +2392,9 @@ function updatePanel() {
   }).join("") + castleRows(counts.clan_castle) + (extra ? `<span class="group">summoned</span>${extra}` : "") +
     `<span></span><span class="hint">alive / deployed / army${anySpell ? " · spells: cast / army" : ""}</span><span></span>`;
   if (html !== panel.army) $("army").innerHTML = panel.army = html;
-  if (r._hasDefenders || r._teslas.length) {
+  if (r._hasDefenders || r._teslas.length || r._hasBuilders) {
     const defs = defendersAt(r, st.frame);
-    const dhtml = teslaRows(r, st.frame) + Object.keys(defs).map((k) => {
+    const dhtml = teslaRows(r, st.frame) + builderRows(r, st.frame) + Object.keys(defs).map((k) => {
       const n = defs[k];
       return `${icon(k, false)}<span>${NICE(k)}${n.hero ? ' <span class="hint">(hero)</span>' : ""}</span><b>${n.alive} / ${n.out} / ${n.total}</b>`;
     }).join("") + (r._hasDefenders ? `<span></span><span class="hint">on the field / came out / in all</span><span></span>` : "");
@@ -2049,7 +2414,9 @@ function logLine(e) {
     return `cast ${NICE(e.troop)}${took ? ` · took back ${took}` : " · took nothing back"}`;
   }
   if (e.kind === "spell") return `cast ${NICE(e.troop)}`;
-  if (e.kind === "deploy" && e.back) return `${e.n}× ${NICE(e.troop)} (back after a recall)`;
+  if (e.kind === "deploy" && e.back) return `${e.n}× ${NICE(e.troop)} (back after a recall)${e.pet ? ` with the ${NICE(e.pet)}` : ""}`;
+  if (e.kind === "deploy" && e.pet) return `${e.n}× ${NICE(e.troop)} · pet: ${NICE(e.pet)}`;
+  if (e.kind === "turn") return `${NICE(e.from)} turned into a ${NICE(e.troop)}`;
   if (e.kind === "ability") return `${NICE(e.troop)}: ability${e.auto ? " (as he fell)" : ""}${e.summoned ? ` · ${plural(e.summoned, e.summons)}` : ""}`;
   if (e.kind === "defender") return `${e.n}× ${NICE(e.troop)} came out`;
   if (e.kind === "castle") {
@@ -2066,7 +2433,7 @@ function buildLog() {
     `<li data-frame="${e.frame}" class="${e.kind}">${icon(e.troop, e.kind === "spell")}` +
     `<span>${e.t.toFixed(1)}s</span><span>${logLine(e)}</span>` +
     `<span style="margin-left:auto">(${e.x}, ${e.y})</span></li>`).join("") || "<li>Nothing deployed</li>";
-  $("defense-card").hidden = !(r._hasDefenders || r._teslas.length);
+  $("defense-card").hidden = !(r._hasDefenders || r._teslas.length || r._hasBuilders);
   panel.defense = "";
   [...$("log").children].forEach((li) => li.addEventListener("click", () => { if (li.dataset.frame !== undefined) { pause(); setFrame(+li.dataset.frame); } }));
   const nT = r._traps.length, went = new Set(r._trapEvents.map((e) => e.trap)).size;
@@ -2129,10 +2496,29 @@ const MODE_TEXT = { ground: "ground only", ground_and_air: "ground and air", sin
 const STATE_NAMES = [[FLAG_BOOSTED, "enraged"], [FLAG_HASTED, "hasted"], [FLAG_FROZEN, "frozen"], [FLAG_POISONED, "poisoned"],
   [FLAG_HIDDEN, "invisible"], [FLAG_SLOWED, "slowed"], [FLAG_TANTRUM, "in a tantrum"], [FLAG_UNDER, "underground"],
   [FLAG_CLONE, "a clone"], [FLAG_SHIELDED, "life gem (Warden's aura)"], [FLAG_IMMUNE, "immune (eternal tome)"],
-  [FLAG_VENOM, "a headhunter's poison"], [FLAG_WARDED, "apprentice warden's aura hit points"]];
+  [FLAG_VENOM, "a headhunter's poison"], [FLAG_WARDED, "apprentice warden's aura hit points"], [FLAG_ICED, "held in an ice block"]];
 // `attacker`: a slowed attacking unit was slowed by the Giga Inferno's blast (a dark orb slows the base's).
 const stateText = (flags, attacker = false) => STATE_NAMES.filter(([bit]) => flags & bit)
   .map(([bit, name]) => ` · ${attacker && bit === FLAG_SLOWED ? "slowed (the Giga Inferno's blast)" : name}`).join("");
+// What a town hall 14 unit adds to its tooltip.
+function th14UnitText(r, t, info) {
+  let more = "";
+  const by = r._summonedBy[t[0]];
+  if (info.pet && by) more += ` · pet of the ${NICE(by)}`;
+  if (info.pet === "heal_hero" && info.heal > 0) more += ` · heals its hero ${info.heal} a second`;
+  if (info.rage > 0) more += " · rages when its hero falls";
+  if (info.pet === "near" && info.jumps) more += " · jumps over walls";
+  if (info.heal_chain > 0) {
+    more += ` · heals ${info.heal} a second, bouncing to ${info.heal_chain - 1} more within ${info.heal_bounce} tiles`;
+    const born = r._bornAt.get(t[0]);
+    if (info.turns_after > 0 && born !== undefined)
+      more += ` · turns into a ${NICE(info.turns_into || "bear")} in ${Math.max(0, info.turns_after - (st.frame - born) * (r.static.tick || 0.1)).toFixed(0)}s (or when it falls)`;
+  }
+  if (r._bearOf && r._bearOf.has(t[0])) more += " · was a druid";
+  if (info.aura_hits > 0) more += ` · aura: ${info.aura_hits} damage every ${info.aura_every}s within ${info.aura} tiles`;
+  if (info.fire) more += ` · throws fire pots ${info.burst || 1} at a time (range ${info.range}); each fire burns ${info.fire[1]}s`;
+  return more;
+}
 board.addEventListener("pointermove", (e) => {
   if (drag && e.buttons) {
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
@@ -2159,7 +2545,17 @@ board.addEventListener("pointermove", (e) => {
         more += used ? " · seeking shield thrown" : ` · seeking shield ready (hits ${info.shield})`;
       }
       if (r._recalledIds.size && r.deploys.some((d) => d.id === t[0] && d.back)) more += " · back after a recall";
+      more += th14UnitText(r, t, info);
       text = `${NICE(typeName(r, t))}${isFlying(r, t) ? " (flying)" : ""} · ${(t[4] * 100).toFixed(0)}% hp ${what}${stateText(t.length > 7 ? t[7] : 0, true)}${carry}${from}${more}`; break;
+    }
+  }
+  if (!text && r._hasBuilders) for (const row of buildersAt(r, st.frame)) {
+    if (row[3] < 0) continue;
+    const [bx, by] = builderPos(r, row), [px, py] = iso(bx, by);
+    if (Math.hypot(px - sx, py - 0.5 * U - sy) < U * 0.5) {
+      const hut = r._byId[row[0]], tg = row[3] >= 0 ? r._byId[row[3]] : null;
+      text = `builder of the builder's hut (lvl ${hut ? hut.level : "?"}) · ${row[4] === 1 && tg ? `repairing the ${NICE(tg.name)}` : tg ? `on the way to the ${NICE(tg.name)}` : "nothing to repair"}`;
+      break;
     }
   }
   if (!text) for (const d of fr.df || []) {
@@ -2198,6 +2594,9 @@ board.addEventListener("pointermove", (e) => {
       if (b.weapon && b.death_slow > 0) text += ` · its blast slows ${(b.death_slow * 100).toFixed(0)}% for ${b.death_slow_time}s`;
       if (b.scatter) text += ` · rocks scatter ${b.scatter[2]} tiles behind the target, in a ${b.scatter[0]}° cone`;
       if (h > 0 && r._tangles.size && tangledAt(r, st.frame, b.id)) text += " · tangled by an overgrowth spell (out of the fight)";
+      if (b.repair > 0) text += ` · its builder repairs ${b.repair} hp a second within ${b.repair_range} tiles`;
+      if (b.name === "pet_house") text += " · home of the heroes' pets";
+      if (b.death_poison > 0) text += ` · its blast leaves a poison cloud (up to ${b.death_poison} damage a second)`;
       break;
     }
   }
