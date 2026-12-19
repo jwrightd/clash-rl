@@ -504,11 +504,14 @@ def is_pet(name: str) -> bool:
 @cache
 def pet_level_at_th(name: str, th: int) -> int:
     """Highest level of a pet at a town hall (0 = its pet house level is not
-    there yet): each level row names the town hall its pet house level needs."""
+    there yet): each level row names the town hall its pet house level needs,
+    and a row's own `pet_house` (the pet's when left out) the pet house level."""
     raw = _load("troops.toml")[name]
-    if building_level_at_th("pet_house", th) < raw.get("pet_house", 1):
+    house = building_level_at_th("pet_house", th)
+    first = raw.get("pet_house", 1)
+    if house < first:
         return 0
-    return sum(1 for lv in raw["levels"] if lv.get("th", 1) <= th)
+    return sum(1 for lv in raw["levels"] if lv.get("th", 1) <= th and lv.get("pet_house", first) <= house)
 
 
 # The pairing each pet's wiki page recommends (strategy sections, revisions in

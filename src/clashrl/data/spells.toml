@@ -39,6 +39,7 @@ levels = [
   { damage = 400, lab = 8 },
   { damage = 480, lab = 9 },
   { damage = 560, lab = 10 },
+  { damage = 600, lab = 13 },
 ]
 
 
@@ -59,6 +60,7 @@ levels = [
   { heal = 40, lab = 7 },
   { heal = 45, lab = 8 },
   { heal = 50, lab = 11 },
+  { heal = 55, lab = 13 },
 ]
 
 [rage_spell]
@@ -108,6 +110,7 @@ levels = [
   { max_dps = 260, speed_decrease = 42, attack_rate_decrease = 60, lab = 10 },
   { max_dps = 280, speed_decrease = 44, attack_rate_decrease = 65, lab = 11 },
   { max_dps = 300, speed_decrease = 46, attack_rate_decrease = 68, lab = 12 },
+  { max_dps = 320, speed_decrease = 48, attack_rate_decrease = 70, lab = 13 },
 ]
 
 # SPELL-8 [likely]. Town hall 8, dark spell. Five pulses 0.4 s apart; together
@@ -145,6 +148,7 @@ levels = [
   { duration = 40, lab = 5 },
   { duration = 60, lab = 8 },
   { duration = 80, lab = 11 },
+  { duration = 100, lab = 13 },
 ]
 
 # Town hall 9 (SPELL-5). Defenses and the base's units inside it when it is
@@ -203,6 +207,7 @@ levels = [
   { count = 16, lab = 10 },
   { count = 17, lab = 10 },
   { count = 18, lab = 11 },
+  { count = 19, lab = 13 },
 ]
 
 # Town hall 10 (spell factory level 5, SPELL-6). For `duration` seconds every
@@ -228,6 +233,7 @@ levels = [
   { capacity = 30, lab = 9 },
   { capacity = 34, lab = 11 },
   { capacity = 38, lab = 12 },
+  { capacity = 42, lab = 13 },
 ]
 
 # Town hall 10 (dark spell factory level 5, SPELL-10): like the skeleton spell,
@@ -246,6 +252,7 @@ levels = [
   { count = 11, summon_level = 1, lab = 8 },
   { count = 16, summon_level = 1, lab = 9 },
   { count = 21, summon_level = 1, lab = 10 },
+  { count = 23, summon_level = 1, lab = 13 },
 ]
 
 # Town hall 11 (spell factory level 6, SPELL-13, wiki Invisibility_Spell,
@@ -309,6 +316,7 @@ levels = [
   { capacity = 83, lab = 0 },
   { capacity = 89, lab = 11 },
   { capacity = 95, lab = 12 },
+  { capacity = 101, lab = 13 },
 ]
 
 # Town hall 14 (dark spell factory 7, wiki Ice_Block_Spell, revision 626763,
@@ -328,4 +336,5 @@ radius = 5.0
 levels = [
   { reduction = 86, duration = 7, lab = 0 },
   { reduction = 88, duration = 7, lab = 12 },
+  { reduction = 90, duration = 7, lab = 13 },
 ]

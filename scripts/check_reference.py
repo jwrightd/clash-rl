@@ -1044,7 +1044,8 @@ def compare_troops(docs: dict, rep: Report) -> list[str]:
                 for i, lv in enumerate(s.get("levels", []), start=1):
                     rl = r["levels"][i - 1] if i <= len(r["levels"]) else {}
                     rep.add("troop", name, f"L{i} th", lv.get("th"), rl.get("town_hall_required"))
-                    rep.add("troop", name, f"L{i} pet_house", s.get("pet_house"), rl.get("pet_house_required"))
+                    rep.add("troop", name, f"L{i} pet_house", lv.get("pet_house", s.get("pet_house")),
+                            rl.get("pet_house_required"))
         if s.get("summoned_by") == "skeleton_trap":
             # A skeleton trap's skeletons: the reference has them under the
             # trap, in its ground mode (the witch's skeletons are another unit).
