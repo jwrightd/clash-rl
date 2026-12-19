@@ -97,6 +97,9 @@ def main(argv=None) -> int:
         print(f"grid: tile {g.tile_w:.1f} x {g.tile_h:.1f} px, field edges seen {g.info.get('edges_seen')}, "
               f"{'confident' if g.confident else 'NOT confident'}")
     print(summarize(result.sprites))
+    if result.above_library is not None:
+        print(f"town hall: ABOVE WHAT THE PARSER KNOWS (looks like TH{result.above_library}; the parser has "
+              f"sprites up to TH{result.library_top})")
     if result.th_guess is not None:
         g = result.th_guess
         print("town hall: NOT RECOGNISED" + (f"; best guess TH{g.level} (confidence {g.confidence:.2f}, "

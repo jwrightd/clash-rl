@@ -54,6 +54,18 @@ class ParseResult:
         return self.th_guess is None
 
     @property
+    def above_library(self) -> int | None:
+        """Set (to the level the counts fit best) when the picture looks higher
+        than every town hall level the parser has sprites of: its layout is
+        then read with look-alikes of lower levels and should not be trusted
+        (scripts/attack.py stops on it)."""
+        return None if self.th_guess is None else self.th_guess.above
+
+    @property
+    def library_top(self) -> int | None:
+        return None if self.th_guess is None else self.th_guess.library_top
+
+    @property
     def sprites(self) -> list[Placement]:
         """The layout as it stands in the picture (the hero hall's sprite on
         3x3 tiles): what an overlay or a label should show."""
@@ -75,6 +87,11 @@ class ParseResult:
 
     def warnings(self) -> list[str]:
         out = []
+        if self.above_library is not None:
+            out.append(f"TOWN HALL ABOVE WHAT THE PARSER KNOWS: the base looks higher than TH{self.library_top}, "
+                       f"the highest level the parser has sprites of (its counts fit TH{self.above_library} best). "
+                       f"What was found was read with lower levels' look-alikes, so the layout is not a "
+                       f"reading of this base; label a picture of this level first.")
         if self.th_guess is not None:
             g = self.th_guess
             out.append("TOWN HALL NOT RECOGNISED: no town hall sprite in the picture matches one the parser knows "
@@ -101,6 +118,7 @@ class ParseResult:
             "town_hall": self.th,
             "town_hall_recognised": self.town_hall_recognised,
             "town_hall_guess": None if self.th_guess is None else self.th_guess.to_dict(),
+            "above_library": self.above_library,
             "valid": self.valid,
             "problems": list(self.problems),
             "not_simulated": layout_to_json(self.unsimulated),
