@@ -1168,9 +1168,9 @@ const BUILDING_ART = {
     const [wx, wy] = iso(cx + 0.1, cy + 0.55, 1.45); c.fillRect(wx - U * 0.05, wy - U * 0.28, U * 0.1, U * 0.3);
     cylinder(cx, cy, 0.7, 2.1, 0.22, lv >= 3 ? EAGLE_GOLD : P.stone);
     for (const d of [-1, 1]) {                                                         // the cradle's arms
-      const [ax, ay] = iso(cx + d * 0.42, cy - d * 0.42, 2.3), [bx, by] = iso(cx + d * 0.3, cy - d * 0.3, 3.05);
+      const [ax, ay] = iso(cx + d * 0.42, cy - d * 0.42, 2.3), [bx, by] = iso(cx + d * 0.66, cy - d * 0.66, 3.35);
       c.strokeStyle = lv >= 2 ? "#c89a3a" : "#5a5560"; c.lineWidth = Math.max(1.2, U * 0.12); c.lineCap = "round";
-      c.beginPath(); c.moveTo(ax, ay); c.quadraticCurveTo(ax + d * U * 0.25, (ay + by) / 2, bx, by); c.stroke(); c.lineCap = "butt";
+      c.beginPath(); c.moveTo(ax, ay); c.quadraticCurveTo(bx + d * U * 0.3, (ay + by) / 2, bx, by); c.stroke(); c.lineCap = "butt";
     }
     const [ox, oy] = iso(cx, cy, 2.95), R = U * (spent ? 0.3 : 0.44);
     if (!spent) circle(ox, oy, R * 1.5, glow);
@@ -2466,6 +2466,7 @@ const TROOP_ART = {
   },
   // A firemite: a little hopping flame with two eyes.
   firemite(px, py, u) {
+    u *= 0.7;
     const hop = (animFrame & 2) ? 0.06 * u : 0;
     flame(px, py - hop, 0.5 * u, 0.22 * u, 3, true);
     circle(px, py - 0.14 * u - hop, 0.13 * u, "#ff7a1e", OUTLINE);

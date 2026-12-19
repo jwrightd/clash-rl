@@ -2320,8 +2320,8 @@ function draw() {
     const ox = Math.cos(a) * rad, oy = Math.sin(a) * rad, air = isFlying(r, t);
     const name = typeName(r, t), info = r._info[name] || null;
     if (t.length > 7 && (t[7] & FLAG_UNDER)) { items.push({ k: t[2] + t[3], under: t }); continue; }   // only its trail shows
-    // A phoenix still in its egg rides with its hero: the egg at his side, on the ground.
-    if (t.length > 7 && (t[7] & FLAG_EGG)) { items.push({ k: t[2] + t[3] + 0.3, t, ox: ox + 0.3, oy: oy + 0.05, name: "phoenix_egg", info: null }); continue; }
+    // A phoenix still in its egg rides with its hero: the egg at his side.
+    if (t.length > 7 && (t[7] & FLAG_EGG)) { items.push({ k: t[2] + t[3] + 0.01, t, ox: ox + 0.75, oy: oy - 0.75, name: "phoenix_egg", info: null }); continue; }
     // Shadows go on the ground now; whatever flies is drawn after everything that stands.
     if (air) { troopShadow(t[2] + ox, t[3] + oy, name, info, true); flyers.push({ k: t[2] + ox + t[3] + oy, t, ox, oy, name, info }); }
     else items.push({ k: t[2] + ox + t[3] + oy, t, ox, oy, name, info });
