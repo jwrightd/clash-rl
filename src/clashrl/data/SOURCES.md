@@ -1055,3 +1055,120 @@ Simplified or assumed (UNVERIFIED unless a source is named):
 - Dragon rider: speed 250 in game units from the reference.
 - The env's `FULL_ARMIES[13]` and `CHALLENGE_ARMIES[13]` are made up for
   training (valid for town hall 13), not taken from a source.
+
+## Town hall 14
+
+Numbers: every level row up to town hall 14 and laboratory 12 (pet house 4,
+blacksmith 7, workshop 6), the level 14 town hall's Giga Inferno, the armed
+builder's hut (levels 2 to 4), the electro titan, the druid and his bear, the
+flame flinger, the ice block spell, the pet house and the four pets (levels
+1 to 10), from the project's reference tables `reference/stats/*.json` (as
+pinned there; `scripts/check_reference.py` compares every one, 0 mismatches).
+Rules, from wiki page text read 2026-12-17/18 through the API:
+
+| Rule | Wiki page, revision, date |
+|---|---|
+| DEF-25, MISC-10 Builder's hut and its builder | `Builder's_Hut` 626797, 2026-11-26 |
+| DEF-26 Giga Inferno (TH14) | `Town_Hall/Giga_Inferno_(TH14)` 626902, 2026-11-28 |
+| MISC-11 Pets | `Pet_House` 626628, 2026-11-19; `L.A.S.S.I` 622251, 2026-03-13; `Electro_Owl` 626768, 2026-11-25; `Mighty_Yak` 627039, 2026-12-07; `Unicorn` 626773, 2026-11-25 |
+| MISC-12 Electro Titan | `Electro_Titan` 627177, 2026-12-17 |
+| MISC-13 Druid and Bear | `Druid` 627121, 2026-12-12; `Druid/Bear` 626999, 2026-12-03 |
+| MISC-14 Flame Flinger | `Flame_Flinger` 626727, 2026-11-21 |
+| SPELL-16 Ice Block Spell | `Ice_Block_Spell` 626763, 2026-11-25 |
+
+Rules followed:
+
+- **Builder's hut** (DEF-25): from level 2 it is a defense (troops that go
+  for defenses go for it; it has a layer of its own in the env): one bolt
+  every 0.4 s at one unit, ground and air, range 7.
+- **Builder** (MISC-10): one per armed hut, starting at it. Every half
+  second an idle builder looks for the damaged building (not a wall, not
+  destroyed, not tangled) within 7 tiles of his hut that is nearest him,
+  walks there (2.5 tiles a second, straight), and from one repair interval
+  after he arrives gives it `repair_per_hit` (repair per second x 0.75)
+  every 0.75 s until it is whole or destroyed. Attackers cannot hit him; he
+  stops when his hut falls. `World.repairs` lists every repair for observers.
+- **Giga Inferno, town hall 14** (DEF-26): as DEF-23 with 280 a second, a
+  900 blast, a 12 s slow, and a poison cloud the blast's size that lasts the
+  slow's 12 s: attacking units in it (ground and air) are poisoned as the
+  base's units are by a poison spell (SPELL-7), up to 180 a second, and
+  slowed by 50 % while it works.
+- **Pets** (MISC-11): a pet is paired with a hero (`World(pets=...)`, the env
+  likewise) and comes down with him at the same spot; it is not part of the
+  army (no housing space, the eagle artillery does not count it). L.A.S.S.I
+  and the mighty yak go for their hero's target when it is within 2.5 and 7
+  tiles of him, else the building nearest him within that, else his target;
+  the electro owl flies after his target and chains to one more building at
+  80 %; the unicorn follows its hero and heals him 50 a second (level 1) in a
+  pulse a second, within 2.5 tiles. A pet looks again whenever its hero picks
+  a new target or is knocked out; after that it acts as a troop with no
+  favourite target (the unicorn heals the nearest damaged unit). The yak does
+  20 times its damage to walls, its first hit 0.5 s after it stops, and is
+  enraged for 8 s (70 % more damage, 2 tiles a second faster) when its hero
+  is knocked out (not when he is recalled). L.A.S.S.I and the unicorn jump
+  walls; the owl sets off no trap. Pet levels: the pet house's (1 to 10 at
+  town hall 14).
+- **Electro titan** (MISC-12): a ground tank with no favourite target whose
+  whip hits ground and air; every 0.4 s from her drop her aura hits every
+  building (not walls) with any part within 3.5 tiles and every unit of the
+  base whose center is, `aura_damage_per_hit` each.
+- **Druid** (MISC-13): heals for 30 s from his drop (the wiki's Bear page
+  still says 25; the Druid page's history moved it to 30 on 2026-01-12): a
+  heal every second on the nearest damaged attacking unit (ground or air, not
+  siege machines) within 5 tiles, bouncing to the nearest damaged unit within
+  3 tiles of the last, 4 units in all; heroes get `heal_per_second_heroes`.
+  The healers' stacking table (AIR-6) applies, the wiki giving the druid the
+  same one. Then, or when his hit points run out first, he becomes a bear of
+  his level at full hit points where he stands (not when a spring trap
+  throws him); the bear goes for defenses and does not jump walls. He jumps
+  walls himself. `World.transforms` lists every change.
+- **Flame flinger** (MISC-14): a siege machine that goes for defenses and
+  stops 11 tiles off; a burst every 5 s of 3 shots, each `damage_per_hit` to
+  every building around where it lands and a fire that burns 22 s, hurting
+  buildings and the base's ground units in it `flame_max_dps` a second. It
+  loses 17 hit points a second and lets the clan castle troops out when it
+  falls. `World.flings` lists every shot.
+- **Ice block spell** (SPELL-16): the attacking units inside its 5 tiles when
+  it lands (not siege machines or miners underground) stand still and do not
+  attack for 7 s, and take 86 % (level 2: 88 %) less damage meanwhile; units
+  that come in later are not touched. The eternal tome still keeps all damage
+  off; it is not added to other reductions.
+- **Town hall 14 counts and capacities**: from the reference (300 army camp
+  space, 11 spell space, 4 hero slots, 4 hero banners, clan castle 45 + 1
+  siege machine, one pet house, 325 walls, the trap counts).
+
+Simplified or assumed (UNVERIFIED unless a source is named):
+
+- Builder's hut: range 7, single target, ground and air come from a table the
+  wiki page source keeps inside an HTML comment (attack speed 0.4 s also
+  follows from the shown table); the bolt flies like an archer tower's arrow.
+- Builder: walks straight, no path; picks the damaged building nearest him
+  (the wiki does not say how he chooses); several builders on one building
+  each repair fully (the wiki: up to 10 % less together); spells do nothing
+  to him (the wiki: freeze stops him, poison slows him, lightning stuns him).
+- Giga Inferno TH14: the cloud uses the poison spell's ramp (4 s), pulse
+  (0.4 s), linger (6 s) and hero share (50 %), and the blast's 4 tile radius.
+- Pets: which pet goes with which hero by default (`stats.default_pets`):
+  king and mighty yak, queen and unicorn, warden and electro owl, champion
+  and L.A.S.S.I, each pairing one the pet's own wiki page recommends; the
+  player chooses in the game. The owl's chain reaches 3 tiles (the electro
+  dragon's). The yak's second hit 1.6 s after the first is not modelled (2.1 s
+  between all hits after the first). A spring trap sees a pet as 20 housing
+  space (the wiki gives 20 only for the unicorn and the recall spell). A
+  recall spell does not take pets (the wiki: it does); a pet left on the
+  field goes back to its hero when he is dropped again. Pets do not defend.
+- Electro titan: her aura stops while she is frozen or in an ice block.
+- Druid: walks straight at his patient, through buildings as well as over
+  walls; with no damaged unit he stays with the nearest one; druids and
+  healers share one stacking order.
+- Flame flinger: the wiki gives no splash or fire radius (1.5 tiles each,
+  the mortar's), no gap between the shots of a burst (0.5 s), no extra damage
+  to walls (the wiki says walls take more; none here), and its dps column does
+  not match its per-hit column (the sim uses the per-hit 225 at level 1). The
+  shots land at once on the defense's center. Fires do not add up: a building
+  or unit burns at the strongest fire it stands in. Speed: the game files'
+  80 (0.8 tiles a second; its page shows 6).
+- Ice block: the frozen units' timers are pushed back by the freeze, like a
+  freeze spell on the base's units.
+- The env's `FULL_ARMIES[14]` and `CHALLENGE_ARMIES[14]` are made up for
+  training (valid for town hall 14), not taken from a source.

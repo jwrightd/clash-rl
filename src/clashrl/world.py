@@ -311,6 +311,18 @@ class Troop:
     ward: float = 0.0
     ward_max: float = 0.0
     spawned: int = 0
+    # Town hall 14: an ice block (SPELL-16) cuts the damage it takes by
+    # `block_cut` until tick `block_until` (it stands still meanwhile: `frozen`);
+    # the tick a druid turns into a bear (MISC-13) and an electro titan's
+    # next aura pulse (MISC-12); a pet's hero and what he was after when it
+    # last looked, a hero's pet (MISC-11).
+    block_until: int = 0
+    block_cut: float = 0.0
+    turn_at: int = 0
+    aura_tick: int = 0
+    owner: "Troop | None" = None
+    aim: Building | None = None
+    pet: "Troop | None" = None
 
     def _ticks_played(self) -> int:
         if self.hp <= 0:
@@ -391,6 +403,19 @@ class Trap:
     @property
     def center(self) -> tuple[float, float]:
         return self.cx, self.cy
+
+
+@dataclass(eq=False)
+class Builder:
+    """The builder of an armed builder's hut (MISC-10): he repairs damaged
+    buildings near his hut. Not a unit: nothing can hit him, and he does not
+    count for anything."""
+    hut: Building
+    x: float
+    y: float
+    target: Building | None = None
+    next_repair: float = 0.0  # tick (with its fraction) of his next repair hit on `target`
+    busy: bool = False        # at `target` and repairing it
 
 
 @dataclass(eq=False)
@@ -538,6 +563,7 @@ class World:
         attacker_th: int | None = None,
         hero_modes: dict[str, str] | None = None,
         castle_troops: list | None = None,
+        pets: dict[str, str] | None = None,
     ):
         """`attacker_th` is the attacker's own town hall level; it decides how
         strong a hero is (weaker at town halls 4 and 5). Left out, the attacker
@@ -548,7 +574,12 @@ class World:
         `troop_levels`' or, failing that, the highest at the attacker's town
         hall): the first siege machine dropped carries them (CC-6), and
         without one in the army `deploy("clan_castle", x, y)` puts them all
-        down at once."""
+        down at once. `pets` pairs heroes with pets (MISC-11):
+        {"barbarian_king": "mighty_yak"}; a pet comes down with its hero, at
+        the level `troop_levels` gives (else the highest at the attacker's
+        town hall). Left out, each hero of the army takes the pet
+        `stats.default_pets` gives him (none below town hall 14); {} brings
+        none."""
         self.rng = np.random.default_rng(seed)
         # Random choices the rules call for (wall cost noise, pauses). Separate
         # from `rng` so they do not depend on how many troops were deployed.
@@ -590,7 +621,7 @@ class World:
         self.gusts: list[tuple[float, int, float]] = []   # (time, air sweeper id, direction), for replays
         self._summons: list[tuple] = []            # summoned troops waiting to appear
         self._splits: list[tuple] = []             # units a dying golem breaks into, waiting to appear
-        self._blasts: list[tuple] = []             # (tick, x, y, radius^2, damage, air, slow, slow seconds): a death blast
+        self._blasts: list[tuple] = []             # (tick, x, y, radius^2, damage, air, slow, slow seconds, poison): a death blast
         self._poisoned: list[Troop] = []           # defending units poison is working on
         self._quakes = 0                           # earthquakes cast so far
         self._quaking = 0                          # earthquakes still shaking
@@ -641,6 +672,23 @@ class World:
         self.shield_hits: list[tuple] = []
         self.logs: list[tuple] = []
         self.recalls: list[tuple] = []
+        # Town hall 14. For observers: every repair hit of a builder as (tick,
+        # hut id, building id, hit points given back). Poison clouds the Giga
+        # Inferno's blast left (DEF-26): [end tick, x, y, radius^2, max dps,
+        # slow, next pulse tick]; attacking units their poison works on.
+        self.repairs: list[tuple] = []
+        self._clouds: list[list] = []
+        self._toxic: list[Troop] = []
+        self._titans: list[Troop] = []             # electro titans on the field (MISC-12)
+        self._flingers: list[Troop] = []           # flame flingers on the field (MISC-14)
+        self._shells: list[list] = []              # flame flinger shots to land: [tick, x, y, damage, flinger stats]
+        self._fires: list[list] = []               # fires burning: [end tick, x, y, radius, dps, buildings in reach]
+        self._pets_out: dict[str, Troop] = {}      # hero name -> his pet on the field
+        # For observers: every flame flinger shot as (tick, flinger id, x, y)
+        # where it landed, and every druid that turned into a bear as (tick,
+        # druid id, bear id).
+        self.flings: list[tuple] = []
+        self.transforms: list[tuple] = []
         self.army_left: dict[str, int] = dict(army)
         self.army_total: dict[str, int] = dict(army)
         self.troop_levels = troop_levels or {}
@@ -705,6 +753,17 @@ class World:
                                 if b.stats.category == "town_hall"), None)
         self.attacker_th = attacker_th
         self._castles = [b for b in self.buildings if b.garrison]   # with troops still inside
+        # MISC-11: the pet each hero brings.
+        if pets is None:
+            pets = stats.default_pets(attacker_th or 0, [n for n, k in army.items() if k > 0])
+        for hero, pet in pets.items():
+            if not stats.is_hero(hero):
+                raise ValueError(f"{hero!r} is not a hero")
+            if not stats.is_pet(pet):
+                raise ValueError(f"{pet!r} is not a pet (pets: {stats.pet_names()})")
+        if len(set(pets.values())) < len(pets):
+            raise ValueError("a pet can go with one hero only")
+        self.pets: dict[str, str] = dict(pets)
 
         # Wall costs, one list per multiplier in use (PATH-2: wall breakers pay
         # half). `_cost_class` maps a troop name to the index of its list.
@@ -714,7 +773,9 @@ class World:
         self._castle_left = list(self.castle_troops)
         if self._castle_left and not any(n > 0 and stats.is_siege(k) for k, n in army.items()):
             self._hand += 1                 # one drop puts them all down (MAP-13)
-        walkers = list(army) + [st.name for st in self.castle_troops]
+        walkers = list(army) + [st.name for st in self.castle_troops] + list(self.pets.values())
+        walkers += [t for k in list(walkers) if not stats.is_spell(k)
+                    if (t := stats.troop(k).transforms_into)]          # a druid's bear
         if any(stats.troop(k).mites for k in walkers if not stats.is_spell(k)):
             walkers.append("yetimite")      # comes out of a yeti, jumps walls
         classes = [(1.0, False)]
@@ -759,6 +820,8 @@ class World:
         self._resources = [b for b in self._scored if b.stats.resource_target]
         self._air_defenses = [b for b in self._defenses if b.stats.name == "air_defense"]
         self._eagles = [b for b in self._defenses if b.eagle]
+        # Town hall 14: the builders of armed builder's huts (MISC-10).
+        self.builders: list[Builder] = [Builder(b, b.cx, b.cy) for b in self._defenses if b.stats.repair > 0.0]
         # DEF-22: the town hall with a weapon; it joins the defenses when it wakes.
         self._hall = next((b for b in self.buildings if b.stats.category == "town_hall"), None)
         self._tesla = self._hall if self._hall is not None and self._hall.weapon else None
@@ -1195,6 +1258,8 @@ class World:
             hero = self._heroes[name] = self._spawn(st, x, y)
             if back is not None:
                 hero.hp, hero.ability_used = back
+            if name in self.pets:
+                self._bring_pet(hero, x, y)
             if st.support:
                 self._wardens.append((hero, stats.hero_ability(name, st.level, self.attacker_th, self._gear(name))))
         else:
@@ -1206,6 +1271,10 @@ class World:
                 t.hp = back[0]
             if st.aura_hp:
                 self._apprentices.append(t)             # HERO-6
+            if st.aura_damage:
+                self._titans.append(t)                  # MISC-12
+            if st.burst:
+                self._flingers.append(t)                # MISC-14
             if st.spawns:
                 t.summon_tick = self._tick              # MISC-7: the first one comes out at once
                 self._spawners.append(t)
@@ -1224,8 +1293,12 @@ class World:
         self._live.append(t)
         (self._air if st.flying else self._ground).append(t)
         self._alive += 1
-        if st.dps > 0:
-            self._fighters += 1
+        if st.dps > 0 or st.transforms_into:
+            self._fighters += 1         # a druid keeps the battle going: he becomes a bear
+        if st.transform_after:
+            t.turn_at = self._tick + int(round(st.transform_after / TICK))
+        if st.aura_damage:
+            t.aura_tick = self._tick    # MISC-12: the aura works from the moment she is down
         if st.summon:
             self._witches.append(t)      # a witch: her first wave comes at once
             t.summon_tick = self._tick
@@ -1373,6 +1446,8 @@ class World:
             self._warden_aura(tick)
         if self._apprentices or self._warded:
             self._apprentice_aura()
+        if self._titans:
+            self._titan_aura(tick)
         update = self._update_troop
         for t in self._live:
             # A troop that is only waiting is skipped until its `wake` tick.
@@ -1390,6 +1465,12 @@ class World:
             self._update_traps()
         if self._blasts and tick >= self._blasts[0][0]:
             self._update_blasts(tick)
+        if self._clouds or self._toxic:
+            self._update_clouds(tick)
+        if self.builders:
+            self._update_builders(tick)
+        if self._flingers or self._shells or self._fires:
+            self._update_flingers(tick)
         if self._castles:
             self._update_castles()
         if self._poisoned:
@@ -1498,12 +1579,16 @@ class World:
             return
         if st.support and self._follow(t):
             return
+        if st.pet_rule == "hero_target" and self._pet_search(t):
+            return
         if pref == "heroes":
             if self._out and self._hunt(t):
                 return
             pref = "any"                   # no hero left: like a troop with no favorite
         if self._out and (pref == "any" or st.fights_units) and self._pick_foe(t):
             return                         # TGT-5 (TGT-12: the royal champion too)
+        if st.pet_rule == "near" and self._pet_search(t):
+            return
         pool = None
         if pref == "defenses":
             pool = self._defenses
@@ -1777,6 +1862,16 @@ class World:
             t.wake = t.frozen       # a defending ice golem's last breath (DEF-21)
             return
         st = t.stats
+        if st.pet:
+            h = t.owner
+            aim = h.target if h is not None and h.hp > 0 else None
+            if aim is not t.aim:
+                # MISC-11: its hero went for something else (or fell): look again.
+                t.aim = aim
+                if t.foe is None and st.pet_rule != "heal_hero":
+                    self._search_after(t, 0.0)
+                    if self.time + _EPS < t.search_at:
+                        return
         if t.foe is not None:
             self._fight(t, tick)
             return
@@ -1790,6 +1885,9 @@ class World:
             if st.targets == "town_hall":
                 self._update_siege(t, tick)
                 return
+        if st.heal_chain or st.pet_rule == "heal_hero":
+            self._update_druid(t, tick)              # MISC-13, and the unicorn (MISC-11)
+            return
         if st.heal:
             self._update_healer(t, tick)
             return
@@ -2036,6 +2134,11 @@ class World:
     def _troop_attack(self, t: Troop, victim: Building) -> None:
         st = t.stats
         dmg = st.damage_per_hit
+        if st.burst:
+            self._fling(t, victim)           # MISC-14: a flame flinger's burst
+            return
+        if victim.is_wall and st.wall_damage_mult != 1.0 and st.targets != "walls":
+            dmg *= st.wall_damage_mult       # a mighty yak's ram (MISC-11)
         if st.tantrum_radius:
             dmg = self._tantrum(t)
         if t.damage_mult != 1.0:
@@ -2157,7 +2260,7 @@ class World:
                 st = b.stats
                 self._blasts.append((self._tick_at(self.time + st.death_delay), b.cx, b.cy,
                                      st.death_radius ** 2, st.death_damage, st.death_air,
-                                     st.death_slow, st.death_slow_time))
+                                     st.death_slow, st.death_slow_time, st.death_poison))
             tesla = self._tesla
             if tesla is not None and not tesla.awake and tesla.hp > 0 \
                     and self.destruction_percent >= tesla.stats.wake_at:
@@ -2204,9 +2307,11 @@ class World:
     def _damage_troop(self, t: Troop, dmg: float) -> None:
         if t.hp <= 0 or t.under:
             return
-        if t.immune or t.shield or t.ward:
+        if t.immune or t.shield or t.ward or t.block_until:
             if t.immune > self._tick:
                 return                  # the eternal tome (HERO-4)
+            if t.block_until > self._tick:
+                dmg *= 1.0 - t.block_cut     # an ice block (SPELL-16)
             if t.shield > 0.0:
                 # Life gem hit points go first.
                 take = dmg if dmg < t.shield else t.shield
@@ -2231,12 +2336,15 @@ class World:
                     lost: bool = True) -> None:
         t.died_at = self._clock[0]
         t.hp = 0.0
-        if effects and lost:
+        st = t.stats
+        turns = bool(st.transforms_into) and effects and not t.ejected
+        if effects and lost and not turns:
             self.troops_lost += 1       # a clone that runs out of time is not lost
         self._alive -= 1
         self._dirty = True
-        st = t.stats
-        if st.dps > 0:
+        if turns:
+            self._become(t)             # MISC-13: his hit points ran out: he is a bear now
+        if st.dps > 0 or st.transforms_into:
             self._fighters -= 1
         elif st.spawns:
             self._spawners.remove(t)    # MISC-7: a siege barracks lets out no more
@@ -2263,6 +2371,10 @@ class World:
             t.mites_out = st.mites
         if t is self._carrier:
             self._unload(t)
+        if st.hero and t.pet is not None and t.pet.hp > 0 and t.pet.stats.rage_time:
+            # MISC-11: a mighty yak is enraged when its hero is knocked out.
+            ps = t.pet.stats
+            self._boost(t.pet, ps.rage_mult, ps.rage_speed, ps.rage_time)
         if st.hero and not t.ability_used and not t.ejected and self.mechanics.hero_auto_ability:
             # An ability that was never used goes off as the hero falls: the
             # part that outlives him (the summoned troops) still happens.
@@ -3459,10 +3571,11 @@ class World:
     def _cast(self, sp: SpellStats, px: float, py: float) -> None:
         self.spells_cast.append(SpellCast(sp.name, sp.level, px, py, self.time, sp.radius,
                                           sp.duration or sp.jump_time or sp.freeze or sp.spawn_time
-                                          or sp.grow_time))
-        if sp.effect in ("jump", "freeze", "skeletons", "overgrowth", "recall"):
+                                          or sp.grow_time or sp.block_time))
+        if sp.effect in ("jump", "freeze", "skeletons", "overgrowth", "recall", "ice_block"):
             {"jump": self._jump, "freeze": self._freeze, "skeletons": self._skeleton_spell,
-             "overgrowth": self._overgrow, "recall": self._recall}[sp.effect](sp, px, py)
+             "overgrowth": self._overgrow, "recall": self._recall,
+             "ice_block": self._ice_block}[sp.effect](sp, px, py)
             return
         if sp.pulses > 1:
             # A lasting spell: the first pulse at once (like lightning, it
@@ -3561,13 +3674,16 @@ class World:
             if item[0] > tick:
                 keep.append(item)
                 continue
-            _, bx, by, r2, dmg, air, slow, slow_time = item
+            _, bx, by, r2, dmg, air, slow, slow_time, poison = item
             for pool in (self._ground, self._air) if air else (self._ground,):
                 for t in tuple(pool):
                     if t.hp > 0 and (t.x - bx) ** 2 + (t.y - by) ** 2 <= r2:
                         self._damage_troop(t, dmg)
-                        if slow and t.hp > 0:
+                        if slow and t.hp > 0 and not poison:
                             self._slow_troop(t, slow, slow_time)    # DEF-23
+            if poison:
+                # DEF-26: the Giga Inferno of town hall 14 leaves a poison cloud.
+                self._clouds.append([tick + int(round(slow_time / TICK)), bx, by, r2, poison, slow, tick])
         self._blasts = keep
 
     def _slow_troop(self, t: Troop, share: float, seconds: float) -> None:
@@ -3578,6 +3694,107 @@ class World:
             self._chilled.append(t)
         t.chill = max(t.chill, share)
         t.chill_until = max(t.chill_until, until)
+
+    def _update_clouds(self, tick: int) -> None:
+        """DEF-26: a poison cloud left by the Giga Inferno of town hall 14
+        works on the attacking units, ground and air, like a poison spell on
+        the base's units (SPELL-7, its ramp, linger and hero share): every
+        pulse a unit inside spends in it raises its damage per second toward
+        the cloud's highest, and it is slowed (speed and attack rate) while
+        the poison lasts. The eternal tome stops the damage, not the slow."""
+        if self._clouds:
+            sp = stats.spell("poison_spell")
+            every = max(1, int(round(sp.pulse_interval / TICK)))
+            linger = int(round(sp.linger / TICK))
+            keep = []
+            for c in self._clouds:
+                end, px, py, r2, top, slow, due = c
+                if tick > end:
+                    continue
+                keep.append(c)
+                if tick < due:
+                    continue
+                c[6] = tick + every
+                for pool in (self._ground, self._air):
+                    for t in pool:
+                        if t.hp > 0 and not t.under and (t.x - px) ** 2 + (t.y - py) ** 2 <= r2:
+                            if t.poison_until <= tick:
+                                t.poison_t = 0.0
+                                t.poison_max = 0.0
+                                self._toxic.append(t)
+                            t.poison_t += sp.pulse_interval
+                            if top > t.poison_max:
+                                t.poison_max = top
+                            dps = t.poison_max * min(1.0, t.poison_t / sp.ramp) if sp.ramp > 0 else t.poison_max
+                            t.poison_dps = dps * sp.hero_factor if t.stats.hero else dps
+                            t.poison_until = tick + linger
+                            self._slow_troop(t, slow, sp.linger)
+            self._clouds = keep
+        if self._toxic:
+            keep = []
+            for t in self._toxic:
+                if t.hp <= 0:
+                    continue
+                if tick >= t.poison_until:
+                    t.poison_dps = t.poison_t = t.poison_max = 0.0
+                    continue
+                keep.append(t)
+                self._damage_troop(t, t.poison_dps * TICK)
+            self._toxic = keep
+
+    def _update_builders(self, tick: int) -> None:
+        """MISC-10: each builder of a standing armed builder's hut picks the
+        damaged building (not a wall, not destroyed, not hidden or tangled)
+        nearest to him whose footprint is within `repair_range` tiles of his
+        hut's center, walks straight to it (ASSUMPTION: walls and buildings do
+        not stop him; he repairs from within 1 tile of its footprint) and
+        repairs it every `repair_speed` seconds until it is whole or
+        destroyed. Several builders on one building add up (simplification:
+        the game takes up to 10 % off with five)."""
+        keep = []
+        for w in self.builders:
+            hut = w.hut
+            if hut.hp <= 0:
+                continue                        # he hides under his hut for good
+            keep.append(w)
+            st = hut.stats
+            b = w.target
+            if b is not None and (b.hp <= 0 or b.hp >= b.stats.hp or b.hidden):
+                b = w.target = None
+                w.busy = False
+            if b is None:
+                if tick % 5:
+                    continue                    # idle builders look twice a second
+                best, best_d = None, _INF
+                reach = st.repair_range
+                for c in self._scored:
+                    if c.hp < c.stats.hp and c.hp > 0 and c.grown_until <= tick \
+                            and c.dist_to(hut.cx, hut.cy) <= reach:
+                        d = c.dist_to(w.x, w.y)
+                        if d < best_d:
+                            best, best_d = c, d
+                if best is None:
+                    continue
+                b = w.target = best
+                w.busy = False
+            if not w.busy:
+                d = b.dist_to(w.x, w.y)
+                if d > 1.0:
+                    gx, gy = b.nearest_point(w.x, w.y)
+                    self._step_toward(w, gx, gy, min(st.builder_speed * TICK, d - 1.0 + 1e-6))
+                    if b.dist_to(w.x, w.y) > 1.0 + 1e-6:
+                        continue
+                w.busy = True
+                w.next_repair = tick + st.repair_speed / TICK      # his first hit one interval later
+                continue
+            if tick >= w.next_repair - 1e-6 and b.grown_until <= tick:
+                amount = min(st.repair * st.repair_speed, b.stats.hp - b.hp)
+                b.hp += amount
+                self.repairs.append((tick, hut.id, b.id, amount))
+                if self.damaged is not None:
+                    self.damaged.append(b)      # the environment draws it again
+                w.next_repair = max(w.next_repair + st.repair_speed / TICK, tick + 1.0)   # 7.5 ticks, kept exact
+        self.builders = keep
 
     def _split(self, x: float, y: float, st: TroopStats, parent: Troop | None) -> None:
         """MISC-2: a golem that dies breaks into golemites of its level (a lava
@@ -4371,3 +4588,246 @@ class World:
                         self._chilled.append(d)
                     d.chill = max(d.chill, ab.orb_slow)
                     d.chill_until = max(d.chill_until, until)
+
+    # ------------------------------------------------------- town hall 14
+
+    def _ice_block(self, sp: SpellStats, px: float, py: float) -> None:
+        """SPELL-16: the attacker's units inside when it lands (center inside;
+        not siege machines, not a miner underground) stand still for a while
+        and take less damage meanwhile; their next hit waits as long."""
+        until = self._tick + int(round(sp.block_time / TICK))
+        r2 = sp.radius * sp.radius
+        for u in self._live:
+            if u.hp > 0 and not u.stats.siege and not u.under and (u.x - px) ** 2 + (u.y - py) ** 2 <= r2:
+                if u.frozen < until:
+                    u.fire_tick += until - max(u.frozen, self._tick)
+                    u.frozen = until
+                if u.block_until <= self._tick or u.block_cut < sp.reduction:
+                    u.block_cut = sp.reduction
+                u.block_until = max(u.block_until, until)
+                u.wake = 0
+
+    def _titan_aura(self, tick: int) -> None:
+        """MISC-12: every `aura_speed` seconds an electro titan's aura hits
+        every building (not walls) whose footprint is within `aura_radius` of
+        her and every unit of the base whose center is. Not while she stands
+        frozen or ice-blocked (ASSUMPTION)."""
+        keep = []
+        for t in self._titans:
+            if t.hp <= 0:
+                continue
+            keep.append(t)
+            if tick < t.aura_tick:
+                continue
+            st = t.stats
+            t.aura_tick = tick + max(1, int(round(st.aura_speed / TICK)))
+            if t.frozen > tick:
+                continue
+            for b in self._buildings_near(t.x, t.y, st.aura_radius):
+                if not b.is_wall:
+                    self._damage_building(b, st.aura_damage)
+            if self._out:
+                r2 = st.aura_radius ** 2
+                for d in tuple(self._out):
+                    if d.hp > 0 and (d.x - t.x) ** 2 + (d.y - t.y) ** 2 <= r2:
+                        self._hurt(d, st.aura_damage)
+        self._titans = keep
+
+    def _become(self, t: Troop) -> None:
+        """MISC-13: a druid becomes a bear of his level, at full hit points,
+        where he stands."""
+        bear = self._spawn(stats.troop(t.stats.transforms_into, t.stats.level), t.x, t.y)
+        bear.damage_mult, bear.speed_add, bear.boost_until = t.damage_mult, t.speed_add, t.boost_until
+        if t.boost_until > self._tick:
+            self._boosted.append(bear)          # a rage on the druid goes on on the bear
+        self.transforms.append((self._tick, t.id, bear.id))
+
+    def _update_druid(self, t: Troop, tick: int) -> None:
+        """MISC-13: a druid walks (over walls and, simplified, through
+        buildings) to the nearest damaged unit of the attacker and heals it
+        and up to `heal_chain` - 1 more, each the nearest damaged one within
+        `heal_bounce` tiles of the one before, until it is his time to turn
+        into a bear. The unicorn (MISC-11) heals its hero only, while he
+        lives, the same way with a chain of one."""
+        st = t.stats
+        if t.turn_at and tick >= t.turn_at:
+            self._kill_troop(t, death_damage=False, lost=False)    # he turns (in _kill_troop)
+            return
+        patient = t.patient
+        if patient is not None and (patient.hp <= 0 or patient.ejected):
+            patient = t.patient = None
+        if self.time + _EPS >= t.search_at:
+            t.search_at = self.time + self._search_interval
+            patient = t.patient = self._druid_target(t)
+        if patient is None:
+            return
+        dx, dy = patient.x - t.x, patient.y - t.y
+        r = st.range
+        if dx * dx + dy * dy <= r * r:
+            if tick >= t.fire_tick:
+                self._druid_heal(t, patient, tick)
+                t.hit_tick = tick
+                t.fire_tick = tick + max(1, int(round(st.attack_speed / TICK)))
+            return
+        v = st.speed + t.speed_add + t.haste_add
+        if t.chill:
+            v *= 1.0 - t.chill
+        self._step_toward(t, patient.x, patient.y, v * TICK)
+        grid = self._ground_trap_grid
+        if grid is not None and st.triggers_traps:
+            traps = grid[int(t.x + RING) * _TS + int(t.y + RING)]
+            if traps is not None:
+                self._check_traps(t, traps)
+
+    def _druid_target(self, t: Troop) -> Troop | None:
+        """The unit a druid (or unicorn) goes to: the unicorn's own live hero;
+        else the nearest damaged unit of the attacker (not a siege machine,
+        not himself), else the nearest unit (ASSUMPTION: the game's choice is
+        not documented beyond "allied troops")."""
+        if t.stats.pet_rule == "heal_hero" and t.owner is not None and t.owner.hp > 0:
+            return t.owner
+        best, best_key = None, None
+        for u in self._live:
+            if u is t or u.hp <= 0 or u.stats.siege or u.under:
+                continue
+            key = (u.hp >= u.stats.hp, (u.x - t.x) ** 2 + (u.y - t.y) ** 2, u.id)
+            if best_key is None or key < best_key:
+                best, best_key = u, key
+        return best
+
+    def _druid_heal(self, t: Troop, patient: Troop, tick: int) -> None:
+        """One heal: the patient, then on along the chain. A druid's heal on a
+        unit other healers and druids work on is smaller, by the healers'
+        table (AIR-6; the wiki gives the druid the same one); a unicorn's is
+        not."""
+        st = t.stats
+        stack = self.mechanics.heal_stack if st.heal_chain else None
+        stale = 2 * max(1, int(round(st.attack_speed / TICK)))     # two heal periods
+        hit = {patient.id}
+        u = patient
+        for k in range(max(1, st.heal_chain)):
+            if k:
+                r2 = st.heal_bounce ** 2
+                nxt, best_d = None, _INF
+                for v in self._live:
+                    if v.id in hit or v is t or v.hp <= 0 or v.hp >= v.stats.hp or v.stats.siege or v.under:
+                        continue
+                    d = (v.x - u.x) ** 2 + (v.y - u.y) ** 2
+                    if d <= r2 and d < best_d:
+                        nxt, best_d = v, d
+                if nxt is None:
+                    return
+                u = nxt
+                hit.add(u.id)
+            share = 1.0
+            if stack is not None:
+                marks = u.healers
+                if marks is None:
+                    marks = u.healers = {}
+                for key in [key for key, last in marks.items() if tick - last > stale]:
+                    del marks[key]
+                marks[t.id] = tick
+                rank = list(marks).index(t.id)
+                share = stack[rank] if rank < len(stack) else stack[-1]
+            if u.hp < u.stats.hp:
+                gain = (st.heal_hero if u.stats.hero and st.heal_hero else st.heal) * t.damage_mult * share
+                u.hp = min(u.hp + gain, u.stats.hp)
+
+    def _bring_pet(self, hero: Troop, x: float, y: float) -> None:
+        """MISC-11: a hero's pet comes down with him. A pet still on the field
+        (its hero was recalled) goes back to him instead."""
+        name = hero.stats.name
+        pet = self._pets_out.get(name)
+        if pet is None:
+            kind = self.pets[name]
+            level = self.troop_levels.get(kind) or max(1, stats.pet_level_at_th(kind, self.attacker_th or 0))
+            pet = self._spawn(stats.troop(kind, level), x, y)
+            pet.summoned = True
+            self._pets_out[name] = pet
+        elif pet.hp <= 0:
+            return
+        pet.owner = hero
+        hero.pet = pet
+
+    def _pet_search(self, t: Troop) -> bool:
+        """MISC-11: what a pet goes for while its hero fights: his target
+        ("hero_target"), or ("near") his target if it is within `pet_radius`
+        tiles of him, else the building nearest him within that, else his
+        target anyway. False when it has no hero (it then looks like any
+        troop)."""
+        h = t.owner
+        if h is None or h.hp <= 0:
+            return False
+        st = t.stats
+        aim = h.target if h.target is not None and h.target.hp > 0 and not h.target.hidden else None
+        t.aim = h.target
+        b = aim
+        if st.pet_rule == "near" and (aim is None or aim.dist_to(h.x, h.y) > st.pet_radius):
+            best_key = None
+            for c in self._scored:
+                if c.hp > 0:
+                    d = c.dist_to(h.x, h.y)
+                    if d <= st.pet_radius and (best_key is None or (d, c.id) < best_key):
+                        b, best_key = c, (d, c.id)
+        if b is None:
+            return False
+        t.target = b
+        if not st.flying:
+            _, wall, path = self._plan(t, b)
+            t.blocking_wall, t.path, t.path_i = wall, path, 0
+        return True
+
+    def _fling(self, t: Troop, victim: Building) -> None:
+        """MISC-14: a flame flinger throws a burst at a defense: the shots
+        land on its center `burst_gap` seconds apart."""
+        st = t.stats
+        gap = int(round(st.burst_gap / TICK))
+        for k in range(st.burst):
+            self._shells.append([self._tick + k * gap, victim.cx, victim.cy, st.damage_per_hit * t.damage_mult,
+                                 st, t.id])
+        self._shells.sort(key=lambda s: s[0])
+
+    def _update_flingers(self, tick: int) -> None:
+        """MISC-14: flame flingers lose hit points; their shots land, each
+        hitting the buildings around and leaving a fire; buildings and the
+        base's ground units in a fire burn (once a tick, however many fires
+        they stand in, at the strongest's rate)."""
+        if self._flingers:
+            keep = []
+            for t in self._flingers:
+                if t.hp > 0:
+                    t.hp -= t.stats.decay * TICK      # not stopped by the eternal tome
+                    if t.hp <= 0:
+                        self._kill_troop(t)
+                    else:
+                        keep.append(t)
+            self._flingers = keep
+        while self._shells and self._shells[0][0] <= tick:
+            _, x, y, dmg, st, tid = self._shells.pop(0)
+            self.flings.append((tick, tid, x, y))
+            for b in self._buildings_near(x, y, st.splash_radius):
+                self._damage_building(b, dmg)
+            # Buildings do not move: the ones a fire reaches are found once.
+            self._fires.append([tick + int(round(st.fire_time / TICK)), x, y, st.fire_radius, st.fire_dps,
+                                self._buildings_near(x, y, st.fire_radius)])
+        if not self._fires:
+            return
+        self._fires = [f for f in self._fires if f[0] > tick]
+        burn: dict[int, float] = {}
+        hurt: dict[int, float] = {}         # id() of a defending unit -> dps
+        for _, x, y, r, dps, near in self._fires:
+            for b in near:
+                if b.hp > 0 and burn.get(b.id, 0.0) < dps:
+                    burn[b.id] = dps
+            if self._out:
+                r2 = r * r
+                for d in self._out:
+                    if (d.hp > 0 and not d.stats.flying and (d.x - x) ** 2 + (d.y - y) ** 2 <= r2
+                            and hurt.get(id(d), 0.0) < dps):
+                        hurt[id(d)] = dps
+        for bid, dps in burn.items():
+            self._damage_building(self.buildings[bid], dps * TICK)
+        if hurt:
+            for d in tuple(self._out):
+                if id(d) in hurt and d.hp > 0:
+                    self._hurt(d, hurt[id(d)] * TICK)

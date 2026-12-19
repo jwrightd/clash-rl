@@ -2,9 +2,10 @@
 
 Retrieved: 2026-12-15 (Town Hall 1-10); 2026-12-17 (extension to Town Hall
 11-12, see "Town Hall 11-12 extension" below, and to Town Hall 13-14, see
-"Town Hall 13-14 extension").
+"Town Hall 13-14 extension"); 2026-12-18 (extension from Town Hall 15, see
+"Town Hall 15+ extension").
 
-Game update at retrieval: on both dates the newest entry of the wiki's Version
+Game update at retrieval: on all three dates the newest entry of the wiki's Version
 History page was "Version 19", the Town Hall 19 update of 2026-11-16. Stat pages do not
 state a game version themselves; each file records the revision id and
 timestamp of every page it was built from.
@@ -607,6 +608,366 @@ Not found in any fetched source, left out or taken from the extract:
   later), the Royal Champion's epic equipment, and pets above Pet House 4.
   Levels of in-scope pets above Pet House 4 are recorded (each with its Town
   Hall), as for other entities.
+
+## Town Hall 15+ extension, 2026-12-18
+
+Same method as above: page source through `api.php?action=query&prop=revisions`
+(one request at a time, at least 1.5 s apart), tables converted by script;
+category member lists through `api.php?action=query&list=categorymembers`.
+Game update at retrieval: still Version 19, the Town Hall 19 update of
+2026-11-16 (`Version_History` revision 622035, which includes
+`Version_History/2026` revision 626855 of 2026-11-27; both fetched again on
+2026-12-18, same revisions). Town Hall 19 is the newest Town Hall in the live
+game per these pages.
+
+The hub pages were fetched again and had the same revisions as recorded
+before; they were read for their Town Hall 15+ rows: `Town_Hall` (626898),
+`Hero_Hall` (626892), `Laboratory` (626315), `Barracks` (626620),
+`Dark_Barracks` (626754), `Spell_Factory` (626592), `Dark_Spell_Factory`
+(626593), `Workshop` (626632), `Pet_House` (626628), `Blacksmith` (627095),
+`Clan_Castle` (626623), `Army_Camp/Home_Village` (626619),
+`Troop_Movement_Speed` (625858), `Hero_Equipment` (627124, read only: which
+equipment exists), `Siege_Machines` (623486, read only), `Pets` (621456, read
+only), `Crafting_Station` (627173). `Category:Air_Troops` and
+`Category:Ground_Troops` were fetched again for the `flying` flag of the new
+units.
+
+### Town Hall 15
+
+Pages read (revision, last edit):
+
+| Page | Revision | Last edited | Used in |
+| --- | --- | --- | --- |
+| `Spell_Tower` | 626656 | 2026-11-21 | defenses, town_halls |
+| `Monolith` | 626321 | 2026-11-16 | defenses, town_halls |
+| `Town_Hall/Giga_Inferno_(TH15)` | 626903 | 2026-11-28 | buildings (`town_hall.weapon.giga_inferno_th15`), town_halls |
+| `Root_Rider` | 627175 | 2026-12-16 | troops |
+| `Furnace` | 626674 | 2026-11-21 | troops |
+| `Furnace/Firemite` | 625356 | 2026-09-14 | troops (`firemite`) |
+| `Revive_Spell` | 626425 | 2026-11-17 | spells |
+| `Angry_Spell` | 626757 | 2026-11-25 | spells |
+| `Battle_Drill` | 626726 | 2026-11-21 | siege_machines |
+| `Dragon_Duke` | 626495 | 2026-11-18 | heroes |
+| `Haste_Vial` | 621283 | 2026-02-13 | heroes (equipment) |
+| `Fire_Heart` | 625757 | 2026-10-21 | heroes (equipment) |
+| `Flame_Blower` | 624519 | 2026-07-16 | heroes (equipment) |
+| `Frosty` | 626769 | 2026-11-25 | pets |
+| `Diggy` | 625907 | 2026-11-11 | pets |
+| `Poison_Lizard` | 627038 | 2026-12-07 | pets |
+| `Phoenix` | 626784 | 2026-11-26 | pets |
+
+Unlock levels were read from the building pages: Root Rider Barracks 17,
+Furnace Dark Barracks 12, Revive Spell Spell Factory 8, Angry Spell Dark Spell
+Factory 8, Battle Drill Workshop 7, Dragon Duke Hero Hall 9, Haste Vial
+Blacksmith 8 (the Dragon Duke starts with the Fire Heart and Flame Blower),
+Frosty, Diggy, Poison Lizard and Phoenix Pet House 5-8, Laboratory 13; all
+at Town Hall 15. Spell Tower and Monolith from the Town Hall page's defense
+table. The Hero Hall levels got the Dragon Duke's caps from the same Hero Hall
+table (the caps of the other heroes were checked unchanged).
+
+Town Hall 1-14 entries of `town_halls.json` were rebuilt by the same script
+and came out identical; no existing value in any file was changed (only scope
+notes were updated).
+
+Cross-check against the extract (Town Hall 15 additions; the TH15 Giga Inferno
+line and the Town Hall 15 counts included): 355 values agree, 21 raw
+differences, all explained:
+
+| Entity | Change | Date |
+| --- | --- | --- |
+| `battle_drill` | hp raised at levels 1-5 (level 1: 4600 -> 4800) | 2026-01-12 |
+| `poison_lizard` | hp raised at all levels (level 1: 1250 -> 1400), range 3.5 -> 4.5 tiles | 2026-01-28 |
+
+Not compared: levels added after the extract (Spell Tower 4, Monolith 5, Root
+Rider 4-5, Battle Drill 6, Diggy 11-15, Revive Spell 5) and what the extract
+does not have (Firemite, Angry Spell, Dragon Duke, Fire Heart, Flame Blower).
+The extract has no Town Hall 15 count that disagrees.
+
+Conflicts inside the wiki (Town Hall 15):
+
+- **Building total**: the Town Hall page states 99; its per-building table
+  sums to 100 (the stated total does not count the Crafting Station, as at
+  Town Hall 11-14). Both are in `totals`.
+- **Diggy's stun**: the summary says only defenses are stunned, the history
+  entry of 2025-10-06 says all targets (heroes and Clan Castle troops too).
+  Both are noted on the entry (`conflicts`).
+- **Phoenix revive**: the summary describes the revive on the hero's first
+  knock-out; the history entry of 2026-11-16 says it now revives "without
+  having to be knocked out first with a delay". Noted on the entry.
+- **Fire Heart**: its history lowers a passive damage-per-second bonus on
+  2026-05-26, but the current table has no such column; nothing is recorded
+  for it.
+
+Missing (Town Hall 15):
+
+- **Battle Drill** stun duration and stun radius (prose only, no numbers).
+- **Phoenix** splash radius.
+- **Frostmites** (Frosty's summons) and their stats: not recorded.
+- **Firemite** converted speed: not on the Troop Movement Speed page.
+- **Monolith** Supercharge levels (Town Hall 18): read, not recorded (as for
+  every other defense).
+
+### Town Hall 16
+
+Pages read (revision, last edit; `Stun_Blaster` was fetched with the Town Hall
+15 pages):
+
+| Page | Revision | Last edited | Used in |
+| --- | --- | --- | --- |
+| `Multi-Archer_Tower` | 626590 | 2026-11-19 | defenses, town_halls |
+| `Ricochet_Cannon` | 626589 | 2026-11-19 | defenses, town_halls |
+| `Town_Hall/Giga_Inferno_(TH16)` | 626904 | 2026-11-28 | buildings (`town_hall.weapon.giga_inferno_th16`), town_halls |
+| `Thrower` | 627147 | 2026-12-15 | troops |
+| `Ruin_Witch` | 626854 | 2026-11-27 | troops |
+| `Ruin_Witch/Ruin_Knight` (also asked for as `Ruin_Knight`, a redirect) | 626711 | 2026-11-21 | troops (`ruin_knight`) |
+| `Totem_Spell` | 626323 | 2026-11-16 | spells |
+| `Troop_Launcher` | 626020 | 2026-11-13 | siege_machines |
+| `Stun_Blaster` | 627033 | 2026-12-07 | heroes (equipment) |
+| `Spirit_Fox` | 626772 | 2026-11-25 | pets |
+| `Angry_Jelly` | 626907 | 2026-11-28 | pets |
+
+Unlock levels: Thrower Barracks 18, Ruin Witch Dark Barracks 13, Totem Spell
+Spell Factory 9, Troop Launcher Workshop 8, Stun Blaster Blacksmith 9, Spirit
+Fox and Angry Jelly Pet House 9-10, Laboratory 14; all at Town Hall 16. The
+Multi-Archer Tower and Ricochet Cannon are built by merging two level 21
+Archer Towers / Cannons; the Town Hall page's counts from Town Hall 16 assume
+all merges are done (Cannons 3, Archer Towers 4), and the reference keeps
+that convention (the entry's notes give the counts before merging).
+
+Cross-check against the extract (Town Hall 16 additions and counts): 170
+values agree, 16 raw differences:
+
+| Entity | Difference | Status |
+| --- | --- | --- |
+| `thrower` | hp at levels 1, 2, 4 and dps at levels 2, 4 | explained: changed 2026-01-28, 2026-02-23 and 2026-09-22 |
+| `totem_spell` | radius 5 (extract 6) | explained: lowered 2026-02-23 |
+| Town Hall 16 counts | Cannons 3 (extract 7), Archer Towers 4 (extract 8) | explained: the extract counts the buildings before merging |
+| `multi_archer_tower` | dps 100 ... 121 (extract 60 ... 73) | unresolved: the extract's value equals the wiki's damage per hit at every level; probably a different meaning of the field |
+| `angry_jelly` | range 1.5 (extract 5) | unresolved: no history entry; the reference keeps the wiki value |
+
+Not compared: Multi-Archer Tower 5, Ricochet Cannon 5, Thrower 5, Totem
+Spell 5 and Angry Jelly 11-15 (newer than the extract); the Ruin Witch, Ruin
+Knight and Stun Blaster are not in the extract.
+
+Conflicts inside the wiki (Town Hall 16):
+
+- **Spell Factory level**: the Town Hall page's table allows Spell Factory 8
+  at Town Hall 16 (and 8, 9, 10 at Town Halls 17-19); the Spell Factory page
+  puts level 9 (which unlocks the Totem Spell) at Town Hall 16 and level 10 at
+  Town Hall 17, the Totem Spell page agrees (Spell Factory 9, Town Hall 16), and
+  so does the extract. The reference uses 9 (recorded in
+  `wiki_internal_conflicts` and the entry's notes).
+- **Building total**: stated 95, summed 96 (the Crafting Station again).
+- The Cannon and Archer Tower pages' headers count 7 and 8 at Town Hall 16
+  (before merging); not a conflict once the merges are counted.
+
+Missing (Town Hall 16):
+
+- **Totem Spell** stun duration (prose only).
+- **Troop Launcher** hitpoint loss per second while deployed (prose only).
+- **Ruin Witch** attack speed on defense (the page gives damage per second and
+  per hit only; they imply 2 s, not recorded as a field).
+- **Ruin Knight** and Firemite converted speeds (not on the Troop Movement
+  Speed page).
+- Supercharge levels of the Multi-Archer Tower and Ricochet Cannon (Town Hall
+  19): not recorded.
+
+### Town Hall 17
+
+Pages read (revision, last edit; `Electro_Fangs` was fetched with the Town Hall
+15 pages):
+
+| Page | Revision | Last edited | Used in |
+| --- | --- | --- | --- |
+| `Town_Hall/Inferno_Artillery` (asked for as `Inferno_Artillery`, a redirect) | 626908 | 2026-11-28 | buildings (`town_hall.weapon.inferno_artillery`), town_halls |
+| `Multi-Gear_Tower` | 626707 | 2026-11-21 | defenses, town_halls |
+| `Firespitter` | 626611 | 2026-11-19 | defenses, town_halls |
+| `Giga_Bomb` | 626916 | 2026-11-28 | traps, town_halls |
+| `Meteor_Golem` | 626831 | 2026-11-26 | troops |
+| `Meteor_Golem/Meteormite` | 627185 | 2026-12-17 | troops (`meteormite`) |
+| `Heroic_Spell` | 626882 | 2026-11-27 | spells |
+| `Sky_Wagon` | 626730 | 2026-11-21 | siege_machines |
+| `Sneezy` | 627034 | 2026-12-07 | pets |
+| `Sneezy/Booger` | 625695 | 2026-10-16 | pets (`sneezy.booger`) |
+| `Electro_Fangs` | 624750 | 2026-07-21 | heroes (equipment) |
+
+Unlock levels: Meteor Golem Barracks 19, Heroic Spell Spell Factory 10, Sky
+Wagon Workshop 9, Electro Fangs Blacksmith 10, Sneezy Pet House 11,
+Laboratory 15; all at Town Hall 17. At Town Hall 17 the Town Hall 16 Giga
+Inferno and a level 7 Eagle Artillery merge into the Inferno Artillery (the
+Town Hall's weapon), the geared-up Cannon and Archer Tower merge into the
+Multi-Gear Tower, and one more pair each of Cannons and Archer Towers is
+merged (Town Hall page counts: Cannons 0, Archer Towers 2, Eagle Artillery 0,
+all after merging; the entry's notes give the counts before merging).
+
+Cross-check against the extract (Town Hall 17 additions and counts): 104
+values agree, 11 raw differences:
+
+| Entity | Difference | Status |
+| --- | --- | --- |
+| Town Hall 17 counts | Cannons 0 (extract 7), Archer Towers 2 (extract 9), Eagle Artillery 0 (extract 1) | explained: the extract counts the buildings before merging |
+| `firespitter` | dps 410, 437 (extract 46, 49) | unresolved: the extract's value equals the wiki's damage per projectile |
+| `inferno_artillery` | dps 60 (extract 0 for Town Hall level 17) | unresolved: the extract has no weapon stats for that level; its levels were folded into one on 2026-11-16 |
+| `meteor_golem` | hp 15300 ... 20000 (extract 4000 ... 7000) | unresolved: the extract's values equal the wiki's table for the temporary event version (October 2025); the permanent troop also changed on 2026-01-28, 2026-07-14 and 2026-10-20 |
+| `sneezy` | range 1.5 (extract 2.5) | unresolved: no history entry; the reference keeps the wiki value |
+
+Not compared: Multi-Gear Tower 4, Firespitter 3, Giga Bomb 4 (newer than the
+extract); the Meteormite, Heroic Spell, Sky Wagon and Electro Fangs are not
+in the extract.
+
+Conflicts inside the wiki (Town Hall 17):
+
+- **Barracks level**: the Town Hall table allows Barracks 18 at Town Hall 17;
+  the Barracks page puts level 19 (Meteor Golem) at Town Hall 17, and so does
+  the extract. The reference uses 19.
+- **Blacksmith level**: the Town Hall table allows Blacksmith 9 at Town Halls
+  16-19; the Blacksmith page puts level 10 (Electro Fangs) at Town Hall 17 and
+  level 11 at Town Hall 18, and the Electro Fangs page agrees. The reference
+  uses 10.
+- **Spell Factory level**: table 8, Spell Factory page 10 (Heroic Spell; the
+  Heroic Spell page agrees: Spell Factory 10, Town Hall 17). The reference uses
+  10.
+- **Building total**: stated 94, summed 95 (the Crafting Station again).
+
+Missing (Town Hall 17):
+
+- **Inferno Artillery** fire pool radius.
+- **Meteor Golem** splash radius; its Meteormites' converted speed is on the
+  Troop Movement Speed page, the Booger's is not.
+- **Sky Wagon** attack type of the barrel impact (recorded as single target,
+  ground; an assumption, noted on the entry).
+- **Booger level**: assumed equal to Sneezy's level (both pages list levels
+  1-10; neither says so).
+- **Firespitter** arc: "roughly 150 degrees" (recorded as 150).
+- Supercharge levels of the Multi-Gear Tower and Firespitter: not recorded.
+
+### Town Hall 18
+
+Pages read (revision, last edit):
+
+| Page | Revision | Last edited | Used in |
+| --- | --- | --- | --- |
+| `Revenge_Tower` | 626613 | 2026-11-19 | defenses, town_halls |
+| `Super_Wizard_Tower` | 618175 | 2025-11-16 | (a hub page; read only to find the Home Village page) |
+| `Super_Wizard_Tower/Home_Village` | 626602 | 2026-11-19 | defenses, town_halls |
+| `Guardians` | 626342 | 2026-11-16 | buildings (`town_hall.guardians`) |
+| `Longshot` | 626895 | 2026-11-28 | buildings (`town_hall.guardians.longshot`), town_halls |
+| `Smasher` | 627071 | 2026-12-10 | buildings (`town_hall.guardians.smasher`), town_halls |
+| `Greedy_Raven` | 627037 | 2026-12-07 | pets |
+
+New at Town Hall 18: the Revenge Tower, the Super Wizard Tower (two level 17
+Wizard Towers merged; Town Hall page counts Wizard Towers 2 after merging), the
+Guardians that replace the Town Hall's weapon (Longshot by default, Smasher
+or Logger; the Town Hall is no longer a defense; the Logger, added 2026-04-27,
+was recorded in the Town Hall 19 step, see there) and the Greedy Raven (Pet House
+12). No new troop, spell, siege machine, hero or equipment; Laboratory 16,
+Hero Hall 12, Blacksmith 11. Supercharges ("+ 2" in the Town Hall table) are
+not recorded.
+
+Cross-check against the extract (Town Hall 18 additions and counts, the
+extract has a `guardians` list): 83 values agree, 5 raw differences:
+
+| Entity | Difference | Status |
+| --- | --- | --- |
+| `longshot` | range 11 (extract 12) | explained: lowered 2026-01-12 |
+| Town Hall 18 counts | Cannons 0, Archer Towers 2, Wizard Towers 2, Eagle Artillery 0 (extract 7, 9, 6, 1) | explained: the extract counts the buildings before merging |
+
+Not compared: Smasher levels 6-10 (Town Hall 19, newer than the extract); the
+Greedy Raven is not in the extract; the Revenge Tower's attack is only in its
+stage modes (the extract's dps 50 / 60 was not compared).
+
+Conflicts inside the wiki (Town Hall 18):
+
+- **Trap levels**: the Town Hall table allows Giant Bomb 11, Seeking Air Mine 7
+  and Giga Bomb 3 at Town Hall 18; the trap pages put Giant Bomb 12, Seeking Air
+  Mine 8 and Giga Bomb 4 there (the Giga Bomb history dates its level 4 to
+  2026-02-23). The reference uses the trap pages (the extract predates these
+  levels).
+- **Spell Factory and Blacksmith levels**: table 9 and 9, pages 10 and 11 (as
+  at Town Hall 17). The reference uses the pages.
+- **Trap total**: stated 47, summed 48 (the table adds an eighth Air Bomb at
+  Town Hall 18; the stated total did not change from Town Hall 17).
+
+Missing (Town Hall 18):
+
+- **Longshot** Town Hall requirement per level (no column; the extract gives
+  Town Hall 18 for levels 1-5). The reference counts all five as available at
+  Town Hall 18 (`guardian_max_levels`).
+- **Revenge Tower** bounce distance: "~2 tiles" (recorded as 2).
+- **Greedy Raven** converted speed (not on the Troop Movement Speed page).
+- Supercharge levels (Revenge Tower, Super Wizard Tower and the older
+  defenses): not recorded.
+
+### Town Hall 19
+
+Pages read (revision, last edit):
+
+| Page | Revision | Last edited | Used in |
+| --- | --- | --- | --- |
+| `Spiky_Tower` | 627150 | 2026-12-16 | defenses, town_halls |
+| `Firecracker_Tower` | 627109 | 2026-12-12 | defenses, town_halls |
+| `Guardian_Shrine` | 626872 | 2026-11-27 | buildings, town_halls |
+| `Logger` | 627043 | 2026-12-08 | buildings (`town_hall.guardians.logger`), town_halls |
+
+Also used: `Town_Hall` (626898, its "Town Hall Troops" section, for
+`town_hall.town_hall_troops`), `Guardians` (626342, the move to the Guardian
+Shrine), `Version_History/2026` (626855: the Spiky Tower's 1 second spin-up,
+the Barbarian as everyone's starting Town Hall troop, Air Bomb level 14 at
+Town Hall 19) and `Wall/Home_Village` (626630, fetched 2026-12-15: how many
+Walls may reach the top level, `walls_at_max_level_limit` at Town Halls 18
+and 19).
+
+New at Town Hall 19: the Spiky Tower (Dark Elixir; it only hits back, for a
+share of the attacker's maximum hitpoints), the Firecracker Tower (one level 21
+Archer Tower and one level 7 Scattershot merged; the Town Hall page counts
+Archer Towers and Scattershots 0 after merging), the Guardian Shrine (the
+Guardian moves there from the Town Hall), the Town Hall's own defending troops
+(Barbarians, Archers or Wizards), a fifth Air Defense, a tenth Spring Trap and
+350 Walls (only 150 can reach level 20). No new troop, spell, siege machine,
+hero, pet or equipment: the higher levels the Town Hall 19 update added to
+existing units were already recorded (every level the pages list is kept).
+Also added: the Logger, a Town Hall 18 Guardian added on 2026-04-27 that the
+Town Hall 18 step missed. Squads (Squad Barracks, from the same update) are
+recorded only as the Squad Barracks' `unlocks`, as before.
+
+Cross-check against the extract: nothing to compare. The extract (2025-12-01)
+predates the Town Hall 19 update and the Logger; the Spiky Tower, Firecracker
+Tower, Guardian Shrine and Logger are not in it (4 more skipped; totals for
+the whole extension unchanged at 712 agreeing values and 53 raw differences).
+
+Conflicts inside the wiki (Town Hall 19):
+
+- **Counts of resource and army buildings**: the Town Hall page's two count
+  tables end with rows "9-18" and "14-18" and have no Town Hall 19 row. The
+  reference carries the Town Hall 18 counts over; the building pages' own count
+  headers (read for all of them except the Clan Castle) give no change at
+  Town Hall 19, and the summed building count (97) equals the page's stated
+  total.
+- **Air Bomb level**: table 13, Air Bomb page 14 at Town Hall 19 (also in the
+  Town Hall 19 patch notes). The reference uses 14.
+- **Blacksmith, Giant Bomb, Seeking Air Mine, Giga Bomb levels**: as at Town
+  Hall 18 (table 9, 11, 7, 3; pages 11, 12, 8, 4). The reference uses the
+  pages.
+- **Trap total**: stated 48, summed 49 (the stated total is still one behind,
+  as at Town Hall 18).
+- **Firecracker Tower damage**: the patch notes in `Version_History/2026` say
+  483 / 501 damage per rocket every 1.8 seconds; the Firecracker Tower page's
+  table gives 537.6 / 555.52 on the initial target every 1.792 s (300 / 310
+  damage per second). The reference uses the page's table. Hitpoints, range and
+  the spark damage (365 / 385) agree.
+
+Missing (Town Hall 19):
+
+- **Logger** damage radius: the page gives "??" (no `splash_radius`
+  recorded; UNVERIFIED). Its Town Hall requirement per level is not given; all
+  five levels are counted as available at Town Hall 18.
+- **Town Hall troops**: how the 4 Wizards are grouped when they come out.
+- **Guardian Shrine**: whether destroying it counts toward destruction (assumed
+  yes, like every building but Walls; UNVERIFIED). Its role in the Guardian's
+  patrol is described only in words.
+- **Spiky Tower**: speed of the returned spikes (whether they can miss a unit
+  that moves away is not stated).
+- Squad make-up and squad levels; supercharge levels.
 
 ## Wiki text read for behavior, 2026-12-17
 

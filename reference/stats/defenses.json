@@ -23,6 +23,17 @@
     {"id": "wiki:Crafting_Station", "url": "https://clashofclans.fandom.com/wiki/Crafting_Station", "revision_id": 627173, "revision_timestamp": "2026-12-16T15:33:46Z", "retrieved": "2026-12-17"},
     {"id": "wiki:Eagle_Artillery", "url": "https://clashofclans.fandom.com/wiki/Eagle_Artillery", "revision_id": 626348, "revision_timestamp": "2026-11-16T16:33:25Z", "retrieved": "2026-12-17"},
     {"id": "wiki:Scattershot", "url": "https://clashofclans.fandom.com/wiki/Scattershot", "revision_id": 627042, "revision_timestamp": "2026-12-08T07:12:16Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Firecracker_Tower", "url": "https://clashofclans.fandom.com/wiki/Firecracker_Tower", "revision_id": 627109, "revision_timestamp": "2026-12-12T16:15:47Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Firespitter", "url": "https://clashofclans.fandom.com/wiki/Firespitter", "revision_id": 626611, "revision_timestamp": "2026-11-19T15:31:40Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Monolith", "url": "https://clashofclans.fandom.com/wiki/Monolith", "revision_id": 626321, "revision_timestamp": "2026-11-16T08:23:14Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Multi-Archer_Tower", "url": "https://clashofclans.fandom.com/wiki/Multi-Archer_Tower", "revision_id": 626590, "revision_timestamp": "2026-11-19T15:01:34Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Multi-Gear_Tower", "url": "https://clashofclans.fandom.com/wiki/Multi-Gear_Tower", "revision_id": 626707, "revision_timestamp": "2026-11-21T15:42:19Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Revenge_Tower", "url": "https://clashofclans.fandom.com/wiki/Revenge_Tower", "revision_id": 626613, "revision_timestamp": "2026-11-19T15:32:21Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Ricochet_Cannon", "url": "https://clashofclans.fandom.com/wiki/Ricochet_Cannon", "revision_id": 626589, "revision_timestamp": "2026-11-19T14:58:33Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Spell_Tower", "url": "https://clashofclans.fandom.com/wiki/Spell_Tower", "revision_id": 626656, "revision_timestamp": "2026-11-21T01:33:21Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Spiky_Tower", "url": "https://clashofclans.fandom.com/wiki/Spiky_Tower", "revision_id": 627150, "revision_timestamp": "2026-12-16T03:44:09Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Super_Wizard_Tower/Home_Village", "url": "https://clashofclans.fandom.com/wiki/Super_Wizard_Tower/Home_Village", "revision_id": 626602, "revision_timestamp": "2026-11-19T15:19:47Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Version_History/2026", "url": "https://clashofclans.fandom.com/wiki/Version_History/2026", "revision_id": 626855, "revision_timestamp": "2026-11-27T21:35:49Z", "retrieved": "2026-12-18"},
     {"id": "coc.py:static_data", "url": "https://raw.githubusercontent.com/mathsman5133/coc.py/master/coc/static/static_data.json", "commit_date": "2025-12-01", "note": "Game-file extract; used only for the fields named in field_sources."}
   ],
   "cross_check": {
@@ -692,6 +703,503 @@
         {"date": "2025-02-10", "summary": "level 6 added; attack speed 3.228 s -> 3.2 s (dps unchanged)."},
         {"date": "2025-06-30", "summary": "dps lowered at levels 3-6 (level 3: 175 -> 170) and outer splash damage lowered at levels 3-6."},
         {"date": "2026-04-27", "summary": "level 7 added."}
+      ]
+    },
+    "spell_tower": {
+      "name": "spell_tower",
+      "display_name": "Spell Tower",
+      "category": "defense",
+      "verified": true,
+      "sources": ["wiki:Spell_Tower"],
+      "size": 2,
+      "favorite_target": "none",
+      "levels": [
+        {
+          "level": 1,
+          "unlocks": ["rage"],
+          "hp": 2500,
+          "town_hall_required": 15
+        },
+        {
+          "level": 2,
+          "unlocks": ["poison"],
+          "hp": 2800,
+          "town_hall_required": 15
+        },
+        {
+          "level": 3,
+          "unlocks": ["invisibility"],
+          "hp": 3100,
+          "town_hall_required": 15
+        },
+        {
+          "level": 4,
+          "unlocks": ["earthquake"],
+          "hp": 3200,
+          "town_hall_required": 17
+        }
+      ],
+      "unlock_town_hall": 15,
+      "modes": {
+        "rage": {"min_level": 1, "range": 9, "min_range": 0, "spell_radius": 5, "recharge_time": 70, "hits_ground": true, "hits_air": true, "cast_at": "tower", "trigger": "attacker_in_range", "duration": 18, "damage_increase_percent": 60},
+        "poison": {
+          "min_level": 2,
+          "range": 9,
+          "min_range": 0,
+          "spell_radius": 5,
+          "recharge_time": 70,
+          "hits_ground": true,
+          "hits_air": true,
+          "cast_at": "target",
+          "trigger": "attacker_in_range",
+          "duration": 12,
+          "max_dps": 60,
+          "speed_decrease_percent": 35,
+          "attack_rate_decrease_percent": 25
+        },
+        "invisibility": {"min_level": 3, "range": 4.5, "min_range": 0, "spell_radius": 4.5, "recharge_time": 50, "hits_ground": true, "hits_air": true, "cast_at": "tower", "trigger": "building_in_range_hit", "duration": 4.5},
+        "earthquake": {"min_level": 4, "range": 9, "min_range": 0, "spell_radius": 4.7, "recharge_time": 50, "hits_ground": true, "hits_air": false, "cast_at": "target", "trigger": "attacker_in_range", "troop_damage_percent": 30}
+      },
+      "notes": [
+        "Fires no projectiles of its own: the owner loads one spell (one mode). Level N unlocks the mode in `unlocks`; a higher level keeps the lower modes. hp is per level; the mode stats do not change with level.",
+        "range is the activation radius (for invisibility the area itself); spell_radius is the area of effect; recharge_time is the wait before it can cast again; cast_at says whether the spell lands on the tower itself or on the triggering unit.",
+        "rage: defenses and defending units in spell_radius deal damage_increase_percent more (defending heroes get half); it does not boost secondary damage (death damage, poison, percentage damage, traps).",
+        "poison: a poison area on the attacker (max_dps, slows movement and attack rate). earthquake: ground troops in spell_radius lose troop_damage_percent of their hitpoints; repeated earthquakes on the same unit deal 1/3, 1/5, ... of that.",
+        "invisibility: cast on itself when a building in range is hit; buildings and defending units in range turn invisible for `duration` seconds.",
+        "Rage, poison and earthquake fire only after a unit has stayed 1.2 s inside the activation radius."
+      ],
+      "recent_changes": [
+        {"date": "2026-02-23", "summary": "level 4 added (Earthquake Spell Tower)."}
+      ]
+    },
+    "monolith": {
+      "name": "monolith",
+      "display_name": "Monolith",
+      "category": "defense",
+      "verified": true,
+      "sources": ["wiki:Monolith"],
+      "size": 3,
+      "range": 11,
+      "min_range": 0,
+      "attack_speed": 1.5,
+      "damage_type": "single",
+      "splash_radius": 0,
+      "hits_ground": true,
+      "hits_air": true,
+      "favorite_target": "none",
+      "levels": [
+        {"level": 1, "dps": 150, "damage_per_hit": 225, "bonus_damage_percent_of_target_max_hp": 11, "hp": 4747, "town_hall_required": 15},
+        {"level": 2, "dps": 175, "damage_per_hit": 262.5, "bonus_damage_percent_of_target_max_hp": 12, "hp": 5050, "town_hall_required": 15},
+        {"level": 3, "dps": 193, "damage_per_hit": 289.5, "bonus_damage_percent_of_target_max_hp": 13, "hp": 5353, "town_hall_required": 16},
+        {"level": 4, "dps": 209, "damage_per_hit": 313.5, "bonus_damage_percent_of_target_max_hp": 14, "hp": 5656, "town_hall_required": 17},
+        {"level": 5, "dps": 225, "damage_per_hit": 337.5, "bonus_damage_percent_of_target_max_hp": 15, "hp": 5959, "town_hall_required": 18}
+      ],
+      "unlock_town_hall": 15,
+      "notes": [
+        "Each shot deals damage_per_hit plus bonus_damage_percent_of_target_max_hp percent of the target's maximum hitpoints (ground or air, one target).",
+        "The Rage Spell Tower boosts only the base damage, not the percentage bonus.",
+        "Built and upgraded with Dark Elixir.",
+        "The page also lists 2 Supercharge levels (Town Hall 18, after the top level); supercharges are temporary and are not recorded (as for the other defenses)."
+      ],
+      "recent_changes": [
+        {"date": "2025-03-25", "summary": "level 4 added."},
+        {"date": "2026-06-16", "summary": "level 5 added."}
+      ]
+    },
+    "multi_archer_tower": {
+      "name": "multi_archer_tower",
+      "display_name": "Multi-Archer Tower",
+      "category": "defense",
+      "verified": true,
+      "sources": ["wiki:Multi-Archer_Tower"],
+      "size": 3,
+      "range": 10,
+      "min_range": 0,
+      "attack_speed": 0.6,
+      "damage_type": "multi_target",
+      "splash_radius": 0,
+      "hits_ground": true,
+      "hits_air": true,
+      "favorite_target": "none",
+      "max_targets": 3,
+      "merged_from": {"archer_tower": 2, "archer_tower_level": 21},
+      "levels": [
+        {"level": 1, "dps": 100, "damage_per_hit": 60, "hp": 5000, "town_hall_required": 16},
+        {"level": 2, "dps": 108, "damage_per_hit": 65, "hp": 5200, "town_hall_required": 16},
+        {"level": 3, "dps": 116, "damage_per_hit": 70, "hp": 5400, "town_hall_required": 17},
+        {"level": 4, "dps": 121, "damage_per_hit": 73, "hp": 5500, "town_hall_required": 18},
+        {"level": 5, "dps": 136, "damage_per_hit": 82, "hp": 5900, "town_hall_required": 19}
+      ],
+      "unlock_town_hall": 16,
+      "notes": [
+        "Three archers, each dealing dps (damage_per_hit every attack_speed seconds). With three or more units in range each archer takes a different target; with two, two archers shoot the closer one; with one, all three shoot it.",
+        "Built by merging two level 21 Archer Towers (merged_from); the merge cannot be undone and a geared-up Archer Tower cannot be merged.",
+        "Supercharge levels (Town Hall 19) are not recorded."
+      ],
+      "recent_changes": [
+        {"date": "2026-01-28", "summary": "attack speed 0.5 s -> 0.6 s."},
+        {"date": "2026-11-16", "summary": "level 5 added."}
+      ],
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {
+            "field": "dps",
+            "level": 1,
+            "reference": 100,
+            "second_source": 60,
+            "status": "unresolved",
+            "note": "The snapshot's dps equals the wiki's damage per hit at every compared level (per archer, 0.6 s apart); the field probably means something else there. The reference keeps the wiki's per-second value."
+          },
+          {
+            "field": "dps",
+            "level": 2,
+            "reference": 108,
+            "second_source": 65,
+            "status": "unresolved",
+            "note": "The snapshot's dps equals the wiki's damage per hit at every compared level (per archer, 0.6 s apart); the field probably means something else there. The reference keeps the wiki's per-second value."
+          },
+          {
+            "field": "dps",
+            "level": 3,
+            "reference": 116,
+            "second_source": 70,
+            "status": "unresolved",
+            "note": "The snapshot's dps equals the wiki's damage per hit at every compared level (per archer, 0.6 s apart); the field probably means something else there. The reference keeps the wiki's per-second value."
+          },
+          {
+            "field": "dps",
+            "level": 4,
+            "reference": 121,
+            "second_source": 73,
+            "status": "unresolved",
+            "note": "The snapshot's dps equals the wiki's damage per hit at every compared level (per archer, 0.6 s apart); the field probably means something else there. The reference keeps the wiki's per-second value."
+          }
+        ]
+      }
+    },
+    "ricochet_cannon": {
+      "name": "ricochet_cannon",
+      "display_name": "Ricochet Cannon",
+      "category": "defense",
+      "verified": true,
+      "sources": ["wiki:Ricochet_Cannon"],
+      "size": 3,
+      "range": 9,
+      "min_range": 0,
+      "attack_speed": 0.8,
+      "damage_type": "chain",
+      "splash_radius": 0,
+      "hits_ground": true,
+      "hits_air": false,
+      "favorite_target": "none",
+      "chain": {"max_targets": 2, "damage_decay_percent": 30, "chain_distance": 3.5},
+      "merged_from": {"cannon": 2, "cannon_level": 21},
+      "levels": [
+        {"level": 1, "dps": 360, "damage_per_hit": 288, "chain_damage": 201.6, "hp": 5400, "town_hall_required": 16},
+        {"level": 2, "dps": 390, "damage_per_hit": 312, "chain_damage": 218.4, "hp": 5700, "town_hall_required": 16},
+        {"level": 3, "dps": 405, "damage_per_hit": 324, "chain_damage": 226.8, "hp": 6000, "town_hall_required": 17},
+        {"level": 4, "dps": 412, "damage_per_hit": 329.6, "chain_damage": 230.72, "hp": 6100, "town_hall_required": 18},
+        {"level": 5, "dps": 440, "damage_per_hit": 352, "chain_damage": 246.4, "hp": 6500, "town_hall_required": 19}
+      ],
+      "unlock_town_hall": 16,
+      "notes": [
+        "Each shot hits its target for damage_per_hit, then ricochets to one more ground unit within chain.chain_distance tiles of it (which may be outside the cannon's range) for chain_damage (30% less). No ricochet if there is no second target.",
+        "Built by merging two level 21 Cannons (merged_from); the merge cannot be undone and a geared-up Cannon cannot be merged.",
+        "Supercharge levels are not recorded."
+      ],
+      "recent_changes": [
+        {"date": "2026-01-28", "summary": "ricochet reach 4.5 -> 3.5 tiles; ricochet deals 30% less than the primary shot."},
+        {"date": "2026-11-16", "summary": "level 5 added."}
+      ]
+    },
+    "multi_gear_tower": {
+      "name": "multi_gear_tower",
+      "display_name": "Multi-Gear Tower",
+      "category": "defense",
+      "verified": true,
+      "sources": ["wiki:Multi-Gear_Tower"],
+      "size": 3,
+      "favorite_target": "none",
+      "merged_from": {"cannon": 1, "archer_tower": 1, "level": 21, "geared_up": true},
+      "levels": [
+        {"level": 1, "hp": 4000, "town_hall_required": 17},
+        {"level": 2, "hp": 4200, "town_hall_required": 17},
+        {"level": 3, "hp": 4350, "town_hall_required": 18},
+        {"level": 4, "hp": 4700, "town_hall_required": 19}
+      ],
+      "unlock_town_hall": 17,
+      "modes": {
+        "long_range": {
+          "min_level": 1,
+          "range": 12,
+          "min_range": 0,
+          "attack_speed": 1,
+          "damage_type": "single",
+          "splash_radius": 0,
+          "hits_ground": true,
+          "hits_air": true,
+          "levels": [
+            {"level": 1, "dps": 350, "damage_per_hit": 350},
+            {"level": 2, "dps": 370, "damage_per_hit": 370},
+            {"level": 3, "dps": 390, "damage_per_hit": 390},
+            {"level": 4, "dps": 430, "damage_per_hit": 430}
+          ]
+        },
+        "fast_attack": {
+          "min_level": 1,
+          "range": 8,
+          "min_range": 0,
+          "attack_speed": 0.192,
+          "time_between_bursts": 0.383,
+          "shots_per_burst": 4,
+          "time_between_bursts_is_pause": true,
+          "damage_type": "single",
+          "splash_radius": 0,
+          "hits_ground": true,
+          "hits_air": true,
+          "levels": [
+            {"level": 1, "dps": 650, "damage_per_hit": 156},
+            {"level": 2, "dps": 690, "damage_per_hit": 165.6},
+            {"level": 3, "dps": 710, "damage_per_hit": 170.4},
+            {"level": 4, "dps": 770, "damage_per_hit": 184}
+          ]
+        }
+      },
+      "notes": [
+        "Two modes set by the defender: long_range (single shots, ground and air) and fast_attack (bursts of shots_per_burst cannonballs attack_speed apart, then a pause of time_between_bursts; ground and air; retargets quickly). fast_attack dps is the wiki's value averaged over the burst cycle.",
+        "Built by merging the geared-up level 21 Cannon and Archer Tower (merged_from); the merge cannot be undone.",
+        "Supercharge levels are not recorded."
+      ],
+      "recent_changes": [
+        {"date": "2026-01-28", "summary": "long_range damage +50 at all levels; fast_attack damage per hit -20."},
+        {"date": "2026-02-23", "summary": "displayed fast_attack dps and damage per hit updated (level 1: 650, 156)."},
+        {"date": "2026-11-16", "summary": "level 4 added."}
+      ]
+    },
+    "firespitter": {
+      "name": "firespitter",
+      "display_name": "Firespitter",
+      "category": "defense",
+      "verified": true,
+      "sources": ["wiki:Firespitter"],
+      "size": 3,
+      "range": 16,
+      "min_range": 0,
+      "attack_speed": 0.064,
+      "time_between_bursts": 1.0167,
+      "shots_per_burst": 20,
+      "time_between_bursts_is_pause": true,
+      "damage_type": "multi_target",
+      "splash_radius": 0,
+      "hits_ground": true,
+      "hits_air": true,
+      "favorite_target": "none",
+      "max_targets_per_shot": 2,
+      "facing_directions": 4,
+      "arc_degrees": 150,
+      "levels": [
+        {"level": 1, "dps": 410, "damage_per_hit": 46.03, "hp": 4500, "town_hall_required": 17},
+        {"level": 2, "dps": 437, "damage_per_hit": 49.05, "hp": 5000, "town_hall_required": 17},
+        {"level": 3, "dps": 455, "damage_per_hit": 51.07, "hp": 5300, "town_hall_required": 18}
+      ],
+      "unlock_town_hall": 17,
+      "notes": [
+        "Fires bursts of shots_per_burst projectiles attack_speed apart, then pauses time_between_bursts; each projectile hits up to max_targets_per_shot units in a line (ground or air, in any order) for damage_per_hit. Shots scatter over a narrow angle, so it is less accurate far away. dps is the wiki's in-game approximation over the burst cycle.",
+        "Covers only an arc of roughly arc_degrees in the direction it faces; the defender turns it in 90-degree steps (facing_directions, parallel to the tile sides).",
+        "Supercharge levels are not recorded."
+      ],
+      "recent_changes": [
+        {"date": "2026-02-23", "summary": "level 3 added; displayed dps updated (level 1: 399 -> 410)."}
+      ],
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {
+            "field": "dps",
+            "level": 1,
+            "reference": 410,
+            "second_source": 46,
+            "status": "unresolved",
+            "note": "The snapshot's dps equals the wiki's damage per hit (one projectile) at every compared level; the field probably means something else there. The reference keeps the wiki's per-second value."
+          },
+          {
+            "field": "dps",
+            "level": 2,
+            "reference": 437,
+            "second_source": 49,
+            "status": "unresolved",
+            "note": "The snapshot's dps equals the wiki's damage per hit (one projectile) at every compared level; the field probably means something else there. The reference keeps the wiki's per-second value."
+          }
+        ]
+      }
+    },
+    "revenge_tower": {
+      "name": "revenge_tower",
+      "display_name": "Revenge Tower",
+      "category": "defense",
+      "verified": true,
+      "sources": ["wiki:Revenge_Tower"],
+      "size": 3,
+      "favorite_target": "none",
+      "stage_thresholds_buildings_destroyed": [5, 25, 50],
+      "levels": [
+        {"level": 1, "hp": 5800, "town_hall_required": 18},
+        {"level": 2, "hp": 6200, "town_hall_required": 18}
+      ],
+      "unlock_town_hall": 18,
+      "modes": {
+        "stage_1": {
+          "min_level": 1,
+          "range": 11,
+          "min_range": 0,
+          "attack_speed": 1.2,
+          "damage_type": "single",
+          "splash_radius": 0,
+          "hits_ground": true,
+          "hits_air": true,
+          "levels": [
+            {"level": 1, "dps": 375, "damage_per_hit": 450},
+            {"level": 2, "dps": 416, "damage_per_hit": 500}
+          ]
+        },
+        "stage_2": {
+          "min_level": 1,
+          "range": 11,
+          "min_range": 0,
+          "attack_speed": 0.6,
+          "damage_type": "chain",
+          "splash_radius": 0,
+          "hits_ground": true,
+          "hits_air": true,
+          "chain": {"max_targets": 2, "damage_decay_percent": 40, "chain_distance": 2},
+          "levels": [
+            {"level": 1, "dps": 375, "damage_per_hit": 225, "chain_damage": 135},
+            {"level": 2, "dps": 416, "damage_per_hit": 250, "chain_damage": 150}
+          ]
+        },
+        "stage_3": {
+          "min_level": 1,
+          "range": 11,
+          "min_range": 0,
+          "attack_speed": 0.35,
+          "damage_type": "chain",
+          "splash_radius": 0,
+          "hits_ground": true,
+          "hits_air": true,
+          "chain": {"max_targets": 3, "damage_decay_percent": 40, "chain_distance": 2},
+          "levels": [
+            {"level": 1, "dps": 642, "damage_per_hit": 225, "chain_damage": 135, "chain_damage_2": 81},
+            {"level": 2, "dps": 714, "damage_per_hit": 250, "chain_damage": 150, "chain_damage_2": 90}
+          ]
+        }
+      },
+      "notes": [
+        "Inactive (no attack, but a defense for defense-targeting troops and a valid target) until buildings are destroyed: stage_1 after 5, stage_2 after 25, stage_3 after 50 (stage_thresholds_buildings_destroyed). Each stage replaces the previous one.",
+        "stage_1: single shots. stage_2: half damage at twice the rate, each shot bouncing to one more unit within about 2 tiles for chain_damage (40% less). stage_3: faster still, bouncing to two more units (chain_damage, then chain_damage_2). dps is the primary shot's damage per second (damage_per_hit / attack_speed; the wiki labels it maximum damage per second in stages 2-3). chain_distance 2 is the wiki's approximate '~2 tiles'.",
+        "Built and upgraded with Dark Elixir. Supercharge levels are not recorded."
+      ],
+      "recent_changes": [
+        {"date": "2026-01-28", "summary": "stage thresholds 20/40 -> 25/50 destroyed buildings; stage 3 attack speed 0.3 s -> 0.35 s."}
+      ]
+    },
+    "super_wizard_tower": {
+      "name": "super_wizard_tower",
+      "display_name": "Super Wizard Tower",
+      "category": "defense",
+      "verified": true,
+      "sources": ["wiki:Super_Wizard_Tower/Home_Village"],
+      "size": 3,
+      "range": 8,
+      "min_range": 0,
+      "attack_speed": 1.3,
+      "damage_type": "chain",
+      "splash_radius": 0,
+      "hits_ground": true,
+      "hits_air": true,
+      "favorite_target": "none",
+      "chain": {"max_targets": 16, "damage_decay_percent": 60, "chain_distance": 4},
+      "merged_from": {"wizard_tower": 2, "wizard_tower_level": 17},
+      "levels": [
+        {"level": 1, "dps": 290, "damage_per_hit": 377, "chain_damage": 150.8, "hp": 6000, "town_hall_required": 18},
+        {"level": 2, "dps": 320, "damage_per_hit": 416, "chain_damage": 166.4, "hp": 6300, "town_hall_required": 18}
+      ],
+      "unlock_town_hall": 18,
+      "notes": [
+        "A lightning bolt hits the target for damage_per_hit and chains to up to 15 more units (chain.max_targets counts the first) within chain.chain_distance tiles of the initial target, each for chain_damage (40%); the chain can reach outside the tower's range.",
+        "Built by merging two level 17 Wizard Towers (merged_from). Supercharge levels are not recorded."
+      ],
+      "recent_changes": [
+        {"date": "2025-11-17", "summary": "added (Town Hall 18 update)."}
+      ]
+    },
+    "spiky_tower": {
+      "name": "spiky_tower",
+      "display_name": "Spiky Tower",
+      "category": "defense",
+      "verified": true,
+      "sources": ["wiki:Spiky_Tower", "wiki:Version_History/2026"],
+      "size": 3,
+      "range": 11,
+      "min_range": 0,
+      "damage_type": "single",
+      "splash_radius": 0,
+      "hits_ground": true,
+      "hits_air": true,
+      "favorite_target": "none",
+      "retaliates_only": true,
+      "activation_delay": 1,
+      "works_when_frozen": true,
+      "hits_invisible": true,
+      "damage_boosts_apply": false,
+      "levels": [
+        {"level": 1, "damage_percent_of_attacker_max_hp": 6, "hp": 5959, "town_hall_required": 19},
+        {"level": 2, "damage_percent_of_attacker_max_hp": 9, "hp": 6363, "town_hall_required": 19}
+      ],
+      "unlock_town_hall": 19,
+      "notes": [
+        "Never attacks on its own: each hit it takes from a unit's own attack (melee, projectile or splash, including the Super Dragon's and Super Bowler's indirect splash) sends one spike back at that attacker for damage_percent_of_attacker_max_hp of the attacker's maximum hitpoints. No attack_speed: there is no limit on how fast it retaliates.",
+        "Not triggered by spells, chain damage (Electro Dragon, Super Wizard), auras (Electro Titan, Electro Boots), burn damage over time, or Hero Equipment abilities, except the Frozen Arrow, Monolith Arrow, Rocket Spear and Noble Iron (modified basic attacks). The hit that destroys it is not retaliated.",
+        "Retaliates while frozen and against invisible units. Rage (Spell Tower) and other damage boosts do not change its damage.",
+        "range is the page's activation range (it wakes when an enemy comes within 11 tiles); activation_delay 1 s ('a 1 second spin-up') is from the Town Hall 19 patch notes (Version_History/2026), not the Spiky Tower page.",
+        "Built and upgraded with Dark Elixir. Supercharge levels are not recorded."
+      ],
+      "recent_changes": [
+        {"date": "2026-11-16", "summary": "added (Town Hall 19 update, 2 levels)."}
+      ]
+    },
+    "firecracker_tower": {
+      "name": "firecracker_tower",
+      "display_name": "Firecracker Tower",
+      "category": "defense",
+      "verified": true,
+      "sources": ["wiki:Firecracker_Tower"],
+      "size": 3,
+      "range": 10,
+      "min_range": 0,
+      "attack_speed": 1.792,
+      "damage_type": "splash",
+      "hits_ground": true,
+      "hits_air": true,
+      "favorite_target": "none",
+      "splash_radius": 5,
+      "splash_shape": {"cone_degrees": 90, "direction": "behind the initial target", "inner_hitbox_tiles": 1, "outer_hitbox_tiles": 5},
+      "damages_one_layer_per_shot": false,
+      "merged_from": {"archer_tower": 1, "archer_tower_level": 21, "scattershot": 1, "scattershot_level": 7},
+      "levels": [
+        {"level": 1, "dps": 300, "damage_per_hit": 537.6, "inner_splash_damage_min": 365, "outer_splash_damage_max": 365, "outer_splash_damage_min": 190, "hp": 6500, "town_hall_required": 19},
+        {"level": 2, "dps": 310, "damage_per_hit": 555.52, "inner_splash_damage_min": 385, "outer_splash_damage_max": 385, "outer_splash_damage_min": 200, "hp": 6700, "town_hall_required": 19}
+      ],
+      "unlock_town_hall": 19,
+      "notes": [
+        "Like the Scattershot: splash is a 90-degree cone behind the initial target (units next to or in front of it are not hit). Inner hitbox: damage_per_hit on the initial target, falling to inner_splash_damage_min 1 tile behind it. Outer hitbox: outer_splash_damage_max 1 tile behind, falling to outer_splash_damage_min 5 tiles behind. damage_per_hit = dps x attack_speed.",
+        "Unlike the Scattershot it has no blind spot (min_range 0) and its splash reaches both layers: it can hit a ground unit directly and splash air units, or the reverse (damages_one_layer_per_shot false). Since 2026-12-08 the two hitboxes no longer both damage a unit within 1 tile.",
+        "Built by merging one level 21 Archer Tower and one level 7 Scattershot (merged_from); the merge cannot be undone.",
+        "Supercharge levels are not recorded."
+      ],
+      "recent_changes": [
+        {"date": "2026-11-16", "summary": "added (Town Hall 19 update, 2 levels)."},
+        {"date": "2026-12-08", "summary": "splash no longer deals overlapping damage to targets within 1 tile."}
       ]
     },
     "crafting_station": {

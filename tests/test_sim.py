@@ -4489,6 +4489,291 @@ def test_castle_carrier_and_siege_breaks():
     assert w.siege_breaks == [] and w.troops_lost == 1
 
 
+
+# ------------------------------------------------------------- town hall 14
+
+def th14_world(extra, army, levels=None, hall=(2, 2), **kw):
+    """A town hall 14 base: the town hall (with its Giga Inferno) and a plain
+    builder hut out of the way, plus `extra`."""
+    return World([Placement("town_hall", hall[0], hall[1], 14), Placement("builder_hut", 40, 40), *extra],
+                 army, levels or {}, seed=0, attacker_th=kw.pop("attacker_th", 14), **kw)
+
+
+def named(w, name):
+    return next(b for b in w.buildings if b.stats.name == name)
+
+
+def test_town_hall_14_data():
+    assert 14 in stats.th_levels()
+    counts, traps = stats.building_counts(14), stats.trap_counts(14)
+    assert [counts[n] for n in ("pet_house", "builder_hut", "scattershot", "cannon", "wall")] == [1, 5, 2, 7, 325]
+    assert traps == {"bomb": 8, "spring_trap": 9, "air_bomb": 7, "giant_bomb": 7, "seeking_air_mine": 8,
+                     "skeleton_trap": 4, "tornado_trap": 1}
+    assert (stats.camp_capacity(14), stats.spell_capacity(14), stats.hero_slots(14)) == (300, 11, 4)
+    assert (stats.siege_capacity(14), stats.castle_capacity(14)) == (1, 45)
+    assert [stats.troop_level_at_th(n, 14) for n in ("electro_titan", "druid", "flame_flinger", "ice_block_spell",
+                                                      "barbarian_king", "grand_warden", "royal_champion",
+                                                      "wall_breaker", "recall_spell")] == [2, 2, 4, 2, 85, 60, 30, 10, 3]
+    assert [stats.troop_level_at_th(n, 13) for n in ("electro_titan", "druid", "flame_flinger",
+                                                      "ice_block_spell")] == [0] * 4
+    assert [stats.pet_level_at_th(n, 14) for n in stats.pet_names()] == [10] * 4
+    assert [stats.pet_level_at_th(n, 13) for n in stats.pet_names()] == [0] * 4
+    hall = stats.building("town_hall", 14)
+    assert (hall.hp, hall.dps, hall.attack_speed, hall.max_targets, hall.death_damage, hall.death_slow,
+            hall.death_slow_time, hall.death_poison) == (8900.0, 280.0, 0.128, 4, 900.0, 0.5, 12.0, 180.0)
+    hut1, hut4 = stats.building("builder_hut", 1), stats.building("builder_hut", 4)
+    assert (hut1.is_defense, hut1.dps, hut1.repair) == (False, 0.0, 0.0)
+    assert (hut4.is_defense, hut4.hp, hut4.dps, hut4.damage_per_hit, hut4.range, hut4.hits_air, hut4.repair,
+            hut4.repair_range, hut4.repair_speed, hut4.builder_speed) == \
+        (True, 1600.0, 120.0, 48.0, 7.0, True, 70.0, 7.0, 0.75, 2.5)
+    assert "builder_hut" in stats.defense_names() and stats.building("pet_house", 4).hp == 1000.0
+    et, dr, bear = stats.troop("electro_titan", 2), stats.troop("druid", 2), stats.troop("bear", 2)
+    assert (et.hp, et.damage_per_hit, et.aura_damage, et.aura_radius, et.aura_speed, et.housing, et.hits_air) == \
+        (7700.0, 300.0, 40.0, 3.5, 0.4, 32, True)
+    assert (dr.hp, dr.heal, dr.heal_hero, dr.heal_chain, dr.heal_bounce, dr.transform_after, dr.transforms_into,
+            dr.jumps, dr.housing) == (1400.0, 85.0, 89.25, 4, 3.0, 30.0, "bear", True, 16)
+    assert (bear.hp, bear.dps, bear.targets, bear.jumps, bear.summoned_only) == (2000.0, 160.0, "defenses", False, True)
+    ff = stats.troop("flame_flinger", 4)
+    assert (ff.hp, ff.damage_per_hit, ff.fire_dps, ff.burst, ff.attack_speed, ff.range, ff.decay, ff.fire_time,
+            ff.siege, ff.targets) == (2000.0, 300.0, 120.0, 3, 5.0, 11.0, 17.0, 22.0, True, "defenses")
+    ib = stats.spell("ice_block_spell", 2)
+    assert (ib.block_time, ib.reduction, ib.radius, ib.housing, ib.dark_spell_factory) == (7.0, 0.88, 5.0, 1, 7)
+    lassi, owl, yak, uni = (stats.troop(n, 10) for n in ("lassi", "electro_owl", "mighty_yak", "unicorn"))
+    assert (lassi.hp, lassi.dps, lassi.pet_radius, lassi.jumps) == (3700.0, 260.0, 2.5, True)
+    assert (owl.hp, owl.flying, owl.chain_targets, owl.chain_decay, owl.triggers_traps) == (2500.0, True, 2, 0.2, False)
+    assert (yak.hp, yak.wall_damage_mult, yak.pet_radius, yak.rage_time, yak.rage_mult, yak.rage_speed, yak.windup) == \
+        (5550.0, 20.0, 7.0, 8.0, 1.7, 2.0, 0.5)
+    assert (uni.hp, uni.heal, uni.range, uni.jumps, uni.dps) == (1950.0, 70.0, 2.5, True, 0.0)
+    assert stats.default_pets(14, ["barbarian_king", "archer_queen", "grand_warden", "royal_champion"]) == \
+        {"barbarian_king": "mighty_yak", "archer_queen": "unicorn", "grand_warden": "electro_owl",
+         "royal_champion": "lassi"}
+    assert stats.default_pets(14, ["minion_prince", "archer_queen"]) == {"archer_queen": "unicorn",
+                                                                         "minion_prince": "lassi"}
+    assert stats.default_pets(13, ["barbarian_king"]) == {}
+    for army in (FULL_ARMIES[14], CHALLENGE_ARMIES[14]):
+        assert stats.army_problems(army, 14) == []
+    assert stats.army_housing(FULL_ARMIES[14]) == (300, 11)
+
+
+def test_builder_repairs_damaged_buildings_near_his_hut():
+    extra = [Placement("builder_hut", 20, 20, 2), Placement("gold_storage", 24, 20, 14),
+             Placement("wall", 20, 27, 14), Placement("elixir_storage", 30, 20, 14)]
+    w = th14_world(extra, {"barbarian": 1})
+    hut, near, far, wall = (named(w, n) for n in ("builder_hut", "gold_storage", "elixir_storage", "wall"))
+    hut = next(b for b in w.buildings if b.stats.name == "builder_hut" and b.stats.level == 2)
+    assert hut in w._defenses and len(w.builders) == 1          # the level 1 hut has no builder
+    assert (near.dist_to(hut.cx, hut.cy), far.dist_to(hut.cx, hut.cy)) == (3.0, 9.0)
+    for b in (near, far, wall):
+        b.hp -= 500.0
+    for _ in range(60):
+        w.step()
+    # He walks 2 tiles at 2.5 a second (8 ticks), then repairs 37.5 (50 x 0.75) every 0.75 s from
+    # one interval after he got there; the far storage (out of his 7 tiles) and walls are never repaired.
+    assert w.repairs == [(t, hut.id, near.id, 37.5) for t in (15, 22, 30, 37, 45, 52)]
+    assert (near.stats.hp - near.hp, far.stats.hp - far.hp, wall.stats.hp - wall.hp) == (275.0, 500.0, 500.0)
+    assert (w.builders[0].x, w.builders[0].y) == (23.0, 21.0)
+    # His hut falls: no more repairs.
+    w._damage_building(hut, 1e9)
+    for _ in range(30):
+        w.step()
+    assert len(w.repairs) == 6 and w.builders == []
+
+
+def test_builder_hut_level_2_shoots_and_is_a_defense_target():
+    w = th14_world([Placement("builder_hut", 20, 20, 2), Placement("gold_mine", 30, 20, 1)], {"giant": 1})
+    hut = next(b for b in w.buildings if b.stats.name == "builder_hut" and b.stats.level == 2)
+    g = spawn(w, "giant", 21.0, 30.0)
+    w.step()
+    assert g.target is hut                       # giants go for defenses
+    while g.hp == g.stats.hp:
+        w.step()
+    assert g.stats.hp - g.hp == 32.0             # one bolt of 32 (80 a second, every 0.4 s)
+
+
+def test_giga_inferno_14_leaves_a_poison_cloud():
+    w = th14_world([], {"golem": 2, "barbarian_king": 1}, {"golem": 11, "barbarian_king": 85}, hall=(20, 20),
+                   pets={})
+    near = pin(spawn(w, "golem", 22.0, 25.5))          # 3.5 tiles from the center
+    far = pin(spawn(w, "golem", 22.0, 26.5))           # 4.5 tiles
+    king = pin(spawn(w, "barbarian_king", 22.0, 18.0))  # 4 tiles
+    w._damage_building(w._hall, 1e9)
+    taken = []
+    for _ in range(200):
+        w.step()
+        taken.append((near.stats.hp - near.hp, king.stats.hp - king.hp))
+    # The blast (900) on tick 10, and the cloud's first pulse with it. Every 0.4 s in the cloud adds
+    # 18 a second (180 over the poison spell's 4 s ramp): 7.2 x (1 + ... + 10) = 396 in the first 4 s,
+    # then 180 a second until 6 s after the cloud's last pulse (tick 130): 14 s more, 2520.
+    assert taken[9] == (0.0, 0.0)
+    assert abs(taken[10][0] - (900.0 + 1.8)) < 1e-9
+    assert abs(taken[49][0] - (900.0 + 396.0)) < 1e-6
+    assert abs(taken[189][0] - (900.0 + 396.0 + 2520.0)) < 1e-6 and taken[199][0] == taken[189][0]
+    assert abs(taken[189][1] - (900.0 + (396.0 + 2520.0) / 2)) < 1e-6      # a hero takes half the poison
+    assert far.hp == far.stats.hp
+    assert near.chill == 0.0 and w._clouds == [] and w._toxic == []
+    w2 = th14_world([], {"golem": 1}, {"golem": 11}, hall=(20, 20))
+    g = pin(spawn(w2, "golem", 22.0, 25.5))
+    w2._damage_building(w2._hall, 1e9)
+    for _ in range(80):
+        w2.step()
+    assert g.chill == 0.5                               # slowed while the poison works
+
+
+def test_electro_titan_aura_hits_buildings_around_her_every_0_4_s():
+    extra = [Placement("gold_mine", 20, 20, 15), Placement("elixir_collector", 20, 24, 15),
+             Placement("wall", 25, 21, 1), Placement("gold_storage", 20, 30, 14)]
+    w = th14_world(extra, {"electro_titan": 1}, {"electro_titan": 1})
+    et = pin(spawn(w, "electro_titan", 23.6, 21.5))
+    mine, coll, wall, far = (named(w, n) for n in ("gold_mine", "elixir_collector", "wall", "gold_storage"))
+    assert (round(mine.dist_to(et.x, et.y), 6), round(wall.dist_to(et.x, et.y), 6)) == (0.6, 1.4)
+    for _ in range(14):                                 # ticks 0, 4, 8, 12; her whip's first hit is at 1.5 s
+        w.step()
+    assert [b.stats.hp - b.hp for b in (mine, coll, wall, far)] == [120.0, 120.0, 0.0, 0.0]
+    w.step()
+    assert mine.stats.hp - mine.hp == 120.0
+    w.step()                                            # tick 15: the 1.5 s wind-up over, the whip (270)
+    assert mine.stats.hp - mine.hp == 390.0
+
+
+def test_druid_heals_in_a_chain_then_turns_into_a_bear():
+    w = th14_world([], {"druid": 1, "pekka": 5, "barbarian_king": 1}, {"druid": 1, "pekka": 1, "barbarian_king": 85},
+                   hall=(36, 36), pets={})
+    pk = [pin(spawn(w, "pekka", 10.0 + 2 * k, 10.0)) for k in range(5)]
+    king = pin(spawn(w, "barbarian_king", 10.0, 12.0))
+    for u in pk + [king]:
+        u.hp -= 1000.0
+    dr = pin(spawn(w, "druid", 10.0, 14.0))
+    w.step()
+    # The king is nearest (84, a hero's rate), then the nearest hurt unit within 3 tiles, 4 in all.
+    assert [u.stats.hp - u.hp for u in pk] == [920.0, 920.0, 920.0, 1000.0, 1000.0]
+    assert king.stats.hp - king.hp == 916.0
+    for _ in range(10):
+        w.step()
+    assert [u.stats.hp - u.hp for u in pk] == [840.0, 840.0, 840.0, 1000.0, 1000.0]
+    while dr.hp > 0:
+        w.step()
+    bear = w.troops[-1]
+    assert w.transforms == [(300, dr.id, bear.id)] and w._tick == 301          # 30 s after he was dropped
+    assert (bear.stats.name, bear.stats.level, bear.hp) == ("bear", 1, 1900.0) and w.troops_lost == 0
+    # Killed first, he turns at once; thrown by a spring trap, he does not.
+    w = th14_world([], {"druid": 2}, {"druid": 1}, hall=(36, 36))
+    a = pin(spawn(w, "druid", 10.0, 10.0))
+    w._damage_troop(a, 1e9)
+    assert w.troops[-1].stats.name == "bear" and w.troops_lost == 0
+    w = th14_world([Placement("spring_trap", 10, 20, 9)], {"druid": 1, "pekka": 1}, {"druid": 1}, hall=(36, 36))
+    hurt = pin(spawn(w, "pekka", 10.5, 27.0))
+    hurt.hp -= 100.0
+    b = spawn(w, "druid", 10.5, 17.0)            # walks over the trap towards the pekka
+    while b.hp > 0:
+        w.step()
+    assert b.ejected and w.transforms == [] and w.troops_lost == 1
+
+
+def test_ice_block_freezes_and_shields_the_units_inside():
+    w = th14_world([Placement("cannon", 20, 20, 20)], {"pekka": 2, "ice_block_spell": 1},
+                   {"pekka": 1, "ice_block_spell": 1})
+    a = spawn(w, "pekka", 21.5, 27.0)
+    b = spawn(w, "pekka", 10.0, 10.0)
+    cannon = named(w, "cannon")
+    for _ in range(10):
+        w.step()
+    assert cannon.target is a and a.hp == a.stats.hp
+    assert w.deploy("ice_block_spell", a.x, a.y)
+    pos, hp, c0 = (a.x, a.y), a.hp, cannon.hp
+    for _ in range(70):
+        w.step()
+    # 7 s standing still and not hitting; the cannon's 9 shots of 120 do 14 % of their damage.
+    assert (a.x, a.y) == pos and cannon.hp == c0
+    assert abs((hp - a.hp) - 9 * 120.0 * 0.14) < 1e-6
+    assert a.block_until == 80 and b.block_until == 0
+    for _ in range(30):
+        w.step()
+    assert cannon.hp < c0
+
+
+def test_flame_flinger_bursts_and_sets_fires():
+    extra = [Placement("cannon", 20, 20, 20), Placement("gold_mine", 23, 20, 15), Placement("wall", 21, 23, 1)]
+    w = th14_world(extra, {"flame_flinger": 1}, {"flame_flinger": 1})
+    ff = spawn(w, "flame_flinger", 21.5, 34.0)
+    cannon, mine, wall = (named(w, n) for n in ("cannon", "gold_mine", "wall"))
+    for _ in range(26):
+        w.step()
+    # It stops 11 tiles off; the first shot lands on the cannon's center on tick 22: 225 to everything
+    # within 1.5 tiles, then its fire burns 80 a second (8 a tick) from that tick on.
+    assert w.flings[0] == (22, ff.id, 21.5, 21.5)
+    assert [b.stats.hp - b.hp for b in (cannon, mine)] == [225.0 + 4 * 8.0] * 2
+    assert wall.hp == 0.0
+    for _ in range(50):
+        w.step()
+    assert [f[0] for f in w.flings] == [22, 27, 32, 72]       # bursts of 3, 0.5 s apart, every 5 s
+    assert abs(ff.hp - (1700.0 - 17.0 * 7.6)) < 1e-6          # 17 a second
+
+
+def test_pets_come_down_with_their_heroes():
+    extra = [Placement("gold_mine", 20, 20, 15), Placement("elixir_collector", 30, 20, 15)]
+    w = th14_world(extra, {"barbarian_king": 1, "recall_spell": 1})
+    assert w.pets == {"barbarian_king": "mighty_yak"}
+    assert w.deploy("barbarian_king", 21, 30)
+    king, yak = w.troops
+    assert (yak.stats.name, yak.stats.level, yak.owner, king.pet) == ("mighty_yak", 10, king, yak)
+    assert (yak.x, yak.y) == (king.x, king.y) and w.deployed_weight == 25      # the eagle does not count it
+    for _ in range(30):
+        w.step()
+    assert king.target is named(w, "gold_mine") and yak.target is king.target
+    w._damage_troop(king, 1e9)
+    # Its hero knocked out: the yak is enraged for 8 s, 70 % more damage, 2 tiles a second faster.
+    assert (yak.damage_mult, yak.speed_add, yak.boost_until) == (1.7, 2.0, 110)
+    # A pet stays near its hero: L.A.S.S.I goes for the champion's target only within 2.5 tiles of him.
+    w = th14_world([Placement("gold_mine", 20, 20, 15), Placement("elixir_collector", 20, 26, 15)],
+                   {"royal_champion": 1}, pets={"royal_champion": "lassi"})
+    assert w.deploy("royal_champion", 21, 34)
+    rc, lassi = w.troops
+    lassi.x, lassi.y = 21.5, 24.5
+    rc.target = named(w, "gold_mine")
+    rc.x, rc.y = 21.5, 31.0
+    w._search(lassi)
+    assert lassi.target is named(w, "elixir_collector")       # the mine is 8 tiles from him, the collector 2
+    # The electro owl goes for his hero's target; the unicorn heals her hero.
+    w = th14_world([Placement("gold_mine", 20, 20, 15), Placement("elixir_collector", 20, 24, 15)],
+                   {"grand_warden": 1, "archer_queen": 1}, {"archer_queen": 1})
+    assert w.deploy("grand_warden", 21, 34) and w.deploy("archer_queen", 30, 34)
+    gw, owl, q, uni = w.troops
+    assert (owl.stats.name, uni.stats.name) == ("electro_owl", "unicorn")
+    pin(q).hp -= 300.0
+    for _ in range(20):
+        w.step()
+    assert owl.target is gw.target is not None
+    assert q.stats.hp - q.hp == 300.0 - 2 * 70.0             # 70 on ticks 0 and 10
+    # None asked for, none brought; below town hall 14, none by default.
+    assert th14_world([], {"barbarian_king": 1}, pets={}).pets == {}
+    assert th13_world([], {"barbarian_king": 1}).pets == {}
+    with pytest.raises(ValueError):
+        th14_world([], {"barbarian_king": 1}, pets={"barbarian_king": "dragon"})
+
+
+def test_env_and_generator_at_town_hall_14():
+    layout = generate_base(14, np.random.default_rng(1))
+    names = Counter(p.name for p in layout)
+    assert names["pet_house"] == 1 and names["builder_hut"] == 5
+    env = ClashAttackEnv(th_level=14, army=FULL_ARMIES[14], castle_troops=["pekka"])
+    check_env(env, skip_render_check=True)
+    assert env.observation_space["grid"].shape == (len(GRID_CHANNELS), 44, 44)
+    assert env.action_space.n == 1 + len(DEPLOY_TYPES) * 22 * 22
+    for name in ("electro_titan", "druid", "flame_flinger", "builder_hut_hp"):
+        assert name in GRID_CHANNELS
+    assert "ice_block_spell" in DEPLOY_TYPES and "lassi" not in DEPLOY_TYPES and "bear" not in DEPLOY_TYPES
+    assert env.troop_levels["electro_titan"] == 2 and env.troop_levels["flame_flinger"] == 4
+    for agent in (RandomAgent(seed=0), FunnelAgent()):
+        run_episode(env, agent, seed=0)
+        assert env.world.destroyed_scored > 0
+    assert set(env.world.pets.values()) == {"mighty_yak", "unicorn", "electro_owl", "lassi"}
+    assert ClashAttackEnv(th_level=14, army=FULL_ARMIES[14], pets={}).reset(seed=0) is not None
+    bases = sorted(Path(__file__).resolve().parents[1].glob("bases/th14_*.json"))
+    assert len(bases) == 6
+    w1 = scripted_attack(load_layout(bases[0]), FULL_ARMIES[14], 14, "line", 0)
+    w2 = scripted_attack(load_layout(bases[0]), FULL_ARMIES[14], 14, "line", 0)
+    assert world_digest(w1) == world_digest(w2)
+
 if __name__ == "__main__":
     import sys
     if "--record" in sys.argv:

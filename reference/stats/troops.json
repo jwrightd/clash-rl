@@ -68,6 +68,14 @@
     {"id": "wiki:Druid", "url": "https://clashofclans.fandom.com/wiki/Druid", "revision_id": 627121, "revision_timestamp": "2026-12-12T23:09:52Z", "retrieved": "2026-12-17"},
     {"id": "wiki:Druid/Bear", "url": "https://clashofclans.fandom.com/wiki/Druid/Bear", "revision_id": 626999, "revision_timestamp": "2026-12-03T10:32:42Z", "retrieved": "2026-12-17"},
     {"id": "wiki:Electro_Titan", "url": "https://clashofclans.fandom.com/wiki/Electro_Titan", "revision_id": 627177, "revision_timestamp": "2026-12-17T11:06:23Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Furnace", "url": "https://clashofclans.fandom.com/wiki/Furnace", "revision_id": 626674, "revision_timestamp": "2026-11-21T01:52:53Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Furnace/Firemite", "url": "https://clashofclans.fandom.com/wiki/Furnace/Firemite", "revision_id": 625356, "revision_timestamp": "2026-09-14T13:10:31Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Meteor_Golem", "url": "https://clashofclans.fandom.com/wiki/Meteor_Golem", "revision_id": 626831, "revision_timestamp": "2026-11-26T13:58:11Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Meteor_Golem/Meteormite", "url": "https://clashofclans.fandom.com/wiki/Meteor_Golem/Meteormite", "revision_id": 627185, "revision_timestamp": "2026-12-17T21:03:50Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Root_Rider", "url": "https://clashofclans.fandom.com/wiki/Root_Rider", "revision_id": 627175, "revision_timestamp": "2026-12-16T23:49:32Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Ruin_Witch", "url": "https://clashofclans.fandom.com/wiki/Ruin_Witch", "revision_id": 626854, "revision_timestamp": "2026-11-27T19:44:24Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Ruin_Witch/Ruin_Knight", "url": "https://clashofclans.fandom.com/wiki/Ruin_Witch/Ruin_Knight", "revision_id": 626711, "revision_timestamp": "2026-11-21T15:47:47Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Thrower", "url": "https://clashofclans.fandom.com/wiki/Thrower", "revision_id": 627147, "revision_timestamp": "2026-12-15T23:51:23Z", "retrieved": "2026-12-18"},
     {"id": "coc.py:static_data", "url": "https://raw.githubusercontent.com/mathsman5133/coc.py/master/coc/static/static_data.json", "commit_date": "2025-12-01", "note": "Game-file extract; used only for the fields named in field_sources."}
   ],
   "cross_check": {
@@ -1480,6 +1488,7 @@
       "heal_chain_targets": 4,
       "transform_after": 30,
       "transforms_into": "bear",
+      "abilities": {"jumps_walls": true},
       "dark_barracks_required": 11,
       "unlock_town_hall": 14,
       "levels": [
@@ -1556,6 +1565,342 @@
       "recent_changes": [
         {"date": "2025-03-24", "summary": "housing space 16 -> 10."},
         {"date": "2026-01-12", "summary": "hp and damage raised at levels 4-5."}
+      ]
+    },
+    "root_rider": {
+      "name": "root_rider",
+      "display_name": "Root Rider",
+      "category": "troop",
+      "verified": true,
+      "sources": ["wiki:Root_Rider", "wiki:Troop_Movement_Speed", "wiki:Category:Ground_Troops"],
+      "resource": "elixir",
+      "flying": false,
+      "housing": 20,
+      "speed": 12,
+      "speed_internal": 150,
+      "speed_tiles_per_second": 1.5,
+      "attack_speed": 2.2,
+      "range": 1,
+      "favorite_target": "defenses",
+      "barracks_required": 17,
+      "unlock_town_hall": 15,
+      "damage_type": "single",
+      "splash_radius": 0,
+      "hits_ground": true,
+      "hits_air": false,
+      "attack_speed_vs_walls": 0.4,
+      "levels": [
+        {"level": 1, "dps": 95, "damage_per_hit": 209, "dps_vs_walls": 10000, "damage_vs_walls": 4000, "hp": 6200, "town_hall_required": 15},
+        {"level": 2, "dps": 105, "damage_per_hit": 231, "dps_vs_walls": 10000, "damage_vs_walls": 4000, "hp": 6350, "laboratory_required": 13, "town_hall_required": 15},
+        {"level": 3, "dps": 115, "damage_per_hit": 253, "dps_vs_walls": 10000, "damage_vs_walls": 4000, "hp": 6500, "laboratory_required": 14, "town_hall_required": 16},
+        {"level": 4, "dps": 125, "damage_per_hit": 275, "dps_vs_walls": 10000, "damage_vs_walls": 4000, "hp": 6700, "laboratory_required": 16, "town_hall_required": 18},
+        {"level": 5, "dps": 135, "damage_per_hit": 297, "dps_vs_walls": 10000, "damage_vs_walls": 4000, "hp": 6900, "laboratory_required": 17, "town_hall_required": 19}
+      ],
+      "notes": ["Goes for defenses (ground only). Walls in her way are destroyed quickly as she rides over them: against walls she hits every attack_speed_vs_walls seconds for damage_vs_walls (dps_vs_walls per second)."],
+      "recent_changes": [
+        {"date": "2026-04-27", "summary": "level 4 added."},
+        {"date": "2026-11-16", "summary": "level 5 added."}
+      ]
+    },
+    "furnace": {
+      "name": "furnace",
+      "display_name": "Furnace",
+      "category": "troop",
+      "verified": true,
+      "sources": ["wiki:Furnace", "wiki:Troop_Movement_Speed", "wiki:Category:Ground_Troops"],
+      "resource": "dark_elixir",
+      "flying": false,
+      "housing": 18,
+      "speed": 0,
+      "speed_internal": 0,
+      "speed_tiles_per_second": 0,
+      "damage_type": "none",
+      "splash_radius": 0,
+      "hits_ground": false,
+      "hits_air": false,
+      "favorite_target": "none",
+      "lifetime": 60,
+      "spawns": "firemite",
+      "dark_barracks_required": 12,
+      "unlock_town_hall": 15,
+      "levels": [
+        {"level": 1, "firemites_spawned": 19, "hp": 1530, "town_hall_required": 15},
+        {"level": 2, "firemites_spawned": 20, "hp": 1620, "laboratory_required": 13, "town_hall_required": 15},
+        {"level": 3, "firemites_spawned": 21, "hp": 1710, "laboratory_required": 14, "town_hall_required": 16},
+        {"level": 4, "firemites_spawned": 22, "hp": 1800, "laboratory_required": 15, "town_hall_required": 17}
+      ],
+      "notes": [
+        "Does not move or attack: over its lifetime it spawns firemites_spawned Firemites (troops.json firemite, same level) at a fixed interval, then it is gone. Damage to it shortens its life and can cost Firemites.",
+        "damage_type none and hits_ground/hits_air false: no attack of its own. Healers and the Unicorn do not heal it; Healing Spells do."
+      ],
+      "recent_changes": [
+        {"date": "2025-03-24", "summary": "added (4 levels)."},
+        {"date": "2025-10-06", "summary": "a defending Furnace does a bit less damage to attacking troops (no numbers given)."}
+      ]
+    },
+    "firemite": {
+      "name": "firemite",
+      "display_name": "Firemite",
+      "category": "troop",
+      "verified": true,
+      "sources": ["wiki:Furnace/Firemite", "wiki:Category:Ground_Troops"],
+      "resource": "dark_elixir",
+      "summoned_by": "furnace",
+      "flying": false,
+      "housing": 1,
+      "speed": 32,
+      "range": 2.5,
+      "favorite_target": "none",
+      "damage_type": "splash",
+      "splash_radius": 0.8,
+      "hits_ground": true,
+      "hits_air": true,
+      "suicide": true,
+      "flame_duration": 10,
+      "abilities": {"jumps_walls": true},
+      "levels": [
+        {"level": 1, "damage": 50, "flame_max_dps_offense": 100, "flame_max_dps_defense": 100, "hp": 250},
+        {"level": 2, "damage": 60, "flame_max_dps_offense": 120, "flame_max_dps_defense": 115, "hp": 275},
+        {"level": 3, "damage": 70, "flame_max_dps_offense": 135, "flame_max_dps_defense": 130, "hp": 300},
+        {"level": 4, "damage": 80, "flame_max_dps_offense": 150, "flame_max_dps_defense": 145, "hp": 325}
+      ],
+      "notes": [
+        "Spawned by the Furnace (same level). Walks to a building, pauses, then jumps into it (untargetable during the jump): `damage` in splash_radius (ground and air) and a burning pool for flame_duration seconds, up to flame_max_dps; the Firemite is used up.",
+        "housing 1 is the value used for Spring Traps and the Clone and Recall Spells (wiki). Not on the Troop Movement Speed page (no speed_internal)."
+      ]
+    },
+    "thrower": {
+      "name": "thrower",
+      "display_name": "Thrower",
+      "category": "troop",
+      "verified": true,
+      "sources": ["wiki:Thrower", "wiki:Troop_Movement_Speed", "wiki:Category:Ground_Troops"],
+      "resource": "elixir",
+      "flying": false,
+      "housing": 16,
+      "speed": 16,
+      "speed_internal": 200,
+      "speed_tiles_per_second": 2,
+      "attack_speed": 2.5,
+      "range": 6,
+      "favorite_target": "none",
+      "barracks_required": 18,
+      "unlock_town_hall": 16,
+      "damage_type": "single",
+      "splash_radius": 0,
+      "hits_ground": true,
+      "hits_air": true,
+      "levels": [
+        {"level": 1, "dps": 190, "damage_per_hit": 475, "hp": 2200, "town_hall_required": 16},
+        {"level": 2, "dps": 210, "damage_per_hit": 525, "hp": 2350, "laboratory_required": 14, "town_hall_required": 16},
+        {"level": 3, "dps": 220, "damage_per_hit": 550, "hp": 2500, "laboratory_required": 15, "town_hall_required": 17},
+        {"level": 4, "dps": 230, "damage_per_hit": 575, "hp": 2650, "laboratory_required": 16, "town_hall_required": 18},
+        {"level": 5, "dps": 240, "damage_per_hit": 600, "hp": 2800, "laboratory_required": 17, "town_hall_required": 19}
+      ],
+      "notes": ["Long-range single-target troop that hits ground and air; no favorite target."],
+      "recent_changes": [
+        {"date": "2026-01-28", "summary": "speed 16 -> 18, hp and damage raised."},
+        {"date": "2026-02-23", "summary": "level 4 hp and damage lowered."},
+        {"date": "2026-09-22", "summary": "speed 18 -> 16; levels 3-4 hp and damage lowered."},
+        {"date": "2026-11-16", "summary": "level 5 added."}
+      ],
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {"field": "hp", "level": 1, "reference": 2200, "second_source": 2100, "status": "explained", "note": "Changed on 2026-01-28, 2026-02-23 and 2026-09-22 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 2, "reference": 2350, "second_source": 2250, "status": "explained", "note": "Changed on 2026-01-28, 2026-02-23 and 2026-09-22 (wiki history); the snapshot predates it."},
+          {"field": "hp", "level": 4, "reference": 2650, "second_source": 2800, "status": "explained", "note": "Changed on 2026-01-28, 2026-02-23 and 2026-09-22 (wiki history); the snapshot predates it."},
+          {"field": "dps", "level": 2, "reference": 210, "second_source": 200, "status": "explained", "note": "Changed on 2026-01-28, 2026-02-23 and 2026-09-22 (wiki history); the snapshot predates it."},
+          {"field": "dps", "level": 4, "reference": 230, "second_source": 240, "status": "explained", "note": "Changed on 2026-01-28, 2026-02-23 and 2026-09-22 (wiki history); the snapshot predates it."}
+        ]
+      }
+    },
+    "ruin_witch": {
+      "name": "ruin_witch",
+      "display_name": "Ruin Witch",
+      "category": "troop",
+      "verified": true,
+      "sources": ["wiki:Ruin_Witch", "wiki:Troop_Movement_Speed", "wiki:Category:Ground_Troops"],
+      "resource": "dark_elixir",
+      "flying": false,
+      "housing": 26,
+      "speed": 12,
+      "speed_internal": 150,
+      "speed_tiles_per_second": 1.5,
+      "range": 0.8,
+      "damage_type": "none",
+      "splash_radius": 0,
+      "hits_ground": false,
+      "hits_air": false,
+      "favorite_target": "rubble",
+      "dark_barracks_required": 13,
+      "unlock_town_hall": 16,
+      "spawns": "ruin_knight",
+      "levels": [
+        {"level": 1, "ruin_knight_level": 1, "max_ruin_knights": 10, "hp": 2300, "dps_on_defense": 25, "damage_per_hit_on_defense": 50, "laboratory_required": 14, "town_hall_required": 16},
+        {"level": 2, "ruin_knight_level": 2, "max_ruin_knights": 10, "hp": 2550, "dps_on_defense": 26, "damage_per_hit_on_defense": 52, "laboratory_required": 14, "town_hall_required": 16},
+        {"level": 3, "ruin_knight_level": 3, "max_ruin_knights": 10, "hp": 2800, "dps_on_defense": 27, "damage_per_hit_on_defense": 54, "laboratory_required": 15, "town_hall_required": 17},
+        {"level": 4, "ruin_knight_level": 4, "max_ruin_knights": 10, "hp": 3050, "dps_on_defense": 28, "damage_per_hit_on_defense": 56, "laboratory_required": 16, "town_hall_required": 18},
+        {"level": 5, "ruin_knight_level": 5, "max_ruin_knights": 10, "hp": 3300, "dps_on_defense": 29, "damage_per_hit_on_defense": 58, "laboratory_required": 17, "town_hall_required": 19}
+      ],
+      "notes": [
+        "Does not attack on offense (damage_type none). She waits until a building is destroyed, walks to its rubble (favorite_target rubble, ignoring everything else; not rubble enclosed by walls), vacuums it for 4 s, then after 2 s more summons a Ruin Knight (troops.json ruin_knight at ruin_knight_level). After max_ruin_knights summons she is destroyed.",
+        "A knight appears even if she is defeated or recalled once the rubble is cleared. Rubble cannot be used twice (invisible or overgrown rubble neither).",
+        "On defense (Clan Castle) she attacks single ground targets: dps_on_defense / damage_per_hit_on_defense (no attack speed given; the two columns imply 2 s)."
+      ],
+      "recent_changes": [
+        {"date": "2026-06-16", "summary": "added (4 levels)."},
+        {"date": "2026-08-31", "summary": "Ruin Knights per witch 8 -> 10."},
+        {"date": "2026-11-16", "summary": "level 5 added."}
+      ]
+    },
+    "ruin_knight": {
+      "name": "ruin_knight",
+      "display_name": "Ruin Knight",
+      "category": "troop",
+      "verified": true,
+      "sources": ["wiki:Ruin_Witch/Ruin_Knight", "wiki:Category:Ground_Troops"],
+      "resource": "dark_elixir",
+      "summoned_by": "ruin_witch",
+      "flying": false,
+      "housing": 18,
+      "speed": 14,
+      "attack_speed": 1,
+      "range": 0.6,
+      "favorite_target": "none",
+      "damage_type": "single",
+      "splash_radius": 0,
+      "hits_ground": true,
+      "hits_air": false,
+      "walls_damage_mult": 3,
+      "levels": [
+        {"level": 1, "dps": 240, "damage_per_hit": 240, "damage_vs_walls": 720, "hp": 2900},
+        {"level": 2, "dps": 270, "damage_per_hit": 270, "damage_vs_walls": 810, "hp": 3200},
+        {"level": 3, "dps": 300, "damage_per_hit": 300, "damage_vs_walls": 900, "hp": 3500},
+        {"level": 4, "dps": 330, "damage_per_hit": 330, "damage_vs_walls": 990, "hp": 3800},
+        {"level": 5, "dps": 360, "damage_per_hit": 360, "damage_vs_walls": 1080, "hp": 4100}
+      ],
+      "notes": [
+        "Summoned by the Ruin Witch from rubble; its level is the witch's ruin_knight_level. Melee, single target, no favorite target; triple damage against walls (damage_vs_walls).",
+        "Hits ground (melee); the page does not say it can hit air units. housing 18 is what it counts as (Spring Traps, Recall). Not on the Troop Movement Speed page (no speed_internal)."
+      ],
+      "recent_changes": [
+        {"date": "2026-08-31", "summary": "hitpoint decay removed."},
+        {"date": "2026-10-20", "summary": "hp and damage lowered at all levels; speed 16 -> 14; housing 20 -> 18."}
+      ]
+    },
+    "meteor_golem": {
+      "name": "meteor_golem",
+      "display_name": "Meteor Golem",
+      "category": "troop",
+      "verified": true,
+      "sources": ["wiki:Meteor_Golem", "wiki:Troop_Movement_Speed", "wiki:Category:Ground_Troops"],
+      "resource": "elixir",
+      "flying": false,
+      "housing": 40,
+      "speed": 12,
+      "speed_internal": 150,
+      "speed_tiles_per_second": 1.5,
+      "attack_speed": 1,
+      "range": 5,
+      "favorite_target": "none",
+      "barracks_required": 19,
+      "unlock_town_hall": 17,
+      "damage_type": "splash",
+      "hits_ground": true,
+      "hits_air": true,
+      "walls_damage_mult": 5,
+      "spawns": "meteormite",
+      "levels": [
+        {"level": 1, "damage_per_hit": 480, "hp": 15300, "town_hall_required": 17},
+        {"level": 2, "damage_per_hit": 530, "hp": 16900, "laboratory_required": 15, "town_hall_required": 17},
+        {"level": 3, "damage_per_hit": 580, "hp": 18500, "laboratory_required": 16, "town_hall_required": 18},
+        {"level": 4, "damage_per_hit": 630, "hp": 20000, "laboratory_required": 17, "town_hall_required": 19}
+      ],
+      "notes": [
+        "Two Meteormites (troops.json meteormite) stacked: the attack throws one at the target (damage_per_hit, area splash, ground and air; 5x against walls; no splash radius given) and splits the pair, each Meteormite getting half the golem's current hitpoints. Meteormites recombine (with each other or another Meteormite) into a Meteor Golem, briefly invulnerable, and attack again.",
+        "damage_per_hit is the wiki's Damage column (one throw every attack_speed seconds); no dps is recorded.",
+        "The page's second level table (levels 1-13 by Town Hall) is the temporary event version of October 2025 and is not recorded."
+      ],
+      "recent_changes": [
+        {"date": "2026-01-12", "summary": "wall damage multiplier 10x -> 5x."},
+        {"date": "2026-01-28", "summary": "hp and damage lowered."},
+        {"date": "2026-07-14", "summary": "hp and damage raised."},
+        {"date": "2026-10-20", "summary": "hp raised (level 1: 14,500 -> 15,300)."},
+        {"date": "2026-11-16", "summary": "level 4 added."}
+      ],
+      "cross_check": {
+        "second_source": "coc.py:static_data",
+        "differences": [
+          {
+            "field": "hp",
+            "level": 1,
+            "reference": 15300,
+            "second_source": 4000,
+            "status": "unresolved",
+            "note": "The snapshot's values (4000, 5000, 6000, 7000) equal the first rows of the wiki's table for the temporary event version (October 2025); the permanent troop's hitpoints were also changed on 2026-01-28, 2026-07-14 and 2026-10-20 (wiki history)."
+          },
+          {
+            "field": "hp",
+            "level": 2,
+            "reference": 16900,
+            "second_source": 5000,
+            "status": "unresolved",
+            "note": "The snapshot's values (4000, 5000, 6000, 7000) equal the first rows of the wiki's table for the temporary event version (October 2025); the permanent troop's hitpoints were also changed on 2026-01-28, 2026-07-14 and 2026-10-20 (wiki history)."
+          },
+          {
+            "field": "hp",
+            "level": 3,
+            "reference": 18500,
+            "second_source": 6000,
+            "status": "unresolved",
+            "note": "The snapshot's values (4000, 5000, 6000, 7000) equal the first rows of the wiki's table for the temporary event version (October 2025); the permanent troop's hitpoints were also changed on 2026-01-28, 2026-07-14 and 2026-10-20 (wiki history)."
+          },
+          {
+            "field": "hp",
+            "level": 4,
+            "reference": 20000,
+            "second_source": 7000,
+            "status": "unresolved",
+            "note": "The snapshot's values (4000, 5000, 6000, 7000) equal the first rows of the wiki's table for the temporary event version (October 2025); the permanent troop's hitpoints were also changed on 2026-01-28, 2026-07-14 and 2026-10-20 (wiki history)."
+          }
+        ]
+      }
+    },
+    "meteormite": {
+      "name": "meteormite",
+      "display_name": "Meteormite",
+      "category": "troop",
+      "verified": true,
+      "sources": ["wiki:Meteor_Golem/Meteormite", "wiki:Troop_Movement_Speed", "wiki:Category:Ground_Troops"],
+      "resource": "elixir",
+      "summoned_by": "meteor_golem",
+      "flying": false,
+      "housing": 20,
+      "speed": 16,
+      "speed_internal": 200,
+      "speed_tiles_per_second": 2,
+      "attack_speed": 1.5,
+      "range": 0.8,
+      "favorite_target": "none",
+      "damage_type": "single",
+      "splash_radius": 0,
+      "hits_ground": true,
+      "hits_air": false,
+      "abilities": {"jumps_walls": true},
+      "levels": [
+        {"level": 1, "dps": 190, "damage_per_hit": 285, "hp": 7650},
+        {"level": 2, "dps": 210, "damage_per_hit": 315, "hp": 8450},
+        {"level": 3, "dps": 230, "damage_per_hit": 345, "hp": 9250},
+        {"level": 4, "dps": 250, "damage_per_hit": 375, "hp": 10000}
+      ],
+      "notes": [
+        "Half of a Meteor Golem (same level), thrown by its partner when the golem attacks. Melee, ground only, no favorite target; jumps walls to reach other Meteormites and combines with a nearby one into a Meteor Golem (hitpoints summed) when not attacking.",
+        "hp is the level's full value; a thrown Meteormite starts with half the golem's current hitpoints. housing 20 is what it counts as (Spring and Tornado Traps, Clone and Recall Spells). The page's 13-level table is the event version and is not recorded."
+      ],
+      "recent_changes": [
+        {"date": "2026-10-20", "summary": "hp raised at all levels."},
+        {"date": "2026-11-16", "summary": "level 4 added."}
       ]
     }
   },

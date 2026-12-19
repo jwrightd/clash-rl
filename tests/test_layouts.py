@@ -19,8 +19,8 @@ def count(layout, name):
 
 # ------------------------------------------------------------------- caps
 
-def test_caps_cover_th1_to_th13():
-    for th in range(1, 14):
+def test_caps_cover_th1_to_th14():
+    for th in range(1, 15):
         caps = L.building_caps(th)
         assert caps["town_hall"] == 1
         assert all(isinstance(v, int) and v >= 0 for v in caps.values())
@@ -53,15 +53,21 @@ def test_caps_known_values():
     assert L.building_caps(12)["scattershot"] == 0
     assert [L.max_building_level(n, 13) for n in ("town_hall", "scattershot", "cannon", "workshop", "inferno_tower")] == \
         [13, 2, 19, 5, 7]
+    th14 = L.building_caps(14)
+    assert (th14["pet_house"], th14["bomb"], th14["air_bomb"], th14["giant_bomb"], th14["seeking_air_mine"],
+            th14["skeleton_trap"], th14["wall"], th14["hero_banner"], th14["builder_hut"]) == (1, 8, 7, 7, 8, 4, 325, 4, 5)
+    assert L.building_caps(13)["pet_house"] == 0
+    assert [L.max_building_level(n, 14) for n in ("town_hall", "pet_house", "builder_hut", "cannon", "inferno_tower",
+                                                  "scattershot", "wall")] == [14, 4, 4, 20, 8, 3, 15]
 
 
 def test_caps_never_shrink_with_town_hall_level():
     for name in L.building_caps(1):
-        counts = [L.building_caps(th)[name] for th in range(1, 14)]
+        counts = [L.building_caps(th)[name] for th in range(1, 15)]
         assert counts == sorted(counts), name
 
 
-@pytest.mark.parametrize("th", [0, 14, -1, 2.5, "3", True])
+@pytest.mark.parametrize("th", [0, 15, -1, 2.5, "3", True])
 def test_caps_reject_bad_town_hall_levels(th):
     with pytest.raises(ValueError):
         L.building_caps(th)
@@ -70,7 +76,7 @@ def test_caps_reject_bad_town_hall_levels(th):
 def test_every_capped_building_has_levels_and_a_size():
     for name in L.building_caps(1):
         assert L._REAL_SIZES[name] >= 1
-        for th in range(1, 14):
+        for th in range(1, 15):
             level = L.max_building_level(name, th)
             # Available <=> it has a level.
             assert (level > 0) == (L.building_caps(th)[name] > 0), (name, th)
@@ -90,7 +96,7 @@ def test_caps_follow_the_reference_table_when_it_is_present(tmp_path, monkeypatc
                            "walls": 25 * (th - 1), "traps": {"bomb": 9}},
                 "max_levels": {"buildings": {"town_hall": th, "cannon": th + 1}, "traps": {"bomb": 2}}}
     ref = tmp_path / "town_halls.json"
-    ref.write_text(json.dumps({"schema_version": 1, "entries": {str(th): entry(th, 7) for th in range(1, 14)}}))
+    ref.write_text(json.dumps({"schema_version": 1, "entries": {str(th): entry(th, 7) for th in range(1, 15)}}))
     monkeypatch.setattr(L, "REFERENCE_FILE", ref)
     assert L.caps_source() == str(ref)
     caps = L.building_caps(3)
@@ -271,7 +277,7 @@ def test_make_base_rejects_bad_arguments():
     with pytest.raises(ValueError):
         L.make_base(0, "turtle")
     with pytest.raises(ValueError):
-        L.make_base(14, "turtle")
+        L.make_base(15, "turtle")
 
 
 # A made-up catalog with every real TH1-10 building, standing in for what the
@@ -310,11 +316,11 @@ def full_catalog(monkeypatch):
     monkeypatch.setattr(L, "_sim_levels", lambda name: 20)
 
 
-@pytest.mark.parametrize("th", range(1, 14))
+@pytest.mark.parametrize("th", range(1, 15))
 def test_generators_pick_up_new_buildings(full_catalog, th):
     """With the whole real catalog (traps, 2x2 and 4x4 buildings, up to 114
     buildings and 275 walls) every style still builds a valid, complete base."""
-    assert L.supported_ths() == list(range(1, 14))
+    assert L.supported_ths() == list(range(1, 15))
     for style in L.STYLES:
         layout = L.make_base(th, style, np.random.default_rng(th))
         assert L.validate_layout(layout, th) == [], style
@@ -493,7 +499,7 @@ def test_each_base_draws_a_trap_style():
     """Traps are kept tight in the core or spread out, per base (exponent
     from TRAP_TIGHTNESS, drawn from the base's own seed)."""
     seen = set()
-    for th, style in L.fixture_plan(range(3, 14)):
+    for th, style in L.fixture_plan(range(3, 15)):
         info: dict = {}
         L.fixture_base(th, style, info)
         assert info["trap_tightness"] in L.TRAP_TIGHTNESS

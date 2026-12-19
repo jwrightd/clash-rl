@@ -141,6 +141,8 @@ air_troop_range_bonus = 0.0
 # full wind-up (game data NewTargetAttackDelay), in seconds.
 [first_attack_delay]
 balloon = 0.75
+# MISC-11: the mighty yak rams at once when it stops (wiki Mighty_Yak footnote).
+mighty_yak = 0.5
 
 # DEF-4 [likely]: shots travel. Speed in tiles per second and whether the shot
 # follows its target, from the game data table projectiles.csv (Speed,
@@ -162,6 +164,9 @@ eagle_artillery = { speed = 10.0, homing = false }
 # a mortar's is used. It follows its target, so the target always takes the
 # hit and the cone opens behind wherever the target is when it lands.
 scattershot = { speed = 5.0, homing = true }
+# DEF-25 [sim] UNVERIFIED: a builder's hut's bolt. The reference has no speed;
+# an archer tower's arrow is used.
+builder_hut = { speed = 18.0, homing = true }
 
 [clan_castle]
 # CC-1 [unsure]: the troops inside come out when an attacking unit is within the

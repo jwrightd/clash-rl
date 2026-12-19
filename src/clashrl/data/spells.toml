@@ -107,6 +107,7 @@ levels = [
   { max_dps = 220, speed_decrease = 40, attack_rate_decrease = 55, lab = 9 },
   { max_dps = 260, speed_decrease = 42, attack_rate_decrease = 60, lab = 10 },
   { max_dps = 280, speed_decrease = 44, attack_rate_decrease = 65, lab = 11 },
+  { max_dps = 300, speed_decrease = 46, attack_rate_decrease = 68, lab = 12 },
 ]
 
 # SPELL-8 [likely]. Town hall 8, dark spell. Five pulses 0.4 s apart; together
@@ -129,6 +130,7 @@ levels = [
   { damage_percent = 21, radius = 4.1, lab = 7 },
   { damage_percent = 25, radius = 4.4, lab = 8 },
   { damage_percent = 29, radius = 4.7, lab = 9 },
+  { damage_percent = 29, radius = 4.7, lab = 12 },
 ]
 
 # Town hall 9 (SPELL-4, PATH-9). While it lasts, ground troops cross the wall
@@ -225,6 +227,7 @@ levels = [
   { capacity = 28, lab = 9 },
   { capacity = 30, lab = 9 },
   { capacity = 34, lab = 11 },
+  { capacity = 38, lab = 12 },
 ]
 
 # Town hall 10 (dark spell factory level 5, SPELL-10): like the skeleton spell,
@@ -284,6 +287,7 @@ radius = 6.0
 levels = [
   { duration = 22, lab = 0 },
   { duration = 23, lab = 10 },
+  { duration = 24, lab = 12 },
 ]
 
 # Town hall 13 (spell factory 7, wiki Recall_Spell, revision 626424, SPELL-15).
@@ -304,4 +308,24 @@ radius = 5.0
 levels = [
   { capacity = 83, lab = 0 },
   { capacity = 89, lab = 11 },
+  { capacity = 95, lab = 12 },
+]
+
+# Town hall 14 (dark spell factory 7, wiki Ice_Block_Spell, revision 626763,
+# SPELL-16). The attacker's units inside `radius` when it lands (center
+# inside; not siege machines, not burrowed miners) stand still and do not
+# attack for `duration` seconds, and take `reduction` percent less damage
+# meanwhile. Units that come in later are not touched. It does not add to
+# other protection: the eternal tome (100 %) wins while it lasts, and life gem
+# and apprentice hit points are used up first as usual (ASSUMPTION: the wiki
+# speaks only of "damage reduction effects"). Pushes and pulls still move a
+# blocked unit.
+[ice_block_spell]
+housing = 1
+dark_spell_factory = 7
+effect = "ice_block"
+radius = 5.0
+levels = [
+  { reduction = 86, duration = 7, lab = 0 },
+  { reduction = 88, duration = 7, lab = 12 },
 ]

@@ -26,7 +26,12 @@
     {"id": "wiki:Gold_Storage/Home_Village", "url": "https://clashofclans.fandom.com/wiki/Gold_Storage/Home_Village", "revision_id": 626625, "revision_timestamp": "2026-11-19T15:44:40Z"},
     {"id": "wiki:Helper_Hut", "url": "https://clashofclans.fandom.com/wiki/Helper_Hut", "revision_id": 626123, "revision_timestamp": "2026-11-14T12:56:06Z"},
     {"id": "wiki:Hero_Hall", "url": "https://clashofclans.fandom.com/wiki/Hero_Hall", "revision_id": 626892, "revision_timestamp": "2026-11-27T23:49:50Z"},
-    {"id": "screenshots:th7_labels", "paths": ["data/labels/th7_defence_247.json", "data/labels/th7_defence_250.json", "data/labels/th7_farm_284.json"], "retrieved": "2026-12-18", "note": "Real Town Hall 7 screenshots (game version of late 2026) with every building labelled on its tile; the hero hall stands in a gap exactly three tiles wide between neighbours that sit on their own sprites."},
+    {
+      "id": "screenshots:th7_labels",
+      "paths": ["data/labels/th7_defence_247.json", "data/labels/th7_defence_250.json", "data/labels/th7_farm_284.json"],
+      "retrieved": "2026-12-18",
+      "note": "Real Town Hall 7 screenshots (game version of late 2026) with every building labelled on its tile; the hero hall stands in a gap exactly three tiles wide between neighbours that sit on their own sprites."
+    },
     {"id": "wiki:Laboratory", "url": "https://clashofclans.fandom.com/wiki/Laboratory", "revision_id": 626315, "revision_timestamp": "2026-11-16T08:09:56Z"},
     {"id": "wiki:Spell_Factory", "url": "https://clashofclans.fandom.com/wiki/Spell_Factory", "revision_id": 626592, "revision_timestamp": "2026-11-19T15:04:50Z"},
     {"id": "wiki:Squad_Barracks", "url": "https://clashofclans.fandom.com/wiki/Squad_Barracks", "revision_id": 626880, "revision_timestamp": "2026-11-27T22:22:56Z"},
@@ -36,7 +41,16 @@
     {"id": "wiki:Workshop", "url": "https://clashofclans.fandom.com/wiki/Workshop", "revision_id": 626632, "revision_timestamp": "2026-11-19T15:55:20Z", "retrieved": "2026-12-17"},
     {"id": "wiki:Pet_House", "url": "https://clashofclans.fandom.com/wiki/Pet_House", "revision_id": 626628, "revision_timestamp": "2026-11-19T15:51:52Z", "retrieved": "2026-12-17"},
     {"id": "wiki:Town_Hall/Giga_Inferno_(TH13)", "url": "https://clashofclans.fandom.com/wiki/Town_Hall/Giga_Inferno_(TH13)", "revision_id": 626901, "revision_timestamp": "2026-11-28T00:19:08Z", "retrieved": "2026-12-17"},
-    {"id": "wiki:Town_Hall/Giga_Inferno_(TH14)", "url": "https://clashofclans.fandom.com/wiki/Town_Hall/Giga_Inferno_(TH14)", "revision_id": 626902, "revision_timestamp": "2026-11-28T00:19:09Z", "retrieved": "2026-12-17"}
+    {"id": "wiki:Town_Hall/Giga_Inferno_(TH14)", "url": "https://clashofclans.fandom.com/wiki/Town_Hall/Giga_Inferno_(TH14)", "revision_id": 626902, "revision_timestamp": "2026-11-28T00:19:09Z", "retrieved": "2026-12-17"},
+    {"id": "wiki:Guardian_Shrine", "url": "https://clashofclans.fandom.com/wiki/Guardian_Shrine", "revision_id": 626872, "revision_timestamp": "2026-11-27T21:50:53Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Guardians", "url": "https://clashofclans.fandom.com/wiki/Guardians", "revision_id": 626342, "revision_timestamp": "2026-11-16T16:21:34Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Town_Hall/Inferno_Artillery", "url": "https://clashofclans.fandom.com/wiki/Town_Hall/Inferno_Artillery", "revision_id": 626908, "revision_timestamp": "2026-11-28T00:22:08Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Logger", "url": "https://clashofclans.fandom.com/wiki/Logger", "revision_id": 627043, "revision_timestamp": "2026-12-08T07:17:09Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Longshot", "url": "https://clashofclans.fandom.com/wiki/Longshot", "revision_id": 626895, "revision_timestamp": "2026-11-28T00:09:50Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Smasher", "url": "https://clashofclans.fandom.com/wiki/Smasher", "revision_id": 627071, "revision_timestamp": "2026-12-10T00:31:11Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Town_Hall/Giga_Inferno_(TH15)", "url": "https://clashofclans.fandom.com/wiki/Town_Hall/Giga_Inferno_(TH15)", "revision_id": 626903, "revision_timestamp": "2026-11-28T00:19:11Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Town_Hall/Giga_Inferno_(TH16)", "url": "https://clashofclans.fandom.com/wiki/Town_Hall/Giga_Inferno_(TH16)", "revision_id": 626904, "revision_timestamp": "2026-11-28T00:19:13Z", "retrieved": "2026-12-18"},
+    {"id": "wiki:Version_History/2026", "url": "https://clashofclans.fandom.com/wiki/Version_History/2026", "revision_id": 626855, "revision_timestamp": "2026-11-27T21:35:49Z", "retrieved": "2026-12-18"}
   ],
   "cross_check": {
     "second_source": {"id": "coc.py:static_data", "url": "https://github.com/mathsman5133/coc.py/blob/master/coc/static/static_data.json", "commit_date": "2025-12-01", "note": "Game-file extract shipped with the coc.py library; about one year older than the wiki data."},
@@ -48,7 +62,20 @@
       "display_name": "Town Hall",
       "category": "town_hall",
       "verified": true,
-      "sources": ["wiki:Town_Hall", "wiki:Town_Hall/Giga_Tesla", "wiki:Town_Hall/Giga_Inferno_(TH13)", "wiki:Town_Hall/Giga_Inferno_(TH14)"],
+      "sources": [
+        "wiki:Town_Hall",
+        "wiki:Town_Hall/Giga_Tesla",
+        "wiki:Town_Hall/Giga_Inferno_(TH13)",
+        "wiki:Town_Hall/Giga_Inferno_(TH14)",
+        "wiki:Town_Hall/Giga_Inferno_(TH15)",
+        "wiki:Town_Hall/Giga_Inferno_(TH16)",
+        "wiki:Town_Hall/Inferno_Artillery",
+        "wiki:Longshot",
+        "wiki:Smasher",
+        "wiki:Logger",
+        "wiki:Guardians",
+        "wiki:Version_History/2026"
+      ],
       "size": 4,
       "counts_toward_destruction": true,
       "levels": [
@@ -150,15 +177,222 @@
             "When the Town Hall is destroyed it explodes for death_damage within death_damage_radius and poisons attacking units within death_damage_radius like a Poison Spell (slower movement and attack, poison damage up to poison_max_dps) for death_effect.duration seconds.",
             "Single stat line: its own levels were removed on 2025-10-06. hp is the Town Hall's (level 14)."
           ]
+        },
+        "giga_inferno_th15": {
+          "display_name": "Giga Inferno (Town Hall 15)",
+          "town_hall_level": 15,
+          "source": "wiki:Town_Hall/Giga_Inferno_(TH15)",
+          "range": 10,
+          "min_range": 0,
+          "attack_speed": 0.128,
+          "damage_type": "multi_target",
+          "splash_radius": 0,
+          "hits_ground": true,
+          "hits_air": true,
+          "max_targets": 4,
+          "dps": 300,
+          "damage_per_hit": 38.4,
+          "death_damage": 1000,
+          "death_damage_radius": 4.5,
+          "hp": 9600,
+          "activates_when": {"town_hall_damaged": true, "destruction_percent": 51},
+          "death_effect": {"speed_decrease_percent": 50, "attack_rate_decrease_percent": 50, "duration": 12, "poison_max_dps": 180},
+          "notes": [
+            "Hidden until the Town Hall takes damage or 51% of the base is destroyed; until then the Town Hall is not a defense for defense-targeting troops.",
+            "Inferno beams at up to max_targets units at once; dps is per target. The wiki gives no damage ramp for it.",
+            "When the Town Hall is destroyed it explodes for death_damage within death_damage_radius and poisons attacking units within death_damage_radius like a Poison Spell (slower movement and attack, poison damage up to poison_max_dps) for death_effect.duration seconds.",
+            "Single stat line: its own levels were removed on 2025-10-06. hp is the Town Hall's (level 15)."
+          ]
+        },
+        "giga_inferno_th16": {
+          "display_name": "Giga Inferno (Town Hall 16)",
+          "town_hall_level": 16,
+          "source": "wiki:Town_Hall/Giga_Inferno_(TH16)",
+          "range": 10,
+          "min_range": 0,
+          "attack_speed": 0.128,
+          "damage_type": "multi_target",
+          "splash_radius": 0,
+          "hits_ground": true,
+          "hits_air": true,
+          "max_targets": 4,
+          "dps": 300,
+          "damage_per_hit": 38.4,
+          "death_damage": 1100,
+          "death_damage_radius": 4.5,
+          "hp": 10000,
+          "activates_when": {"town_hall_damaged": true, "destruction_percent": 51},
+          "death_effect": {"speed_decrease_percent": 50, "attack_rate_decrease_percent": 50, "duration": 12, "poison_max_dps": 180},
+          "notes": [
+            "Hidden until the Town Hall takes damage or 51% of the base is destroyed; until then the Town Hall is not a defense for defense-targeting troops.",
+            "Inferno beams at up to max_targets units at once; dps is per target. The wiki gives no damage ramp for it.",
+            "When the Town Hall is destroyed it explodes for death_damage within death_damage_radius and poisons attacking units within death_damage_radius like a Poison Spell (slower movement and attack, poison damage up to poison_max_dps) for death_effect.duration seconds.",
+            "Single stat line: its own levels were removed on 2025-10-06. hp is the Town Hall's (level 16)."
+          ]
+        },
+        "inferno_artillery": {
+          "display_name": "Inferno Artillery (Town Hall 17)",
+          "town_hall_level": 17,
+          "source": "wiki:Town_Hall/Inferno_Artillery",
+          "range": 12,
+          "min_range": 0,
+          "attack_speed": 3.5,
+          "damage_type": "multi_target",
+          "splash_radius": 0,
+          "hits_ground": true,
+          "hits_air": true,
+          "max_targets": 4,
+          "dps": 60,
+          "damage_per_hit": 210,
+          "hp": 10400,
+          "fire_pool": {"max_dps": 75, "duration": 6.8},
+          "activates_when": {"battle_start": true},
+          "merged_from": {"eagle_artillery": 1, "eagle_artillery_level": 7},
+          "notes": [
+            "Active from the start of the battle (not a defense for a moment while it arms). Fires max_targets homing fireballs in one volley every attack_speed seconds at the closest units (4+ units: one each; 3: two at the nearest; 2: two each; 1: all four), damage_per_hit each on impact, ground and air, no blind spot.",
+            "Each fireball leaves a fire pool that burns units in it (up to fire_pool.max_dps, for fire_pool.duration seconds; pools do not stack, they only reach full strength faster; no slow). The wiki gives no pool radius.",
+            "No death damage: the death bomb became the Giga Bomb trap (traps.json). Built by merging the Town Hall 16 Giga Inferno with a level 7 Eagle Artillery (merged_from); the Eagle Artillery is gone from Town Hall 17.",
+            "Single stat line: its levels 2-5 were folded into one on 2026-11-16. hp is the Town Hall's (level 17)."
+          ],
+          "cross_check": {
+            "second_source": "coc.py:static_data",
+            "differences": [
+              {
+                "field": "dps",
+                "level": 17,
+                "reference": 60,
+                "second_source": 0,
+                "status": "unresolved",
+                "note": "The snapshot's Town Hall level 17 has dps 0 (it has no weapon stats for that level); the snapshot predates the 2026-11-16 change that folded the Inferno Artillery into one level."
+              }
+            ]
+          }
         }
       },
       "notes": [
         "No weapon below level 12: it is a plain building with hitpoints only (weaponized at levels 12 to 17).",
-        "weapon.giga_tesla is the level 12 weapon; weapon.giga_inferno_th13 and weapon.giga_inferno_th14 are the Giga Inferno as fitted at levels 13 and 14 (one stat line each). The weapons of levels 15-17 are not recorded (above Town Hall 14).",
+        "weapon.giga_tesla is the level 12 weapon; weapon.giga_inferno_th13, weapon.giga_inferno_th14, weapon.giga_inferno_th15, weapon.giga_inferno_th16 are the Giga Inferno as fitted at levels 13, 14, 15, 16 (one stat line each). weapon.inferno_artillery is the level 17 weapon (made by merging in the Eagle Artillery). From level 18 the Town Hall has no weapon and is not a defense: one selected Guardian (guardians: longshot by default, smasher or logger) defends it instead. From level 19 that Guardian stands on the Guardian Shrine (guardian_shrine), and town_hall_troops are the defending troops the Town Hall itself can hold.",
         "Also acts as a resource storage; like other storages it takes no damage from Lightning Spells.",
         "town_hall_required for level N is N-1 (you upgrade the Town Hall itself)."
       ],
-      "unlock_town_hall": 1
+      "unlock_town_hall": 1,
+      "guardians": {
+        "longshot": {
+          "display_name": "Longshot",
+          "source": "wiki:Longshot",
+          "speed": 12,
+          "attack_speed": 1.8,
+          "range": 11,
+          "patrol_radius": 17,
+          "trigger_radius": 19,
+          "damage_type": "splash",
+          "splash_radius": 1,
+          "hits_ground": true,
+          "hits_air": true,
+          "splash_hits_one_layer": true,
+          "death_damage_radius": 3.5,
+          "default": true,
+          "levels": [
+            {"level": 1, "dps": 330, "damage_per_hit": 594, "hp": 7000, "death_damage": 1000},
+            {"level": 2, "dps": 360, "damage_per_hit": 648, "hp": 8000, "death_damage": 1000},
+            {"level": 3, "dps": 390, "damage_per_hit": 702, "hp": 9000, "death_damage": 1000},
+            {"level": 4, "dps": 420, "damage_per_hit": 756, "hp": 10000, "death_damage": 1000},
+            {"level": 5, "dps": 450, "damage_per_hit": 810, "hp": 11000, "death_damage": 1000}
+          ],
+          "notes": [
+            "Ranged splash defender (splash hits only the layer, ground or air, of the unit it hits, since 2026-02-23). When defeated she explodes for death_damage within death_damage_radius (ground and air, no knockback).",
+            "The page's level table has no Town Hall column (levels 1-5; the game-file snapshot gives Town Hall 18 for all five)."
+          ],
+          "recent_changes": [
+            {"date": "2026-01-12", "summary": "range 12 -> 11, search 18 -> 17, alert 20 -> 19 tiles; splash radius 1.5 -> 1."},
+            {"date": "2026-02-23", "summary": "splash hits only the target's layer (ground or air)."},
+            {"date": "2026-04-27", "summary": "affected by poison at 30%."}
+          ],
+          "cross_check": {
+            "second_source": "coc.py:static_data",
+            "differences": [
+              {"field": "range", "reference": 11, "second_source": 12.0, "status": "explained", "note": "Changed on 2026-01-12: 12 -> 11 tiles (wiki history); the snapshot predates it."}
+            ]
+          }
+        },
+        "smasher": {
+          "display_name": "Smasher",
+          "source": "wiki:Smasher",
+          "speed": 20,
+          "attack_speed": 1.8,
+          "range": 1.25,
+          "search_radius": 12,
+          "trigger_radius": 14,
+          "damage_type": "splash",
+          "splash_radius": 2.5,
+          "hits_ground": true,
+          "hits_air": true,
+          "rage_when_town_hall_destroyed": {"speed_increase": 12, "damage_increase_percent": 60},
+          "death_rage_spell": true,
+          "levels": [
+            {"level": 1, "dps": 500, "damage_per_hit": 900, "hp": 12000, "town_hall_required": 18},
+            {"level": 2, "dps": 550, "damage_per_hit": 990, "hp": 13000, "town_hall_required": 18},
+            {"level": 3, "dps": 600, "damage_per_hit": 1080, "hp": 14000, "town_hall_required": 18},
+            {"level": 4, "dps": 650, "damage_per_hit": 1170, "hp": 15000, "town_hall_required": 18},
+            {"level": 5, "dps": 700, "damage_per_hit": 1260, "hp": 16000, "town_hall_required": 18},
+            {"level": 6, "dps": 750, "damage_per_hit": 1350, "hp": 17000, "town_hall_required": 19},
+            {"level": 7, "dps": 800, "damage_per_hit": 1440, "hp": 18000, "town_hall_required": 19},
+            {"level": 8, "dps": 850, "damage_per_hit": 1530, "hp": 19000, "town_hall_required": 19},
+            {"level": 9, "dps": 900, "damage_per_hit": 1620, "hp": 20000, "town_hall_required": 19},
+            {"level": 10, "dps": 950, "damage_per_hit": 1710, "hp": 21000, "town_hall_required": 19}
+          ],
+          "notes": ["Melee splash defender (ground and air). Enraged for good when the Town Hall is destroyed (rage_when_town_hall_destroyed). When defeated he leaves a defensive Rage Spell like the Spell Tower's (death_rage_spell)."],
+          "recent_changes": [
+            {"date": "2026-01-12", "summary": "search 10 -> 12, alert 12 -> 14 tiles."},
+            {"date": "2026-04-27", "summary": "affected by poison at 30%."},
+            {"date": "2026-11-17", "summary": "levels 6-10 added (Town Hall 19)."}
+          ]
+        },
+        "logger": {
+          "display_name": "Logger",
+          "source": "wiki:Logger",
+          "speed": 8,
+          "attack_speed": 2.5,
+          "range": 7,
+          "patrol_radius": 14,
+          "trigger_radius": 15,
+          "damage_type": "splash",
+          "hits_ground": true,
+          "hits_air": true,
+          "pushback": 1,
+          "levels": [
+            {"level": 1, "dps": 230, "damage_per_hit": 575, "hp": 8000, "log_roll_distance": 5},
+            {"level": 2, "dps": 260, "damage_per_hit": 650, "hp": 9000, "log_roll_distance": 5},
+            {"level": 3, "dps": 290, "damage_per_hit": 725, "hp": 10000, "log_roll_distance": 5},
+            {"level": 4, "dps": 320, "damage_per_hit": 800, "hp": 11000, "log_roll_distance": 6},
+            {"level": 5, "dps": 350, "damage_per_hit": 875, "hp": 12000, "log_roll_distance": 6}
+          ],
+          "notes": [
+            "Throws a log at the closest unit; the log hits ground and air units together, knocking them back pushback tiles, and rolls on for log_roll_distance tiles after the hit (the page's 'post-hit tile range'). No death effect.",
+            "UNVERIFIED: splash_radius is not recorded (the page gives the damage radius as '??').",
+            "The page's level table has no Town Hall column; all five levels are taken as available at Town Hall 18 (the game-file snapshot predates the Logger)."
+          ],
+          "recent_changes": [
+            {"date": "2026-04-27", "summary": "added (5 levels)."},
+            {"date": "2026-07-14", "summary": "pushback 1 -> 1.5 tiles; post-hit roll 7 -> 5 tiles (levels 1-3) and 8 -> 6 tiles (levels 4-5)."},
+            {"date": "2026-12-08", "summary": "pushback 1.5 -> 1 tile."}
+          ]
+        }
+      },
+      "town_hall_troops": {
+        "from_level": 19,
+        "trigger_radius": 13,
+        "default": "barbarian",
+        "options": {
+          "barbarian": {"count": 15, "group_size": 3},
+          "archer": {"count": 15, "group_size": 4, "requires_troop_level": 15},
+          "wizard": {"count": 4, "requires_troop_level": 15}
+        },
+        "notes": [
+          "From level 19 the Town Hall can hold defending troops, released like Clan Castle troops once an attacker comes within trigger_radius tiles (units that do not trigger the Clan Castle, such as Skeletons, do not trigger them). Freezing or overgrowing the Town Hall does not stop them.",
+          "options: what the defender picks; the troops come at the defender's researched level (Archer and Wizard need level 15, their maximum). Barbarians come out in groups of 3; Archers in groups of 4 (the last group 3); the Wizards' grouping is not given. The 'Original' look holds no troops. default (barbarian) is what every player starts with, from the patch notes (Version_History/2026)."
+        ]
+      }
     },
     "wall": {
       "name": "wall",
@@ -899,39 +1133,43 @@
           "hero_slots": 4,
           "hp": 5000,
           "town_hall_required": 15,
-          "hero_level_caps": {"barbarian_king": 90, "archer_queen": 90, "minion_prince": 70, "grand_warden": 65, "royal_champion": 40}
+          "hero_level_caps": {"barbarian_king": 90, "archer_queen": 90, "minion_prince": 70, "grand_warden": 65, "royal_champion": 40, "dragon_duke": 10}
         },
         {
           "level": 10,
           "hero_slots": 4,
           "hp": 5400,
           "town_hall_required": 16,
-          "hero_level_caps": {"barbarian_king": 95, "archer_queen": 95, "minion_prince": 80, "grand_warden": 70, "royal_champion": 45}
+          "hero_level_caps": {"barbarian_king": 95, "archer_queen": 95, "minion_prince": 80, "grand_warden": 70, "royal_champion": 45, "dragon_duke": 15}
         },
         {
           "level": 11,
           "hero_slots": 4,
           "hp": 5800,
           "town_hall_required": 17,
-          "hero_level_caps": {"barbarian_king": 100, "archer_queen": 100, "minion_prince": 90, "grand_warden": 75, "royal_champion": 50}
+          "hero_level_caps": {"barbarian_king": 100, "archer_queen": 100, "minion_prince": 90, "grand_warden": 75, "royal_champion": 50, "dragon_duke": 20}
         },
         {
           "level": 12,
           "hero_slots": 4,
           "hp": 6000,
           "town_hall_required": 18,
-          "hero_level_caps": {"barbarian_king": 110, "archer_queen": 110, "minion_prince": 95, "grand_warden": 85, "royal_champion": 55}
+          "hero_level_caps": {"barbarian_king": 110, "archer_queen": 110, "minion_prince": 95, "grand_warden": 85, "royal_champion": 55, "dragon_duke": 25}
         },
         {
           "level": 13,
           "hero_slots": 4,
           "hp": 6200,
           "town_hall_required": 19,
-          "hero_level_caps": {"barbarian_king": 115, "archer_queen": 115, "minion_prince": 100, "grand_warden": 90, "royal_champion": 60}
+          "hero_level_caps": {"barbarian_king": 115, "archer_queen": 115, "minion_prince": 100, "grand_warden": 90, "royal_champion": 60, "dragon_duke": 30}
         }
       ],
       "unlock_town_hall": 4,
-      "notes": ["Replaces the old hero altars: heroes are unlocked and upgraded here.", "Size: the wiki infobox (revision 626892) and the game-file extract (2025-12-01) say 4x4, but three real Town Hall 7 screenshots show the hall in a three-tile gap between correctly placed neighbours (a 4x4 cannot fit there), so the reference keeps 3x3. The extract predates the 2026-05-26 rework that moved the hall to Town Hall 4; the infobox may not have been updated with it.", "hero_level_caps is the highest hero level each Hero Hall level allows (heroes first available above Town Hall 14 are not listed)."],
+      "notes": [
+        "Replaces the old hero altars: heroes are unlocked and upgraded here.",
+        "Size: the wiki infobox (revision 626892) and the game-file extract (2025-12-01) say 4x4, but three real Town Hall 7 screenshots show the hall in a three-tile gap between correctly placed neighbours (a 4x4 cannot fit there), so the reference keeps 3x3. The extract predates the 2026-05-26 rework that moved the hall to Town Hall 4; the infobox may not have been updated with it.",
+        "hero_level_caps is the highest hero level each Hero Hall level allows (heroes first available above Town Hall 19 are not listed)."
+      ],
       "recent_changes": [
         {"date": "2026-05-26", "summary": "Unlock moved from Town Hall 7 to Town Hall 4; hp lowered at levels 1-3 (2000 -> 800, 2400 -> 1600, 2800 -> 2400)."}
       ],
@@ -1308,6 +1546,24 @@
         "pet_level_caps: highest level of each pet that the Pet House level allows (pets first available above Town Hall 14 are listed too, as the wiki gives them). Pet stats are in pets.json."
       ]
     },
+    "guardian_shrine": {
+      "name": "guardian_shrine",
+      "display_name": "Guardian Shrine",
+      "category": "other",
+      "verified": true,
+      "sources": ["wiki:Guardian_Shrine", "wiki:Guardians"],
+      "size": 3,
+      "role": "guardian",
+      "counts_toward_destruction": true,
+      "levels": [
+        {"level": 1, "hp": 2000, "town_hall_required": 19}
+      ],
+      "unlock_town_hall": 19,
+      "notes": ["From Town Hall 19 the selected Guardian (buildings.json town_hall.guardians) stands on the Guardian Shrine instead of the Town Hall and patrols around it.", "counts_toward_destruction is assumed (like every building but walls); the pages read do not say."],
+      "recent_changes": [
+        {"date": "2026-11-16", "summary": "added (Town Hall 19 update)."}
+      ]
+    },
     "clan_castle": {
       "name": "clan_castle",
       "display_name": "Clan Castle",
@@ -1352,6 +1608,10 @@
       "sources": ["wiki:Builder's_Hut"],
       "size": 2,
       "counts_toward_destruction": true,
+      "turret": {"from_level": 2, "range": 7, "attack_speed": 0.4, "damage_type": "single", "hits_ground": true, "hits_air": true, "verified": false,
+                 "note": "UNVERIFIED: range, damage type and targets come from a table that the page source keeps inside an HTML comment (not shown on the page). attack_speed 0.4 also follows from the shown table: damage per shot / damage per second (32 / 80 at level 2)."},
+      "builder": {"range": 7, "repair_speed": 0.75, "speed": 20, "targets": "buildings",
+                  "note": "The Battle Builder (the page's Builder Statistics table): repairs damaged buildings (not walls, not destroyed ones) within `range` tiles of his hut, repair_per_hit every repair_speed seconds, moving at `speed`; once on a building he stays on it until it is destroyed or full. Attackers cannot attack him. Several builders on one building lose up to 10% (like stacked healers)."},
       "levels": [
         {"level": 1, "hp": 250, "town_hall_required": 1},
         {"level": 2, "dps": 80, "damage_per_hit": 32, "repair_per_second": 50, "repair_per_hit": 37.5, "hp": 1000, "town_hall_required": 14},

@@ -23,7 +23,9 @@ from .world import MAP_SIZE, Placement
 
 def _preset(th: int) -> dict:
     counts = stats.building_counts(th)
-    defenses = set(stats.defense_names())
+    # Buildings that are defenses at every level (a builder's hut, armed only
+    # from level 2, stays with the outer buildings).
+    defenses = set(stats.building_names("defense"))
     return {
         "core": {n: c for n, c in counts.items() if n in defenses},
         "outer": {n: c for n, c in counts.items()
