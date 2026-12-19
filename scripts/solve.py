@@ -15,7 +15,10 @@ several armies that fill the camps and the spell factory of that town hall
 riders, miners and so on; from town hall 10 also lava-loon, queen charge and
 bowler-witch, from town hall 11 electro dragons, at town hall 12 yeti smash
 and a siege machine with every army: a battle blimp, stone slammer or wall
-wrecker) and keeps the one whose plan holds up best; --army pins one. Troop
+wrecker; from town hall 13 dragon riders, at town hall 14 electro titans with
+druids and the flame flinger, and the ice block spell with the big armies)
+and keeps the one whose plan holds up best; --army pins one. From town hall
+14 the heroes bring their pets (the plan names them). Troop
 levels default to the env's for the town hall. The Grand Warden flies with an
 army of fliers. From town hall 10 on the army brings clan castle troops that
 suit it (--castle-troops), carried by the siege machine where there is one.
@@ -26,7 +29,10 @@ against random plausible versions instead, as an attacker has to who only
 has a screenshot; --tap-error also tunes the plan against taps that are a
 little off. The report at the end checks all of these either way.
 
-From a screenshot instead of a layout file: scripts/attack.py.
+From a screenshot instead of a layout file: scripts/attack.py. Both take
+their defaults from the solver (clashrl.solve: BUDGET_S, ARMY_S, REFINE_S,
+CHECK_SEEDS, WORKERS). Every budget counts time the machine is awake: if a
+laptop sleeps in the middle, the report says how long, apart.
 
 Writes, into --out (default renders/solve_NAME):
     plan.json     the attack: which troop or spell on which tile at what time
