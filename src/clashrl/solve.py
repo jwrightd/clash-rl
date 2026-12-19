@@ -2931,11 +2931,20 @@ def _units_at(th_level: int) -> tuple[list, list, list[str]]:
     return troops, spells, heroes
 
 
+# The env's full army is tried below this town hall. From town hall 13 it is
+# one or two of everything the town hall has: slow to simulate (about half as
+# many attacks a second as the others, so it gets half the tuning) and, when
+# a short screening picked it, its plans held up far less often than the
+# others' (TH15 and TH16 fixtures, solver round 8).
+FULL_UNTIL = 13
+
+
 def army_candidates(th_level: int) -> list[tuple[str, dict[str, int]]]:
     """Armies worth trying at a town hall, as (label, army). Each fills the
     camps and the spell factory and brings every hero.
 
-    The first is the env's full army when it has one. The others are built
+    The first is the env's full army when it has one (below town hall 13,
+    `FULL_UNTIL`). The others are built
     from what the town hall's units are (not from their names):
 
     ground     tanks in front, wall breakers, ranged troops behind, a healer
@@ -3074,7 +3083,7 @@ def army_candidates(th_level: int) -> list[tuple[str, dict[str, int]]]:
 
     lords, flyers = lords_for(), lords_for(fly=True)
     full = getattr(env_mod, "FULL_ARMIES", {}).get(th_level)
-    if full:
+    if full and th_level < FULL_UNTIL:
         add("full", dict(full))
     add("ground", {**pack([one(healer) if tank else (None, 0.0), (tank, 0.30), (breaker, 0.06),
                            (ranged, 0.34), (shooter, 0.15), (melee, 0.15)]),

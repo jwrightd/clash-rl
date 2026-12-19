@@ -1450,3 +1450,10 @@ def test_attack_script_does_not_trust_a_town_hall_the_parser_has_no_examples_of(
     # A layout file is not a parse: nothing to doubt.
     with pytest.raises(_Planned):
         attack.main(["--layout", str(SCRIPTS.parent / "bases" / "th14_turtle.json"), "--out", str(tmp_path / "o5")])
+
+
+def test_the_full_army_is_left_out_from_town_hall_13():
+    assert dict(S.army_candidates(12)).get("full") == S.full_army(12)
+    for th in (13, 14, 15, 16):
+        labels = [label for label, _ in S.army_candidates(th)]
+        assert "full" not in labels and "edrag" in labels
