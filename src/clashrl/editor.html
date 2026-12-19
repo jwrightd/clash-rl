@@ -158,7 +158,7 @@ kbd { font: 11px ui-monospace, monospace; background: var(--panel-2); border: 1p
     <div id="selchip" hidden>
       <b id="chip-name"></b><span id="chip-pos"></span>
       <button id="chip-down" title="Level down ([)">−</button><span id="chip-level"></span><button id="chip-up" title="Level up (])">+</button>
-      <button id="chip-turn" title="Turn the sweeper one step (R)" hidden>Turn</button>
+      <button id="chip-turn" title="Turn it one step (R): an air sweeper 45 degrees, a firespitter 90" hidden>Turn</button>
       <button id="chip-delete" title="Delete (Del)">Delete</button>
     </div>
   </section>
@@ -171,7 +171,7 @@ kbd { font: 11px ui-monospace, monospace; background: var(--panel-2); border: 1p
           <span>building</span><b id="sel-name"></b>
           <span>tile</span><b id="sel-pos"></b>
           <span>level</span><select id="sel-level"></select>
-          <span id="sel-facing-label" hidden title="Where the sweeper points: it blows air troops back inside the cone drawn on the map (R turns it)">facing</span><select id="sel-facing" hidden></select>
+          <span id="sel-facing-label" hidden title="Where it points: an air sweeper blows air troops back inside the cone drawn on the map, a firespitter spits fire over its arc (R turns it)">facing</span><select id="sel-facing" hidden></select>
           <span id="sel-mode-label" hidden title="An X-Bow shoots ground only (longer range) or ground and air; an inferno tower burns one target ever hotter (single) or several at once (multi, longer range); a spell tower holds rage (from level 1), poison (from level 2) or invisibility (from level 3); a skeleton trap lets out ground or flying skeletons">mode</span><select id="sel-mode" hidden></select>
         </div>
         <div id="sel-troops-box" hidden>
@@ -222,11 +222,11 @@ kbd { font: 11px ui-monospace, monospace; background: var(--panel-2); border: 1p
     <p class="hint">
       <kbd>click</kbd> place · <kbd>drag</kbd> move a building, paint walls, or pan on empty ground ·
       <kbd>Space</kbd>+drag or right-drag pans anywhere · <kbd>wheel</kbd> zoom · <kbd>Del</kbd> remove ·
-      <kbd>[</kbd> <kbd>]</kbd> level · arrows nudge · <kbd>R</kbd> turn an air sweeper · <kbd>E</kbd> erase ·
+      <kbd>[</kbd> <kbd>]</kbd> level · arrows nudge · <kbd>R</kbd> turn an air sweeper or a firespitter · <kbd>E</kbd> erase ·
       <kbd>Esc</kbd> select · <kbd>T</kbd> screenshot/art · <kbd>0</kbd> fit view · <kbd>B</kbd> building list ·
       <kbd>D</kbd> this panel.
       Traps may touch buildings but not share a tile with anything (a giant bomb takes 2×2 tiles, the others one).
-      Select an air sweeper to set where it points, a clan castle or hero hall to set who defends it, <span id="help-modes">an X-Bow, an inferno tower, a spell tower or a skeleton trap</span> to set its mode.
+      Select an air sweeper or a firespitter to set where it points, a clan castle or hero hall to set who defends it, <span id="help-modes">an X-Bow, an inferno tower, a spell tower or a skeleton trap</span> to set its mode.
       Work is saved in this browser automatically.
     </p>
   </aside>
@@ -440,9 +440,13 @@ function nudge(dx, dy) {
 // ---- facing (air sweeper) and troops (clan castle, hero hall)
 // The step (0..7) item i points at: its own `facing`, or where the simulator
 // turns a sweeper that has none (away from the middle of the base).
+// A firespitter turns in steps of two (90 degrees): an odd facing is read one step back.
+const facingStep = (it) => (SWEEPERS[it.name] || {}).step || 1;
 function facingOf(i, items = ed.items) {
-  const it = items[i];
-  return Number.isFinite(it.facing) ? ((it.facing % 8) + 8) % 8 : autoFacing(items, CATALOG, i);
+  const it = items[i], step = facingStep(it);
+  if (!Number.isFinite(it.facing)) return autoFacing(items, CATALOG, i, step);
+  const k = ((it.facing % 8) + 8) % 8;
+  return k - (k % step);
 }
 function setFacing(i, facing) {
   const it = ed.items[i]; if (!it || !SWEEPERS[it.name]) return;
@@ -457,7 +461,7 @@ function setPlacementMode(i, mode) {
 }
 function turnSelected(steps) {
   const it = ed.items[ed.sel]; if (!it || !SWEEPERS[it.name]) return;
-  setFacing(ed.sel, facingOf(ed.sel) + steps);
+  setFacing(ed.sel, facingOf(ed.sel) + steps * facingStep(it));
 }
 // The troops field edits the item it was focused on, even if the selection
 // has moved on by the time the field loses focus.
@@ -584,10 +588,11 @@ function drawFacing(it, step, cone) {
     for (let k = 0; k <= n; k++) pts.push(pt(info.range, ang - half + (2 * half * k) / n));
     for (let k = n; k >= 0; k--) pts.push(pt(info.min_range || 0, ang - half + (2 * half * k) / n));
     pathPoly(pts);
-    c.fillStyle = "rgba(190, 235, 255, .28)"; c.fill();
+    // An air sweeper's cone in cold blue, a firespitter's arc in fire orange.
+    c.fillStyle = info.fire ? "rgba(255, 150, 70, .22)" : "rgba(190, 235, 255, .28)"; c.fill();
     if (auto) c.setLineDash([7 * DPR, 6 * DPR]);
-    c.strokeStyle = "rgba(0, 30, 50, .5)"; c.lineWidth = 3.5 * DPR; c.stroke();
-    c.strokeStyle = "rgba(205, 240, 255, .95)"; c.lineWidth = 1.5 * DPR; c.stroke();
+    c.strokeStyle = info.fire ? "rgba(60, 20, 0, .5)" : "rgba(0, 30, 50, .5)"; c.lineWidth = 3.5 * DPR; c.stroke();
+    c.strokeStyle = info.fire ? "rgba(255, 200, 150, .95)" : "rgba(205, 240, 255, .95)"; c.lineWidth = 1.5 * DPR; c.stroke();
     c.setLineDash([]);
   }
   // The arrow: long enough to clear the building's art.
@@ -924,10 +929,10 @@ function refreshPanels() {
   $("sel-facing-label").hidden = $("sel-facing").hidden = $("chip-turn").hidden = !sweeper;
   if (sweeper) $("chip-turn").textContent = `Turn ${FACING_ARROWS[facingOf(ed.sel)]}`;
   if (sweeper) {
-    const auto = autoFacing(ed.items, CATALOG, ed.sel);
+    const step = facingStep(it), auto = autoFacing(ed.items, CATALOG, ed.sel, step);
     $("sel-facing").innerHTML = `<option value="auto">auto ${FACING_ARROWS[auto]} (away from the base)</option>` +
-      FACING_ARROWS.map((a, k) => `<option value="${k}">${a} ${k}</option>`).join("");
-    $("sel-facing").value = Number.isFinite(it.facing) ? String(((it.facing % 8) + 8) % 8) : "auto";
+      FACING_ARROWS.map((a, k) => (k % step ? "" : `<option value="${k}">${a} ${k}</option>`)).join("");
+    $("sel-facing").value = Number.isFinite(it.facing) ? String(facingOf(ed.sel)) : "auto";
   }
   const modes = it ? MODES[it.name] : null;
   $("sel-mode-label").hidden = $("sel-mode").hidden = !modes;

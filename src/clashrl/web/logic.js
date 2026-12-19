@@ -124,8 +124,8 @@ const facingAngle = (facing) => ((((Math.round(facing) % 8) + 8) % 8) * Math.PI)
 
 // Where a sweeper without a `facing` points: away from the middle of the base
 // (the mean center of everything that is not a wall, a trap or a hero banner), to the nearest
-// of the eight directions. The same rule as clashrl.world.World.
-function autoFacing(items, catalog, index) {
+// of the eight directions (`step` 2: of the four, for a firespitter). The same rule as clashrl.world.World.
+function autoFacing(items, catalog, index, step = 1) {
   let n = 0, mx = 0, my = 0;
   for (const it of items) {
     const info = catalog[it.name];
@@ -134,8 +134,8 @@ function autoFacing(items, catalog, index) {
   }
   const me = items[index], info = me && catalog[me.name];
   if (!n || !info) return 0;
-  const step = Math.round(Math.atan2(me.y + info.size / 2 - my / n, me.x + info.size / 2 - mx / n) / (Math.PI / 4));
-  return ((step % 8) + 8) % 8;
+  const k = Math.round(Math.atan2(me.y + info.size / 2 - my / n, me.x + info.size / 2 - mx / n) / ((step * Math.PI) / 4)) * step;
+  return ((k % 8) + 8) % 8;
 }
 
 // One entry of a `troops` list as [name, level or null]: a name, a
@@ -200,8 +200,10 @@ function optionIssues(items, catalog, options) {
   items.forEach((it, i) => {
     const info = catalog[it.name], at = `${nice(it.name)} at (${it.x}, ${it.y})`;
     if (Number.isFinite(it.facing)) {
-      if (!sweepers[it.name]) add(`${at} has a facing, which only an air sweeper uses (ignored)`, i, "warning");
-      else if (it.facing < 0 || it.facing > 7) add(`${at}: facing ${it.facing} is read as ${((it.facing % 8) + 8) % 8} (0..7)`, i, "warning");
+      const k = ((it.facing % 8) + 8) % 8, step = (sweepers[it.name] || {}).step || 1;
+      if (!sweepers[it.name]) add(`${at} has a facing, which only an air sweeper or a firespitter uses (ignored)`, i, "warning");
+      else if (k % step) add(`${at}: facing ${it.facing} is read as ${k - (k % step)} (a ${nice(it.name)} turns in steps of ${45 * step} degrees)`, i, "warning");
+      else if (it.facing < 0 || it.facing > 7) add(`${at}: facing ${it.facing} is read as ${k} (0..7)`, i, "warning");
     }
     const modes = (options.modes || {})[it.name];
     if (typeof it.mode === "string") {
