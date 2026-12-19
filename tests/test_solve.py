@@ -1307,3 +1307,55 @@ def test_some_sampled_traps_follow_the_fixture_rule():
     assert S.sample_traps(layout, s, 10) == L.sample_traps(
         S.strip_traps(layout), 10, np.random.default_rng([s, 7927]))
     assert L.validate_layout(S.sample_traps(layout, picks.index(False), 10), 10) == []
+
+
+def test_town_hall_16_armies_bring_two_siege_machines_and_the_new_spells():
+    armies = dict(S.army_candidates(16))
+    for label in ("edrag", "lavaloon", "titan", "roots"):
+        machines = [n for n in armies[label] if stats.is_siege(n)]
+        assert len(machines) == 2, (label, machines)
+        kinds = {S._siege_kind(stats.troop(n)) for n in machines}
+        assert len(kinds) == 2, (label, kinds)
+    for label, army in armies.items():
+        assert stats.army_problems(army, 16) == [], label
+    assert armies["edrag"].get("totem_spell") == 1
+    # One machine at town hall 15, and the root riders' army from there on.
+    armies15 = dict(S.army_candidates(15))
+    assert sum(stats.is_siege(n) for n in armies15["edrag"]) == 1
+    roots = armies15["roots"]
+    assert roots.get("root_rider", 0) >= 4 and roots.get("druid", 0) >= 1
+    assert armies15["queen"].get("revive_spell") == 1
+    # An army change swaps one machine and keeps the other.
+    rng = np.random.default_rng(3)
+    edrag = armies["edrag"]
+    seen = 0
+    for _ in range(300):
+        out = S.mutate_army(edrag, 16, rng)
+        if out is not None and {n for n in out if stats.is_siege(n)} != {n for n in edrag if stats.is_siege(n)}:
+            assert sum(stats.is_siege(n) for n in out) == 2
+            assert len({n for n in out if stats.is_siege(n)} & {n for n in edrag if stats.is_siege(n)}) == 1
+            seen += 1
+    assert seen > 0
+
+
+def test_totem_revive_and_angry_spells_open_where_they_help():
+    layout = fixture("th16_turtle")
+    army = {"electro_dragon": 8, "balloon": 16, "totem_spell": 1, "revive_spell": 1, "angry_spell": 1,
+            "rage_spell": 2, "archer_queen": 1, "dragon_duke": 1, "battle_blimp": 1}
+    levels = S.default_levels(16, army)
+    world = S.new_world(layout, army, levels, 0)
+    tiles = S._Tiles(world, army)
+    assert tiles.lasting["revive_spell"] == "revive"
+    assert tiles.lasting["angry_spell"] == "boost"
+    assert "totem_spell" not in tiles.lasting
+    plans = S._openers(army, levels, tiles, world, np.random.default_rng(0))
+    spots = S._spell_spots(world, army, levels, S._roles(army, levels))["totem_spell"]
+    for groups in plans[:4]:
+        totem = [g for g in groups if g.troop == "totem_spell"]
+        revive = [g for g in groups if g.troop == "revive_spell"]
+        rage = [g for g in groups if g.troop == "rage_spell"]
+        # The totem goes on a defense as the army gets there, not at once.
+        assert len(totem) == 1 and totem[0].tick > 0
+        assert any(abs(totem[0].ax - x) < 1.5 and abs(totem[0].ay - y) < 1.5 for x, y, _ in spots)
+        # The revive well after the heroes went in, later than the boosts.
+        assert len(revive) == 1 and revive[0].tick >= 300 and revive[0].tick > max(g.tick for g in rage)
