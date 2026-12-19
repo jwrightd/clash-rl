@@ -2996,7 +2996,8 @@ function angerGlyph(x, y, r, fill, stroke) {
     c.stroke();
   }
   c.lineCap = "butt";
-  circle(x - r * 0.4, y + r * 0.12, r * 0.12, fill); circle(x + r * 0.4, y + r * 0.12, r * 0.12, fill);
+  const eye = stroke || fill;
+  circle(x - r * 0.4, y + r * 0.12, r * 0.13, eye); circle(x + r * 0.4, y + r * 0.12, r * 0.13, eye);
 }
 function spellGlyph(name, x, y, r, fill, stroke) {
   if (name === "healing_spell") plusGlyph(x, y, r * 0.8, fill, stroke);

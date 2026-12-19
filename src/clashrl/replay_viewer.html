@@ -1831,6 +1831,7 @@ function drillSurfaces(r, e, f) {
 function flameBlower(r, e, f) {
   const age = f - e.frame; if (age > 12) return;
   const row = rowAt(r, f, e.id), x = row ? row[2] : e.x, y = row ? row[3] : e.y;
+  if (!row && !e.x && !e.y) return;                 // nowhere known to breathe from
   const reach = e.cone[0] || 8, half = ((e.cone[1] || 60) * Math.PI) / 360, p = age / 12, grow = Math.min(1, (age + 1) / 4);
   c.lineWidth = lw(0.06);
   groundSector(x, y, 0.3, reach * grow, e.angle - half, e.angle + half, `rgba(255, 110, 30, ${0.3 * (1 - p)})`, `rgba(255, 200, 90, ${0.8 * (1 - p)})`);
