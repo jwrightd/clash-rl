@@ -31,12 +31,15 @@ const FLAG_WARDED = 16384;
 const FLAG_ICED = 32768;
 // Town hall 15: a phoenix still in its egg (it rides with its hero), a unit an angry spell is on.
 const FLAG_EGG = 65536, FLAG_ANGRY = 131072;
+// Town hall 16: a hero an angry jelly sends after defenses.
+const FLAG_WASHED = 262144;
 // What a royal champion's seeking shield hit ("rs"): a building or a unit of the base.
 const SHIELD_BUILDING = 0, SHIELD_UNIT = 1;
 // What a unit that was not dropped from the army comes out of, for replays
 // whose "summons" do not say ("by"); the troop table's own links come first.
 const SUMMONED_BY = { golemite: "golem", lava_pup: "lava_hound", skeleton: "witch", spell_skeleton: "skeleton_spell",
-  henchman: "minion_prince", trap_skeleton: "skeleton_trap", bat: "bat_spell", yetimite: "yeti" };
+  henchman: "minion_prince", trap_skeleton: "skeleton_trap", bat: "bat_spell", yetimite: "yeti",
+  ruin_knight: "ruin_witch", totem: "totem_spell" };
 const HEAL_MOVING = 0, HEAL_ON = 1, HEAL_PULSE = 2;
 const HIT_DEFENDER = 0, HIT_TROOP = 1;
 // A stun shorter than this many frames would be invisible while playing.
@@ -278,8 +281,11 @@ function prepareReplay(r) {
     }
   }
   // The attacker's clan castle troops coming out (of a siege machine, or dropped), one line per frame.
+  // (The ones out of a troop launcher's barrel are on the barrel's line.)
+  const barrelAt = new Set();
+  frames.forEach((f, i) => { for (const [id] of f.br || []) barrelAt.add(`${i}:${id}`); });
   const castleOut = new Map();
-  for (const m of r._summons) if (m.castle) {
+  for (const m of r._summons) if (m.castle && !barrelAt.has(`${m.frame}:${m.from}`)) {
     let e = castleOut.get(m.frame);
     if (!e) {
       e = { kind: "castle", frame: m.frame, t: m.t, troop: m.troop, n: 0, x: Math.floor(m.x), y: Math.floor(m.y),
@@ -319,7 +325,44 @@ function prepareReplay(r) {
       log.push({ kind: "tower", frame: i, t: f.t, troop: `${b.mode || "rage"}_spell`, mode: b.mode || "rage", n: 1, x: Math.floor(x), y: Math.floor(y), level: b.level });
     }
   });
-  const order = { deploy: 0, spell: 0, ability: 1, castle: 1, turn: 1, revive: 1, defender: 2, tower: 2 };
+  // Town hall 16: a knight rising from rubble a ruin witch cleared, the
+  // troops out of each troop launcher barrel, what a totem stunned.
+  const clears = [];
+  frames.forEach((f, i) => { for (const [witch, id] of f.rx || []) clears.push({ frame: i, witch, id }); });
+  for (const m of r._summons) if ((r._info[m.by] || {}).rubble === m.troop || (!r._info[m.by] && m.by === "ruin_witch")) {
+    const c = clears.filter((e) => e.witch === m.from && e.frame <= m.frame).pop(), b = c ? B[c.id] : null;
+    log.push({ kind: "knight", frame: m.frame, t: m.t, troop: m.troop, by: m.by, n: m.n || 1, x: Math.floor(m.x), y: Math.floor(m.y),
+      rubble: b ? b.name : "" });
+  }
+  frames.forEach((f, i) => {
+    for (const [id, x, y] of f.br || []) {
+      const units = {};
+      let n = 0, castle = 0;
+      for (const m of r._summons) if (m.frame === i && m.from === id) {
+        units[m.troop] = (units[m.troop] || 0) + (m.n || 1); n += m.n || 1;
+        if (m.castle) castle += m.n || 1;
+      }
+      log.push({ kind: "barrel", frame: i, t: f.t, troop: r._kind[id] || "troop_launcher", n, units, castle, x: Math.floor(x), y: Math.floor(y) });
+    }
+  });
+  for (const e of log) if (e.kind === "spell" && (r._spellInfo[e.troop] || {}).effect === "totem") {
+    const s = r._spells.find((x) => x.frame === e.frame && x.name === e.troop);
+    e.stunned = s ? (s.stunned || []).length : 0;
+  }
+  // A hero an angry jelly sends after defenses (from the frame it starts).
+  if (Object.values(r._info).some((i) => i && i.wash)) {
+    const washed = new Set(), petOf = {};
+    for (const m of r._summons) if ((r._info[m.troop] || {}).wash) petOf[m.from] = m.troop;
+    frames.forEach((f, i) => {
+      for (const t of f.tr) {
+        const on = t.length > 7 && (t[7] & FLAG_WASHED);
+        if (on && !washed.has(t[0])) log.push({ kind: "wash", frame: i, t: f.t, troop: petOf[t[0]] || "angry_jelly", hero: r._kind[t[0]] || "hero",
+          n: 1, x: Math.floor(t[2]), y: Math.floor(t[3]) });
+        if (on) washed.add(t[0]); else washed.delete(t[0]);
+      }
+    });
+  }
+  const order = { deploy: 0, spell: 0, ability: 1, castle: 1, turn: 1, revive: 1, barrel: 1, knight: 1, wash: 1, defender: 2, tower: 2 };
   log.forEach((e, i) => (e.i = i));
   log.sort((a, b) => a.frame - b.frame || order[a.kind] - order[b.kind] || a.i - b.i);
   r._log = log;
@@ -663,8 +706,116 @@ function prepareReplay(r) {
   r._hasTh15 = r._hatches.length > 0 || r._casts.length > 0 || r._cloak.size > 0 || r._surfaces.length > 0 || r._breaths.length > 0 ||
     r._revives.length > 0 || r._hearts.length > 0 || r._spent.length > 0;
 
+  // ---- town hall 16: ricochets, the multi-archer tower's archers, ruin
+  // witches and their knights, troop launcher barrels, totems, spirit foxes.
+  r._ricochets = [];
+  frames.forEach((f, i) => { for (const [id, from, to] of f.rc || []) r._ricochets.push({ frame: i, id, from, to }); });
+  r._ricochetAt = bucket(r._ricochets, (e) => e.frame, nF);
+  // A multi-archer tower's targets ({tower id: [unit ids]}), carried on from the frame they last changed.
+  r._archerAims = null;
+  if (frames.some((f) => f.ma)) {
+    r._archerAims = new Array(nF);
+    let aims = new Map();
+    frames.forEach((f, i) => {
+      if (f.ma) {
+        aims = new Map(aims);
+        for (const [id, ...ids] of f.ma) { if (ids.length) aims.set(id, ids); else aims.delete(id); }
+      }
+      r._archerAims[i] = aims;
+    });
+  }
+  // Ruin witches: the rubble each is on ({witch id: [building id, clearing]}), carried on.
+  r._witchRows = null;
+  r._clearFrom = new Map();          // building id -> the frame its witch started clearing it
+  if (frames.some((f) => f.ru)) {
+    r._witchRows = new Array(nF);
+    let on = new Map();
+    frames.forEach((f, i) => {
+      if (f.ru) {
+        on = new Map(on);
+        for (const [witch, id, clearing] of f.ru) {
+          if (id >= 0) on.set(witch, [id, clearing]); else on.delete(witch);
+          if (id >= 0 && clearing && !r._clearFrom.has(id)) r._clearFrom.set(id, i);
+        }
+      }
+      r._witchRows[i] = on;
+    });
+  }
+  r._clears = clears;
+  r._clearAt = bucket(clears, (e) => e.frame, nF);
+  r._clearedAt = new Map(clears.map((e) => [e.id, e.frame]));
+  // Knights rising: where, and the rubble each came out of.
+  r._knights = [];
+  for (const m of r._summons) if ((r._info[m.by] || {}).rubble === m.troop || (!r._info[m.by] && m.by === "ruin_witch")) {
+    const c = clears.filter((e) => e.witch === m.from && e.frame <= m.frame).pop();
+    for (let k = 0; k < (m.n || 1); k++) r._knights.push({ frame: m.frame, id: m.id + k, x: m.x, y: m.y, witch: m.from, rubble: c ? c.id : -1 });
+  }
+  r._knightAt = bucket(r._knights, (e) => e.frame, nF);
+  r._knightRubble = new Map(r._knights.map((e) => [e.id, e.rubble]));
+  // Barrels: where each landed, where its launcher stood, what came out of it.
+  r._barrels = [];
+  frames.forEach((f, i) => {
+    for (const [id, x, y] of f.br || []) {
+      const row = rowAt(r, i, id) || rowAt(r, Math.max(0, i - 1), id), d = r.deploys.find((e) => e.id === id && !e.spell);
+      const from = row ? [row[2], row[3]] : d ? [d.x, d.y] : [x, y];
+      const ids = [];
+      for (const m of r._summons) if (m.frame === i && m.from === id) for (let k = 0; k < (m.n || 1); k++) ids.push(m.id + k);
+      r._barrels.push({ frame: i, id, x, y, from, ids, dropped: d ? d.frame : r._bornAt.has(id) ? r._bornAt.get(id) : 0 });
+    }
+  });
+  r._barrelAt = bucket(r._barrels, (e) => e.frame, nF);
+  // Totems: where each landed, what it stunned, and the unit that stands there.
+  r._totems = r._spells.filter((s) => s.effect === "totem").map((s) => ({ frame: s.frame, id: s.totem !== undefined ? s.totem : -1,
+    x: s.x, y: s.y, radius: s.radius || 0, stunned: s.stunned || [] }));
+  r._totemIds = new Set();
+  for (const e of r._totems) if (e.id >= 0) r._totemIds.add(e.id);
+  for (const [id, kind] of Object.entries(r._kind)) if ((r._info[kind] || {}).decoy) r._totemIds.add(+id);
+  // A spirit fox hiding itself and its hero: when, who, until when.
+  r._foxHides = [];
+  r._foxHidden = new Map();          // unit id -> [from, to) frame spans it is hidden by a fox
+  frames.forEach((f, i) => {
+    for (const [fox, hero] of f.fx || []) {
+      const hides = (r._info[r._kind[fox]] || {}).hides || [3, 6], until = i + Math.max(1, Math.round(hides[0] / tick));
+      r._foxHides.push({ frame: i, fox, hero, until });
+      for (const id of [fox, hero]) if (id >= 0) {
+        const spans = r._foxHidden.get(id) || [], last = spans[spans.length - 1];
+        if (last && i <= last[1]) last[1] = Math.max(last[1], until); else spans.push([i, until]);
+        r._foxHidden.set(id, spans);
+      }
+    }
+  });
+  r._foxHideAt = bucket(r._foxHides, (e) => e.frame, nF);
+  r._hasTh16 = r._ricochets.length > 0 || !!r._archerAims || !!r._witchRows || r._clears.length > 0 || r._knights.length > 0 ||
+    r._barrels.length > 0 || r._totemIds.size > 0 || r._foxHides.length > 0;
+
   r._prep = true;
   return r;
+}
+
+// Town hall 16 lookups.
+// A multi-archer tower's targets at frame f ([] when none).
+function archersAt(r, f, id) {
+  return (r._archerAims && r._archerAims[f] && r._archerAims[f].get(id)) || [];
+}
+// The rubble ruin witch `id` is on at frame f: [building id, clearing] or null.
+function witchAt(r, f, id) {
+  return (r._witchRows && r._witchRows[f] && r._witchRows[f].get(id)) || null;
+}
+// How much of building `id`'s rubble is left at frame f: 1 untouched, 0 cleared (a ruin witch took it).
+function rubbleLeft(r, f, id) {
+  const done = r._clearedAt && r._clearedAt.get(id);
+  if (done === undefined) return 1;
+  if (f >= done) return 0;
+  const from = r._clearFrom.get(id);
+  if (from === undefined || f < from) return 1;
+  return 1 - (f - from) / Math.max(1, done - from);
+}
+// Is unit `id` hidden by its spirit fox at frame f?
+function foxHiddenAt(r, f, id) {
+  const spans = r._foxHidden && r._foxHidden.get(id);
+  if (!spans) return false;
+  for (const [a, b] of spans) if (f >= a && f < b) return true;
+  return false;
 }
 
 // A pet that came out with its hero, or the bear a druid turned into (not
@@ -907,7 +1058,8 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports = { prepareReplay, unpackReplay, typeName, troopInfo, isFlying, isBoosted, isSummoned, isSpell, hpAt,
     trapStateAt, trapPosAt, stunnedAt, hiddenAt, lastingAt, trapEventAt, armyAt, defendersAt, shotProgress, shotOrigin,
     troopFlag, defenderFlag, summonerOf, jumpedAt, frozenAt, sinceHit, rowAt, beamsAt, awakeAt, bannerHero,
-    tangledAt, weightAt, buildersAt, firesAt, cloudsAt, isPetOrBear, cloakedAt, castsAt, rechargingAt, FLAG_EGG, FLAG_ANGRY, DEATH_SPENT, FLAG_ICED, DEATH_TURNED, FLAG_VENOM, DEATH_BROKE, FLAG_WARDED, DEATH_RECALLED, SHIELD_BUILDING, SHIELD_UNIT,
+    tangledAt, weightAt, buildersAt, firesAt, cloudsAt, isPetOrBear, cloakedAt, castsAt, rechargingAt,
+    archersAt, witchAt, rubbleLeft, foxHiddenAt, FLAG_WASHED, FLAG_EGG, FLAG_ANGRY, DEATH_SPENT, FLAG_ICED, DEATH_TURNED, FLAG_VENOM, DEATH_BROKE, FLAG_WARDED, DEATH_RECALLED, SHIELD_BUILDING, SHIELD_UNIT,
     FLAG_SHIELDED, FLAG_IMMUNE, TRAP_ARMED, TRAP_TRIGGERED, TRAP_SPENT, DEATH_EJECTED, DEATH_EXPLODED, DEATH_VANISHED, FLAG_FLYING, FLAG_BOOSTED,
     FLAG_SUMMONED, FLAG_HASTED, FLAG_FROZEN, FLAG_POISONED, FLAG_HIDDEN, FLAG_SLOWED, FLAG_TANTRUM, FLAG_UNDER, FLAG_CLONE,
     HEAL_MOVING, HEAL_ON, HEAL_PULSE, HIT_DEFENDER, HIT_TROOP };
