@@ -585,3 +585,63 @@ giant_bomb = 7
 seeking_air_mine = 8
 skeleton_trap = 4
 tornado_trap = 1
+
+
+# Town hall 17 (reference/stats/town_halls.json): a third ricochet cannon and
+# a third multi-archer tower (two more level 21 cannons and archer towers
+# merged), the multi-gear tower (a level 21 cannon and archer tower merged),
+# two firespitters, and the inferno artillery, the town hall's weapon, which
+# takes in the eagle artillery. With every merge done (the wiki table's
+# counts): 0 cannons, 2 archer towers, no eagle artillery. Traps: one more
+# giant bomb and seeking air mine, and the giga bomb.
+[th17.buildings]
+town_hall = 1
+archer_tower = 2
+ricochet_cannon = 3
+multi_archer_tower = 3
+multi_gear_tower = 1
+firespitter = 2
+mortar = 4
+air_defense = 4
+wizard_tower = 5
+air_sweeper = 2
+hidden_tesla = 5
+bomb_tower = 2
+x_bow = 4
+inferno_tower = 3
+scattershot = 2
+spell_tower = 2
+monolith = 1
+crafting_station = 1
+gold_mine = 7
+elixir_collector = 7
+dark_elixir_drill = 3
+gold_storage = 4
+elixir_storage = 4
+dark_elixir_storage = 1
+army_camp = 4
+barracks = 1
+dark_barracks = 1
+laboratory = 1
+spell_factory = 1
+dark_spell_factory = 1
+squad_barracks = 1
+blacksmith = 1
+workshop = 1
+pet_house = 1
+helper_hut = 1
+bob_hut = 1
+clan_castle = 1
+hero_hall = 1
+builder_hut = 5
+wall = 325
+
+[th17.traps]
+bomb = 8
+spring_trap = 9
+air_bomb = 7
+giant_bomb = 8
+seeking_air_mine = 9
+skeleton_trap = 4
+tornado_trap = 1
+giga_bomb = 1

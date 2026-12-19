@@ -81,6 +81,7 @@ levels = [
   { hp = 60, dps = 34, lab = 12 },
   { hp = 64, dps = 37, lab = 13 },
   { hp = 68, dps = 40, lab = 14 },
+  { hp = 72, dps = 43, lab = 15 },
 ]
 
 [giant]
@@ -110,6 +111,7 @@ levels = [
   { hp = 2000, dps = 78, lab = 11 },
   { hp = 2200, dps = 86, lab = 13 },
   { hp = 2400, dps = 94, lab = 14 },
+  { hp = 2700, dps = 104, lab = 15 },
 ]
 
 [goblin]
@@ -165,6 +167,7 @@ levels = [
   { hp = 130, dps = 94, death_damage = 54, lab = 12 },
   { hp = 140, dps = 102, death_damage = 60, lab = 13 },
   { hp = 150, dps = 110, death_damage = 66, lab = 14 },
+  { hp = 160, dps = 118, death_damage = 72, lab = 15 },
 ]
 
 [balloon]
@@ -193,6 +196,7 @@ levels = [
   { hp = 940, dps = 256, death_damage = 322, lab = 11 },
   { hp = 1040, dps = 276, death_damage = 352, lab = 12 },
   { hp = 1140, dps = 290, death_damage = 375, lab = 14 },
+  { hp = 1240, dps = 304, death_damage = 398, lab = 15 },
 ]
 
 [wizard]
@@ -222,6 +226,7 @@ levels = [
   { hp = 250, dps = 245, lab = 11 },
   { hp = 270, dps = 260, lab = 13 },
   { hp = 290, dps = 275, lab = 14 },
+  { hp = 310, dps = 290, lab = 15 },
 ]
 
 
@@ -253,6 +258,7 @@ levels = [
   { hp = 1700, dps = 0, heal = 72, heal_hero = 62, lab = 12 },
   { hp = 1800, dps = 0, heal = 76, heal_hero = 68, lab = 13 },
   { hp = 1900, dps = 0, heal = 80, heal_hero = 75, lab = 14 },
+  { hp = 2000, dps = 0, heal = 80, heal_hero = 78, lab = 15 },
 ]
 
 # AIR-3. range: the reference stat table's 3; the game data says 2.5.
@@ -282,6 +288,7 @@ levels = [
   { hp = 4500, dps = 350, lab = 12 },
   { hp = 4900, dps = 370, lab = 13 },
   { hp = 5300, dps = 390, lab = 14 },
+  { hp = 5700, dps = 410, lab = 15 },
 ]
 
 # Made in the dark barracks (`dark_barracks` is the level it needs).
@@ -312,6 +319,7 @@ levels = [
   { hp = 108, dps = 70, lab = 12 },
   { hp = 114, dps = 74, lab = 13 },
   { hp = 120, dps = 78, lab = 14 },
+  { hp = 130, dps = 84, lab = 15 },
 ]
 
 # jumps_walls: walls are not in its way (PATH-10).
@@ -344,6 +352,7 @@ levels = [
   { hp = 1150, dps = 187, lab = 12 },
   { hp = 1350, dps = 200, lab = 13 },
   { hp = 1500, dps = 213, lab = 14 },
+  { hp = 1600, dps = 225, lab = 15 },
 ]
 
 # Town hall 8. No favorite target; trap_housing: too heavy for any spring trap
@@ -374,6 +383,7 @@ levels = [
   { hp = 6700, dps = 735, lab = 11 },
   { hp = 7200, dps = 810, lab = 13 },
   { hp = 7700, dps = 875, lab = 14 },
+  { hp = 8200, dps = 940, lab = 15 },
 ]
 
 # Town hall 8. splash_around: her swing hits every ground target (buildings,
@@ -407,6 +417,7 @@ levels = [
   { hp = 2000, dps = 208, lab = 12 },
   { hp = 2400, dps = 223, lab = 13 },
   { hp = 2600, dps = 238, lab = 14 },
+  { hp = 2900, dps = 255, lab = 15 },
 ]
 
 # Town hall 8. Goes for defenses. When it dies it blows up (death_damage within
@@ -442,6 +453,7 @@ levels = [
   { hp = 8500, dps = 85, death_damage = 850, splits = 3, lab = 12 },
   { hp = 8800, dps = 90, death_damage = 900, splits = 3, lab = 13 },
   { hp = 9200, dps = 95, death_damage = 950, splits = 4, lab = 14 },
+  { hp = 9600, dps = 100, death_damage = 1000, splits = 4, lab = 15 },
 ]
 
 # Never trained: only comes out of a dying golem (summoned_only). Housing 6 is
@@ -504,6 +516,7 @@ levels = [
   { hp = 1900, dps = 145, tantrum_hit = 290, tantrum_dps = 435, lab = 12 },
   { hp = 2000, dps = 155, tantrum_hit = 310, tantrum_dps = 465, lab = 13 },
   { hp = 2100, dps = 165, tantrum_hit = 330, tantrum_dps = 495, lab = 14 },
+  { hp = 2200, dps = 175, tantrum_hit = 350, tantrum_dps = 525, lab = 15 },
 ]
 
 # Town hall 9 (dark barracks level 5). Ranged splash, hits ground and air. Every
@@ -741,6 +754,7 @@ levels = [
   { hp = 1150, dps = 136, lab = 12 },
   { hp = 1350, dps = 144, lab = 13 },
   { hp = 1550, dps = 160, lab = 14 },
+  { hp = 1850, dps = 175, lab = 15 },
 ]
 
 
@@ -773,6 +787,7 @@ levels = [
   { hp = 530, dps = 108, lab = 12 },
   { hp = 565, dps = 114, lab = 13 },
   { hp = 600, dps = 126, lab = 14 },
+  { hp = 700, dps = 140, lab = 15 },
 ]
 
 # Town hall 11 (barracks 13, wiki Electro_Dragon). AIR-8: each hit is a chain
@@ -812,6 +827,7 @@ levels = [
   { hp = 5000, dps = 380, strike_damage = 105, strikes = 6, lab = 12 },
   { hp = 5400, dps = 410, strike_damage = 115, strikes = 6, lab = 13 },
   { hp = 5700, dps = 440, strike_damage = 125, strikes = 6, lab = 14 },
+  { hp = 6400, dps = 475, strike_damage = 135, strikes = 6, lab = 15 },
 ]
 
 # Town hall 11 (dark barracks 8, wiki Ice_Golem). DEF-21: each hit slows the
@@ -847,6 +863,7 @@ levels = [
   { hp = 3600, dps = 44, freeze = 7.5, freeze_defense = 3.25, lab = 12 },
   { hp = 3900, dps = 48, freeze = 8, freeze_defense = 3.5, lab = 13 },
   { hp = 4200, dps = 52, freeze = 8.5, freeze_defense = 3.5, lab = 14 },
+  { hp = 4350, dps = 56, freeze = 9, freeze_defense = 3.5, lab = 15 },
 ]
 
 
@@ -879,6 +896,7 @@ levels = [
   { hp = 3700, dps = 290, mites = 11, lab = 12 },
   { hp = 3900, dps = 310, mites = 12, lab = 13 },
   { hp = 4100, dps = 330, mites = 13, lab = 14 },
+  { hp = 4300, dps = 350, mites = 13, lab = 15 },
 ]
 
 # Yetimite (wiki Yeti/Yetimite, reference troops.json): comes only out of a
@@ -963,6 +981,7 @@ levels = [
   { hp = 4400, dps = 370, death_damage = 800, lab = 11 },
   { hp = 4700, dps = 400, death_damage = 900, lab = 12 },
   { hp = 5100, dps = 430, death_damage = 1000, lab = 14 },
+  { hp = 5600, dps = 470, death_damage = 1100, lab = 15 },
 ]
 
 # Town hall 13 (dark barracks 10, wiki Apprentice_Warden, revision 626782,
@@ -1071,6 +1090,7 @@ levels = [
   { hp = 1400, dps = 0, heal = 85, heal_hero = 89.25, lab = 12 },
   { hp = 1500, dps = 0, heal = 90, heal_hero = 99, lab = 13 },
   { hp = 1600, dps = 0, heal = 95, heal_hero = 104.5, lab = 14 },
+  { hp = 1700, dps = 0, heal = 105, heal_hero = 120.75, lab = 15 },
 ]
 
 # What a druid turns into: goes for defenses, does not pass walls; 10 housing
@@ -1141,6 +1161,7 @@ death_radius = 0.0
 levels = [
   { hp = 2200, dps = 190, lab = 0 },
   { hp = 2350, dps = 210, lab = 14 },
+  { hp = 2500, dps = 220, lab = 15 },
 ]
 
 # Town hall 16 (dark barracks 13, wiki Ruin_Witch, MISC-20). She never
@@ -1173,6 +1194,7 @@ summon_delay = 2.0
 levels = [
   { hp = 2300, dps = 0, summon_level = 1, summon_max = 10, lab = 14 },
   { hp = 2550, dps = 0, summon_level = 2, summon_max = 10, lab = 14 },
+  { hp = 2800, dps = 0, summon_level = 3, summon_max = 10, lab = 15 },
 ]
 
 # What a ruin witch raises from rubble (wiki Ruin_Witch): melee, ground only,
@@ -1254,6 +1276,7 @@ levels = [
   { hp = 1530, dps = 0, spawned = [19], lab = 0 },
   { hp = 1620, dps = 0, spawned = [20], lab = 13 },
   { hp = 1710, dps = 0, spawned = [21], lab = 14 },
+  { hp = 1800, dps = 0, spawned = [21], lab = 15 },
 ]
 
 # What a furnace lets out (wiki Furnace/Firemite, revision 625356, MISC-16):
@@ -1289,6 +1312,68 @@ levels = [
   { hp = 275, dps = 60, fire_dps = 120 },
   { hp = 300, dps = 70, fire_dps = 135 },
   { hp = 325, dps = 80, fire_dps = 150 },
+]
+
+# Meteor golem (town hall 17, barracks 19, wiki Meteor_Golem, revision
+# 626831, MISC-24). Two meteormites stacked. Each attack (range 5, any
+# building, five times the damage on walls) throws one meteormite at what it
+# hits: `damage_per_hit` to the buildings within `splash_radius` of where it
+# lands, and the golem comes apart into two meteormites (`hurls`) of its
+# level, one where the throw landed and one where the golem stood, each with
+# half its hit points. The one that stayed behind walks straight to the
+# other (over walls), and once within `rejoin_radius` tiles they become a
+# meteor golem again (hit points added up) where the thrown one is, that
+# takes no damage for `rejoin_shield` seconds and throws again. A meteormite
+# whose partner fell pairs up with another lone meteormite, or fights on its
+# own. ASSUMPTIONS (the wiki gives none): the splash radius, the rejoin
+# distance and shield, the straight walk (through buildings too), and that a
+# throw lands at once.
+[meteor_golem]
+housing = 40
+barracks = 19
+speed = 12
+speed_internal = 150
+flying = false
+range = 5.0
+attack_speed = 1.0
+hits_air = true
+targets = "any"
+favorite_damage_mult = 1.0
+wall_damage_mult = 5.0
+splash_radius = 1.0
+suicide = false
+death_radius = 0.0
+hurls = "meteormite"
+rejoin_radius = 1.0
+rejoin_shield = 1.0
+levels = [
+  { hp = 15300, dps = 480, damage_per_hit = 480, lab = 0 },
+  { hp = 16900, dps = 530, damage_per_hit = 530, lab = 15 },
+]
+
+# Half a meteor golem (wiki Meteor_Golem/Meteormite, revision 627185): melee,
+# ground only, no favourite target, jumps walls. `hp` is the level's full
+# value; one thrown by its golem starts with half the golem's hit points. It
+# counts 20 housing space (spring and tornado traps, giga bomb).
+[meteormite]
+summoned_only = true
+summoned_by = "meteor_golem"
+housing = 20
+speed = 16
+speed_internal = 200
+flying = false
+range = 0.8
+attack_speed = 1.5
+hits_air = false
+targets = "any"
+favorite_damage_mult = 1.0
+splash_radius = 0.0
+suicide = false
+death_radius = 0.0
+jumps_walls = true
+levels = [
+  { hp = 7650, dps = 190, damage_per_hit = 285 },
+  { hp = 8450, dps = 210, damage_per_hit = 315 },
 ]
 
 # Siege machines (town hall 12, workshop; wiki Siege_Machines, revision
@@ -1556,6 +1641,7 @@ levels = [
   { hp = 5100, dps = 470, lab = 13 },
   { hp = 5400, dps = 510, lab = 13 },
   { hp = 5800, dps = 550, lab = 13 },
+  { hp = 6300, dps = 590, lab = 15 },
 ]
 
 # Troop launcher (town hall 16, workshop 8, wiki Troop_Launcher, MISC-21).
@@ -1595,6 +1681,39 @@ levels = [
   { hp = 2000, dps = 0, lifetime = 80, barrels = 5, barrel = [1, 2, 3, 1], barrel_level = 9, lab = 0 },
   { hp = 2200, dps = 0, lifetime = 88, barrels = 5, barrel = [1, 2, 3, 2], barrel_level = 10, lab = 14 },
   { hp = 2400, dps = 0, lifetime = 96, barrels = 6, barrel = [1, 2, 4, 2], barrel_level = 11, lab = 14 },
+  { hp = 2600, dps = 0, lifetime = 104, barrels = 7, barrel = [1, 2, 4, 2], barrel_level = 12, lab = 15 },
+]
+
+# Sky wagon (town hall 17, workshop 9, wiki Sky_Wagon, revision 626730,
+# MISC-25). A flying siege machine that goes for defenses (range 5.5) and
+# every `attack_speed` seconds throws a barrel at its target: `damage_per_hit`
+# to it, and out come `wagon` (minions, balloons, baby dragons) at
+# `wagon_levels` (the machine's level, not the attacker's research), plus one
+# clan castle troop it carries (the smallest first) while any are left. After
+# `throws` barrels it breaks apart and lets out the clan castle troops left;
+# destroyed, it lets them out where it fell. Spells do not touch it. The units
+# come out where the barrel lands (the nearest point of the target, an
+# ASSUMPTION); the barrel's single-target hit is the reference's assumption.
+[sky_wagon]
+siege = true
+workshop = 9
+housing = 1
+trap_housing = 30
+speed = 16
+speed_internal = 200
+flying = true
+range = 5.5
+attack_speed = 8.0
+hits_air = false
+targets = "defenses"
+favorite_damage_mult = 1.0
+splash_radius = 0.0
+suicide = false
+death_radius = 0.0
+wagon = ["minion", "balloon", "baby_dragon"]
+levels = [
+  { hp = 3600, dps = 1, damage_per_hit = 8, throws = 4, wagon = [2, 1, 1], wagon_levels = [10, 9, 8], lab = 0 },
+  { hp = 3800, dps = 2, damage_per_hit = 16, throws = 4, wagon = [3, 1, 1], wagon_levels = [11, 10, 9], lab = 15 },
 ]
 
 # Super troops (from town hall 11, wiki Super_Troops): a boosted version of a
@@ -1656,6 +1775,7 @@ levels = [
   { hp = 475, dps = 130, death_damage = 313 },
   { hp = 500, dps = 140, death_damage = 338 },
   { hp = 525, dps = 150, death_damage = 363 },
+  { hp = 550, dps = 160, death_damage = 388 },
 ]
 
 # Super archer (wiki Super_Archer, revision 626658): sees targets `range` tiles
@@ -1684,6 +1804,7 @@ levels = [
   { hp = 565, dps = 144 },
   { hp = 605, dps = 156 },
   { hp = 645, dps = 162 },
+  { hp = 685, dps = 166 },
 ]
 
 # A hero is deployed once, like a troop, and takes no army camp space.
@@ -1813,6 +1934,11 @@ levels = [
   { hp = 11220, dps = 594, recovery = 2650, th = 16 },
   { hp = 11348, dps = 601, recovery = 2650, th = 16 },
   { hp = 11475, dps = 608, recovery = 2800, th = 16 },
+  { hp = 11600, dps = 615, recovery = 2800, th = 17 },
+  { hp = 11725, dps = 622, recovery = 2800, th = 17 },
+  { hp = 11850, dps = 629, recovery = 2800, th = 17 },
+  { hp = 11975, dps = 636, recovery = 2800, th = 17 },
+  { hp = 12100, dps = 643, recovery = 2950, th = 17 },
 ]
 low_th = [
   { th = 4, hp = 722.5, dps = 51, recovery = 100 },
@@ -1937,6 +2063,11 @@ levels = [
   { hp = 3168, dps = 758, recovery = 385, th = 16 },
   { hp = 3192, dps = 762, recovery = 385, th = 16 },
   { hp = 3216, dps = 765, recovery = 400, th = 16 },
+  { hp = 3240, dps = 768, recovery = 400, th = 17 },
+  { hp = 3264, dps = 771, recovery = 400, th = 17 },
+  { hp = 3288, dps = 774, recovery = 400, th = 17 },
+  { hp = 3312, dps = 777, recovery = 400, th = 17 },
+  { hp = 3336, dps = 780, recovery = 415, th = 17 },
 ]
 
 # Town hall 9 (hero hall level 3). Flies, ranged, hits ground and air. Ability
@@ -2042,6 +2173,16 @@ levels = [
   { hp = 3602, dps = 690, recovery = 850, th = 16 },
   { hp = 3665, dps = 695, recovery = 850, th = 16 },
   { hp = 3728, dps = 700, recovery = 900, th = 16 },
+  { hp = 3791, dps = 705, recovery = 900, th = 17 },
+  { hp = 3854, dps = 710, recovery = 900, th = 17 },
+  { hp = 3917, dps = 715, recovery = 900, th = 17 },
+  { hp = 3980, dps = 720, recovery = 900, th = 17 },
+  { hp = 4043, dps = 725, recovery = 950, th = 17 },
+  { hp = 4106, dps = 730, recovery = 950, th = 17 },
+  { hp = 4169, dps = 735, recovery = 950, th = 17 },
+  { hp = 4232, dps = 740, recovery = 950, th = 17 },
+  { hp = 4295, dps = 745, recovery = 950, th = 17 },
+  { hp = 4358, dps = 750, recovery = 1000, th = 17 },
 ]
 
 # Town hall 11 (hero hall level 5, wiki Grand_Warden, revision 626948). HERO-4:
@@ -2146,6 +2287,11 @@ levels = [
   { hp = 2380, dps = 304, recovery = 247, th = 16 },
   { hp = 2397, dps = 307, recovery = 247, th = 16 },
   { hp = 2414, dps = 309, recovery = 256, th = 16 },
+  { hp = 2431, dps = 312, recovery = 256, th = 17 },
+  { hp = 2448, dps = 315, recovery = 256, th = 17 },
+  { hp = 2465, dps = 318, recovery = 256, th = 17 },
+  { hp = 2482, dps = 321, recovery = 256, th = 17 },
+  { hp = 2499, dps = 324, recovery = 265, th = 17 },
 ]
 
 # Town hall 13 (hero hall level 7, wiki Royal_Champion, revision 626494). Throws
@@ -2222,6 +2368,11 @@ levels = [
   { hp = 3987, dps = 539, recovery = 1200, th = 16 },
   { hp = 4012, dps = 542, recovery = 1200, th = 16 },
   { hp = 4038, dps = 545, recovery = 1300, th = 16 },
+  { hp = 4064, dps = 548, recovery = 1300, th = 17 },
+  { hp = 4090, dps = 551, recovery = 1300, th = 17 },
+  { hp = 4116, dps = 554, recovery = 1300, th = 17 },
+  { hp = 4142, dps = 557, recovery = 1300, th = 17 },
+  { hp = 4168, dps = 560, recovery = 1400, th = 17 },
 ]
 
 # Dragon Duke (town hall 15, hero hall 9, wiki Dragon_Duke, revision 626495,
@@ -2272,6 +2423,11 @@ levels = [
   { hp = 10000, dps = 352, recovery = 4000, th = 16 },
   { hp = 10075, dps = 356, recovery = 4000, th = 16 },
   { hp = 10150, dps = 360, recovery = 4250, th = 16 },
+  { hp = 10225, dps = 364, recovery = 4250, th = 17 },
+  { hp = 10300, dps = 368, recovery = 4250, th = 17 },
+  { hp = 10375, dps = 372, recovery = 4250, th = 17 },
+  { hp = 10450, dps = 376, recovery = 4250, th = 17 },
+  { hp = 10525, dps = 380, recovery = 4500, th = 17 },
 ]
 
 # Pets (town hall 14, wiki Pet_House, revision 626628, and each pet's page,
@@ -2448,6 +2604,11 @@ levels = [
   { hp = 1800, dps = 0, heal = 66, th = 14 },
   { hp = 1875, dps = 0, heal = 68, th = 14 },
   { hp = 1950, dps = 0, heal = 70, th = 14 },
+  { hp = 2025, dps = 0, heal = 71, pet_house = 11, th = 17 },
+  { hp = 2100, dps = 0, heal = 72, pet_house = 11, th = 17 },
+  { hp = 2175, dps = 0, heal = 73, pet_house = 11, th = 17 },
+  { hp = 2250, dps = 0, heal = 74, pet_house = 11, th = 17 },
+  { hp = 2325, dps = 0, heal = 75, pet_house = 11, th = 17 },
 ]
 
 # Town hall 15 pets (pet house 5 to 8, wiki pages in SOURCES.md, MISC-18).
@@ -2484,6 +2645,11 @@ levels = [
   { hp = 3100, dps = 122, th = 15 },
   { hp = 3200, dps = 126, th = 15 },
   { hp = 3300, dps = 130, th = 15 },
+  { hp = 3400, dps = 134, pet_house = 11, th = 17 },
+  { hp = 3500, dps = 138, pet_house = 11, th = 17 },
+  { hp = 3600, dps = 142, pet_house = 11, th = 17 },
+  { hp = 3700, dps = 146, pet_house = 11, th = 17 },
+  { hp = 3800, dps = 150, pet_house = 11, th = 17 },
 ]
 
 # Diggy (`Diggy` 625907): burrows to its hero's target (no damage, no traps,
@@ -2560,6 +2726,11 @@ levels = [
   { hp = 1800, dps = 258, poison_dps = 100, poison_slow = 34, poison_attack = 45, th = 15 },
   { hp = 1900, dps = 269, poison_dps = 100, poison_slow = 34, poison_attack = 45, th = 15 },
   { hp = 2050, dps = 280, poison_dps = 120, poison_slow = 38, poison_attack = 50, th = 15 },
+  { hp = 2100, dps = 291, poison_dps = 120, poison_slow = 38, poison_attack = 50, pet_house = 11, th = 17 },
+  { hp = 2150, dps = 302, poison_dps = 120, poison_slow = 38, poison_attack = 50, pet_house = 11, th = 17 },
+  { hp = 2200, dps = 313, poison_dps = 120, poison_slow = 38, poison_attack = 50, pet_house = 11, th = 17 },
+  { hp = 2250, dps = 324, poison_dps = 120, poison_slow = 38, poison_attack = 50, pet_house = 11, th = 17 },
+  { hp = 2300, dps = 335, poison_dps = 140, poison_slow = 42, poison_attack = 55, pet_house = 11, th = 17 },
 ]
 
 # Phoenix (`Phoenix` 626784): an egg that follows its hero and that nothing
@@ -2675,4 +2846,81 @@ levels = [
   { hp = 1975, dps = 175, brainwash = 30, th = 16 },
   { hp = 2050, dps = 184, brainwash = 30, th = 16 },
   { hp = 2125, dps = 193, brainwash = 35, th = 16 },
+]
+
+# Town hall 17 pet (pet house 11, wiki Sneezy, revision 627034, and
+# Sneezy/Booger, revision 625695, MISC-26). Flies. While her hero is up she
+# does not attack: she keeps within `keep_away` tiles of him and sneezes a
+# booger (`boogers`, of her level) every `booger_every` seconds, at most
+# `booger_max` of hers alive at a time (the first `booger_every` seconds
+# after she comes down, an ASSUMPTION). Once her hero is knocked out she goes
+# for defenses (range 1.5, ground and air) and keeps sneezing. Her +1 % rage
+# for 300 s is left out.
+[sneezy]
+summoned_only = true
+pet = true
+pet_house = 11
+pet_rule = "sneezy"
+housing = 0
+trap_housing = 20
+speed = 24
+speed_internal = 300
+flying = true
+range = 1.5
+attack_speed = 0.8
+hits_air = true
+targets = "defenses"
+favorite_damage_mult = 1.0
+splash_radius = 0.0
+suicide = false
+death_radius = 0.0
+boogers = "booger"
+booger_every = 10.0
+booger_max = 2
+keep_away = 5.5
+levels = [
+  { hp = 3300, dps = 270, damage_per_hit = 216, th = 17 },
+  { hp = 3450, dps = 290, damage_per_hit = 232, th = 17 },
+  { hp = 3600, dps = 310, damage_per_hit = 248, th = 17 },
+  { hp = 3750, dps = 330, damage_per_hit = 264, th = 17 },
+  { hp = 3900, dps = 350, damage_per_hit = 280, th = 17 },
+  { hp = 4050, dps = 370, damage_per_hit = 296, th = 17 },
+  { hp = 4200, dps = 390, damage_per_hit = 312, th = 17 },
+  { hp = 4350, dps = 410, damage_per_hit = 328, th = 17 },
+  { hp = 4500, dps = 430, damage_per_hit = 344, th = 17 },
+  { hp = 4650, dps = 450, damage_per_hit = 360, th = 17 },
+]
+
+# Sneezy's booger: flies, goes for any building and fights units (ground and
+# air), counts 4 housing space, sets off no trap. Its level is Sneezy's (an
+# ASSUMPTION the reference notes: both pages list levels 1-10). Its range is
+# an ASSUMPTION (the wiki gives none): 1 tile, a minion-sized melee flyer.
+[booger]
+summoned_only = true
+summoned_by = "sneezy"
+layer = "minion"
+housing = 4
+speed = 16
+speed_internal = 200
+flying = true
+range = 1.0
+attack_speed = 1.0
+hits_air = true
+targets = "any"
+favorite_damage_mult = 1.0
+splash_radius = 0.0
+suicide = false
+death_radius = 0.0
+triggers_traps = false
+levels = [
+  { hp = 1100, dps = 105 },
+  { hp = 1200, dps = 110 },
+  { hp = 1300, dps = 115 },
+  { hp = 1400, dps = 120 },
+  { hp = 1500, dps = 125 },
+  { hp = 1600, dps = 130 },
+  { hp = 1700, dps = 135 },
+  { hp = 1800, dps = 140 },
+  { hp = 1900, dps = 145 },
+  { hp = 2000, dps = 150 },
 ]

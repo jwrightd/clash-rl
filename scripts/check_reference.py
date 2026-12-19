@@ -673,6 +673,20 @@ def compare_buildings(docs: dict, rep: Report) -> list[str]:
                 for key in ("range", "hits_air"):
                     if key in ms:
                         rep.add("building", name, f"mode {mode} {key}", ms[key], rm.get(key))
+                # DEF-34: the multi-gear tower's modes, one with bursts.
+                for key, ref_key in (("attack_speed", "attack_speed"), ("burst_shots", "shots_per_burst"),
+                                     ("burst_pause", "time_between_bursts")):
+                    if key in ms:
+                        rep.add("building", name, f"mode {mode} {key}", ms[key], rm.get(ref_key))
+                if "burst_pause" in ms:
+                    rep.add("building", name, f"mode {mode} pause after the burst", True,
+                            rm.get("time_between_bursts_is_pause"), "sim: World._burst")
+                if not ms.get("ramp") and not ms.get("multi") and rm.get("levels") and "attack_speed" in ms:
+                    for i, lv in enumerate(s.get("levels", []), start=1):
+                        rl = rm["levels"][i - 1] if i <= len(rm["levels"]) else {}
+                        own = lv.get(mode, lv if mode == s.get("default_mode") else {})
+                        for key in ("dps", "damage_per_hit"):
+                            rep.add("building", name, f"mode {mode} L{i} {key}", own.get(key), rl.get(key))
                 # Spell tower (DEF-28): each spell's numbers.
                 for key, ref_key in (("min_level", "min_level"), ("spell_radius", "spell_radius"),
                                      ("recharge", "recharge_time"), ("duration", "duration"),
@@ -704,6 +718,17 @@ def compare_buildings(docs: dict, rep: Report) -> list[str]:
                                 None if rl is None else rl.get("dps"))
                         rep.add("building", name, f"mode {mode} L{i} max_targets", lv.get("max_targets"),
                                 None if rl is None else rl.get("max_targets"))
+            # DEF-35: the firespitter's bursts, its line of fire and its arc.
+            for key, ref_key in (("burst_shots", "shots_per_burst"), ("burst_pause", "time_between_bursts"),
+                                 ("line_targets", "max_targets_per_shot"), ("arc", "arc_degrees")):
+                if key in s:
+                    rep.add("building", name, key, s[key], r.get(ref_key))
+            if "burst_pause" in s:
+                rep.add("building", name, "pause after the burst", True, r.get("time_between_bursts_is_pause"),
+                        "sim: World._burst")
+            if "arc" in s:
+                rep.add("building", name, "facing directions", 4, r.get("facing_directions"),
+                        "sim: World._add_building turns it in steps of 90 degrees")
             # Air sweeper: the reference gives the turn to either side, the simulator the whole cone.
             if "cone" in s:
                 each = r.get("rotation_each_side_degrees")
@@ -730,6 +755,13 @@ def compare_buildings(docs: dict, rep: Report) -> list[str]:
                 rep.add("building", name, "splash_radius", s["splash_radius"], ref_radius, "ref = damage_radius")
             if "min_housing" in s:
                 rep.add("building", name, "min_housing", s["min_housing"], r.get("min_target_housing"))
+            # TRAP-9: the giga bomb.
+            if "group_housing" in s:
+                rep.add("building", name, "group_housing", s["group_housing"], r.get("trigger_housing_space"))
+            if "visible" in s:
+                rep.add("building", name, "visible", s["visible"], r.get("visible"))
+            if "knockback" in s:
+                rep.add("building", name, "knocks back", s["knockback"] > 0, r.get("knockback"))
         if "trigger_radius" in s and s.get("category") != "trap":
             # A hidden tesla's is called trigger_range in the reference.
             rep.add("building", name, "trigger_radius", s["trigger_radius"],
@@ -819,12 +851,21 @@ def compare_buildings(docs: dict, rep: Report) -> list[str]:
                 if rw is not None and i != weapon["from_level"]:
                     for key in ("range", "attack_speed", "hits_ground", "hits_air"):
                         rep.add("building", name, f"L{i} weapon {key}", eff.get(key), rw.get(key))
-                    rep.add("building", name, f"L{i} weapon death_radius", eff.get("death_radius"),
-                            rw.get("death_damage_radius"))
-                    rep.add("building", name, f"L{i} weapon multi", eff.get("multi"),
-                            rw.get("damage_type") == "multi_target")
+                    if not eff.get("artillery"):
+                        rep.add("building", name, f"L{i} weapon death_radius", eff.get("death_radius"),
+                                rw.get("death_damage_radius"))
+                    rep.add("building", name, f"L{i} weapon multi", bool(eff.get("multi") or eff.get("artillery")),
+                            rw.get("damage_type") == "multi_target", "sim: the inferno artillery's volleys too")
+                    when = rw.get("activates_when", {})
                     rep.add("building", name, f"L{i} weapon wake_at", eff.get("wake_at"),
-                            rw.get("activates_when", {}).get("destruction_percent"))
+                            0 if when.get("battle_start") else when.get("destruction_percent"),
+                            "ref battle_start = 0" if when.get("battle_start") else "")
+                    if eff.get("artillery"):
+                        # DEF-33: the inferno artillery's fire pools; no blast when the hall falls.
+                        pool = rw.get("fire_pool", {})
+                        rep.add("building", name, f"L{i} weapon fire_dps", eff.get("fire_dps"), pool.get("max_dps"))
+                        rep.add("building", name, f"L{i} weapon fire_time", eff.get("fire_time"), pool.get("duration"))
+                        rep.add("building", name, f"L{i} death blast", "death_damage" in lv, "death_damage" in rw)
                 if rw is not None:
                     effect = rw.get("death_effect", {})
                     slow = effect.get("speed_decrease_percent")
@@ -1036,6 +1077,14 @@ def compare_troops(docs: dict, rep: Report) -> list[str]:
                         rep.add("troop", name, key, s[key], r.get("log", {}).get(ref_key))
                 if "stun_time" in s:
                     rep.add("troop", name, "burrows", s.get("burrows"), r.get("abilities", {}).get("burrows"))
+                if "wagon" in s:
+                    # MISC-25: what a sky wagon's barrels hold.
+                    for i, lv in enumerate(s.get("levels", []), start=1):
+                        rl = r["levels"][i - 1] if i <= len(r["levels"]) else {}
+                        rep.add("troop", name, f"L{i} throws", lv.get("throws"), rl.get("barrels"))
+                        for unit, n, level in zip(s["wagon"], lv.get("wagon", []), lv.get("wagon_levels", [])):
+                            rep.add("troop", name, f"L{i} barrel {unit}s", n, rl.get(f"barrel_{unit}s"))
+                            rep.add("troop", name, f"L{i} barrel {unit} level", level, rl.get(f"barrel_{unit}_level"))
                 if "spawns" in s:
                     for i, lv in enumerate(s.get("levels", []), start=1):
                         rl = r["levels"][i - 1] if i <= len(r["levels"]) else {}
@@ -1048,12 +1097,20 @@ def compare_troops(docs: dict, rep: Report) -> list[str]:
                 rule = r.get("target_rule", {})
                 rep.add("troop", name, "pet_house", s.get("pet_house"), r.get("pet_house_required"))
                 rep.add("troop", name, "pet_rule", s.get("pet_rule"),
+                        "sneezy" if rule.get("attacks_only_when_hero_down") else
                         "hero_target" if rule.get("attacks_hero_target") or rule.get("otherwise_attacks_hero_target")
                         else
                         "heal_hero" if rule.get("heals_own_hero") else
                         "near" if "targets_within_tiles_of_hero" in rule else None)
                 if "pet_radius" in s:
                     rep.add("troop", name, "pet_radius", s["pet_radius"], rule.get("targets_within_tiles_of_hero"))
+                # MISC-26: Sneezy's boogers.
+                booger = r.get("booger", {})
+                for key, ref_v in (("keep_away", rule.get("keeps_tiles_from_hero")),
+                                   ("booger_every", booger.get("spawn_interval")),
+                                   ("booger_max", booger.get("max_alive"))):
+                    if key in s:
+                        rep.add("troop", name, key, s[key], ref_v)
                 rage = r.get("rage_when_hero_down", {})
                 for key, ref_key in (("rage_time", "duration"), ("rage_speed", "speed_increase"),
                                      ("rage_damage", "damage_increase_percent")):
@@ -1079,6 +1136,23 @@ def compare_troops(docs: dict, rep: Report) -> list[str]:
                     rep.add("troop", name, f"L{i} th", lv.get("th"), rl.get("town_hall_required"))
                     rep.add("troop", name, f"L{i} pet_house", lv.get("pet_house", s.get("pet_house")),
                             rl.get("pet_house_required"))
+        if s.get("summoned_by") in sim and sim[s["summoned_by"]].get("boogers") == name:
+            # MISC-26: a booger's numbers are on Sneezy's entry in pets.json.
+            pr = docs.get("pets.json", {}).get("entries", {}).get(s["summoned_by"], {})
+            b = pr.get("booger", {})
+            rep.add("troop", name, "flying", s.get("flying", False), b.get("flying"))
+            rep.add("troop", name, "speed", s.get("speed"), b.get("speed"), "in-game speed number")
+            rep.add("troop", name, "attack_speed", s.get("attack_speed"), b.get("attack_speed"))
+            rep.add("troop", name, "hits_air", s.get("hits_air"), b.get("hits_air"))
+            rep.add("troop", name, "targets", target_map.get(s.get("targets"), s.get("targets")),
+                    b.get("favorite_target"), "sim 'any' = ref 'none'")
+            rep.add("troop", name, "housing", s.get("housing"), b.get("counts_as_housing"))
+            rep.add("troop", name, "triggers_traps", s.get("triggers_traps", True), b.get("triggers_traps"))
+            for i, lv in enumerate(s.get("levels", []), start=1):
+                rl = pr["levels"][i - 1] if i <= len(pr.get("levels", [])) else {}
+                rep.add("troop", name, f"L{i} hp", lv.get("hp"), rl.get("booger_hp"), "ref = Sneezy's booger_hp")
+                rep.add("troop", name, f"L{i} dps", lv.get("dps"), rl.get("booger_dps"), "ref = Sneezy's booger_dps")
+            continue
         if s.get("summoned_by") == "skeleton_trap":
             # A skeleton trap's skeletons: the reference has them under the
             # trap, in its ground mode (the witch's skeletons are another unit).
@@ -1146,6 +1220,8 @@ def compare_troops(docs: dict, rep: Report) -> list[str]:
                 rep.add("troop", name, key, s[key], mites.get(ref_key))
         if s.get("death_radius") and not s.get("suicide") and "death_damage_radius" in r:
             rep.add("troop", name, "death_radius", s["death_radius"], r["death_damage_radius"])
+        if "hurls" in s:
+            rep.add("troop", name, "hurls", s["hurls"], r.get("spawns"))      # MISC-24: the meteor golem
         if "splits_into" in s:
             ref_child = next((k for k, v in ref_all.items() if v.get("summoned_by") == name), None)
             rep.add("troop", name, "splits_into", s["splits_into"], ref_child)

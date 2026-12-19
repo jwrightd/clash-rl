@@ -171,7 +171,7 @@ class Building:
         # Town hall 12: a town hall with a weapon (DEF-22, the Giga Tesla) is
         # not a defense until it wakes; an overgrowth spell tangles a building
         # until a tick (SPELL-14).
-        self.weapon = self.stats.category == "town_hall" and self.stats.multi
+        self.weapon = self.stats.category == "town_hall" and (self.stats.multi or self.stats.artillery)
         self.awake = False
         self.grown_until = 0
         # Town hall 15: a spell tower (DEF-28) can cast again from tick
@@ -188,6 +188,11 @@ class Building:
         # Town hall 16: a multi-archer tower (DEF-31) keeps its targets in
         # `beams`, like a multi-mode inferno tower.
         self.archers = self.stats.archers
+        # Town hall 17: the inferno artillery's volleys (DEF-33); half the arc
+        # a firespitter turns in, radians (DEF-35, 0: all round); shots left
+        # in a burst (DEF-34, DEF-35) are kept in `shells`.
+        self.volley = self.stats.artillery
+        self.arc = math.radians(self.stats.arc) / 2 if self.stats.arc else 0.0
         # Its attack period is not a whole number of ticks (the X-Bow).
         per = self.stats.attack_speed / TICK
         self.carry = per > 0 and abs(per - round(per)) > 1e-6
@@ -353,6 +358,15 @@ class Troop:
     vac_end: int = 0
     knights: int = 0
     washed_until: int = 0
+    # Town hall 17: a meteormite's golem (what it joins back into), the
+    # meteormite it pairs with and whether it is the one walking to it
+    # (MISC-24); seconds in a fire pool (DEF-33); a heroic spell lets it walk
+    # over walls until this tick (SPELL-20).
+    golem: TroopStats | None = None
+    partner: "Troop | None" = None
+    rejoin: bool = False
+    burn: float = 0.0
+    heroic_until: int = 0
 
     def _ticks_played(self) -> int:
         if self.hp <= 0:
@@ -427,8 +441,9 @@ class Trap:
 
     @property
     def revealed(self) -> bool:
-        """The attacker cannot see a trap until something sets it off."""
-        return self.state != ARMED
+        """The attacker cannot see a trap until something sets it off (a
+        giga bomb he can, TRAP-9)."""
+        return self.state != ARMED or self.stats.visible
 
     @property
     def center(self) -> tuple[float, float]:
@@ -480,6 +495,8 @@ class Projectile:
     # unit within `bounce_reach` tiles of the target for `bounce` damage.
     bounce: float = 0.0
     bounce_reach: float = 0.0
+    # Inferno artillery fireball (DEF-33): leaves a fire pool where it lands.
+    pool: bool = False
 
 
 @dataclass
@@ -758,6 +775,20 @@ class World:
         self._knights_due: list[tuple] = []
         self.knights: list[tuple] = []
         self.barrels: list[tuple] = []
+        # Town hall 17. Fire pools (DEF-33): [end tick, x, y, radius^2, max
+        # dps, seconds to full heat]; golems coming apart or together at the
+        # end of the tick (MISC-24): ("split", golem, x, y, hit points) or
+        # ("join", walker, partner); sneezies that sneeze at the end of the
+        # tick (MISC-26); units a heroic spell lets walk over walls
+        # (SPELL-20). For observers: every meteor golem throw as (tick, golem
+        # id, x, y) (sky wagon barrels go in `barrels`) and every giga bomb
+        # as (tick, trap id, ids of the units it knocked back) (TRAP-9).
+        self._pools: list[list] = []
+        self._meteors: list[tuple] = []
+        self._sneezes: list[Troop] = []
+        self._heroic: list[Troop] = []
+        self.hurls: list[tuple] = []
+        self.knockbacks: list[tuple] = []
         self.fox_cloaks: list[tuple] = []
         self._launchers: list[Troop] = []
         self._foxes: list[Troop] = []
@@ -796,13 +827,16 @@ class World:
                     self._add_trap(p)
             # A sweeper whose layout does not say where it points: away from the
             # middle of the base, to the nearest of the eight directions.
-            sweepers = [b for b in self.buildings if b.sweeper and not b.aimed]
+            # A firespitter (DEF-35) the same way, to the nearest of four.
+            sweepers = [b for b in self.buildings if (b.sweeper or b.arc) and not b.aimed]
             if sweepers:
                 solid = [b for b in self.buildings if not b.is_wall]
                 mx = sum(b.cx for b in solid) / len(solid)
                 my = sum(b.cy for b in solid) / len(solid)
                 for b in sweepers:
-                    b.facing = (round(math.atan2(b.cy - my, b.cx - mx) / (math.pi / 4)) % 8) * (math.pi / 4)
+                    step = math.pi / 2 if b.arc else math.pi / 4
+                    k = round(math.atan2(b.cy - my, b.cx - mx) / step) % round(2 * math.pi / step)
+                    b.facing = k * step
 
             # Flat padded mirror of the occupant grid for the hot loops.
             occ = np.full((MAP_SIZE + 2, MAP_SIZE + 2), -1, dtype=np.int32)
@@ -863,6 +897,12 @@ class World:
                 if cls not in classes:
                     classes.append(cls)
                 self._cost_class[name] = classes.index(cls)
+        # SPELL-20: a unit under a heroic spell plans like a unit that jumps walls.
+        self._jump_class = 0
+        if any(n > 0 and stats.is_spell(k) and stats.spell(k).effect == "heroic" for k, n in army.items()):
+            if (0.0, True) not in classes:
+                classes.append((0.0, True))
+            self._jump_class = classes.index((0.0, True))
         self._wall_mults = mults = [mult for mult, _ in classes]
         # The path grid as a jumper sees it: walls are open ground.
         self._jterr: list[int] | None = None
@@ -907,6 +947,12 @@ class World:
             # DEF-1: reach, center to center, squared.
             b.reach2 = (b.stats.range + m.defense_range_bonus) ** 2
             b.min_reach2 = b.stats.min_range ** 2
+        if self._tesla is not None and self._tesla.volley:
+            # DEF-33: the inferno artillery is a defense from the start.
+            self._tesla.awake = True
+            if not self._tesla.hidden:
+                self._defenses.append(self._tesla)
+                self._defenses.sort(key=_BUILDING_ID)
 
         # Tile -> armed traps whose trigger circle touches that tile.
         if fresh:
@@ -1070,8 +1116,11 @@ class World:
                                      f"not {len(b.guards)}")
         elif troops:
             b.garrison = self._read_garrison(st, troops)
-        if b.sweeper and getattr(p, "facing", None) is not None:
-            b.facing = (int(p.facing) % 8) * (math.pi / 4)
+        if (b.sweeper or b.arc) and getattr(p, "facing", None) is not None:
+            k = int(p.facing) % 8
+            if b.arc:
+                k -= k % 2                  # DEF-35: a firespitter turns in steps of 90 degrees
+            b.facing = k * (math.pi / 4)
             b.aimed = True
 
     @staticmethod
@@ -1522,7 +1571,7 @@ class World:
         self._clock[0] = tick + 1
         if self._boosted:
             self._expire_boosts(tick)
-        if self._hasted or self._chilled or self._jumps:
+        if self._hasted or self._chilled or self._jumps or self._heroic:
             self._expire_th9(tick)
         if self._spells:
             self._pulse_spells(tick)
@@ -1566,6 +1615,8 @@ class World:
             self._update_castles()
         if self._poisoned:
             self._update_poison(tick)
+        if self._pools:
+            self._update_pools(tick)
         if self._out:
             if self._out_dirty:
                 self._out[:] = [d for d in self._out if d.hp > 0]
@@ -1587,6 +1638,10 @@ class World:
             waiting, self._cargo = self._cargo, []
             for item in waiting:
                 self._unpack(*item)
+        if self._meteors:
+            self._meteor_turns()
+        if self._sneezes:
+            self._sneeze()
         if self._grown:
             self._ungrow(tick)
         if self._alarms:
@@ -1804,10 +1859,11 @@ class World:
         d = math.sqrt((gx - px) ** 2 + (gy - py) ** 2)
         # PATH-10: to a unit that jumps walls they are open ground; it walks
         # round buildings like everyone else.
-        terr = self._jterr if t.stats.jumps else self._terr
+        heroic = t.heroic_until > self._tick        # SPELL-20: so does a heroic spell
+        terr = self._jterr if t.stats.jumps or heroic else self._terr
         if self._line_clear(px, py, gx, gy, d, t.stats.range, terr):
             return (d, None, None)
-        cls = self._cost_class.get(t.stats.name, 0)
+        cls = self._jump_class if heroic else self._cost_class.get(t.stats.name, 0)
         fkey = b.id * 8 + cls
         field = self._fields.get(fkey)
         if field is None:
@@ -1894,7 +1950,8 @@ class World:
         gx = min(max(px, b.kx0), b.kx1)
         gy = min(max(py, b.ky0), b.ky1)
         d = math.sqrt((gx - px) ** 2 + (gy - py) ** 2)
-        return self._line_clear(px, py, gx, gy, d, t.stats.range, self._jterr if t.stats.jumps else None)
+        jumps = t.stats.jumps or t.heroic_until > self._tick
+        return self._line_clear(px, py, gx, gy, d, t.stats.range, self._jterr if jumps else None)
 
     def _search_wall_breaker(self, t: Troop) -> bool:
         """PATH-7: a wall breaker goes for the wall on the way to the nearest
@@ -1981,6 +2038,11 @@ class World:
         if t.egg:
             self._update_egg(t, tick)                # MISC-18: a phoenix not hatched yet
             return
+        if t.rejoin:
+            self._walk_back(t)                       # MISC-24: a meteormite going back to its half
+            return
+        if st.boogers and self._update_sneezy(t, tick):
+            return                                   # MISC-26: Sneezy while her hero is up
         if st.pet:
             h = t.owner
             aim = h.target if h is not None and h.hp > 0 else None
@@ -2189,7 +2251,7 @@ class World:
             # PATH-1: from here the rest of the way may be a straight line.
             # The answer is the same for every troop that comes through this
             # cell after the same victim, until something is destroyed.
-            jumps = t.stats.jumps
+            jumps = t.stats.jumps or t.heroic_until > self._tick
             key = (c, victim.id, r, True) if jumps else (c, victim.id, r)
             clear = self._clear_cache.get(key)
             if clear is None:
@@ -2269,6 +2331,9 @@ class World:
         if st.burst:
             self._fling(t, victim)           # MISC-14: a flame flinger's burst
             return
+        if st.wagon:
+            self._wagon_barrel(t, victim)    # MISC-25: a sky wagon's barrel
+            return
         if victim.is_wall and st.wall_damage_mult != 1.0 and st.targets != "walls":
             dmg *= st.wall_damage_mult       # a mighty yak's ram (MISC-11)
         if victim.is_wall and st.wall_hit:
@@ -2329,6 +2394,8 @@ class World:
                                     st.fire_dps, self._buildings_near(px, py, st.fire_radius)])
             # A super wall breaker blows up a second time (its death damage).
             self._kill_troop(t, death_damage=st.mega_bomb)
+        elif st.hurls:
+            self._hurl(t, victim)            # MISC-24: a meteor golem comes apart
 
     def _splash_buildings(self, st: TroopStats, px: float, py: float, r: float, dmg: float) -> None:
         plain = st.favorite_damage_mult == 1.0
@@ -3002,6 +3069,9 @@ class World:
         if b.archers:
             self._update_archers(b, cd, raw)
             return
+        if b.volley:
+            self._update_artillery(b, cd)
+            return
         tgt = b.target
         if self._alive == 0 and not self._totems:
             if tgt is not None:
@@ -3019,7 +3089,7 @@ class World:
             else:
                 dx, dy = tgt.x - cx, tgt.y - cy
                 d = dx * dx + dy * dy
-                if d > rmax or d < rmin:
+                if d > rmax or d < rmin or (b.arc and not self._in_arc(b, tgt)):
                     tgt = b.target = None
         if tgt is None:
             # Look for the nearest troop in range, at most once per interval.
@@ -3029,19 +3099,21 @@ class World:
             b.search_at = now + self._search_interval
             best = math.inf
             tick = self._tick
+            arc = b.arc
             for pool in b.pools:
                 for t in pool:
                     if t.hp > 0:
                         dx, dy = t.x - cx, t.y - cy
                         d = dx * dx + dy * dy
-                        if d < best and rmin <= d <= rmax and t.cloak <= tick:
+                        if d < best and rmin <= d <= rmax and t.cloak <= tick \
+                                and (not arc or self._in_arc(b, t)):
                             best, tgt = d, t
             if self._totems:
                 # SPELL-19: a totem is a target for every defense, ground or air.
                 for t in self._totems:
                     if t.hp > 0:
                         d = (t.x - cx) ** 2 + (t.y - cy) ** 2
-                        if d < best and rmin <= d <= rmax:
+                        if d < best and rmin <= d <= rmax and (not arc or self._in_arc(b, t)):
                             best, tgt = d, t
             if tgt is None:
                 return
@@ -3060,6 +3132,9 @@ class World:
                 return
             b.windup = 0.0
         elif cd > 0.0:
+            return
+        if st.burst_shots:
+            self._burst(b, tgt, raw, wound)      # DEF-34, DEF-35
             return
         self._fire(b, tgt)
         period = st.attack_speed / (1.0 - b.chill) if b.chill else st.attack_speed
@@ -3409,6 +3484,9 @@ class World:
             dmg *= 1.0 + b.rage_boost          # DEF-28: a rage spell tower
         if st.bonus_percent:
             dmg += tgt.stats.hp * st.bonus_percent / 100.0    # DEF-27: the monolith
+        if st.line_targets:
+            self._spit(b, tgt, dmg)            # DEF-35: a firespitter's fireball
+            return
         p = Projectile(
             id=self._shots_fired, kind=st.name, x=b.cx, y=b.cy,
             target_x=tgt.x, target_y=tgt.y, speed=st.projectile_speed,
@@ -3418,6 +3496,8 @@ class World:
         )
         if st.chain_targets > 1:
             p.bounce, p.bounce_reach = dmg * (1.0 - st.chain_decay), st.chain_distance   # DEF-30
+        if st.fire_dps:
+            p.pool = True                      # DEF-33
         if p.speed <= 0.0:
             self._impact(p)       # no travel time: it lands now
         else:
@@ -3457,6 +3537,10 @@ class World:
             self._damage_troop(p.target, p.damage)
             if p.bounce:
                 self._ricochet(p)
+            if p.pool:
+                st = p.source.stats
+                self._pools.append([self._tick + int(round(st.fire_time / TICK)), p.target_x, p.target_y,
+                                    st.fire_radius ** 2, st.fire_dps, st.fire_ramp])
             return
         px, py, r2, dmg = p.target_x, p.target_y, r * r, p.damage
         if p.cone:
@@ -3611,6 +3695,8 @@ class World:
                 if t.stats.trap_housing < trap.stats.min_housing:
                     continue        # TRAP-5: too small for a seeking air mine
                 if (t.x - trap.cx) ** 2 + (t.y - trap.cy) ** 2 <= r * r:
+                    if trap.stats.group_housing and self._crowd(trap) < trap.stats.group_housing:
+                        continue    # TRAP-9: not enough of them yet for a giga bomb
                     trap.state = TRIGGERED
                     trap.timer = trap.stats.delay
                     trap.target = t
@@ -3634,6 +3720,8 @@ class World:
                 self._fly_air_bomb(trap)
             elif st.capacity > 0:
                 self._spring(trap)
+            elif st.knockback:
+                self._giga_bomb(trap)
             else:
                 self._explode(trap, trap.cx, trap.cy)
         self._active_traps = [t for t in self._active_traps if t.state == TRIGGERED]
@@ -3841,11 +3929,13 @@ class World:
     def _cast(self, sp: SpellStats, px: float, py: float) -> None:
         self.spells_cast.append(SpellCast(sp.name, sp.level, px, py, self.time, sp.radius,
                                           sp.duration or sp.jump_time or sp.freeze or sp.spawn_time
-                                          or sp.grow_time or sp.block_time))
-        if sp.effect in ("jump", "freeze", "skeletons", "overgrowth", "recall", "ice_block", "revive", "totem"):
+                                          or sp.grow_time or sp.block_time or sp.hero_time))
+        if sp.effect in ("jump", "freeze", "skeletons", "overgrowth", "recall", "ice_block", "revive", "totem",
+                         "heroic"):
             {"jump": self._jump, "freeze": self._freeze, "skeletons": self._skeleton_spell,
              "overgrowth": self._overgrow, "recall": self._recall,
-             "ice_block": self._ice_block, "revive": self._revive, "totem": self._totem}[sp.effect](sp, px, py)
+             "ice_block": self._ice_block, "revive": self._revive, "totem": self._totem,
+             "heroic": self._heroic_spell}[sp.effect](sp, px, py)
             return
         if sp.pulses > 1:
             # A lasting spell: the first pulse at once (like lightning, it
@@ -4596,7 +4686,18 @@ class World:
     # ------------------------------------------------------- town hall 9
 
     def _expire_th9(self, tick: int) -> None:
-        """Haste boosts, dark orb slows and jump spells that ran out."""
+        """Haste boosts, dark orb slows, jump spells and heroic wall walks
+        that ran out."""
+        if self._heroic:
+            keep = []
+            for u in self._heroic:
+                if u.heroic_until > tick and u.hp > 0:
+                    keep.append(u)
+                elif u.hp > 0 and u.engaged is None and u.target is not None and u.target.hp > 0 \
+                        and u.foe is None and u.search_at is None and not u.rejoin:
+                    self._route(u, u.target)    # SPELL-20: walls are in its way again
+                    u.wake = tick
+            self._heroic = keep
         if self._hasted:
             keep = []
             for t in self._hasted:
@@ -5054,6 +5155,9 @@ class World:
             if pet.stats.invisible:
                 pet.summon_tick = self._tick            # MISC-22: a spirit fox hides at once
                 self._foxes.append(pet)
+            if pet.stats.boogers:
+                pet.summon_tick = self._tick            # MISC-26: Sneezy's first booger comes later
+                pet.raised = []
             if pet.stats.brainwash:
                 # MISC-23: an angry jelly: its hero goes for defenses, and no
                 # defense, defending unit or trap goes for it, for a while.
@@ -5651,3 +5755,355 @@ class World:
             fox.summon_tick = tick + int(round(st.invisible_every / TICK))
             self.fox_cloaks.append((tick, fox.id, hero.id if hero is not None else -1))
         self._foxes = keep
+
+    # ------------------------------------------------------- town hall 17
+
+    def _update_artillery(self, b: Building, cd: float) -> None:
+        """DEF-33: the inferno artillery fires a volley of `max_targets`
+        homing fireballs every `attack_speed` seconds at the nearest
+        attacking units in range, ground or air, shared out nearest first
+        (four or more: one each; three: two at the nearest; two: two each;
+        one: all of them). The first volley comes one wind-up after a unit
+        is in range (DEF-3)."""
+        st = b.stats
+        if self._alive == 0 and not self._totems:
+            b.target = None
+            return
+        if b.target is None:
+            now = self.time
+            if now + _EPS < b.search_at:
+                return
+            b.search_at = now + self._search_interval
+            picks = self._volley_targets(b)
+            if not picks:
+                return
+            b.target = picks[0]
+            b.windup = 0.0 if cd > 0.0 else st.windup
+            return
+        w = b.windup
+        if w > 0.0:
+            w -= TICK
+            if w > _EPS:
+                b.windup = w
+                return
+            b.windup = 0.0
+        elif cd > 0.0:
+            return
+        picks = self._volley_targets(b)
+        if not picks:
+            b.target = None
+            return
+        b.target = picks[0]
+        k = len(picks)
+        for i in range(st.max_targets):
+            self._fire(b, picks[i % k])
+        b.cooldown = st.attack_speed / (1.0 - b.chill) if b.chill else st.attack_speed
+
+    def _volley_targets(self, b: Building) -> list[Troop]:
+        """The up to `max_targets` nearest visible attacking units (and
+        totems) in reach of a defense, nearest first (ties: deployed first)."""
+        cx, cy, rmin, rmax = b.cx, b.cy, b.min_reach2, b.reach2
+        tick = self._tick
+        ranked = []
+        for pool in b.pools:
+            for t in pool:
+                if t.hp > 0 and t.cloak <= tick and not t.under:
+                    d = (t.x - cx) ** 2 + (t.y - cy) ** 2
+                    if rmin <= d <= rmax:
+                        ranked.append((d, t.id, t))
+        for t in self._totems:
+            if t.hp > 0:
+                d = (t.x - cx) ** 2 + (t.y - cy) ** 2
+                if rmin <= d <= rmax:
+                    ranked.append((d, t.id, t))
+        ranked.sort(key=lambda r: (r[0], r[1]))
+        return [t for _, _, t in ranked[:b.stats.max_targets]]
+
+    def _update_pools(self, tick: int) -> None:
+        """DEF-33: the attacker's ground units in an inferno artillery's fire
+        pools burn. The damage a second climbs from 0 to the pools' `fire_dps`
+        over `fire_ramp` seconds spent in fire; standing in several only
+        makes it climb faster (they do not add up). A unit out of every pool
+        cools down at once (ASSUMPTION)."""
+        pools = self._pools
+        if pools[0][0] <= tick or pools[-1][0] <= tick:
+            pools = self._pools = [q for q in pools if q[0] > tick]
+        for t in tuple(self._ground):
+            if t.hp <= 0 or t.under:
+                continue
+            n = 0
+            dps = ramp = 0.0
+            for _, x, y, r2, top, up in pools:
+                if (t.x - x) ** 2 + (t.y - y) ** 2 <= r2:
+                    n += 1
+                    dps, ramp = top, up
+            if n:
+                t.burn += n * TICK
+                heat = t.burn / ramp if ramp > 0.0 else 1.0
+                self._damage_troop(t, dps * (heat if heat < 1.0 else 1.0) * TICK)
+            elif t.burn:
+                t.burn = 0.0
+
+    def _burst(self, b: Building, tgt: Troop, raw: float, wound: bool) -> None:
+        """DEF-34, DEF-35: a defense that fires in bursts: `burst_shots`
+        shots `attack_speed` apart, then a pause of `burst_pause` seconds. A
+        gap shorter than a tick (the firespitter's 0.064 s) means several
+        shots in one tick, each on its exact time."""
+        st = b.stats
+        due = 0.0 if wound else max(raw, -TICK)   # when this shot was due, from now
+        slow = 1.0 / (1.0 - b.chill) if b.chill else 1.0
+        while due <= _EPS:
+            if tgt.hp <= 0:
+                b.target = None
+                break
+            if b.shells <= 0:
+                b.shells = st.burst_shots       # a new burst
+            self._fire(b, tgt)
+            b.shells -= 1
+            due += (st.attack_speed if b.shells else st.burst_pause) * slow
+        b.cooldown = due if due > 0.0 else 0.0
+
+    def _in_arc(self, b: Building, t: Troop) -> bool:
+        """DEF-35: is the unit within the arc a firespitter turns in?"""
+        return self._turn(math.atan2(t.y - b.cy, t.x - b.cx), b.facing) <= b.arc + 1e-9
+
+    def _spit(self, b: Building, tgt: Troop, dmg: float) -> None:
+        """DEF-35: a firespitter's fireball flies along the line from the
+        firespitter through its target and burns the first `line_targets`
+        attacking units on it (within `line_width` tiles of the line, out to
+        its reach), ground or air, its target or not. It lands at once."""
+        st = b.stats
+        if tgt.stats.decoy:
+            self._damage_troop(tgt, dmg)          # SPELL-19: a totem
+            return
+        cx, cy = b.cx, b.cy
+        ux, uy = tgt.x - cx, tgt.y - cy
+        n = math.hypot(ux, uy)
+        if n < _EPS:
+            self._damage_troop(tgt, dmg)
+            return
+        ux, uy = ux / n, uy / n
+        reach = math.sqrt(b.reach2)
+        w = st.line_width
+        tick = self._tick
+        hits = []
+        for pool in b.pools:
+            for u in pool:
+                if u.hp > 0 and u.cloak <= tick and not u.under:
+                    dx, dy = u.x - cx, u.y - cy
+                    along = dx * ux + dy * uy
+                    if 0.0 <= along <= reach and abs(dx * uy - dy * ux) <= w:
+                        hits.append((along, u.id, u))
+        hits.sort(key=lambda h: (h[0], h[1]))
+        for _, _, u in hits[:st.line_targets]:
+            self._damage_troop(u, dmg)
+
+    def _crowd(self, trap: Trap) -> int:
+        """TRAP-9: housing space of the attacking units (that set off traps)
+        within a giga bomb's trigger radius."""
+        r2 = trap.stats.trigger_radius ** 2
+        tick = self._tick
+        n = 0
+        for pool in (self._ground, self._air):
+            for u in pool:
+                st = u.stats
+                if u.hp > 0 and st.triggers_traps and not u.under \
+                        and not (u.cloak > tick and st.brainwash) \
+                        and (u.x - trap.cx) ** 2 + (u.y - trap.cy) ** 2 <= r2:
+                    n += st.trap_housing
+        return n
+
+    def _giga_bomb(self, trap: Trap) -> None:
+        """TRAP-9: a giga bomb goes off: every attacking unit, ground and air,
+        within its blast takes the damage and is knocked `knockback` tiles
+        straight away from its center (a ground unit only onto open ground;
+        not a siege machine), and looks for a new target."""
+        st = trap.stats
+        cx, cy, r2, push = trap.cx, trap.cy, st.splash_radius ** 2, st.knockback
+        pushed = []
+        for pool, air in ((self._ground, False), (self._air, True)):
+            for t in tuple(pool):
+                if t.hp <= 0 or t.under:
+                    continue
+                dx, dy = t.x - cx, t.y - cy
+                d2 = dx * dx + dy * dy
+                if d2 > r2:
+                    continue
+                self._damage_troop(t, st.damage)
+                if t.hp <= 0 or t.stats.siege:
+                    continue
+                d = math.sqrt(d2)
+                if d < _EPS:
+                    dx, dy, d = 1.0, 0.0, 1.0
+                nx, ny = t.x + dx / d * push, t.y + dy / d * push
+                lo, hi = -RING + 0.01, MAP_SIZE + RING - 0.01
+                nx = lo if nx < lo else hi if nx > hi else nx
+                ny = lo if ny < lo else hi if ny > hi else ny
+                if air or self._open_cell(nx, ny):
+                    t.x, t.y = nx, ny
+                pushed.append(t.id)
+                if t.foe is None and not t.rejoin and not t.stats.pet:
+                    self._search_after(t, 0.0)
+                else:
+                    t.wake = self._tick + 1
+        self.knockbacks.append((self._tick, trap.id, pushed))
+        trap.state = SPENT
+
+    def _hurl(self, t: Troop, victim: Building) -> None:
+        """MISC-24: a meteor golem has thrown a meteormite at what it hit: it
+        comes apart, at the end of the tick, into two meteormites with half
+        its hit points each, one where the throw landed and one where it
+        stood."""
+        px, py = victim.nearest_point(t.x, t.y)
+        hp = t.hp
+        self.hurls.append((self._tick, t.id, px, py))
+        self._kill_troop(t, death_damage=False, effects=False, lost=False)
+        self._meteors.append(("split", t, px, py, hp))
+
+    def _walk_back(self, t: Troop) -> None:
+        """MISC-24: the meteormite left behind walks straight to the other
+        half (over walls and buildings), and once near enough they join. If
+        that one fell it pairs with another lone meteormite, or fights on."""
+        p = t.partner
+        if p is None or p.hp <= 0:
+            p, best = None, math.inf
+            for u in self._ground:
+                if u is not t and u.hp > 0 and u.golem is not None and not u.rejoin \
+                        and (u.partner is None or u.partner.hp <= 0):
+                    d = (u.x - t.x) ** 2 + (u.y - t.y) ** 2
+                    if d < best:
+                        p, best = u, d
+            if p is None:
+                t.rejoin = False
+                t.partner = None
+                self._search_after(t, 0.0)
+                return
+            t.partner = p
+            p.partner = t
+        self._step_toward(t, p.x, p.y, t.speed * TICK)
+        self._trip_traps(t)
+        r = t.golem.rejoin_radius
+        if (t.x - p.x) ** 2 + (t.y - p.y) ** 2 <= r * r:
+            t.rejoin = False
+            self._meteors.append(("join", t, p))
+
+    def _meteor_turns(self) -> None:
+        """MISC-24: golems that came apart or meteormites that joined this tick."""
+        waiting, self._meteors = self._meteors, []
+        for item in waiting:
+            if item[0] == "split":
+                _, g, px, py, hp = item
+                st = stats.troop(g.stats.hurls, g.stats.level)
+                if not self._open_cell(px, py):
+                    # It lands on the near side of what it hit.
+                    dx, dy = g.x - px, g.y - py
+                    d = math.hypot(dx, dy)
+                    for k in range(1, 7):
+                        f = min(0.25 * k / d, 1.0) if d > _EPS else 1.0
+                        if self._open_cell(px + dx * f, py + dy * f):
+                            break
+                    px, py = px + dx * f, py + dy * f
+                thrown = self._spawn(st, px, py)
+                stay = self._spawn(st, g.x, g.y)
+                for m in (thrown, stay):
+                    m.hp = hp / 2.0
+                    m.golem = g.stats
+                    m.summoned = True
+                thrown.partner, stay.partner = stay, thrown
+                stay.rejoin = True
+            else:
+                _, a, b = item
+                if a.hp <= 0 or b.hp <= 0:
+                    if a.hp > 0:
+                        a.rejoin = True         # it got there too late: look again
+                    continue
+                st = a.golem
+                g = self._spawn(st, b.x, b.y)
+                g.hp = min(a.hp + b.hp, st.hp)
+                g.summoned = True
+                g.immune = self._tick + 1 + int(round(st.rejoin_shield / TICK))
+                for m in (a, b):
+                    self._let_go(m)
+                    self._kill_troop(m, death_damage=False, effects=False, lost=False)
+
+    def _wagon_barrel(self, t: Troop, victim: Building) -> None:
+        """MISC-25: a sky wagon throws a barrel at its target: the hit, then
+        its units come out where it lands, with one clan castle troop it
+        carries (the smallest first). After its last barrel it breaks
+        apart."""
+        st = t.stats
+        self._damage_building(victim, st.damage_per_hit)
+        px, py = victim.nearest_point(t.x, t.y)
+        units = [stats.troop(name, level) for name, n, level in st.wagon for _ in range(n)]
+        if t is self._carrier and self._castle_left:
+            k = min(range(len(self._castle_left)), key=lambda i: (self._castle_left[i].housing, i))
+            units.append(self._castle_left.pop(k))
+        self.barrels.append((self._tick, t.id, px, py))
+        self._cargo.append((px, py, units))
+        t.spawned += 1
+        if t.spawned >= st.throws:
+            self._break_apart(t)
+
+    def _update_sneezy(self, t: Troop, tick: int) -> bool:
+        """MISC-26: Sneezy sneezes a booger every `booger_every` seconds
+        while fewer than `booger_max` of hers are alive. While her hero is up
+        she does not attack: she flies after him, keeping within `keep_away`
+        tiles. False once he is down (she then goes for defenses)."""
+        st = t.stats
+        every = int(round(st.booger_every / TICK))
+        if tick - t.summon_tick >= every:
+            t.summon_tick = tick
+            t.raised = [u for u in t.raised or () if u.hp > 0]
+            if len(t.raised) < st.booger_max:
+                self._sneezes.append(t)
+        h = t.owner
+        if h is None or h.hp <= 0 or h.pet is not t:
+            return False
+        dx, dy = h.x - t.x, h.y - t.y
+        d = math.hypot(dx, dy)
+        if d > st.keep_away:
+            self._step_toward(t, h.x, h.y, min(t.speed * TICK, d - st.keep_away))
+            self._trip_traps(t)
+        return True
+
+    def _sneeze(self) -> None:
+        waiting, self._sneezes = self._sneezes, []
+        for t in waiting:
+            if t.hp > 0:
+                u = self._spawn(stats.troop(t.stats.boogers, t.stats.level), t.x, t.y)
+                u.summoned = True
+                t.raised.append(u)
+
+    def _heroic_spell(self, sp: SpellStats, px: float, py: float) -> None:
+        """SPELL-20: the attacker's units inside when it lands (not siege
+        machines, not a miner underground) are faster, take less damage and
+        (ground units) walk over walls for a while. The speed is a haste's
+        (the larger stays), the damage cut an ice block's (the larger stays)."""
+        tick = self._tick
+        until = tick + int(round(sp.hero_time / TICK))
+        r2 = sp.radius * sp.radius
+        half = self.mechanics.rage_favorite_speed
+        for u in self._live:
+            st = u.stats
+            if u.hp <= 0 or st.siege or u.under or (u.x - px) ** 2 + (u.y - py) ** 2 > r2:
+                continue
+            add = sp.speed_add * (sp.hero_factor if st.hero else 1.0 if st.targets == "any" else half)
+            if u.haste_until <= tick:
+                self._hasted.append(u)
+                u.haste_add = add
+            elif add > u.haste_add:
+                u.haste_add = add
+            u.haste_until = max(u.haste_until, until)
+            if u.block_until <= tick or u.block_cut < sp.reduction:
+                u.block_cut = sp.reduction
+            u.block_until = max(u.block_until, until)
+            if st.flying or st.jumps:
+                continue
+            if u.heroic_until <= tick:
+                self._heroic.append(u)
+            u.heroic_until = max(u.heroic_until, until)
+            if (u.blocking_wall is not None or u.path is not None) and u.target is not None \
+                    and u.target.hp > 0 and u.foe is None and st.targets != "walls":
+                self._route(u, u.target)       # the walls in the way are open ground now
+                u.engaged = None
+                u.wake = tick
