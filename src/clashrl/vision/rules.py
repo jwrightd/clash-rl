@@ -383,16 +383,17 @@ class TownHallGuess:
     evidence: list[str] = field(default_factory=list)
     totals: dict[int, float] = field(default_factory=dict)   # level -> how well its counts fit (higher is better)
     library_top: int | None = None     # highest town hall level the parser has seen
-    above: int | None = None           # set when a level above `library_top` fits the base clearly better than any
-                                       # the library knows: the base looks higher than the parser can read
+    above: int | None = None           # set when the base may be above `library_top` (a higher level fits the counts
+                                       # clearly better, or they point to `library_top` itself with no town hall
+                                       # of it in view): the lowest level it may be
 
     def text(self) -> str:
         if self.level is None:
             return "no guess: " + "; ".join(self.evidence)
         out = f"TH{self.level} (confidence {self.confidence:.2f})"
         if self.above is not None:
-            out += (f"; but the base looks higher than TH{self.library_top}, the highest level the parser "
-                    f"has sprites of (counts fit TH{self.above} best)")
+            out += (f"; but the base may well be TH{self.above} or higher, above TH{self.library_top}, the "
+                    f"highest level the parser has sprites of")
         elif self.library_top is not None and self.level >= self.library_top:
             out += (f"; the parser has seen nothing above TH{self.library_top}, "
                     f"so the base may well be higher")
@@ -426,8 +427,9 @@ def guess_town_hall(maps: MatchMaps, thresholds: dict[int, float], library_top: 
     sprites of anything above, so a higher level could only be read from
     look-alikes. Every level is still weighed, and when one above
     `library_top` fits the counts better than every known level by
-    `ABOVE_MARGIN`, the guess says the base looks higher than anything the
-    parser knows (`TownHallGuess.above`)."""
+    `ABOVE_MARGIN`, or the best known level is `library_top` itself, the
+    guess says the base may be higher than anything the parser knows
+    (`TownHallGuess.above`: that level, or `library_top` + 1)."""
     floor = min(thresholds.values(), default=0.3) * SECOND_PASS
     strong = decode_with_rules([c for c in maps.candidates(floor) if c.name != "town_hall"], TownHallRules(None),
                                {s: t + STRONG for s, t in thresholds.items()})
@@ -460,6 +462,12 @@ def guess_town_hall(maps: MatchMaps, thresholds: dict[int, float], library_top: 
         top_higher = max(higher, key=lambda th: (higher[th], -th))
         if higher[top_higher] >= totals[best] + ABOVE_MARGIN:
             above = top_higher
+        elif best == library_top:
+            # Everything recognised fits the highest level the parser knows, and no town hall of it is
+            # in view. Above that level the counts cannot tell levels apart (what is new there is not
+            # recognised at all: on the TH11-14 screenshots every level from 10 up comes within a point
+            # or two), so the base may as well be higher: say so rather than read it as TH{top}.
+            above = library_top + 1
     top = max(totals.values())
     weights = {th: float(np.exp((t - top) / GUESS_TEMPERATURE)) for th, t in totals.items()}
     confidence = weights[best] / sum(weights.values())
@@ -479,7 +487,7 @@ def guess_town_hall(maps: MatchMaps, thresholds: dict[int, float], library_top: 
     if len(ranked) > 1:
         evidence.append("counts against each level's limits: " + ", ".join(
             f"TH{th} {every[th]:.1f}" for th in ranked[:3]) + " (higher fits better)")
-    if above is not None:
+    if above is not None and above in every and every[above] >= totals[best] + ABOVE_MARGIN:
         evidence.append(f"TH{above} fits the counts better than any level the parser has sprites of "
                         f"({every[above]:.1f} against TH{best}'s {totals[best]:.1f})")
     return TownHallGuess(best, confidence, at_least, evidence, every, library_top, above=above)

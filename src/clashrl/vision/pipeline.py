@@ -88,10 +88,12 @@ class ParseResult:
     def warnings(self) -> list[str]:
         out = []
         if self.above_library is not None:
-            out.append(f"TOWN HALL ABOVE WHAT THE PARSER KNOWS: the base looks higher than TH{self.library_top}, "
-                       f"the highest level the parser has sprites of (its counts fit TH{self.above_library} best). "
-                       f"What was found was read with lower levels' look-alikes, so the layout is not a "
-                       f"reading of this base; label a picture of this level first.")
+            out.append(f"TOWN HALL ABOVE WHAT THE PARSER KNOWS: no town hall the parser knows is in view and "
+                       f"the rest of the base fits TH{self.library_top}, the highest level it has sprites of, or "
+                       f"higher, so the base may be TH{self.above_library} or above. Buildings of higher levels "
+                       f"are read as lower levels' look-alikes or missed, so the layout is not a reading of "
+                       f"this base; label a picture of its level first, or give --th if you know it is "
+                       f"TH{self.library_top} or below.")
         if self.th_guess is not None:
             g = self.th_guess
             out.append("TOWN HALL NOT RECOGNISED: no town hall sprite in the picture matches one the parser knows "
