@@ -2373,6 +2373,83 @@ def test_viewer_logic_reads_town_hall_14_pets_builders_druids_fires_and_clouds(t
     assert done.returncode == 0, done.stderr
 
 
+TH15_VIEWER_CHECK = r"""
+const fs = require("node:fs"), assert = require("node:assert");
+const V = require(process.argv[2]);
+const load = (name) => V.prepareReplay(JSON.parse(fs.readFileSync(process.argv[3] + "/" + name + ".json", "utf8")));
+const r = load("th15"), S = r.static, last = r.frames.length - 1, B = S.buildings, tick = S.tick;
+
+// Spell tower casts, one per tower, each in its tower's mode and lasting its spell time.
+const towers = B.filter((b) => b.tower);
+assert.deepStrictEqual(r._casts.map((e) => e.mode).sort(), towers.map((b) => b.mode).sort());
+for (const e of r._casts) assert.strictEqual(e.until - e.frame, Math.round(B[e.id].spell_time / tick));
+// Rage and invisibility act like spells on the tower's area; poison is its cloud.
+assert.deepStrictEqual(r._towerSpells.map((e) => e.effect).sort(), ["invisibility", "rage"]);
+const poison = r._casts.find((e) => e.mode === "poison");
+assert.ok(r._clouds.some((e) => e.frame === poison.frame));
+assert.ok(V.castsAt(r, poison.frame).some((e) => e.id === poison.id) && !V.castsAt(r, poison.frame - 1).length);
+assert.ok(V.rechargingAt(r, poison.frame + 1, poison.id) && !V.rechargingAt(r, poison.frame - 1, poison.id));
+// The log has a line per cast, the base's side.
+assert.deepStrictEqual(r._log.filter((e) => e.kind === "tower").map((e) => e.mode).sort(), r._casts.map((e) => e.mode).sort());
+// Buildings an invisibility tower hid: hidden for their span only, the tower among them.
+const invis = r._casts.find((e) => e.mode === "invisibility");
+assert.ok(r._cloak.size >= 1 && r._cloak.has(invis.id));
+for (const [id, spans] of r._cloak) {
+  const [a, b] = spans[0];
+  assert.ok(V.cloakedAt(r, a, id) && V.cloakedAt(r, b - 1, id) && !V.cloakedAt(r, b, id) && !V.cloakedAt(r, a - 1, id));
+}
+// Battle drill and diggy coming up: every building they stunned is stunned after.
+assert.ok(r._surfaces.some((e) => e.kind === "battle_drill") && r._surfaces.some((e) => e.kind === "diggy"));
+for (const e of r._surfaces) for (const id of e.ids) assert.ok(V.stunnedAt(r, e.frame, id), `${e.kind} ${id}`);
+// The flame blower, the fire heart where the duke fell, the furnace burning out.
+assert.strictEqual(r._breaths.length, 1);
+assert.ok(r._breaths[0].cone[0] > 0);
+assert.strictEqual(r._hearts.length, 1);
+assert.strictEqual(r._spent.length, 1);
+assert.strictEqual(r._spent[0].kind, "furnace");
+// Firemites' fires are fires, with nothing thrown; firemites are under the furnace.
+const mites = r._fires.filter((e) => e.mite);
+assert.ok(mites.length >= 1 && mites.every((e) => e.until - e.frame === Math.round(10 / tick)));
+const busy = r._summons.filter((m) => m.troop === "firemite").map((m) => m.frame);
+assert.ok(busy.some((f) => (V.armyAt(r, f + 1).furnace.brought || {}).firemite > 0));
+// Revives: a line each; the spell's hero is a new unit, counted as the hero.
+const rv = r._log.filter((e) => e.kind === "revive");
+assert.deepStrictEqual(rv.map((e) => e.how).sort(), ["phoenix", "spell"]);
+const spell = r._revives.find((e) => e.how === "spell");
+assert.ok(r._revivedIds.has(spell.id) && spell.id !== spell.was);
+assert.strictEqual(V.armyAt(r, spell.frame).archer_queen.alive, 1);
+// Pets under their heroes; the phoenix hatches once.
+const pets = { barbarian_king: "phoenix", archer_queen: "poison_lizard", grand_warden: "diggy", dragon_duke: "frosty" };
+for (const [hero, pet] of Object.entries(pets)) assert.strictEqual(r._log.find((e) => e.kind === "deploy" && e.troop === hero).pet, pet);
+assert.ok(r._hatches.length >= 1 && r._hatches.every((e) => e.kind === "phoenix"));
+assert.ok(r.frames.some((f) => f.tr.some((t) => t[7] & V.FLAG_EGG)));
+// The angry spell's line says how many it made angry.
+const angry = r._log.find((e) => e.kind === "spell" && e.troop === "angry_spell");
+assert.ok(angry.angered >= 1);
+assert.ok(r.frames.some((f) => f.tr.some((t) => t[7] & V.FLAG_ANGRY)));
+
+// Older replays: none of it, and nothing breaks.
+for (const name of ["th14", "old"]) {
+  const o = load(name);
+  assert.deepStrictEqual([o._casts.length, o._towerSpells.length, o._cloak.size, o._surfaces.length, o._breaths.length,
+    o._revives.length, o._hearts.length, o._spent.length, o._hatches.length, o._hasTh15], [0, 0, 0, 0, 0, 0, 0, 0, 0, false]);
+  assert.ok(o._fires.every((e) => !e.mite));
+  assert.ok(o._log.every((e) => e.kind !== "revive" && e.kind !== "tower" && e.angered === undefined));
+}
+"""
+
+
+@pytest.mark.skipif(NODE is None, reason="node is not installed")
+def test_viewer_logic_reads_town_hall_15_towers_cloaks_stuns_breaths_fires_and_revives(th15_replay, th14_replay, tmp_path):
+    for name, r in [("th15", th15_replay), ("th14", th14_replay), ("old", OLD_FORMAT_REPLAY)]:
+        (tmp_path / f"{name}.json").write_text(json.dumps(r))
+    check = tmp_path / "check.cjs"
+    check.write_text(TH15_VIEWER_CHECK)
+    done = subprocess.run([NODE, str(check), str(web.WEB_DIR / "replay_logic.js"), str(tmp_path)],
+                          capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+
+
 # Runs a built viewer page under node with a DOM and canvas that accept every
 # call and do nothing, and draws every frame of every replay in it: what the
 # page draws is not checked, only that drawing never throws.
@@ -2416,8 +2493,8 @@ process.stdout.write(JSON.stringify({ replays: n, frames }));
 
 
 @pytest.mark.skipif(NODE is None, reason="node is not installed")
-def test_viewer_draws_every_frame_without_an_error(th14_replay, th13_replay, th12_replay, tmp_path):
-    replays = [th14_replay, th13_replay, th12_replay, OLD_FORMAT_REPLAY]
+def test_viewer_draws_every_frame_without_an_error(th15_replay, th14_replay, th13_replay, th12_replay, tmp_path):
+    replays = [th15_replay, th14_replay, th13_replay, th12_replay, OLD_FORMAT_REPLAY]
     page = write_viewer(replays, tmp_path / "v.html")
     (tmp_path / "draw.cjs").write_text(DRAW_EVERY_FRAME)
     done = subprocess.run([NODE, str(tmp_path / "draw.cjs"), str(page)], capture_output=True, text=True)
@@ -3061,10 +3138,10 @@ def test_replay_script_explains_what_is_wrong_instead_of_crashing(tmp_path, monk
 
 @pytest.mark.skipif(NODE is None, reason="node is not installed")
 def test_built_pages_are_valid_javascript(replay, th5_replay, th9_replay, th10_replay, th11_replay, th12_replay,
-                                         th13_replay, th14_replay, tmp_path):
+                                         th13_replay, th14_replay, th15_replay, tmp_path):
     pages = {
         "viewer": write_viewer([replay, th5_replay, th9_replay, th10_replay, th11_replay, th12_replay, th13_replay,
-                                th14_replay, OLD_FORMAT_REPLAY],
+                                th14_replay, th15_replay, OLD_FORMAT_REPLAY],
                                tmp_path / "v.html"),
         "editor": web.build_editor(tmp_path / "e.html", OPTIONS_LAYOUT, "x.json"),
     }
