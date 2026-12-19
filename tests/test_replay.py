@@ -1606,6 +1606,41 @@ def test_editor_offers_what_town_hall_14_adds():
     assert 'const LEVEL_ICONS = ["town_hall", "builder_hut"];' in editor
 
 
+def test_editor_offers_what_town_hall_15_adds():
+    data = web.editor_data()
+    caps = layouts.building_caps(15)
+    assert 15 in data["ths"] and data["caps"]["15"] == caps
+    assert caps["monolith"] == 1 and caps["spell_tower"] == 2
+    assert data["caps"]["14"].get("monolith", 0) == data["caps"]["14"].get("spell_tower", 0) == 0
+    catalog = {b["name"]: b for b in data["catalog"]}
+    for name in ("monolith", "spell_tower"):
+        assert catalog[name]["size"] == stats.building(name).size
+        assert data["levels"]["15"][name] == layouts.max_building_level(name, 15) >= 2
+    assert data["levels"]["15"]["town_hall"] == 15
+    # A spell tower's mode picker: its three spells, the level each needs, ranges at that level; the
+    # simulator refuses a spell below its level the way the page does.
+    tower = data["options"]["modes"]["spell_tower"]
+    assert tower["modes"] == list(stats.building("spell_tower").modes) == ["rage", "poison", "invisibility"]
+    assert tower["default"] == "rage" and tower["from"] == {"rage": 1, "poison": 2, "invisibility": 3}
+    for mode, lv in tower["from"].items():
+        assert tower["ranges"][mode] == stats.building("spell_tower", lv, mode).range
+        if lv > 1:
+            with pytest.raises(ValueError):
+                stats.building("spell_tower", lv - 1, mode)
+    # Buildings whose modes all come at level 1 have no "from".
+    assert all("from" not in data["options"]["modes"][n] for n in ("x_bow", "inferno_tower", "skeleton_trap"))
+    # Art: the monolith, the spell tower (its orb takes its spell), the new units, pets and spells.
+    art = (web.WEB_DIR / "iso.js").read_text()
+    assert re.search(r"^  monolith\(b, ctx\) \{", art, re.M) and re.search(r"^  spell_tower\(b, ctx\) \{", art, re.M)
+    assert set(re.search(r"const SPELL_TOWER_ORBS = \{([^}]*)\}", art).group(1).split()) >= {"rage:", "poison:", "invisibility:"}
+    for name in ("root_rider", "furnace", "firemite", "battle_drill", "dragon_duke", "frosty", "diggy", "poison_lizard",
+                 "phoenix", "phoenix_egg", "revive_spell", "angry_spell"):
+        assert re.search(rf"^  {name}\(px, py, u\) \{{", art, re.M), name
+    # The help names every building with a mode (from the options) and the mode picker greys out a spell the level lacks.
+    editor = (web.WEB_DIR.parent / "editor.html").read_text()
+    assert 'id="help-modes"' in editor and "a spell tower" in editor and "modes.from" in editor
+
+
 def test_simulator_refuses_every_banner_overlap():
     """A hero banner on a building, on a trap or on another banner is refused
     by both validators. The World refuses one that lands on a building placed
@@ -2586,6 +2621,7 @@ def _agreement_cases() -> list[tuple[str, list[dict], int | None]]:
     cases += _town_hall_12_cases()
     cases += _town_hall_13_cases()
     cases += _town_hall_14_cases()
+    cases += _town_hall_15_cases()
     cases.append(("empty", [], None))
     cases.append(("only traps", [{"name": "bomb", "x": 3, "y": 3, "level": 1}, {"name": "air_bomb", "x": 4, "y": 3, "level": 1}], None))
     return cases
@@ -2902,6 +2938,51 @@ def _town_hall_14_cases() -> list[tuple[str, list[dict], int | None]]:
     return cases
 
 
+def _town_hall_15_cases() -> list[tuple[str, list[dict], int | None]]:
+    """What town hall 15 adds: the monolith, two spell towers whose spell
+    comes with the level (rage from 1, poison from 2, invisibility from 3),
+    and the town hall at 15."""
+    cases = []
+    base = json.loads((ROOT / "bases" / "th15_corner.json").read_text())
+    size = {d["name"]: stats.building(d["name"]).size for d in base}
+    taken = {(d["x"] + i, d["y"] + j) for d in base for i in range(size[d["name"]]) for j in range(size[d["name"]])}
+    at = {name: next(i for i, d in enumerate(base) if d["name"] == name) for name in size}
+    tower = {d.get("mode"): i for i, d in enumerate(base) if d["name"] == "spell_tower"}
+    assert base[at["town_hall"]]["level"] == 15 and set(tower) == {"rage", "invisibility"}
+    assert sum(d["name"] == "spell_tower" for d in base) == layouts.building_caps(15)["spell_tower"] == 2
+    assert sum(d["name"] == "monolith" for d in base) == layouts.building_caps(15)["monolith"] == 1
+    patch = _free_patch(taken, 3)
+
+    def variant(name, change, th=None):
+        layout = [dict(d) for d in base]
+        change(layout)
+        cases.append((f"th15: {name}", layout, th))
+
+    def holds(mode, level, which="rage"):
+        return lambda L: L[tower[which]].update(mode=mode, level=level)
+
+    variant("as it is, checked as town hall 15", lambda L: None, th=15)
+    variant("one spell tower too many", lambda L: L.append({"name": "spell_tower", "x": patch[0], "y": patch[1], "level": 1}))
+    variant("one monolith too many", lambda L: L.append({"name": "monolith", "x": patch[0], "y": patch[1], "level": 1}))
+    variant("spell tower above its highest level", lambda L: L[tower["rage"]].update(
+        level=stats.max_level("building", "spell_tower") + 1))
+    variant("monolith above its highest level", lambda L: L[at["monolith"]].update(
+        level=stats.max_level("building", "monolith") + 1))
+    variant("checked as town hall 14 (no monolith, no spell towers)", lambda L: None, th=14)
+    variant("town hall above level 15", lambda L: L[at["town_hall"]].update(level=16))
+    variant("spell tower on the monolith", lambda L: L[tower["rage"]].update(
+        x=base[at["monolith"]]["x"], y=base[at["monolith"]]["y"]))
+    variant("rage at level 1", holds("rage", 1))
+    variant("poison at level 1", holds("poison", 1))
+    variant("poison at level 2", holds("poison", 2))
+    variant("invisibility at level 2", holds("invisibility", 2, "invisibility"))
+    variant("invisibility at level 1", holds("invisibility", 1, "invisibility"))
+    variant("spell tower without a mode, at level 1", lambda L: (L[tower["rage"]].pop("mode"), L[tower["rage"]].update(level=1)))
+    variant("spell tower with a spell it has not", holds("haste", 3))
+    variant("monolith with a mode", lambda L: L[at["monolith"]].update(mode="rage"))
+    return cases
+
+
 AGREEMENT_CHECK = r"""
 const fs = require("node:fs");
 const L = require(process.argv[2]);
@@ -3008,6 +3089,23 @@ def test_editor_validation_agrees_with_validate_layout(tmp_path):
     assert "level_sim" in th11("a banner above its highest level")[0]
     assert {"cap", "th_mismatch"} <= set(th11("banners checked as town hall 10")[0])
     assert th11("hero hall with four heroes")[1] == 1
+
+    # Town hall 15: the monolith and the spell towers are capped; a spell tower's spell comes with its level
+    # (the simulator refuses poison below 2 and invisibility below 3: an error in the editor too).
+    def th15(name):
+        row = editor[f"th15: {name}"]
+        return row["kinds"], row["optionErrors"], row["optionWarnings"]
+    for name in ("as it is, checked as town hall 15", "rage at level 1", "poison at level 2",
+                 "spell tower without a mode, at level 1"):
+        assert th15(name) == ([], 0, 0), name
+    for name in ("spell tower", "monolith"):
+        assert th15(f"one {name} too many") == (["cap"], 0, 0), name
+    for name in ("poison at level 1", "invisibility at level 2", "invisibility at level 1", "spell tower with a spell it has not",
+                 "monolith with a mode"):
+        assert th15(name) == ([], 1, 0), name
+    assert "level_sim" in th15("spell tower above its highest level")[0] and "level_sim" in th15("monolith above its highest level")[0]
+    assert {"cap", "th_mismatch"} <= set(th15("checked as town hall 14 (no monolith, no spell towers)")[0])
+    assert th15("spell tower on the monolith")[0] == ["overlap"]
 
     # Town hall 9: the caps, and the modes and hero slots the simulator checks.
     def th9(name):

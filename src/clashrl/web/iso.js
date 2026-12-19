@@ -2808,7 +2808,8 @@ const SPELL_ART = {
     spellOrb(px, cy, R, "#e8f8ff", "#2a6aa8");
     iceCubeGlyph(px, cy, R * 0.62, "#bfe6ff", "rgba(20, 60, 110, .8)");
     return cy - R;
-  },  revive_spell(px, py, u) {
+  },
+  revive_spell(px, py, u) {
     const cy = py - 0.42 * u, R = 0.36 * u;
     spellOrb(px, cy, R, "#fff8d8", "#c8901a");
     wingGlyph(px, cy, R * 0.7, "#ffffff", "#9a6a08");

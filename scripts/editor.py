@@ -10,7 +10,10 @@ four map corners and trace the base over it. The town hall selector sets how
 many of each building are allowed and how far they can be upgraded; the checks
 are the ones clashrl.layouts.validate_layout makes. Select an air sweeper to
 set where it points ("facing"), a clan castle or hero hall to set who defends
-it ("troops"); both keys are kept when a layout that has them is opened. It
+it ("troops"), an X-Bow, an inferno tower, a spell tower or a skeleton trap
+to set its mode ("mode"; a spell tower's spell comes with its level: rage
+from 1, poison from 2, invisibility from 3); these keys are kept when a
+layout that has them is opened. It
 exports layout JSON for the simulator and screenshot labels for the base
 parser (formats: see PLAN.md).
 """
