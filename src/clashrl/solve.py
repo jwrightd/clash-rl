@@ -3302,7 +3302,7 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
           check_seeds: int = CHECK_SEEDS, hidden_traps: bool = False, hidden_teslas: bool = False,
           unknown_castle: bool = False, tap_error: bool = False, choose_army: bool = False,
           army_s: float = ARMY_S, max_evals: int | None = None,
-          castle_troops: list | str | None = "auto", pick_plans: int = 8, pick_seeds: int = 24,
+          castle_troops: list | str | None = "auto", pick_plans: int = 8, pick_seeds: int = 40,
           log: Callable[[str], None] | None = None) -> dict:
     """Find a plan that 3-stars `layout`. Returns a plan dict.
 
@@ -3330,7 +3330,8 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
              as many, and refining ends when one holds up in sixteen times
              `refine_seeds`. Every round after the first draws scenarios of
              its own (the one the plan was found in stays), so that the plan
-             cannot lean on luck in a few. 0 to skip.
+             cannot lean on luck in a few. Army time (`army_s`) the choice
+             of army did not use is added to it. 0 to skip.
     pick_plans, pick_seeds  after refining, the best `pick_plans` plans are
              tried again in `pick_seeds` scenarios none of them was tuned on
              (everything varied at once, tap error too) and the one that
@@ -3586,6 +3587,11 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
             raise RuntimeError("no attack was simulated; is the budget zero?")
         events = tr.events
         winners: list[tuple] = []     # the best plan of each round of refining
+        # Army time the choice did not need (an army that held up everywhere
+        # at once ends it early) goes to refining, so a solve takes about as
+        # long either way and the time goes where it helps most.
+        spare = max(army_s - stages.get("armies", army_s), 0.0) if many and max_evals is None else 0.0
+        refine_total = refine_s + spare if refine_s > 0 else 0.0
         if tr.found_at is not None and refine_s > 0 and refine_seeds > 0:
             # Try the plans at hand in a handful of scenarios and evolve them
             # until one holds up in all; then double the scenarios and repeat.
@@ -3598,7 +3604,7 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
             n_sc, used, attacks, rounds = refine_seeds, False, 0, 0
             while True:
                 on = tuned_on(tr, n_sc, rounds)
-                left = refine_s - (_now() - t_refine)
+                left = refine_total - (_now() - t_refine)
                 share = left if max_evals is not None else min(left, max(refine_s / 4, 10.0))
                 r = search(layout, tr.army, tr.levels,
                            budget_s=share, max_evals=max_evals,
@@ -3624,7 +3630,7 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
                           "three_star_on": (sum(o.stars == 3 for o in r.outcomes)
                                             if r.outcomes else 0)}
                 if (max_evals is not None or (r.solved and n_sc >= 16 * refine_seeds)
-                        or _now() - t_refine > refine_s - 1.0):
+                        or _now() - t_refine > refine_total - 1.0):
                     break
                 if r.solved:
                     n_sc *= 2
