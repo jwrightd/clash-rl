@@ -2561,6 +2561,10 @@ PROBLEM_KINDS = [
 ]
 
 
+# validate_layout's messages about a building's mode (an unknown one, or one its level cannot hold).
+MODE_PROBLEM = re.compile(r"\bmode\b|cannot be set to '")
+
+
 def _problem_kind(message: str) -> str:
     kinds = [kind for kind, pattern in PROBLEM_KINDS if re.search(pattern, message)]
     assert len(kinds) == 1, f"validate_layout reported something the editor has no check for: {message!r}"
@@ -3020,12 +3024,18 @@ def test_editor_validation_agrees_with_validate_layout(tmp_path):
     assert done.returncode == 0, done.stderr
     editor = {row["name"]: row for row in json.loads(done.stdout)}
 
-    seen = set()
+    seen, modes_seen = set(), 0
     for name, layout, th in cases:
         problems = layouts.validate_layout(layout, th, max_reports=10_000)
+        # A mode the building cannot have is an option error in the editor (it says so beside the
+        # mode picker), not one of the layout's problems.
+        modes = [m for m in problems if MODE_PROBLEM.search(m)]
+        problems = [m for m in problems if not MODE_PROBLEM.search(m)]
         expected = sorted(_problem_kind(m) for m in problems)
         assert editor[name]["kinds"] == expected, f"{name}: editor {editor[name]['kinds']}, validate_layout {problems}"
         assert editor[name]["errors"] == len(problems)   # every one of them counts as an error in the editor
+        assert editor[name]["optionErrors"] >= len(modes), f"{name}: validate_layout {modes}"
+        modes_seen += len(modes)
         seen |= set(expected)
         # The page writes a layout back out as it came in, optional keys included (an empty troops list
         # only says something on a hero hall).
@@ -3051,6 +3061,7 @@ def test_editor_validation_agrees_with_validate_layout(tmp_path):
     assert editor["trap beside a building"]["kinds"] == [] and editor["trap on a building"]["kinds"] == ["overlap"]
     assert editor["trap on a trap"]["kinds"] == ["overlap"]
     assert seen == {kind for kind, _ in PROBLEM_KINDS}
+    assert modes_seen > 0          # and the cases include modes the building cannot have
 
     # Town hall 7: the 2x2 trap, the new caps, and the optional keys.
     def th7(name):
