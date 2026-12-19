@@ -18,7 +18,7 @@ from clashrl.baselines import RandomAgent
 from clashrl.env import CHALLENGE_ARMIES, ClashAttackEnv
 from clashrl.replay import (DATA_PLACEHOLDER, DEATH_BROKE, DEATH_EJECTED, DEATH_EXPLODED, DEATH_RECALLED, DEATH_SPENT,
                             DEATH_TURNED, DEATH_VANISHED, FLAG_ANGRY, FLAG_CLONE, FLAG_EGG, FLAG_ICED, FLAG_FLYING, FLAG_FROZEN, FLAG_HASTED, FLAG_HIDDEN, FLAG_IMMUNE, FLAG_POISONED,
-                            FLAG_SHIELDED, FLAG_SLOWED, FLAG_SUMMONED, FLAG_TANTRUM, FLAG_UNDER, FLAG_VENOM, FLAG_WARDED,
+                            FLAG_SHIELDED, FLAG_SLOWED, FLAG_SUMMONED, FLAG_TANTRUM, FLAG_UNDER, FLAG_VENOM, FLAG_WARDED, FLAG_WASHED,
                             SHIELD_BUILDING, SHIELD_UNIT, TRAP_ARMED, TRAP_SPENT, TRAP_TRIGGERED, Recorder,
                             _static, pack_replay, record_episode, unpack_replay, write_viewer)
 from clashrl.world import Placement, World
@@ -402,6 +402,41 @@ def th15_replay():
         rec(world)
     assert done == {"blower", "revive", "angry"}
     return rec.replay("th15 · scripted")
+
+
+# Town hall 16: a ricochet cannon and a multi-archer tower by the town hall
+# (its level 16 Giga Inferno), with the usual defenses, a castle and
+# collectors round the edge for a ruin witch to clear. The attacker sends
+# giants and P.E.K.K.As in (the cannon's balls bounce between them), a troop
+# launcher that carries the castle troops in its barrels, the king with a
+# spirit fox and the queen with an angry jelly, two throwers and a ruin
+# witch; a totem lands among the air defense and the mortar.
+TH16_LAYOUT = [
+    Placement("town_hall", 20, 20, 16),
+    Placement("ricochet_cannon", 13, 20, 2),
+    Placement("multi_archer_tower", 26, 20, 2),
+    Placement("cannon", 15, 25, 12), Placement("archer_tower", 25, 25, 12), Placement("air_defense", 15, 14, 9),
+    Placement("mortar", 26, 15, 10), Placement("clan_castle", 30, 20, 10, troops=["wizard", "valkyrie"]),
+    Placement("gold_storage", 37, 4, 16), Placement("elixir_storage", 4, 37, 16),
+    Placement("gold_mine", 8, 30, 15), Placement("elixir_collector", 8, 12, 15), Placement("gold_mine", 40, 2, 15),
+    Placement("dark_elixir_storage", 34, 34, 10), Placement("elixir_collector", 30, 36, 15),
+] + [Placement("wall", 11, y, 15) for y in range(16, 30)]
+TH16_ARMY = {"barbarian_king": 1, "archer_queen": 1, "thrower": 2, "ruin_witch": 1, "troop_launcher": 1, "giant": 4,
+             "pekka": 2, "totem_spell": 1}
+TH16_PETS = {"barbarian_king": "spirit_fox", "archer_queen": "angry_jelly"}
+TH16_PLAN = [(0.0, "giant", 4, 21), (0.1, "giant", 4, 22), (0.2, "giant", 4, 20), (0.3, "giant", 4, 23),
+             (0.5, "pekka", 4, 20), (0.6, "pekka", 4, 21), (1.0, "troop_launcher", 3, 3),
+             (1.5, "barbarian_king", 4, 26), (1.6, "archer_queen", 24, 4), (2.0, "thrower", 4, 15),
+             (2.1, "thrower", 4, 14), (3.0, "ruin_witch", 4, 30), (4.0, "totem_spell", 21, 13)]
+TH16_KEYS = ("rc", "ma", "ru", "rx", "br", "fx")
+
+
+@pytest.fixture(scope="module")
+def th16_replay():
+    levels = {n: 1 if stats.is_spell(n) else max(1, stats.troop_level_at_th(n, 16)) for n in TH16_ARMY}
+    world = World(TH16_LAYOUT, TH16_ARMY, levels, seed=0, castle_troops=["pekka", "archer"], pets=TH16_PETS,
+                  attacker_th=16)
+    return drive(world, TH16_PLAN, seconds=90.0).replay("th16 · scripted")
 
 
 # ---------------------------------------------------------------- recorder
@@ -1220,6 +1255,104 @@ def test_th15_attack_records_towers_monolith_pets_furnace_drill_duke_revives_and
     assert "revives" not in th14_replay
     assert not any(t[7] & (FLAG_EGG | FLAG_ANGRY) for f in th14_replay["frames"] for t in f["tr"])
     assert not any(d[3] & DEATH_SPENT for f in th14_replay["frames"] for d in f.get("dd", []))
+
+
+def test_th16_attack_records_ricochets_archers_witch_launcher_totem_fox_and_jelly(th16_replay, th15_replay):
+    r, S = th16_replay, th16_replay["static"]
+    frames, info, tick = r["frames"], S["troop_info"], S["tick"]
+    kinds = {d["id"]: d["troop"] for d in r["deploys"] if not d.get("spell")}
+    for m in r["summons"]:
+        kinds.update({m["id"] + k: m["troop"] for k in range(m["n"])})
+    buildings = {b["id"]: b for b in S["buildings"]}
+    # The two new defenses and the level 16 town hall with its Giga Inferno.
+    rc = next(b for b in S["buildings"] if b["name"] == "ricochet_cannon")
+    ma = next(b for b in S["buildings"] if b["name"] == "multi_archer_tower")
+    st_ = stats.building("ricochet_cannon", 2)
+    assert rc["ricochet"] == [st_.chain_targets, st_.chain_distance, pytest.approx(st_.chain_decay)] and rc["size"] == 3
+    assert ma["archers"] == stats.building("multi_archer_tower", 2).archers == 3 and ma["air"] and ma["ground"]
+    assert not any("ricochet" in b or "archers" in b for b in S["buildings"] if b["id"] not in (rc["id"], ma["id"]))
+    hall = next(b for b in S["buildings"] if b["name"] == "town_hall")
+    assert hall["level"] == 16 and hall["weapon"] and hall["death_slow"] > 0 and hall["death_poison"] > 0
+    # Ricochets: from the unit the ball hit to a second ground unit near it.
+    bounces = [(i, row) for i, f in enumerate(frames) for row in f.get("rc", [])]
+    assert len(bounces) > 3 and all(row[0] == rc["id"] and row[1] != row[2] for _, row in bounces)
+    assert all(not info[kinds[row[2]]]["flying"] for _, row in bounces)
+    # The multi-archer tower: its targets when they change, a volley row for each unit an arrow went to.
+    aims = [row for f in frames for row in f.get("ma", [])]
+    assert aims and all(row[0] == ma["id"] and len(row) <= 4 for row in aims) and max(len(row) for row in aims) == 4
+    assert aims[-1] == [ma["id"]]                        # it fell (or ran out of targets) at the end
+    volleys = [len({row[1] for row in f["fd"] if row[0] == ma["id"]}) for f in frames]
+    assert max(volleys) == 3
+    # Throwers hit from afar.
+    assert any(kinds.get(h[0]) == "thrower" and math.hypot(h[2] - buildings[h[1]]["x"], h[3] - buildings[h[1]]["y"]) > 3
+               for f in frames for h in f["ft"])
+    # The ruin witch: walks to rubble, clears it, a knight comes out of it (a summons by her).
+    witch = next(d["id"] for d in r["deploys"] if d.get("troop") == "ruin_witch")
+    assert info["ruin_witch"]["rubble"] == "ruin_knight" and info["ruin_witch"]["clear"] > 0 and info["ruin_witch"]["knights"] > 0
+    rubble = [(i, row) for i, f in enumerate(frames) for row in f.get("ru", [])]
+    cleared = [(i, row) for i, f in enumerate(frames) for row in f.get("rx", [])]
+    knights = [m for m in r["summons"] if m["troop"] == "ruin_knight"]
+    assert rubble and all(row[0] == witch for _, row in rubble)
+    assert knights and all(m["by"] == "ruin_witch" and m["from"] == witch for m in knights)
+    # A knight for every rubble cleared (but one cleared too late for its knight to come before the end).
+    rise = round(info["ruin_witch"]["rise"] / tick)
+    assert len(knights) == sum(1 for i, _ in cleared if i + rise < len(frames))
+    for (i, (_, b)), m in zip(cleared, knights):
+        assert buildings[b]["category"] != "wall" and any(f.get("b") and [b, 0.0] in f["b"] for f in frames[:i])
+        # She was at it (clearing) before, and the knight comes out where it stood, its "rise" seconds later.
+        assert any(row[1:] == [b, 1] for j, row in rubble if j < i)
+        assert m["frame"] - i == rise
+        size = buildings[b]["size"]
+        assert abs(m["x"] - (buildings[b]["x"] + size / 2)) < 1 and abs(m["y"] - (buildings[b]["y"] + size / 2)) < 1
+    # The troop launcher: barrels at the biggest group; their troops are summons by it, the castle troops among them.
+    launcher = next(d for d in r["deploys"] if d.get("troop") == "troop_launcher")
+    assert launcher.get("carries") and info["troop_launcher"]["siege"] and info["troop_launcher"]["barrels"] > 0
+    assert info["troop_launcher"]["barrel"][0] == ["giant", 1] and info["troop_launcher"]["lifetime"] > 0
+    barrels = [(i, row) for i, f in enumerate(frames) for row in f.get("br", [])]
+    assert len(barrels) >= 3 and all(row[0] == launcher["id"] for _, row in barrels)
+    out = [m for m in r["summons"] if m.get("by") == "troop_launcher"]
+    assert {m["frame"] for m in out} == {i for i, _ in barrels} and all(m["from"] == launcher["id"] for m in out)
+    per = {name: n for name, n in info["troop_launcher"]["barrel"]}
+    for i, row in barrels:
+        came = [m for m in out if m["frame"] == i and not m.get("castle")]
+        assert {m["troop"]: sum(x["n"] for x in came if x["troop"] == m["troop"]) for m in came} == per
+        assert all(math.hypot(m["x"] - row[1], m["y"] - row[2]) <= 0.6 for m in came)
+    assert sorted(m["troop"] for m in out if m.get("castle")) == ["archer", "pekka"]
+    assert not any(d.get("troop") in per for d in r["deploys"] if d["frame"] in {i for i, _ in barrels} and d.get("troop") != "giant")
+    # The totem: a summons by its spell, the defenses it lands among stunned, then defenses shoot it.
+    spell = next(s for s in r["spells"] if s["name"] == "totem_spell")
+    totem = spell["totem"]
+    assert spell["effect"] == "totem" and spell["stun"] == S["spell_info"]["totem_spell"]["landing_stun"] > 0
+    assert spell["stunned"] and all(buildings[b]["category"] == "defense" for b in spell["stunned"])
+    assert all(b in {row[0] for row in frames[spell["frame"]].get("bs", [])} for b in spell["stunned"])
+    assert kinds[totem] == "totem" and info["totem"]["decoy"]
+    assert next(m for m in r["summons"] if m["id"] == totem)["by"] == "totem_spell"
+    assert {row[0] for f in frames for row in f["sh"] if row[1] == totem} & set(spell["stunned"])
+    assert any(d[0] == totem for f in frames for d in f.get("dd", []))
+    # The pets: the spirit fox hides itself and the king again and again; the jelly hides and sends the queen after defenses.
+    pets = {m["troop"]: m for m in r["summons"] if info[m["troop"]].get("pet")}
+    assert {k: m["by"] for k, m in pets.items()} == {v: k for k, v in TH16_PETS.items()}
+    fox, king = pets["spirit_fox"]["id"], pets["spirit_fox"]["from"]
+    hides = [(i, row) for i, f in enumerate(frames) for row in f.get("fx", [])]
+    assert len(hides) >= 3 and all(row == [fox, king] for _, row in hides)
+    gaps = {j - i for (i, _), (j, _) in zip(hides, hides[1:])}
+    assert gaps == {round(info["spirit_fox"]["hides"][1] / tick)}
+    for i, _ in hides:
+        assert all(t[7] & FLAG_HIDDEN for t in frames[i]["tr"] if t[0] in (fox, king))
+    jelly, queen = pets["angry_jelly"]["id"], pets["angry_jelly"]["from"]
+    washed = [i for i, f in enumerate(frames) for t in f["tr"] if t[0] == queen and t[7] & FLAG_WASHED]
+    assert washed and max(washed) - min(washed) <= round(info["angry_jelly"]["wash"] / tick)
+    assert all(t[7] & FLAG_HIDDEN for i in washed for t in frames[i]["tr"] if t[0] == jelly)
+    assert not any(t[7] & FLAG_WASHED for f in frames for t in f["tr"] if t[0] != queen)
+    # Optional keys: only written when there is something to say; packing keeps them.
+    for key in TH16_KEYS:
+        assert any(key in f for f in frames) and all(key not in f or f[key] for f in frames)
+    assert unpack_replay(json.loads(json.dumps(pack_replay(r))))["frames"] == frames
+    # A town hall 15 replay has none of it.
+    for key in TH16_KEYS:
+        assert not any(key in f for f in th15_replay["frames"])
+    assert not any(t[7] & FLAG_WASHED for f in th15_replay["frames"] for t in f["tr"])
+    assert not any("totem" in s for s in th15_replay["spells"])
 
 
 def test_old_replays_keep_playing_without_the_town_hall_12_keys(th11_replay, th12_replay):
