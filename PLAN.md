@@ -18,10 +18,10 @@ screenshot ──► base parser ──► layout.json ──► simulator ◄�
 
 | Stage | What it has to do | State today |
 |---|---|---|
-| Base parser | Find every building, its level and its tile position in a screenshot | works with no clicks on real TH3-8 screenshots; 95.7% of buildings found on the right tile and type on 28 labelled screenshots, each held out in turn (M3 met for TH3-5 and TH7; TH6 walls at 83.5%); TH8+ needs labelled examples (`scripts/parse_screenshot.py`) |
+| Base parser | Find every building, its level and its tile position in a screenshot | works with no clicks on real TH3-9 screenshots and partly at TH10; 43 labelled screenshots (TH3-10), each held out in turn: 96-100% right at TH3-8, about 75% at TH9 and 52-69% at TH10, where grid misreads and wall levels are the gaps; says so when it cannot find the town hall; TH11+ needs labelled screenshots |
 | Layout | One plain-data format every stage agrees on | exists (`Placement` list), checked by `clashrl.layouts` |
-| Simulator | Behave like the real game: stats, targeting, pathing, air, traps, spells, heroes | TH1-13 with heroes (including the Grand Warden), hero slots, hero banners and clan castle defenders, reference tables to TH12; every compared stat matches the reference or is a documented difference; 204 sourced behavior facts played through the sim; not yet checked against recorded real attacks |
-| Solver | Find a 3-star attack on *this* base, with *this* army | picks the army itself and plans without seeing traps, hidden teslas or castle troops; every TH6-7 fixture gets a 3-star plan in under 2 minutes that mostly holds 19-20/20 when the unknowns vary (`scripts/solve.py`, `scripts/attack.py`) |
+| Simulator | Behave like the real game: stats, targeting, pathing, air, traps, spells, heroes | TH1-14 with heroes (including the Grand Warden) and their pets, hero slots, hero banners and clan castle defenders, reference tables to TH19 (the newest); every compared stat matches the reference or is a documented difference; 221 sourced behavior facts played through the sim; not yet checked against recorded real attacks |
+| Solver | Find a 3-star attack on *this* base, with *this* army | picks the army (with a siege machine from TH12 and its own castle troops from TH10) and plans without seeing traps, hidden teslas or castle troops; the TH3-9 and TH11 fixtures checked and all six TH12 ones get a 3-star plan that holds 35-40/40 when the unknowns vary, checked on plans none was tuned on; TH10 is still uneven; TH13 works in a first run (`scripts/solve.py`, `scripts/attack.py`) |
 | Output | Deploy plan a human can follow, plus the replay viewer | `scripts/attack.py IMAGE` runs the whole chain and writes the overlay, layout, plan and replay |
 
 Two facts shape the design:
