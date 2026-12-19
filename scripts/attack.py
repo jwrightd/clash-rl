@@ -217,7 +217,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--castle-troops", default="auto",
                    help='your own clan castle troops: "yeti=2,wizard=1", "none", or "auto" (the '
                         "default): from town hall 10 on, troops that suit the army")
-    p.add_argument("--army-seconds", type=float, default=60.0,
+    p.add_argument("--army-seconds", type=float, default=S.ARMY_S,
                    help="when the solver chooses the army: about how long it tries armies for")
     p.add_argument("--troop-level", type=int, default=None,
                    help="one level for every troop and spell (default: the best the town "
@@ -234,14 +234,14 @@ def main(argv: list[str] | None = None) -> int:
                    help="do not tune the plan against taps that are a little off")
     p.add_argument("--method", default="search", choices=["search", "ppo", "auto"],
                    help="how to look for the attack (see scripts/solve.py)")
-    p.add_argument("--budget-minutes", type=float, default=2.0,
+    p.add_argument("--budget-minutes", type=float, default=S.BUDGET_S / 60,
                    help="time limit for finding a 3-star plan")
-    p.add_argument("--refine-seconds", type=float, default=90.0,
+    p.add_argument("--refine-seconds", type=float, default=S.REFINE_S,
                    help="then spend up to this long making the plan more reliable")
-    p.add_argument("--check-seeds", type=int, default=40,
+    p.add_argument("--check-seeds", type=int, default=S.CHECK_SEEDS,
                    help="replay the plan under this many other sim seeds and report the rate "
                         "(and a 90%% interval for it)")
-    p.add_argument("--workers", type=int, default=5, help="parallel simulator processes")
+    p.add_argument("--workers", type=int, default=S.WORKERS, help="parallel simulator processes")
     p.add_argument("--seed", type=int, default=0, help="random seed of the solver")
     p.add_argument("--sim-seed", type=int, default=0, help="sim seed the plan is found under")
     p.add_argument("--out", default=None, help="output folder (default renders/attack_NAME)")

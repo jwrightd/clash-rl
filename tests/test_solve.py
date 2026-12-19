@@ -1187,3 +1187,123 @@ def test_freeze_goes_on_the_giga_tesla_at_town_hall_12():
     center = (hall.x + hall.stats.size / 2, hall.y + hall.stats.size / 2)
     assert center in [c[:2] for c in spots["freeze_spell"]]
     assert center not in [c[:2] for c in spots["lightning_spell"]]   # it shrugs lightning off
+
+
+def test_a_task_past_its_deadline_comes_back_empty():
+    layout = fixture("th5_turtle")
+    plan = random_plan(layout)
+    events = tuple(S._plan_events(plan))
+    key = S._army_key(plan["army"], plan["troop_level"])
+    sim = S._Sim(layout)
+    done, = sim.run((events, ((None, 0),), False, key, S._now() + 600))
+    assert done is not None and done.stars == plan["result"]["stars"]
+    late = sim.run((events, ((None, 0), (None, 1)), False, key, S._now() - 1))
+    assert late == [None, None]
+
+
+def test_search_keeps_to_its_budget():
+    layout = fixture("th9_turtle")
+    army, levels = defaults(layout)
+    r = S.search(layout, army, levels, budget_s=1.5, workers=2, stop_when_solved=False)
+    assert r.events is not None and r.evaluations > 0
+    # A batch in flight at the deadline is dropped, not waited for (the
+    # full replays of the best plan at the end are what is left over).
+    assert r.seconds < 1.5 + 6.0
+
+
+def test_robustness_many_is_each_check_on_its_own():
+    layout = fixture("th7_turtle")
+    plan = random_plan(layout, seed=2)
+    kinds = {"plain": {}, "traps": {"random_traps": True}, "all": {"random_traps": True, "castles": True,
+                                                                     "tap_error": True}}
+    many = S.robustness_many(layout, plan, kinds, 3, first_seed=1000)
+    for name, what in kinds.items():
+        assert many[name] == S.robustness(layout, plan, 3, first_seed=1000, **what)
+
+
+def test_solve_reports_its_stages_and_the_time_slept():
+    layout = fixture("th3_turtle")
+    plan = S.solve(layout, method="search", max_evals=3, workers=1, refine_s=0, check_seeds=2)
+    info = plan["solver"]
+    assert list(info["stages"])[0] == "start" and "checks" in info["stages"]
+    assert sum(info["stages"].values()) <= info["seconds"] + 0.5
+    assert info["slept_s"] >= 0.0
+
+
+def test_scripts_share_the_solver_defaults():
+    solve_cli, attack_cli = load_script("solve"), load_script("attack")
+    for cli in (solve_cli, attack_cli):
+        import argparse
+        seen = {}
+        real = argparse.ArgumentParser.parse_args
+
+        def grab(self, argv=None, namespace=None, _seen=seen, _real=real):
+            ns = _real(self, ["--layout", "x.json"], namespace)
+            _seen.update(vars(ns))
+            raise SystemExit(0)
+        argparse.ArgumentParser.parse_args = grab
+        try:
+            with pytest.raises(SystemExit):
+                cli.main([])
+        finally:
+            argparse.ArgumentParser.parse_args = real
+        assert seen["budget_minutes"] * 60 == S.BUDGET_S
+        assert seen["refine_seconds"] == S.REFINE_S
+        assert seen["army_seconds"] == S.ARMY_S
+        assert seen["check_seeds"] == S.CHECK_SEEDS
+        assert seen["workers"] == S.WORKERS
+        assert seen["method"] == "search"
+
+
+def test_town_hall_14_armies_use_the_new_units():
+    armies = dict(S.army_candidates(14))
+    titan = armies["titan"]
+    assert titan.get("electro_titan", 0) >= 3 and titan.get("druid", 0) >= 1
+    assert titan.get("flame_flinger") == 1 and titan.get("ice_block_spell") == 1
+    # The queen charge takes healers that fly, not the druid who walks.
+    assert armies["queen"].get("healer", 0) >= 4 and "druid" not in armies["queen"]
+    assert "riders" in dict(S.army_candidates(13))
+    for label, army in armies.items():
+        assert stats.army_problems(army, 14) == [], label
+    flinger = stats.troop("flame_flinger", stats.troop_level_at_th("flame_flinger", 14))
+    assert S._siege_kind(flinger) == "flinger"
+
+
+def test_town_hall_14_plans_name_the_pets_and_replay_with_them():
+    layout = fixture("th14_turtle")
+    plan = S.solve(layout, S.full_army(14), method="search", max_evals=2, workers=1, refine_s=0,
+                   check_seeds=0)
+    assert plan["pets"] == stats.default_pets(14, [n for n in plan["army"] if stats.is_hero(n)])
+    assert any("brings the pet" in line for line in S.describe_plan(plan))
+    assert S.result_dict(S.replay_plan(layout, plan)) == plan["result"]
+    other = dict(plan, pets={})
+    w = S.new_world(layout, plan["army"], plan["troop_level"], 0, pets={})
+    assert w.pets == {}
+    assert S._army_key(plan["army"], 1, pets=plan["pets"]) != S._army_key(plan["army"], 1)
+    assert other["pets"] == {}
+
+
+def test_ice_block_opens_like_a_freeze_on_a_defense():
+    layout = fixture("th14_turtle")
+    army = dict(S.army_candidates(14))["titan"]
+    levels = S.default_levels(14, army)
+    world = S.new_world(layout, army, levels, 0)
+    tiles = S._Tiles(world, army)
+    assert tiles.lasting["ice_block_spell"] == "heal"
+    plans = S._openers(army, levels, tiles, world, np.random.default_rng(0))
+    spots = S._spell_spots(world, army, levels, S._roles(army, levels))["ice_block_spell"]
+    for groups in plans[:4]:
+        ice = [g for g in groups if g.troop == "ice_block_spell"]
+        assert len(ice) == 1 and ice[0].tick > 0
+        assert any(abs(ice[0].ax - x) < 1.5 and abs(ice[0].ay - y) < 1.5 for x, y, _ in spots)
+
+
+def test_some_sampled_traps_follow_the_fixture_rule():
+    from clashrl import layouts as L
+    layout = fixture("th10_turtle")
+    picks = [np.random.default_rng([s, 4241]).random() < S.GENERATOR_TRAPS for s in range(40)]
+    assert 10 < sum(picks) < 30
+    s = picks.index(True)
+    assert S.sample_traps(layout, s, 10) == L.sample_traps(
+        S.strip_traps(layout), 10, np.random.default_rng([s, 7927]))
+    assert L.validate_layout(S.sample_traps(layout, picks.index(False), 10), 10) == []

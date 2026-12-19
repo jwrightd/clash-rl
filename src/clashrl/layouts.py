@@ -1081,6 +1081,128 @@ class _Canvas:
             self.put(name, *divmod(i, n))
 
 
+def sample_traps(layout: Iterable[Placement], th: int | None = None,
+                 rng: np.random.Generator | None = None,
+                 anchor: tuple[float, float] | None = None) -> list[Placement]:
+    """`layout` with its own traps replaced by a set drawn the way the base
+    generators place traps (`_Canvas.place_traps`), for a solver to plan
+    against traps it cannot see. Nothing the generators make changes.
+
+    The same rules as the generators: every trap the town hall has room
+    for, at the level they give it, interleaved by kind in the same order;
+    a trap style (an exponent from `TRAP_TIGHTNESS`) drawn first; each trap
+    on free ground inside the border, next to a building and at least two
+    tiles from the other traps (relaxed, as there, on a full map); a tile's
+    weight its depth from the base's anchor to that power, three times more
+    on a door and the two tiles in front of it.
+
+    What a generator knew and a layout does not say is read from the
+    layout. The anchor (the point the base was built around) is, unless
+    given, the town hall's middle or the middle of the defenses, one of the
+    two at random each draw: the first is right for most styles, the second
+    where the town hall stands away from the core (farming, spread).
+    Doors are gaps one tile wide in a wall line, with walled-in ground on one
+    side and the outside on the other. Hero banners, which the generators add
+    after the traps, are kept clear.
+    """
+    rng = rng if rng is not None else np.random.default_rng()
+    base = [p for p in layout if not _is_trap(p.name)]
+    th = int(th) if th is not None else infer_th(base)
+    n = MAP_SIZE
+    caps = building_caps(th)
+    kinds = [name for name in sim_buildings() if _is_trap(name) and caps.get(name, 0) > 0]
+    left = {name: int(caps[name]) for name in kinds}
+    traps: list[str] = []
+    while any(left.values()):                 # interleaved, as `_Canvas.take` does
+        for name in kinds:
+            if left[name] > 0:
+                left[name] -= 1
+                traps.append(name)
+    if not traps:
+        return base
+    building = np.zeros((n, n), dtype=bool)
+    wall = np.zeros((n, n), dtype=bool)
+    banner = np.zeros((n, n), dtype=bool)
+    centers, defenses, hall = [], [], None
+    for p in base:
+        st = _sim_stats(p.name)
+        x1, y1 = p.x + int(st.size), p.y + int(st.size)
+        if p.name in _BANNERS:
+            banner[max(p.x, 0):x1, max(p.y, 0):y1] = True
+            continue
+        if st.category == "wall":
+            wall[max(p.x, 0):x1, max(p.y, 0):y1] = True
+            continue
+        building[max(p.x, 0):x1, max(p.y, 0):y1] = True
+        c = (p.x + st.size / 2, p.y + st.size / 2)
+        centers.append(c)
+        if st.category == "defense" and not getattr(st, "hidden", False):
+            defenses.append(c)
+        if st.category == "town_hall":
+            hall = c
+    if not centers:
+        return base
+    k = TRAP_TIGHTNESS[int(rng.integers(len(TRAP_TIGHTNESS)))]
+    if anchor is None:
+        options = [a for a in (hall, tuple(np.mean(defenses, axis=0)) if defenses else None) if a is not None]
+        anchor = options[int(rng.integers(len(options)))] if options else tuple(np.mean(centers, axis=0))
+    reach = max(math.hypot(cx - anchor[0], cy - anchor[1]) for cx, cy in centers) + 1.0
+
+    # Doors: an open tile between two walls in a line, open on both other
+    # sides, one of which is walled in (with every such gap closed) and the
+    # other not. A door counts with the two tiles in front of it.
+    door = np.zeros((n, n), dtype=bool)
+    if wall.any():
+        open_ = ~building & ~wall
+        pad = np.pad(wall, 1)
+        gap_x = pad[:-2, 1:-1] & pad[2:, 1:-1]      # walls left and right: a gap in a row of walls
+        gap_y = pad[1:-1, :-2] & pad[1:-1, 2:]
+        gap = open_ & (gap_x | gap_y)
+        outside = _flood_from_border(open_ & ~gap)
+        inside = open_ & ~gap & ~outside
+        for x, y in zip(*np.nonzero(gap)):
+            for (dx, dy), along in (((0, 1), gap_x), ((1, 0), gap_y)):
+                if not along[x, y]:
+                    continue
+                for sx in (-1, 1):
+                    ix, iy = x - sx * dx, y - sx * dy        # walled-in side
+                    ox, oy = sx * dx, sx * dy                # out of the base
+                    if 0 <= ix < n and 0 <= iy < n and inside[ix, iy]:
+                        for j in range(3):
+                            tx, ty = x + ox * j, y + oy * j
+                            if 0 <= tx < n and 0 <= ty < n:
+                                door[tx, ty] = True
+
+    xs, ys = np.meshgrid(np.arange(n), np.arange(n), indexing="ij")
+    taken = building | wall
+    placed = np.zeros((n, n), dtype=bool)
+    out = list(base)
+    for name in traps:
+        s = int(_sim_stats(name).size)
+        free = _box_sum(taken | placed, s, s, 0) == 0
+        free &= _box_sum(banner, s, s, 0) == 0
+        free &= (xs >= EDGE) & (ys >= EDGE) & (xs + s <= n - EDGE) & (ys + s <= n - EDGE)
+        beside = _box_sum(building, s, s, 1) > 0
+        ok = free & beside & (_box_sum(placed, s, s, 2) == 0)
+        if not ok.any():
+            ok = free & beside
+            if not ok.any():
+                ok = free
+        if not ok.any():
+            continue
+        depth = 0.05 + np.clip(1.0 - np.hypot(xs + s / 2 - anchor[0], ys + s / 2 - anchor[1]) / reach, 0.0, 1.0)
+        w = np.where(ok, depth ** k * (1.0 + 2.0 * door), 0.0).ravel()
+        i = int(rng.choice(w.size, p=w / w.sum()))
+        x, y = divmod(i, n)
+        placed[x:x + s, y:y + s] = True
+        level = max(1, min(max_building_level(name, th) or th, _sim_levels(name)))
+        p = Placement(name, int(x), int(y), int(level))
+        if name == "skeleton_trap":
+            p.mode = "air" if sum(q.name == name for q in out) % 2 else "ground"
+        out.append(p)
+    return out
+
+
 # ------------------------------------------------------------------ styles
 
 def _center(rng: np.random.Generator, jitter: int = 2) -> tuple[float, float]:
