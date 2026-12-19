@@ -610,15 +610,17 @@ def test_town_hall_guess_stays_within_the_library_and_says_when_the_base_looks_h
     result = ParseResult([Placement("cannon", 10, 12, 6)], [0.8], CORNERS, None, th=guess.level, th_guess=guess)
     assert result.above_library == 5 and result.warnings()[0].startswith("TOWN HALL ABOVE WHAT THE PARSER KNOWS")
     assert json.loads(json.dumps(result.report()))["above_library"] == 5
-    # the same base read by a library that knows TH5 and TH6: no flag, and the guess is TH5
-    known = guess_town_hall(_maps(walls, others), THR, library_top=6, known=[3, 4, 5, 6])
+    # the same base read by a library that knows TH5 to TH7: no flag, and the guess is TH5
+    known = guess_town_hall(_maps(walls, others), THR, library_top=7, known=[3, 4, 5, 6, 7])
     assert known.level == 5 and known.above is None
-    # ... and by one whose highest level is TH5: TH5, but it may be higher (nothing above TH5 is recognised)
+    # ... and by one whose highest level is TH5 or TH6: TH5, but it may be higher (nothing above is recognised)
     top = guess_town_hall(_maps(walls, others), THR, library_top=5, known=[3, 4, 5])
     assert top.level == 5 and top.above == 6 and "TH6 or higher" in top.text()
-    # a TH4 base read by a library that knows TH3 to TH5 is not flagged
+    near = guess_town_hall(_maps(walls, others), THR, library_top=6, known=[3, 4, 5, 6])
+    assert near.level == 5 and near.above == 7
+    # a TH4 base read by a library that knows TH3 to TH6 is not flagged
     walls4 = [(x, y, 4, 0.9) for x in range(8, 33) for y in (10, 17, 30)]
-    low = guess_town_hall(_maps(walls4, others[:2]), THR, library_top=5, known=[3, 4, 5])
+    low = guess_town_hall(_maps(walls4, others[:2]), THR, library_top=6, known=[3, 4, 5, 6])
     assert low.level == 4 and low.above is None
     # a town hall sprite is seen by its best match, or by how far that rises above its own background
     assert town_hall_seen({9: (0.65, 0.1)}) and town_hall_seen({8: (0.45, 0.3)})

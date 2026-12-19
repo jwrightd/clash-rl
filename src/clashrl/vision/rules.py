@@ -77,6 +77,7 @@ TH_CONTRAST = 0.24       # ... or rises this far above the same template's 99th 
                          # level, stays below 0.23; a town hall the library knows is above 0.25 where seen)
 TH_WEAK, TH_WEAK_CONTRAST = 0.5, 0.15   # a faint sprite of the level the rest of the base points to is taken
 ABOVE_MARGIN = 1.0       # a level above every one the library knows "fits better" by at least this
+ABOVE_NEAR = 1           # ... or, with no town hall in view, the guess is this close to the library's top
 
 
 # Caps for the vision catalog's own buildings, for names the simulator's
@@ -427,7 +428,7 @@ def guess_town_hall(maps: MatchMaps, thresholds: dict[int, float], library_top: 
     sprites of anything above, so a higher level could only be read from
     look-alikes. Every level is still weighed, and when one above
     `library_top` fits the counts better than every known level by
-    `ABOVE_MARGIN`, or the best known level is `library_top` itself, the
+    `ABOVE_MARGIN`, or the best known level is within `ABOVE_NEAR` of `library_top`, the
     guess says the base may be higher than anything the parser knows
     (`TownHallGuess.above`: that level, or `library_top` + 1)."""
     floor = min(thresholds.values(), default=0.3) * SECOND_PASS
@@ -462,11 +463,12 @@ def guess_town_hall(maps: MatchMaps, thresholds: dict[int, float], library_top: 
         top_higher = max(higher, key=lambda th: (higher[th], -th))
         if higher[top_higher] >= totals[best] + ABOVE_MARGIN:
             above = top_higher
-        elif best == library_top:
-            # Everything recognised fits the highest level the parser knows, and no town hall of it is
-            # in view. Above that level the counts cannot tell levels apart (what is new there is not
-            # recognised at all: on the TH11-14 screenshots every level from 10 up comes within a point
-            # or two), so the base may as well be higher: say so rather than read it as TH{top}.
+        elif best >= library_top - ABOVE_NEAR:
+            # What was recognised fits the top of what the parser knows, and no town hall it knows is in
+            # view. Up there the counts cannot tell levels apart (what is new at the higher levels is not
+            # recognised at all: with a library up to TH10 or TH11, every TH11-14 screenshot reads TH10,
+            # and every level from 10 up comes within a point or two), so the base may as well be
+            # higher: say so rather than read it as TH{best}.
             above = library_top + 1
     top = max(totals.values())
     weights = {th: float(np.exp((t - top) / GUESS_TEMPERATURE)) for th, t in totals.items()}
