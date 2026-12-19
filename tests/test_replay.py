@@ -1763,7 +1763,8 @@ def test_editor_offers_what_town_hall_6_and_7_add():
     # What the facing and troops controls need, all from the stats tables.
     opts = data["options"]
     sweeper = stats.building("air_sweeper")
-    assert opts["sweepers"] == {"air_sweeper": {"range": sweeper.range, "min_range": sweeper.min_range, "cone": sweeper.cone}}
+    assert opts["sweepers"]["air_sweeper"] == {"range": sweeper.range, "min_range": sweeper.min_range, "cone": sweeper.cone}
+    assert set(opts["sweepers"]) <= {"air_sweeper", "firespitter"}        # a firespitter has a facing too (town hall 17)
     assert opts["holders"] == {"clan_castle": "troops", "hero_hall": "heroes"}
     assert opts["capacity"]["clan_castle"] == [stats.building("clan_castle", lv).capacity
                                                for lv in range(1, stats.max_level("building", "clan_castle") + 1)]
@@ -1974,6 +1975,39 @@ def test_editor_offers_what_town_hall_16_adds():
     for name in ("ricochet_cannon", "multi_archer_tower"):
         assert re.search(rf"\b{name}: [0-9.]+", art.split("const TOPZ")[1].split("};")[0]), name
         assert re.search(rf"\b{name}: [0-9.]+", art.split("const MUZZLE_Z")[1].split("};")[0]), name
+
+def test_editor_offers_what_town_hall_17_adds():
+    data = web.editor_data()
+    caps = layouts.building_caps(17)
+    assert 17 in data["ths"] and data["caps"]["17"] == caps
+    assert caps["multi_gear_tower"] == 1 and caps["firespitter"] == 2 and caps["giga_bomb"] == 1
+    for name in ("multi_gear_tower", "firespitter", "giga_bomb"):
+        assert data["caps"]["16"].get(name, 0) == 0
+        assert data["levels"]["17"][name] == layouts.max_building_level(name, 17) >= 1
+    catalog = {b["name"]: b for b in data["catalog"]}
+    assert catalog["multi_gear_tower"]["size"] == catalog["firespitter"]["size"] == 3 and catalog["giga_bomb"]["size"] == 2
+    assert catalog["giga_bomb"]["category"] == "trap"
+    assert data["levels"]["17"]["town_hall"] == 17
+    # The multi-gear tower's mode picker, the firespitter's facing (90 degree steps, its arc as the cone).
+    gear = data["options"]["modes"]["multi_gear_tower"]
+    assert gear["modes"] == ["long_range", "fast_attack"] and gear["default"] == "long_range"
+    assert gear["ranges"] == {m: stats.building("multi_gear_tower", 1, m).range for m in gear["modes"]}
+    spit = data["options"]["sweepers"]["firespitter"]
+    assert spit == {"range": stats.building("firespitter").range, "min_range": stats.building("firespitter").min_range,
+                    "cone": stats.building("firespitter").arc, "step": 2, "fire": True}
+    assert "firespitter" not in data["options"]["modes"] and "giga_bomb" not in data["options"]["modes"]
+    assert "facingStep" in (web.WEB_DIR.parent / "editor.html").read_text()
+    # Art: the level 17 hall, the new defenses and trap, the new units, pet and spell.
+    art = (web.WEB_DIR / "iso.js").read_text()
+    for name in ("multi_gear_tower", "firespitter", "giga_bomb"):
+        assert re.search(rf"^  {name}\(b, ctx\) \{{", art, re.M), name
+    assert "function infernoArtilleryHall(b, ctx)" in art and "if (hasArtillery(b)) { infernoArtilleryHall" in art
+    for name in ("meteor_golem", "meteormite", "sky_wagon", "sneezy", "booger", "heroic_spell"):
+        assert re.search(rf"^  {name}\(px, py, u\) \{{", art, re.M), name
+    for name in ("multi_gear_tower", "firespitter"):
+        assert re.search(rf"\b{name}: [0-9.]+", art.split("const TOPZ")[1].split("};")[0]), name
+        assert re.search(rf"\b{name}: [0-9.]+", art.split("const MUZZLE_Z")[1].split("};")[0]), name
+
 
 def test_simulator_refuses_every_banner_overlap():
     """A hero banner on a building, on a trap or on another banner is refused
@@ -3037,6 +3071,7 @@ def _agreement_cases() -> list[tuple[str, list[dict], int | None]]:
     cases += _town_hall_14_cases()
     cases += _town_hall_15_cases()
     cases += _town_hall_16_cases()
+    cases += _town_hall_17_cases()
     cases.append(("empty", [], None))
     cases.append(("only traps", [{"name": "bomb", "x": 3, "y": 3, "level": 1}, {"name": "air_bomb", "x": 4, "y": 3, "level": 1}], None))
     return cases
@@ -3439,6 +3474,58 @@ def _town_hall_16_cases() -> list[tuple[str, list[dict], int | None]]:
         cases.append((f"th16: {path.stem} as it is", json.loads(path.read_text()), None))
     return cases
 
+def _town_hall_17_cases() -> list[tuple[str, list[dict], int | None]]:
+    """What town hall 17 adds: a multi-gear tower with its two modes, two
+    firespitters (each faces one way, in steps of 90 degrees), the giga bomb
+    (a 2x2 trap), the town hall at 17, and every town hall 17 base as it is."""
+    cases = []
+    base = json.loads((ROOT / "bases" / "th17_corner.json").read_text())
+    size = {d["name"]: stats.building(d["name"]).size for d in base}
+    taken = {(d["x"] + i, d["y"] + j) for d in base for i in range(size[d["name"]]) for j in range(size[d["name"]])}
+    at = {name: next(i for i, d in enumerate(base) if d["name"] == name) for name in size}
+    caps = layouts.building_caps(17)
+    assert base[at["town_hall"]]["level"] == 17
+    for name, n, s in (("multi_gear_tower", 1, 3), ("firespitter", 2, 3), ("giga_bomb", 1, 2)):
+        assert size[name] == s and sum(d["name"] == name for d in base) == caps[name] == n, name
+    patch = _free_patch(taken, 3)
+    wall = next(d for d in base if d["name"] == "wall")
+
+    def variant(name, change, th=None):
+        layout = [dict(d) for d in base]
+        change(layout)
+        cases.append((f"th17: {name}", layout, th))
+
+    def add(name, **more):
+        return lambda L: L.append({"name": name, "x": patch[0], "y": patch[1], "level": 1, **more})
+
+    variant("as it is, checked as town hall 17", lambda L: None, th=17)
+    variant("checked as town hall 16 (no multi-gear tower, firespitter or giga bomb)", lambda L: None, th=16)
+    variant("one multi-gear tower too many", add("multi_gear_tower"))
+    variant("one firespitter too many", add("firespitter"))
+    variant("one giga bomb too many", add("giga_bomb"))
+    variant("a cannon (merged into the multi-gear tower)", add("cannon"))
+    variant("multi-gear tower above its highest level", lambda L: L[at["multi_gear_tower"]].update(
+        level=stats.max_level("building", "multi_gear_tower") + 1))
+    variant("giga bomb above its highest level", lambda L: L[at["giga_bomb"]].update(level=stats.max_level("building", "giga_bomb") + 1))
+    variant("town hall above level 17", lambda L: L[at["town_hall"]].update(level=18))
+    variant("multi-gear tower in fast attack mode", lambda L: L[at["multi_gear_tower"]].update(mode="fast_attack"))
+    variant("multi-gear tower in long range mode", lambda L: L[at["multi_gear_tower"]].update(mode="long_range"))
+    variant("multi-gear tower with a mode it has not", lambda L: L[at["multi_gear_tower"]].update(mode="multi"))
+    variant("firespitter with a mode", lambda L: L[at["firespitter"]].update(mode="fast_attack"))
+    for k in range(8):
+        variant(f"firespitter facing {k}", lambda L, k=k: L[at["firespitter"]].update(facing=k))
+    variant("both firespitters facing, moved", lambda L: [d.update(facing=6, x=d["x"], y=d["y"]) for d in L if d["name"] == "firespitter"]
+            and L[at["firespitter"]].update(x=patch[0], y=patch[1]))
+    variant("facing on a multi-gear tower", lambda L: L[at["multi_gear_tower"]].update(facing=2))
+    variant("giga bomb on a wall", lambda L: L[at["giga_bomb"]].update(x=wall["x"], y=wall["y"]))
+    variant("giga bomb half off the map", lambda L: L[at["giga_bomb"]].update(x=43, y=0))
+    variant("firespitter on the multi-gear tower", lambda L: L[at["firespitter"]].update(
+        x=base[at["multi_gear_tower"]]["x"] + 1, y=base[at["multi_gear_tower"]]["y"] + 1))
+    for path in sorted((ROOT / "bases").glob("th17_*.json")):
+        cases.append((f"th17: {path.stem} as it is", json.loads(path.read_text()), None))
+    return cases
+
+
 AGREEMENT_CHECK = r"""
 const fs = require("node:fs");
 const L = require(process.argv[2]);
@@ -3456,7 +3543,11 @@ const out = cases.map(([name, layout, th]) => {
   const plain = L.validateLayout(items, catalog, data.map_size, rules);
   if (JSON.stringify(plain.issues) !== JSON.stringify(mirror)) throw new Error(name + ": option checks changed the other issues");
   const facings = [];
-  items.forEach((it, i) => { if (data.options.sweepers[it.name]) facings.push([it.x, it.y, Number.isFinite(it.facing) ? ((it.facing % 8) + 8) % 8 : L.autoFacing(items, catalog, i)]); });
+  items.forEach((it, i) => {
+    const sw = data.options.sweepers[it.name]; if (!sw) return;
+    const step = sw.step || 1, k = ((it.facing % 8) + 8) % 8;     // a firespitter turns in steps of 2
+    facings.push([it.x, it.y, Number.isFinite(it.facing) ? k - (k % step) : L.autoFacing(items, catalog, i, step)]);
+  });
   return { name, kinds: mirror.map((i) => i.kind).sort(), th: plain.th, errors: mirror.filter((i) => i.severity === "error").length,
     optionErrors: option.filter((i) => i.severity === "error").length, optionWarnings: option.filter((i) => i.severity === "warning").length,
     facings, written: L.serializeLayout(items) };
@@ -3504,7 +3595,7 @@ def test_editor_validation_agrees_with_validate_layout(tmp_path):
             else:
                 world = World(placements, {})
                 # A sweeper points where the page draws it: its facing, or away from the middle of the base.
-                sweepers = [(b.x, b.y, round(b.facing / (math.pi / 4)) % 8) for b in world.buildings if b.stats.push > 0]
+                sweepers = [(b.x, b.y, round(b.facing / (math.pi / 4)) % 8) for b in world.buildings if b.stats.push > 0 or b.arc]
                 assert sorted(map(tuple, editor[name]["facings"])) == sorted(sweepers), name
     # The shipped bases are valid in both (with nothing to say about options), and the cases reach every kind of problem.
     shipped = [p.name for p in (ROOT / "bases").glob("*.json")]
@@ -3537,6 +3628,23 @@ def test_editor_validation_agrees_with_validate_layout(tmp_path):
         assert th7(name) == ([], 1, 0), name
     assert th7("facing on a cannon") == ([], 0, 1) and th7("troops on a trap") == ([], 0, 1)
     assert set(th7("options and an overlap")[0]) == {"overlap"} and th7("options and an overlap")[1:] == (0, 0)
+
+    # Town hall 17: the new caps, the multi-gear tower's modes, the firespitter's facing in 90 degree steps.
+    def th17(name):
+        row = editor[f"th17: {name}"]
+        return row["kinds"], row["optionErrors"], row["optionWarnings"]
+    for name in ("as it is, checked as town hall 17", "multi-gear tower in fast attack mode", "multi-gear tower in long range mode",
+                 "both firespitters facing, moved"):
+        assert th17(name) == ([], 0, 0), name
+    for name in ("one multi-gear tower too many", "one firespitter too many", "one giga bomb too many",
+                 "a cannon (merged into the multi-gear tower)"):
+        assert th17(name) == (["cap"], 0, 0), name
+    assert {"cap", "th_mismatch"} <= set(th17("checked as town hall 16 (no multi-gear tower, firespitter or giga bomb)")[0])
+    assert th17("multi-gear tower with a mode it has not")[1] == 1 and th17("firespitter with a mode")[1] == 1
+    for k in range(8):
+        assert th17(f"firespitter facing {k}") == ([], 0, k % 2), k       # an odd facing is read one step back
+    assert th17("facing on a multi-gear tower") == ([], 0, 1)
+    assert set(th17("giga bomb on a wall")[0]) == {"overlap"} and th17("giga bomb half off the map")[0] == ["bounds"]
 
     # Town hall 11: banners have a cap of their own and take room like a building; the eagle, the crafting
     # station and the tornado trap are capped too; the Warden may defend.
