@@ -1601,3 +1601,108 @@ Simplified or assumed (UNVERIFIED unless a source is named):
   default pieces are).
 - The env's `FULL_ARMIES[17]` and `CHALLENGE_ARMIES[17]` are made up for
   training (valid for town hall 17), not taken from a source.
+
+## Town hall 18
+
+Numbers: every level row up to town hall 19 and laboratory 17 (rows tagged
+`th = 19` or `lab = 17` only come into play at town hall 19), the level 18
+and 19 town hall (no weapon), the revenge tower, the super wizard tower, the
+three guardians (longshot, smasher, logger) and the greedy raven, from the
+project's reference tables `reference/stats/*.json` (`scripts/check_reference.py`
+compares every one: 11427 values, 0 mismatches; the guardians against
+`buildings.json` `town_hall.guardians`). Rules, from wiki page text as
+recorded in `reference/SOURCES.md` (Town Hall 18 and 19):
+
+| Rule | Wiki page, revision, date |
+|---|---|
+| DEF-36 Guardians | `Guardians` 626342, 2026-11-16; `Longshot` 626895, 2026-11-28; `Smasher` 627071, 2026-12-10; `Logger` 627043, 2026-12-08 |
+| DEF-37 Revenge Tower | `Revenge_Tower` 626613, 2026-11-19 |
+| DEF-38 Super Wizard Tower | `Super_Wizard_Tower/Home_Village` 626602, 2026-11-19 |
+| MISC-27 Greedy Raven | `Greedy_Raven` 627037, 2026-12-07 |
+
+What town hall 18 really added (the reference's town hall table, entry 18):
+the revenge tower, the super wizard tower (two level 17 wizard towers merged:
+2 wizard towers are left), the guardians in place of the town hall's weapon,
+the greedy raven (pet house 12), an eighth air bomb, and higher levels of
+what was there. No new troop, spell, siege machine, hero or equipment.
+
+Rules followed:
+
+- **Town hall 18** (DEF-36): from level 18 the town hall has no weapon
+  (`weapon.to_level = 17`): it is a plain building, not a defense, that no
+  troop that goes for defenses goes for. Its guardian stands at it: the one
+  the layout's `mode` on the town hall names (`"longshot"`, the default,
+  `"smasher"` or `"logger"`), at its highest level at the base's town hall
+  (5 at town hall 18; the smasher 10 at 19).
+- **Guardians** (DEF-36): the base's unit, out from the start of the battle
+  (like a defending hero, HERO-3): it goes for the attacking units within its
+  patrol radius of its post (longshot 17 tiles, smasher 12, logger 14), from
+  any distance once it has one, and walks back to its post (also when the
+  post is down). Attacking units fight it like a defending hero. Each takes
+  30 % of a poison spell's damage (`poison_share`).
+  - Longshot: range 11, 810 a hit every 1.8 s (level 5), splash 1 tile that
+    hits only the layer of the unit it hits; when she falls she blows up for
+    1000 on the attacking units, ground and air, within 3.5 tiles.
+  - Smasher: range 1.25, 1260 a hit every 1.8 s (level 5), splash 2.5 tiles
+    on ground and air units together (`splash_both`). When the town hall is
+    destroyed he is enraged for the rest of the battle: 12 faster on the
+    game's speed scale (1.5 tiles a second) and 60 % more damage. When he
+    falls he leaves a rage spell for the base where he fell: the rage spell
+    tower's (DEF-28: 5 tiles, 18 s, +60 % damage).
+  - Logger: range 7, 875 a hit every 2.5 s (level 5). The log lands on its
+    target and rolls on 5 tiles (levels 1-3) or 6 (levels 4-5) the way it was
+    thrown: every attacking unit, ground or air, within 1 tile of that path
+    takes the hit once and is knocked 1 tile along it (a ground unit only onto
+    open ground, not a siege machine), and looks again for what to do.
+    `World.guardian_logs` lists every log (tick, logger, units hit).
+- **Revenge tower** (DEF-37): ground and air, range 11, a defense target from
+  the start, but it does nothing until 5 buildings (walls not counted) are
+  destroyed. Then stage 1: 450 every 1.2 s (level 1); from 25 destroyed stage
+  2: 225 every 0.6 s, each shot bouncing on to the nearest other unit of the
+  layer it hit within 2 tiles for 135 (40 % less); from 50 stage 3: every
+  0.35 s, bouncing on from that unit to a third for 81. Bounces work like the
+  ricochet cannon's (DEF-30) and go in `World.ricochets`.
+- **Super wizard tower** (DEF-38): ground and air, range 8, a bolt every
+  1.3 s: 377 on its target (level 1) and 150.8 (60 % less) on each of up to
+  15 more attacking units within 4 tiles of the target, ground or air
+  (invisible ones left out). `World.zaps` lists every bolt (tick, tower,
+  units hit, its target first).
+- **Greedy raven** (MISC-27): a flying pet, range 8, ground and air. It goes
+  for the resource building (gold and elixir mines and storages, dark elixir
+  drills and storage: what goblins go for) nearest its hero within 7 tiles
+  of him, else for his target, and does five times its damage (325.5 a hit
+  at level 10) to resource buildings. Without its hero it goes for resource
+  buildings first, like a goblin.
+- **Town hall 18 counts and capacities**: from the reference (352 army camp
+  space, 11 spell space, 4 hero slots, clan castle 55 + 4 spells + 2 siege
+  machines, 1 revenge tower, 2 super wizard towers, 2 wizard towers, 8 air
+  bombs, 325 walls).
+
+Simplified or assumed (UNVERIFIED unless a source is named):
+
+- Guardians: the town hall requirement of the longshot's and the logger's
+  levels (none given: all five at 18, as the reference counts them); their
+  shown speeds turned into tiles a second like every other unit's (x 12.5 /
+  100). The wider "alert" radius (longshot 19, smasher 14, logger 15) is not
+  used: only the patrol radius. The logger's damage radius (the wiki: "??")
+  is 1 tile, and its log lands and rolls at once. The smasher's rage spell
+  has the rage spell tower's numbers (the wiki: "like the Spell Tower's").
+  Spells that work on the base's units (a lightning spell, an earthquake)
+  work on a guardian as on a defending hero.
+- Revenge tower: its shots land at once; the bounce reach is the wiki's
+  "~2 tiles"; a bounce goes to the nearest other unit of the layer it hit;
+  it keeps its target when it changes stage.
+- Super wizard tower: the bolt lands at once; it chains to the nearest units
+  first (ties: put down first), ground and air alike.
+- Greedy raven: "near the hero" is 7 tiles (the mighty yak's reach, MISC-11);
+  it is not a default pet (no hero's page names it); it comes only when
+  asked for (`pets=`).
+- Level rows without a reference value: the stone slammer's level 6 slam
+  (`slam_min`, `slam_max`) is level 5's (the wiki marks it uncertain); a
+  siege barracks' own damage stays 0.
+- The units summoned by others (golemites, yetimites, the druid's bear, the
+  ruin knight, meteormites) keep the level rows they had: as before, a unit
+  above the summoned unit's last row uses that last row.
+- The env's `FULL_ARMIES[18]` and `CHALLENGE_ARMIES[18]` are made up for
+  training (valid for town hall 18), not taken from a source.
+

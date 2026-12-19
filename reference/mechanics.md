@@ -623,6 +623,36 @@ Facts that apply to every defense first, then one line per defense.
   faces one of four directions and covers about 150 degrees. Projectile
   travel and spread are not given [unsure]. Source: wiki `Firespitter`
   (revision 626611, 2026-11-19).
+- **DEF-36 [likely]** Guardians (Town Hall 18, in place of the town hall's
+  weapon; the town hall is no longer a defense): one of the base's units
+  stands at the town hall (from Town Hall 19 at the guardian shrine) and
+  comes out for attacking units near its post, then walks back. Longshot
+  (the default): ranged splash (range 11) that hits only the layer of the
+  unit it hits, patrols 17 tiles; when she falls she blows up for 1000 on
+  ground and air units within 3.5 tiles. Smasher: melee splash 2.5 tiles,
+  ground and air, searches 12 tiles; enraged for good when the town hall
+  falls (+12 speed, +60 % damage); when he falls he leaves a defensive rage
+  spell like the spell tower's. Logger: throws a log at the closest unit
+  (range 7, patrols 14) that hits ground and air units together, rolls on 5
+  or 6 tiles after the hit and knocks units back 1 tile. All three take 30 %
+  of a poison spell's damage. The logger's damage radius and the guardians'
+  town hall requirement per level (longshot, logger) are not given [unsure].
+  Sources: wiki `Guardians` (revision 626342, 2026-11-16), `Longshot`
+  (626895, 2026-11-28), `Smasher` (627071, 2026-12-10), `Logger` (627043,
+  2026-12-08).
+- **DEF-37 [likely]** Revenge Tower (Town Hall 18): ground and air, range
+  11; does nothing until 5 buildings are destroyed, then stage 1 (one shot
+  every 1.2 s); from 25 destroyed stage 2 (half the damage twice as often,
+  each shot bouncing to one more unit within about 2 tiles for 40 % less);
+  from 50 stage 3 (every 0.35 s, a second bounce for 40 % less again). Which
+  unit a bounce takes and whether walls count are not given [unsure].
+  Source: wiki `Revenge_Tower` (revision 626613, 2026-11-19).
+- **DEF-38 [likely]** Super Wizard Tower (Town Hall 18, two level 17 wizard
+  towers merged): ground and air, range 8, a bolt every 1.3 s that hits its
+  target and chains to up to 15 more units within 4 tiles of the target
+  (which may be outside the tower's range) for 60 % less each. Which units
+  the chain picks and in what order are not given [unsure]. Source: wiki
+  `Super_Wizard_Tower/Home_Village` (revision 626602, 2026-11-19).
 
 ## 7. Traps
 
@@ -1016,6 +1046,12 @@ Unlock levels in this table are from memory and belong to the stats tables.
   defenses. Boogers fly, attack anything, count 4 housing space and set off
   no traps. Sources: wiki `Sneezy` (revision 627034, 2026-12-07),
   `Sneezy/Booger` (revision 625695, 2026-10-16).
+- **MISC-27 [likely]** Greedy Raven (Town Hall 18 pet, Pet House 12,
+  flying): range 8, ground and air; goes for the resource buildings near its
+  hero first and does five times its damage to resource buildings; otherwise
+  it attacks other targets; without its hero it is a troop that prefers
+  resource buildings. How near "near" is is not given [unsure]. Source: wiki
+  `Greedy_Raven` (revision 627037, 2026-12-07).
 
 ---
 
