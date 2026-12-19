@@ -365,6 +365,10 @@ def run_benchmark(args) -> None:
                    "seconds": info["seconds"], "attacks_simulated": attacks,
                    "attacks_per_second": attacks / spent if spent else None,
                    "abilities": plan.get("abilities", []),
+                   # The whole plan, so that it can be checked again later
+                   # (against other trap placements, say) without solving.
+                   "plan": {k: v for k, v in plan.items() if k != "solver"},
+                   "stages": info.get("stages"), "slept_s": info.get("slept_s"),
                    "refine": info["refine"] and {k: info["refine"][k] for k in
                                                  ("seconds", "three_star_on", "attacks_simulated")},
                    **{key: info.get(key) for key, _, _ in CHECKS}}
