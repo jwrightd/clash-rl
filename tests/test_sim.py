@@ -5868,6 +5868,145 @@ def test_env_and_generator_at_town_hall_18():
     w2 = scripted_attack(load_layout(bases[0]), FULL_ARMIES[18], 18, "line", 0)
     assert world_digest(w1) == world_digest(w2)
 
+
+# ------------------------------------------------------------- town hall 19
+
+def th19_world(extra, army, levels=None, hall=(2, 2), troops=None, shrine=(40, 2), guardian=None, **kw):
+    """A town hall 19 base: the town hall (its troops: barbarians unless
+    `troops` names others), the guardian shrine at `shrine` (None: none; its
+    guardian the longshot unless `guardian` names another) and a plain
+    builder hut out of the way, plus `extra`. No pets unless asked for."""
+    kw.setdefault("pets", {})
+    posts = [Placement("guardian_shrine", shrine[0], shrine[1], 1, mode=guardian)] if shrine else []
+    return World([Placement("town_hall", hall[0], hall[1], 19, mode=troops), Placement("builder_hut", 40, 40),
+                  *posts, *extra], army, levels or {}, seed=0, attacker_th=kw.pop("attacker_th", 19), **kw)
+
+
+def test_town_hall_19_data():
+    assert max(stats.th_levels()) == 19
+    counts, traps = stats.building_counts(19), stats.trap_counts(19)
+    assert [counts.get(n, 0) for n in ("spiky_tower", "firecracker_tower", "guardian_shrine", "archer_tower",
+                                       "scattershot", "air_defense", "revenge_tower", "super_wizard_tower",
+                                       "wall")] == [2, 2, 1, 0, 0, 5, 1, 2, 350]
+    assert traps == {"bomb": 8, "spring_trap": 10, "air_bomb": 8, "giant_bomb": 8, "seeking_air_mine": 9,
+                     "skeleton_trap": 4, "tornado_trap": 1, "giga_bomb": 1}
+    assert (stats.camp_capacity(19), stats.spell_capacity(19), stats.hero_slots(19)) == (352, 11, 4)
+    assert (stats.siege_capacity(19), stats.castle_capacity(19)) == (2, 60)
+    names = ("meteor_golem", "sky_wagon", "heroic_spell", "barbarian_king", "archer_queen", "minion_prince",
+             "grand_warden", "royal_champion", "dragon_duke", "pekka", "barbarian", "archer", "wizard")
+    assert [stats.troop_level_at_th(n, 19) for n in names] == [4, 4, 4, 115, 115, 100, 90, 60, 30, 14, 14, 15, 15]
+    assert [stats.guardian_level_at_th(n, 19) for n in stats.guardian_names()] == [5, 10, 5]
+    hall = stats.building("town_hall", 19)
+    assert (hall.hp, hall.is_defense, hall.guardians, hall.trigger_radius, hall.hall_default) == \
+        (11200.0, False, (), 13.0, "barbarian")
+    assert hall.hall_troops == (("barbarian", 15, 3, 1), ("archer", 15, 4, 15), ("wizard", 4, 1, 15))
+    assert stats.building("town_hall", 18).hall_troops == () and stats.building("town_hall", 18).trigger_radius == 0
+    shrine = stats.building("guardian_shrine", 1)
+    assert (shrine.hp, shrine.size, shrine.category, shrine.guardians) == (2000.0, 3, "other",
+                                                                           ("longshot", "smasher", "logger"))
+    sp = [stats.building("spiky_tower", k) for k in (1, 2)]
+    assert [(s.hp, s.retaliate, s.range, s.spin_up, s.dps, s.is_defense) for s in sp] == \
+        [(5959.0, 0.06, 11.0, 1.0, 0.0, True), (6363.0, 0.09, 11.0, 1.0, 0.0, True)]
+    fc = stats.building("firecracker_tower", 2)
+    assert (fc.hp, fc.range, fc.min_range, fc.attack_speed, fc.damage_per_hit, fc.inner_min, fc.outer_max,
+            fc.outer_min, fc.scatter_cone, fc.scatter_both, fc.projectile_speed) == \
+        (6700.0, 10.0, 0.0, 1.792, 555.52, 385.0, 385.0, 200.0, 90.0, True, 5.0)
+    assert stats.building("scattershot", 7).scatter_both is False
+
+
+def test_the_guardian_stands_on_the_shrine_from_town_hall_19():
+    w = th19_world([], {"pekka": 1}, {"pekka": 14}, shrine=(20, 20), guardian="smasher")
+    (g,) = w.defenders
+    shrine = next(b for b in w.buildings if b.stats.name == "guardian_shrine")
+    assert (g.stats.name, g.stats.level, g.hp, g.home, g.x, g.y) == ("smasher", 10, 21000.0, shrine, 21.5, 21.5)
+    assert th19_world([], {"pekka": 1}, shrine=None).defenders == []      # no shrine, no guardian
+
+
+def test_town_hall_troops_come_out_in_groups():
+    w = th19_world([], {"pekka": 1}, {"pekka": 14}, hall=(20, 20), shrine=None)
+    hall = w._hall
+    assert len(hall.garrison) == 15 and {(u.name, u.level) for u in hall.garrison} == {("barbarian", 14)}
+    p = pin(spawn(w, "pekka", 22.0, 36.0))                     # 14 tiles from its center: too far
+    w.run(1.0)
+    assert w.defenders == []
+    p.y = 34.5                                                 # 12.5 tiles: inside its 13
+    w.step()
+    assert [d.stats.name for d in w.defenders] == ["barbarian"] * 3
+    w.run(0.3)
+    assert len(w.defenders) == 3                               # the next group 0.32 s later
+    w.run(0.1)
+    assert len(w.defenders) == 6
+    archers = th19_world([], {}, troops="archer", shrine=None)._hall
+    assert (len(archers.garrison), archers.release_group, archers.garrison[0].level) == (15, 4, 15)
+    with pytest.raises(ValueError):
+        th19_world([], {}, troops="pekka", shrine=None)
+
+
+def test_the_spiky_tower_answers_hits_once_awake():
+    w = th19_world([Placement("spiky_tower", 20, 20, 2)], {"pekka": 1, "electro_dragon": 1},
+                   {"pekka": 14, "electro_dragon": 10}, shrine=None, hall=(36, 2))
+    spiky = next(b for b in w.buildings if b.stats.name == "spiky_tower")
+    p = spawn(w, "pekka", 21.5, 25.0)
+    w.run(6.0)
+    assert spiky.spiky_from >= 0
+    assert w.spikes and all(s[1:3] == (spiky.id, p.id) for s in w.spikes)
+    assert all(s[3] == pytest.approx(0.09 * p.stats.hp) for s in w.spikes)
+    assert p.stats.hp - p.hp == pytest.approx(len(w.spikes) * 0.09 * p.stats.hp)
+    # Before it wakes it answers nothing; a chain is never answered.
+    w2 = th19_world([Placement("spiky_tower", 20, 20, 1)], {"electro_dragon": 1}, {"electro_dragon": 10},
+                    shrine=None, hall=(36, 2))
+    e = spawn(w2, "electro_dragon", 21.5, 25.0)
+    w2.run(8.0)
+    spiky2 = next(b for b in w2.buildings if b.stats.name == "spiky_tower")
+    assert spiky2.hp < spiky2.stats.hp and w2.spikes == [] and e.hp == e.stats.hp
+
+
+def test_the_spiky_tower_does_not_answer_the_hit_that_destroys_it():
+    w = th19_world([Placement("spiky_tower", 20, 20, 1)], {"pekka": 1}, {"pekka": 14}, shrine=None, hall=(36, 2))
+    spiky = next(b for b in w.buildings if b.stats.name == "spiky_tower")
+    spawn(w, "pekka", 21.5, 25.0)
+    while not w.spikes:
+        w.step()
+    spiky.hp = 1.0                                             # the next hit destroys it
+    while spiky.hp > 0:
+        w.step()
+    assert len(w.spikes) == 1
+
+
+def test_the_firecracker_tower_cone_reaches_both_layers():
+    w = th19_world([Placement("firecracker_tower", 20, 20, 1)], {"pekka": 1, "dragon": 1},
+                   {"pekka": 14, "dragon": 14}, shrine=None, hall=(36, 2))
+    p = pin(spawn(w, "pekka", 21.5, 28.0))
+    d = pin(spawn(w, "dragon", 21.5, 30.5))                    # 2.5 tiles behind it, in the air
+    while p.hp == p.stats.hp:
+        w.step()
+    assert p.stats.hp - p.hp == pytest.approx(537.6)
+    assert d.stats.hp - d.hp == pytest.approx(365 + (190 - 365) * 1.5 / 4)
+
+
+def test_env_and_generator_at_town_hall_19():
+    layout = generate_base(19, np.random.default_rng(1))
+    names = Counter(p.name for p in layout)
+    assert (names["spiky_tower"], names["firecracker_tower"], names["guardian_shrine"], names["archer_tower"],
+            names["scattershot"], names["air_defense"]) == (2, 2, 1, 0, 0, 5)
+    env = ClashAttackEnv(th_level=19, army=FULL_ARMIES[19], castle_troops=["pekka", "archer"])
+    check_env(env, skip_render_check=True)
+    assert env.observation_space["grid"].shape == (len(GRID_CHANNELS), 44, 44)
+    assert env.action_space.n == 1 + len(DEPLOY_TYPES) * 22 * 22
+    for name in ("spiky_tower_hp", "firecracker_tower_hp"):
+        assert name in GRID_CHANNELS
+    for army in (FULL_ARMIES[19], CHALLENGE_ARMIES[19]):
+        assert stats.army_problems(army, 19) == []
+    for agent in (RandomAgent(seed=0), FunnelAgent()):
+        run_episode(env, agent, seed=0)
+        assert env.world.destroyed_scored > 0
+    assert [d.stats.name for d in env.world.defenders if d.stats.guardian] == ["longshot"]
+    bases = sorted(Path(__file__).resolve().parents[1].glob("bases/th19_*.json"))
+    assert len(bases) == 6
+    w1 = scripted_attack(load_layout(bases[0]), FULL_ARMIES[19], 19, "line", 0)
+    w2 = scripted_attack(load_layout(bases[0]), FULL_ARMIES[19], 19, "line", 0)
+    assert world_digest(w1) == world_digest(w2)
+
 if __name__ == "__main__":
     import sys
     if "--record" in sys.argv:

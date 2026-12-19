@@ -436,6 +436,16 @@ class BuildingStats:
     guardian_from: int = 0
     stage_at: tuple = ()
     chain_flat: bool = False
+    # Town hall 19. Spiky tower (DEF-40): it answers each hit with this share
+    # of the hitter's full hit points, `spin_up` seconds after it wakes.
+    # Firecracker tower (DEF-41): its cone reaches both layers. Town hall
+    # troops (DEF-39): option name -> (count, group, min_level), the default
+    # option (trigger_radius: how near an attacker brings them out).
+    retaliate: float = 0.0
+    spin_up: float = 0.0
+    scatter_both: bool = False
+    hall_troops: tuple = ()
+    hall_default: str = ""
 
     @property
     def is_defense(self) -> bool:
@@ -1122,6 +1132,13 @@ def building(name: str, level: int = 1, mode: str | None = None) -> BuildingStat
         # changes (DEF-23: the Giga Inferno of level 13); a builder's hut's
         # crossbow (DEF-25), which makes it a defense.
         raw = {**raw, **weapon, **lv.get("weapon", {})}
+    hall = raw.get("hall_troops")
+    if hall is not None and level >= hall["from_level"]:
+        # DEF-39: a town hall that holds defending troops brings them out
+        # when an attacker comes this near.
+        raw = {**raw, "trigger_radius": hall["trigger_radius"]}
+    else:
+        hall = None
     dps = float(lv.get("dps", 0.0))
     attack_speed = float(raw.get("attack_speed", 0.0))
     shot_speed, shot_homing = mechanics().projectile(name)
@@ -1227,10 +1244,17 @@ def building(name: str, level: int = 1, mode: str | None = None) -> BuildingStat
         group_housing=int(raw.get("group_housing", 0)),
         visible=bool(raw.get("visible", False)),
         knockback=float(raw.get("knockback", 0.0)),
-        guardians=tuple(raw.get("guardians", ())) if level >= raw.get("guardian_from", 1 << 30) else (),
+        guardians=tuple(raw.get("guardians", ()))
+        if raw.get("guardian_from", 1) <= level <= raw.get("guardian_to", level) else (),
         guardian_from=int(raw.get("guardian_from", 0)),
         stage_at=tuple(int(v) for v in raw.get("stage_at", ())),
         chain_flat=bool(raw.get("chain_flat", False)),
+        retaliate=float(lv.get("retaliate", 0.0)) / 100.0,
+        spin_up=float(raw.get("spin_up", 0.0)),
+        scatter_both=bool(raw.get("scatter_both", False)),
+        hall_troops=tuple((k, int(o["count"]), int(o.get("group", 1)), int(o.get("min_level", 1)))
+                          for k, o in hall["options"].items()) if hall else (),
+        hall_default=hall["default"] if hall else "",
     )
 
 

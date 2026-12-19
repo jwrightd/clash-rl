@@ -63,10 +63,19 @@
 # From level 18 the town hall has no weapon and is not a defense
 # (`weapon.to_level`, wiki Guardians, revision 626342, DEF-36): one of the
 # `guardians` (troops.toml; the first is the default) defends it, standing
-# at the town hall at level 18 and on the guardian shrine from level 19. A
-# layout picks the guardian with the post's `mode` (Placement.mode). The
-# guardian is at its highest level at the base's town hall (ASSUMPTION, as
-# for defending heroes).
+# at the town hall at level 18 (`guardian_to`) and on the guardian shrine
+# from level 19. A layout picks the guardian with the post's `mode`
+# (Placement.mode). The guardian is at its highest level at the base's town
+# hall (ASSUMPTION, as for defending heroes).
+# From level 19 the town hall holds defending troops (`hall_troops`, DEF-39,
+# wiki Town_Hall revision 626898): a layout picks one of the `options` with
+# the town hall's `mode` (`default` without one): `count` troops of that
+# kind, at their highest level at the base's town hall (ASSUMPTION: the wiki
+# says "the defender's researched level"; `min_level` is what an option
+# needs), come out `group` at a time, like clan castle troops (CC-1, CC-2:
+# one group every `cc_release_interval` while an attacker that sets off
+# traps is within `trigger_radius` tiles, which also bounds how far they
+# chase). ASSUMPTION: the wizards come out one at a time (not given).
 [town_hall]
 category = "town_hall"
 size = 4
@@ -74,6 +83,8 @@ resource_target = true
 lightning_immune = true
 guardians = ["longshot", "smasher", "logger"]
 guardian_from = 18
+guardian_to = 18
+hall_troops = { from_level = 19, trigger_radius = 13.0, default = "barbarian", options = { barbarian = { count = 15, group = 3 }, archer = { count = 15, group = 4, min_level = 15 }, wizard = { count = 4, group = 1, min_level = 15 } } }
 weapon = { from_level = 12, to_level = 17, range = 10.0, min_range = 0.0, attack_speed = 0.5, splash_radius = 0.0, hits_ground = true, hits_air = true, multi = true, death_radius = 4.0, death_delay = 1.0, death_air = true, wake_at = 51 }
 levels = [
   { hp = 400, th = 1 },
@@ -696,6 +707,65 @@ chain_flat = true
 levels = [
   { hp = 6000, dps = 290, damage_per_hit = 377, th = 18 },
   { hp = 6300, dps = 320, damage_per_hit = 416, th = 18 },
+]
+
+# Town hall 19 (DEF-36, wiki Guardian_Shrine, revision 626872). The guardian's
+# post from town hall 19 (the town hall's at 18): the guardian a layout's
+# `mode` on it names (the town hall's `guardians`) stands here. A plain
+# building otherwise; it counts toward destruction (the reference's
+# ASSUMPTION).
+[guardian_shrine]
+category = "other"
+size = 3
+guardians = ["longshot", "smasher", "logger"]
+guardian_from = 1
+levels = [
+  { hp = 2000, th = 19 },
+]
+
+# Town hall 19 (DEF-40, wiki Spiky_Tower, revision 627150). Never attacks:
+# each hit it takes from an attacking unit's own attack (melee, shot or
+# splash; not a spell, a chain, an aura, a burn or equipment) sends a spike
+# back at that unit for `retaliate` percent of the unit's full hit points
+# (no boosts), once the tower is awake: `spin_up` seconds after an
+# attacking unit first comes within `range` tiles. It works frozen and hits
+# invisible units; the hit that destroys it is not answered. ASSUMPTION: the
+# spike lands at once.
+[spiky_tower]
+category = "defense"
+size = 3
+range = 11.0
+min_range = 0.0
+splash_radius = 0.0
+hits_ground = true
+hits_air = true
+spin_up = 1.0
+levels = [
+  { hp = 5959, retaliate = 6, th = 19 },
+  { hp = 6363, retaliate = 9, th = 19 },
+]
+
+# Town hall 19 (DEF-41, wiki Firecracker_Tower, revision 627109). A level 21
+# archer tower and a level 7 scattershot merged. A scattershot (DEF-24)
+# without its blind spot whose cone behind the target reaches both layers
+# (`scatter_both`): ground units behind an air target and the other way
+# round. The fall-off is the scattershot's (UNVERIFIED shape).
+[firecracker_tower]
+category = "defense"
+size = 3
+range = 10.0
+min_range = 0.0
+attack_speed = 1.792
+splash_radius = 5.0
+scatter_cone = 90.0
+scatter_inner = 1.0
+scatter_outer = 5.0
+scatter_both = true
+hits_ground = true
+hits_air = true
+levels = [
+  { hp = 6500, dps = 300, damage_per_hit = 537.6, inner_min = 365, outer_max = 365, outer_min = 190, th = 19 },
+  { hp = 6700, dps = 310, damage_per_hit = 555.52, inner_min = 385, outer_max = 385, outer_min = 200, th = 19 },
 ]
 
 # Town hall 11 (wiki Crafting_Station). A defense (troops that go for

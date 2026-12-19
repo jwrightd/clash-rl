@@ -3044,3 +3044,91 @@ scenario = "raven_hit"
 expect = 325.5
 tolerance = 0.001
 status = "check"
+
+[[fact]]
+id = "spiky_tower_spike_9_percent"
+th = 19
+claim = "A level 2 spiky tower answers a pekka's hit with 9 % of the pekka's full hit points (a level 14 pekka: 10000, so 900)."
+source = "reference defenses.json spiky_tower.levels[1].damage_percent_of_attacker_max_hp 9; troops.json pekka.levels[13].hp; wiki Spiky_Tower"
+scenario = "spike"
+args = { level = 2, troop = "pekka" }
+expect = 900.0
+tolerance = 0.001
+status = "check"
+
+[[fact]]
+id = "spiky_tower_spike_6_percent"
+th = 19
+claim = "A level 1 spiky tower's spike is 6 % of the hitter's full hit points: a level 14 barbarian (330), 19.8."
+source = "reference defenses.json spiky_tower.levels[0].damage_percent_of_attacker_max_hp 6; troops.json barbarian.levels[13].hp"
+scenario = "spike"
+args = { level = 1, troop = "barbarian" }
+expect = 19.8
+tolerance = 0.001
+status = "check"
+
+[[fact]]
+id = "spiky_tower_spin_up"
+th = 19
+claim = "A spiky tower needs a 1 second spin-up after an attacker comes within 11 tiles: a hit 0.9 s after is not answered."
+source = "reference defenses.json spiky_tower.activation_delay 1 (Version_History/2026, Town Hall 19 patch notes)"
+scenario = "spiky_wake"
+args = { seconds = 0.9 }
+expect = 0.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "spiky_tower_awake"
+th = 19
+claim = "A hit 1.2 s after an attacker came within 11 tiles is answered."
+source = "reference defenses.json spiky_tower.activation_delay 1"
+scenario = "spiky_wake"
+args = { seconds = 1.2 }
+expect = 1.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "firecracker_splashes_air_behind_ground"
+th = 19
+claim = "A firecracker tower's rocket on a ground unit splashes an air unit 2.5 tiles behind it: the outer hitbox falls from 365 at 1 tile to 190 at 5 tiles, 299.375 there."
+source = "reference defenses.json firecracker_tower (damages_one_layer_per_shot false; levels[0] outer_splash_damage_max 365, outer_splash_damage_min 190; splash_shape inner 1, outer 5); the straight-line fall-off is the simulator's DEF-24 reading"
+scenario = "firecracker_splash"
+args = { behind = 2.5, air = true }
+expect = 299.375
+tolerance = 0.001
+status = "check"
+
+[[fact]]
+id = "firecracker_splashes_ground_behind_air"
+th = 19
+claim = "And the other way round: a ground unit 4 tiles behind an air target takes 365 - 175 x 3/4 = 233.75."
+source = "reference defenses.json firecracker_tower (damages_one_layer_per_shot false; levels[0])"
+scenario = "firecracker_splash"
+args = { behind = 4.0, air = false }
+expect = 233.75
+tolerance = 0.001
+status = "check"
+
+[[fact]]
+id = "town_hall_barbarians_in_threes"
+th = 19
+claim = "A level 19 town hall's barbarians come out three at a time once an attacker is within 13 tiles."
+source = "reference buildings.json town_hall.town_hall_troops (trigger_radius 13; barbarian count 15, group_size 3); wiki Town_Hall"
+scenario = "hall_troops_out"
+args = { seconds = 0.1 }
+expect = 3.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "town_hall_archers_in_fours"
+th = 19
+claim = "Its archers come out four at a time."
+source = "reference buildings.json town_hall.town_hall_troops.options.archer.group_size 4"
+scenario = "hall_troops_out"
+args = { seconds = 0.1, troops = "archer" }
+expect = 4.0
+tolerance = 0.0
+status = "check"

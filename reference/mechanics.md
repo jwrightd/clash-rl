@@ -653,6 +653,29 @@ Facts that apply to every defense first, then one line per defense.
   (which may be outside the tower's range) for 60 % less each. Which units
   the chain picks and in what order are not given [unsure]. Source: wiki
   `Super_Wizard_Tower/Home_Village` (revision 626602, 2026-11-19).
+- **DEF-39 [likely]** Town Hall troops (Town Hall 19): the town hall holds
+  defending troops the defender picks (Barbarians by default: 15, out three
+  at a time; Archers: 15, four at a time; Wizards: 4, grouping not given),
+  at the defender's researched level; they come out like clan castle troops
+  once an attacker (not a skeleton) is within 13 tiles; freezing or
+  overgrowing the town hall does not stop them. From Town Hall 19 the
+  guardian (DEF-36) stands on the Guardian Shrine instead of the town hall.
+  Sources: wiki `Town_Hall` (revision 626898, 2026-11-28),
+  `Guardian_Shrine` (626872, 2026-11-27), `Version_History/2026` (626855).
+- **DEF-40 [likely]** Spiky Tower (Town Hall 19): never attacks; each hit it
+  takes from a unit's own attack (melee, shot or splash; not spells, chain
+  damage, auras, burns or most equipment) sends a spike back at that unit
+  for 6 % (level 2: 9 %) of its maximum hit points, with no limit on how
+  fast. It wakes when an enemy comes within 11 tiles, after a 1 s spin-up;
+  it works frozen, hits invisible units, and boosts do not change it; the
+  hit that destroys it is not answered. The spike's speed is not given
+  [unsure]. Sources: wiki `Spiky_Tower` (revision 627150, 2026-12-16),
+  `Version_History/2026` (626855).
+- **DEF-41 [likely]** Firecracker Tower (Town Hall 19, a level 21 archer
+  tower and a level 7 scattershot merged): a scattershot (DEF-24) with no
+  blind spot (range 0-10) firing every 1.792 s, whose 90-degree cone behind
+  the target reaches both layers. Source: wiki `Firecracker_Tower`
+  (revision 627109, 2026-12-12).
 
 ## 7. Traps
 

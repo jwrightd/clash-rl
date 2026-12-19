@@ -748,8 +748,9 @@ def compare_buildings(docs: dict, rep: Report) -> list[str]:
                 rep.add("building", name, "scatter_cone", s["scatter_cone"], shape.get("cone_degrees"))
                 rep.add("building", name, "scatter_inner", s.get("scatter_inner"), shape.get("inner_hitbox_tiles"))
                 rep.add("building", name, "scatter_outer", s.get("scatter_outer"), shape.get("outer_hitbox_tiles"))
-                rep.add("building", name, "one layer per shot", True, r.get("damages_one_layer_per_shot"),
-                        "sim: World._scatter hits the target's layer")
+                rep.add("building", name, "one layer per shot", not s.get("scatter_both", False),
+                        r.get("damages_one_layer_per_shot"),
+                        "sim: World._scatter hits the target's layer (both with `scatter_both`, DEF-41)")
         if s.get("category") == "trap":
             for key in ("trigger_radius", "hits_ground", "hits_air"):
                 if key in s:
@@ -824,7 +825,33 @@ def compare_buildings(docs: dict, rep: Report) -> list[str]:
                 rl = ref_levels_of(r, i)
                 rep.add("building", name, f"L{i} chain_damage", round(lv["damage_per_hit"] * (1 - s["chain_decay"] / 100), 4),
                         rl.get("chain_damage"), "sim = damage_per_hit x (1 - chain_decay), the same for every unit")
-        if "guardians" in s:
+        # Town hall 19: the spiky tower (DEF-40), the town hall's troops (DEF-39).
+        if "spin_up" in s:
+            rep.add("building", name, "retaliates only", True, r.get("retaliates_only"))
+            rep.add("building", name, "spin_up", s["spin_up"], r.get("activation_delay"))
+            rep.add("building", name, "works frozen", True, r.get("works_when_frozen"), "sim: World._spike")
+            rep.add("building", name, "hits invisible", True, r.get("hits_invisible"), "sim: World._spike")
+            rep.add("building", name, "boosts apply", False, r.get("damage_boosts_apply"), "sim: World._spike")
+            for i, lv in enumerate(s.get("levels", []), start=1):
+                rep.add("building", name, f"L{i} retaliate", lv.get("retaliate"),
+                        ref_levels_of(r, i).get("damage_percent_of_attacker_max_hp"))
+        if "hall_troops" in s:
+            ht, rt = s["hall_troops"], r.get("town_hall_troops", {})
+            for key in ("from_level", "trigger_radius", "default"):
+                rep.add("building", name, f"hall troops {key}", ht.get(key), rt.get(key))
+            ropts = rt.get("options", {})
+            rep.add("building", name, "hall troops options", sorted(ht["options"]), sorted(ropts) if ropts else None)
+            for opt, o in ht["options"].items():
+                ro = ropts.get(opt, {})
+                rep.add("building", name, f"hall troops {opt} count", o.get("count"), ro.get("count"))
+                rep.add("building", name, f"hall troops {opt} group", o.get("group"), ro.get("group_size"),
+                        "" if "group_size" in ro else "ASSUMPTION (DEF-39): one at a time")
+                rep.add("building", name, f"hall troops {opt} min_level", o.get("min_level", 1),
+                        ro.get("requires_troop_level", 1 if ro else None))
+        if "guardian_from" in s and s.get("category") != "town_hall":
+            # DEF-36: the guardian shrine.
+            rep.add("building", name, "guardian post", True, r.get("role") == "guardian")
+        if "guardians" in s and s.get("category") == "town_hall":
             ref_g = r.get("guardians", {})
             rep.add("building", name, "guardians", sorted(s["guardians"]), sorted(ref_g) if ref_g else None)
             rep.add("building", name, "default guardian", s["guardians"][0],

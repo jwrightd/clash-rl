@@ -100,6 +100,17 @@ def test_caps_known_values():
                                                   "multi_gear_tower", "pet_house", "builder_hut", "wall",
                                                   "giga_bomb")] == \
         [18, 2, 2, 17, 3, 12, 8, 19, 4]
+    # Town hall 19: two spiky towers, two firecracker towers (each a level 21
+    # archer tower and a level 7 scattershot merged: none of either left),
+    # the guardian shrine, a fifth air defense, a tenth spring trap, 350 walls.
+    th19 = L.building_caps(19)
+    assert (th19["spiky_tower"], th19["firecracker_tower"], th19["guardian_shrine"], th19["archer_tower"],
+            th19["scattershot"], th19["air_defense"], th19["spring_trap"], th19["wall"], th19["revenge_tower"],
+            th19["hero_banner"]) == (2, 2, 1, 0, 0, 5, 10, 350, 1, 4)
+    assert (th18["spiky_tower"], th18["firecracker_tower"], th18["guardian_shrine"]) == (0, 0, 0)
+    assert [L.max_building_level(n, 19) for n in ("town_hall", "spiky_tower", "firecracker_tower", "guardian_shrine",
+                                                  "archer_tower", "scattershot", "air_defense", "wall")] == \
+        [19, 2, 2, 1, 0, 0, 17, 20]
 
 
 def test_caps_never_shrink_with_town_hall_level():
@@ -108,9 +119,10 @@ def test_caps_never_shrink_with_town_hall_level():
     multi-archer towers; at town hall 17 two more of each make a third, the
     last cannon and an archer tower the multi-gear tower, and the eagle
     artillery goes into the town hall; at town hall 18 four wizard towers make
-    the two super wizard towers."""
+    the two super wizard towers; at town hall 19 the last two archer towers
+    and both scattershots make the two firecracker towers."""
     merged = {("cannon", 16): 4, ("archer_tower", 16): 4, ("cannon", 17): 7, ("archer_tower", 17): 6,
-              ("eagle_artillery", 17): 1, ("wizard_tower", 18): 4}
+              ("eagle_artillery", 17): 1, ("wizard_tower", 18): 4, ("archer_tower", 19): 8, ("scattershot", 19): 2}
     for name in L.building_caps(1):
         # A merge holds at the town halls above it too (the latest count merged).
         counts = [L.building_caps(th)[name] + max([n for (m, t), n in merged.items() if m == name and t <= th],
@@ -609,15 +621,31 @@ def test_validator_checks_modes_as_the_simulator_does(name, level, mode, ok):
 @pytest.mark.parametrize("level,mode,ok", [
     (18, None, True), (18, "longshot", True), (18, "smasher", True), (18, "logger", True),
     (18, "bogus", False), (17, "smasher", False),   # no guardian before town hall 18
+    (19, None, True), (19, "archer", True), (19, "wizard", True),   # DEF-39: its troops at 19
+    (19, "smasher", False), (19, "pekka", False),
 ])
 def test_validator_checks_the_town_hall_guardian(level, mode, ok):
-    """DEF-36: a town hall's mode names its guardian, from level 18."""
+    """DEF-36: a town hall's mode names its guardian at level 18; DEF-39: the
+    troops it holds from 19 (the guardian is on the shrine then)."""
     layout = [Placement("town_hall", 1, 1, level, mode=mode)]
     problems = L.validate_layout(layout, th=level)
     assert (problems == []) == ok, problems
     if ok:
         w = World(layout, {})
-        assert [d.stats.name for d in w.defenders] == ([mode or "longshot"] if level >= 18 else [])
+        assert [d.stats.name for d in w.defenders] == ([mode or "longshot"] if level == 18 else [])
+        if level == 19:
+            assert {u.name for u in w._hall.garrison} == {mode or "barbarian"}
+    else:
+        with pytest.raises(ValueError):
+            World(layout, {})
+
+
+@pytest.mark.parametrize("mode,ok", [(None, True), ("logger", True), ("bogus", False)])
+def test_validator_checks_the_guardian_shrine(mode, ok):
+    layout = [Placement("town_hall", 1, 1, 19), Placement("guardian_shrine", 20, 20, 1, mode=mode)]
+    assert (L.validate_layout(layout, th=19) == []) == ok
+    if ok:
+        assert [d.stats.name for d in World(layout, {}).defenders] == [mode or "longshot"]
     else:
         with pytest.raises(ValueError):
             World(layout, {})

@@ -1706,3 +1706,85 @@ Simplified or assumed (UNVERIFIED unless a source is named):
 - The env's `FULL_ARMIES[18]` and `CHALLENGE_ARMIES[18]` are made up for
   training (valid for town hall 18), not taken from a source.
 
+## Town hall 19
+
+Numbers: the level 19 town hall and its troops, the guardian shrine, the
+spiky tower, the firecracker tower, every level row up to town hall 19 and
+laboratory 17 (added with town hall 18, see there), from the project's
+reference tables `reference/stats/*.json` (`scripts/check_reference.py`
+compares every one: 11659 values, 0 mismatches). Rules, from wiki page text
+as recorded in `reference/SOURCES.md` (Town Hall 19):
+
+| Rule | Wiki page, revision, date |
+|---|---|
+| DEF-36 Guardians (on the guardian shrine) | `Guardian_Shrine` 626872, 2026-11-27; `Guardians` 626342, 2026-11-16 |
+| DEF-39 Town Hall troops | `Town_Hall` 626898, 2026-11-28 (its "Town Hall Troops" section); `Version_History/2026` 626855 |
+| DEF-40 Spiky Tower | `Spiky_Tower` 627150, 2026-12-16; `Version_History/2026` 626855 (the spin-up) |
+| DEF-41 Firecracker Tower | `Firecracker_Tower` 627109, 2026-12-12 |
+
+What town hall 19 really added (the reference's town hall table, entry 19):
+two spiky towers, two firecracker towers (each a level 21 archer tower and a
+level 7 scattershot merged: no archer towers or scattershots are left), the
+guardian shrine, the town hall's own troops, a fifth air defense, a tenth
+spring trap, 350 walls, and higher levels of what was there (the smasher to
+level 10). No new troop, spell, siege machine, hero, pet or equipment.
+
+Rules followed:
+
+- **Guardian shrine** (DEF-36): a plain 3x3 building (2000 hit points) that
+  counts toward destruction; the guardian stands on it from the start of the
+  battle and patrols around it as it did around the town hall at 18 (its
+  `mode` names the guardian; the longshot without one). A level 19 town hall
+  has no guardian; a base without a shrine has none.
+- **Town hall troops** (DEF-39): a level 19 town hall holds the troops its
+  `mode` names: `"barbarian"` (the default: 15, three at a time), `"archer"`
+  (15, four at a time, the last three) or `"wizard"` (4), at their highest
+  level at town hall 19 (barbarians 14, archers and wizards 15, the level the
+  last two need). They come out like clan castle troops (CC-1, CC-2): one
+  group every 0.32 s while an attacking unit that sets off traps is within
+  13 tiles of the town hall's center (ground troops for any attacker, ones
+  that cannot hit air only for ground attackers), and they chase within 13
+  tiles of it. Freezing the town hall does not stop them; troops still
+  inside when it falls are lost.
+- **Spiky tower** (DEF-40): a defense (troops that go for defenses go for
+  it) that never shoots. It wakes 1 s after an attacking unit (an invisible
+  one too) first comes within 11 tiles of its center. From then on every hit
+  it takes from an attacking unit's own attack (`World._troop_attack`:
+  melee, shot or splash; a valkyrie's swing, a bowler's bounce, a stone
+  slammer's slam, a sky wagon's barrel) sends that unit a spike for 6 %
+  (level 2: 9 %) of the unit's full hit points (`stats.hp`), once the attack
+  is over: an electro dragon's chain, spells, fire, auras and equipment
+  abilities are not answered, nor is the hit that destroys it. It answers
+  while frozen; rage and other boosts do not change the spike.
+  `World.spikes` lists every spike (tick, tower, unit, damage).
+- **Firecracker tower** (DEF-41): the scattershot's rule (DEF-24) with range
+  0-10, a rocket every 1.792 s (537.6 on the target at level 1, then from 365
+  down to 190 over the cone, the scattershot's straight-line fall-off), its
+  cone reaching ground and air units behind the target whatever the
+  target's layer.
+- **Town hall 19 counts and capacities**: from the reference (352 army camp
+  space, 11 spell space, 4 hero slots, clan castle 60 + 4 spells + 2 siege
+  machines, the counts above).
+
+Simplified or assumed (UNVERIFIED unless a source is named):
+
+- Town hall troops: their level is the highest at town hall 19 (the wiki: the
+  defender's researched level); the wizards come out one at a time (not
+  given); a group comes out every clan castle release interval; they chase
+  only within the 13 tiles that bring them out.
+- Spiky tower: the spike lands at once (its speed is not given), takes no
+  account of a hero's equipment hit points, and the spin-up starts from the
+  first attacking unit within 11 tiles, even one it does not hit. Hero
+  equipment that modifies basic attacks (answered in the game) is not
+  modelled anyway.
+- Firecracker tower: its rocket flies like the scattershot's rock (5 tiles a
+  second, homing; made up), and the fall-off shape is the scattershot's
+  UNVERIFIED straight line. The 2026-12-08 change that stops both hitboxes
+  hurting a unit within 1 tile is how the simulator always worked (one
+  hitbox by distance).
+- Generated bases: on a crowded town hall 19 map a trap with no free tile
+  makes the generator draw the base again (before, such a trap was left
+  out; no stored base of town halls 1-18 changes).
+- The env's `FULL_ARMIES[19]` and `CHALLENGE_ARMIES[19]` are made up for
+  training (valid for town hall 19), not taken from a source.
+

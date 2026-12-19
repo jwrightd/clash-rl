@@ -1616,6 +1616,70 @@ def raven_hit():
     return store.stats.hp - store.hp
 
 
+# ---------------------------------------------------------------- town hall 19
+
+def th19(buildings, army, levels=None, hall=(36, 2), troops=None):
+    """A town hall 19 world (the attacker of town hall 19) with a builder hut
+    out of the way and no guardian shrine (so no guardian), no pets."""
+    return World([Placement("town_hall", hall[0], hall[1], 19, mode=troops), Placement("builder_hut", 40, 40),
+                  *buildings], army, levels or {}, seed=0, attacker_th=19, pets={})
+
+
+@scenario
+def spike(level=2, troop="pekka"):
+    """What one spike of a spiky tower does to the unit (at its town hall 19
+    level) whose hit it answers."""
+    w = th19([Placement("spiky_tower", 20, 20, level)], {troop: 1, "goblin": 1},
+             {troop: stats.troop_level_at_th(troop, 19)})
+    free = np.argwhere(w.deploy_mask())[0]
+    assert w.deploy(troop, int(free[0]), int(free[1]))
+    t = w.troops[-1]
+    t.x, t.y = 21.5, 25.0
+    for _ in range(600):
+        w.step()
+        if w.spikes:
+            return w.spikes[0][3]
+    return 0.0
+
+
+@scenario
+def spiky_wake(seconds=0.9):
+    """1 if a spiky tower answers a hit `seconds` after a pekka comes within
+    its 11 tiles (the hit is forced at that moment), else 0."""
+    w = th19([Placement("spiky_tower", 20, 20, 1)], {"pekka": 1, "goblin": 1}, {"pekka": 14})
+    b = first(w, "spiky_tower")
+    p = put(w, "pekka", 21.5, 31.0)                # 9.5 tiles from its center
+    w.run(seconds)
+    w._hitter = p
+    w._damage_building(b, 1.0)
+    w._hitter = None
+    return 1.0 if w._spiked else 0.0
+
+
+@scenario
+def firecracker_splash(behind=2.5, air=True):
+    """What a dragon (or a pekka) `behind` tiles behind a level 1 firecracker
+    tower's pekka (or dragon) target takes from its first rocket."""
+    w = th19([Placement("firecracker_tower", 20, 20, 1)], {"pekka": 1, "dragon": 1, "goblin": 1},
+             {"pekka": 14, "dragon": 14})
+    first_name, second = ("pekka", "dragon") if air else ("dragon", "pekka")
+    a = put(w, first_name, 21.5, 28.0)
+    b = put(w, second, 21.5, 28.0 + behind)
+    while a.hp == a.stats.hp:
+        w.step()
+    return b.stats.hp - b.hp
+
+
+@scenario
+def hall_troops_out(seconds=0.1, troops=None):
+    """Defending troops out of a level 19 town hall `seconds` after a pekka
+    comes within its 13 tiles."""
+    w = th19([], {"pekka": 1, "goblin": 1}, {"pekka": 14}, hall=(20, 20), troops=troops)
+    put(w, "pekka", 22.0, 34.5)
+    w.run(seconds)
+    return len(w.defenders)
+
+
 def _params():
     out = []
     for fact in FACTS:

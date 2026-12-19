@@ -198,6 +198,12 @@ class Building:
         # or guardian shrine is the post of (DEF-36, its name; None: none).
         self.stage = 0 if self.stats.stage_at else -1
         self.guardian: str | None = None
+        # Town hall 19: a spiky tower (DEF-40) and the tick it answers hits
+        # from (-1: no attacker has come near yet); how many defending troops
+        # come out at a time (DEF-39: a town hall's groups; 1 for a castle).
+        self.spiky = self.stats.retaliate > 0.0
+        self.spiky_from = -1
+        self.release_group = 1
         # Its attack period is not a whole number of ticks (the X-Bow).
         per = self.stats.attack_speed / TICK
         self.carry = per > 0 and abs(per - round(per)) > 1e-6
@@ -810,6 +816,12 @@ class World:
         self._revenge: list[Building] = []
         self.guardian_logs: list[tuple] = []
         self.zaps: list[tuple] = []
+        # Town hall 19. The attacking unit whose own attack is landing now
+        # (DEF-40: a spiky tower answers it); for observers, every spike as
+        # (tick, tower id, unit id, damage).
+        self._hitter: Troop | None = None
+        self._spiked: list[Building] = []
+        self.spikes: list[tuple] = []
         self.army_left: dict[str, int] = dict(army)
         self.army_total: dict[str, int] = dict(army)
         self.troop_levels = troop_levels or {}
@@ -1125,12 +1137,17 @@ class World:
             return
         mode = getattr(p, "mode", None)
         guard = None
+        hall_pick = None
         if st.guardians:
             # DEF-36: the post of a guardian; its mode names which one.
             guard = mode or st.guardians[0]
             if guard not in st.guardians:
                 raise ValueError(f"a level {st.level} {p.name}'s guardian is one of {list(st.guardians)}, "
                                  f"not {guard!r}")
+            mode = None
+        elif st.hall_troops:
+            # DEF-39: a town hall's defending troops; its mode names which.
+            hall_pick = self._hall_troops(st, mode)
             mode = None
         if st.stage_at and mode is not None:
             raise ValueError(f"a {p.name} takes no mode: its stage follows the buildings destroyed (DEF-37)")
@@ -1143,6 +1160,8 @@ class World:
             raise ValueError(f"{p.name} at ({p.x}, {p.y}) overlaps another building")
         b = Building(id=len(self.buildings), stats=st, x=p.x, y=p.y, hp=st.hp)
         b.guardian = guard
+        if hall_pick is not None:
+            b.garrison, b.release_group = hall_pick
         self.buildings.append(b)
         self.occupant[p.x:p.x + s, p.y:p.y + s] = b.id
         self.terrain[p.x:p.x + s, p.y:p.y + s] = pathing.WALL if st.is_wall else pathing.BLOCKED
@@ -1168,6 +1187,22 @@ class World:
                 k -= k % 2                  # DEF-35: a firespitter turns in steps of 90 degrees
             b.facing = k * (math.pi / 4)
             b.aimed = True
+
+    @staticmethod
+    def _hall_troops(st: BuildingStats, mode) -> tuple[list[TroopStats], int]:
+        """DEF-39: the troops a town hall holds (the option its mode names,
+        else the default) at their highest level at that town hall, and how
+        many come out at a time."""
+        pick = mode or st.hall_default
+        options = {name: (n, group, need) for name, n, group, need in st.hall_troops}
+        if pick not in options:
+            raise ValueError(f"a level {st.level} town hall holds one of {list(options)}, not {pick!r}")
+        n, group, need = options[pick]
+        level = stats.troop_level_at_th(pick, st.level)
+        if level < need:
+            raise ValueError(f"town hall troops {pick!r} need level {need}, the town hall allows {level}")
+        unit = stats.troop(pick, level)
+        return [unit] * n, group
 
     @staticmethod
     def _read_garrison(st: BuildingStats, items) -> list[TroopStats]:
@@ -2204,7 +2239,11 @@ class World:
             if tick < t.fire_tick:
                 t.wake = t.fire_tick      # woken early, nothing has changed
                 return
+            self._hitter = t            # DEF-40: whose own attack this is
             self._troop_attack(t, victim)
+            self._hitter = None
+            if self._spiked:
+                self._spike(t)
             t.winding = False
             t.hit_tick = tick
             if st.wall_speed and victim.is_wall:
@@ -2391,6 +2430,7 @@ class World:
         if t.cloak_bonus and t.cloak > self._tick:
             dmg += t.cloak_bonus         # the invisibility vial's stronger shots
         if st.chain_targets:
+            self._hitter = None              # DEF-40: a chain is not answered
             self._chain(st, victim, dmg, t)
         elif st.pierce:
             self._pierce(t, victim, dmg)
@@ -2456,6 +2496,8 @@ class World:
         b.hp -= dmg
         if self.damaged is not None:
             self.damaged.append(b)
+        if b.spiky and b.hp > 0 and self._hitter is not None and 0 <= b.spiky_from <= self._tick:
+            self._spiked.append(b)       # answered once the attack is over
         if b.hp <= 0:
             b.hp = 0.0
             self._destroy(b)
@@ -2842,7 +2884,10 @@ class World:
                       for t in self._air)
             if not (ground or air):
                 continue
-            for k, st in enumerate(b.garrison):
+            left = b.release_group      # DEF-39: a town hall lets out a group at a time
+            k = 0
+            while k < len(b.garrison) and left > 0:
+                st = b.garrison[k]
                 if ground or (air and st.hits_air):
                     del b.garrison[k]
                     d = Troop(id=len(self.defenders), stats=st, x=cx, y=cy, hp=st.hp,
@@ -2855,7 +2900,9 @@ class World:
                         self._witches.append(d)
                         d.summon_tick = self._tick
                     b.release_at = now + self.mechanics.cc_release_interval
-                    break
+                    left -= 1
+                else:
+                    k += 1
         if emptied:
             self._castles = [b for b in self._castles if b.hp > 0 and b.garrison]
 
@@ -3117,6 +3164,9 @@ class World:
     def _update_defense(self, b: Building) -> None:
         if b.stage == 0:
             return                      # DEF-37: a revenge tower before its first stage
+        if b.spiky:
+            self._spiky_watch(b)        # DEF-40: it never shoots
+            return
         if b.beam:
             self._update_inferno(b)
             return
@@ -3658,7 +3708,8 @@ class World:
         ux, uy = ux / n, uy / n
         cos_half = math.cos(math.radians(st.scatter_cone / 2.0))
         inner, outer = st.scatter_inner, st.scatter_outer
-        for t in tuple(self._air if p.air else self._ground):
+        pools = (self._ground, self._air) if st.scatter_both else (self._air if p.air else self._ground,)
+        for t in [u for pool in pools for u in pool]:
             if t is tgt or t.hp <= 0:
                 continue
             dx, dy = t.x - px, t.y - py
@@ -6318,4 +6369,30 @@ class World:
         for t in hit[1:]:
             self._damage_troop(t, rest)
         self.zaps.append((tick, b.id, [t.id for t in hit]))
+
+    # ------------------------------------------------------- town hall 19
+
+    def _spiky_watch(self, b: Building) -> None:
+        """DEF-40: a spiky tower wakes `spin_up` seconds after an attacking
+        unit (an invisible one too) first comes within its range."""
+        if b.spiky_from >= 0:
+            return
+        bx, by, r2 = b.cx, b.cy, b.reach2
+        for pool in b.pools:
+            for t in pool:
+                if t.hp > 0 and (t.x - bx) ** 2 + (t.y - by) ** 2 <= r2:
+                    b.spiky_from = self._tick + int(round(b.stats.spin_up / TICK))
+                    return
+
+    def _spike(self, t: Troop) -> None:
+        """DEF-40: the spiky towers `t`'s attack just hit answer, each hit with
+        a spike of `retaliate` of the unit's full hit points that lands at
+        once, frozen or not, boosts or not."""
+        hit, self._spiked = self._spiked, []
+        for b in hit:
+            if t.hp <= 0:
+                break
+            dmg = t.stats.hp * b.stats.retaliate
+            self._damage_troop(t, dmg)
+            self.spikes.append((self._tick, b.id, t.id, dmg))
 

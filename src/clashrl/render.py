@@ -98,7 +98,7 @@ DEFENSE_LABEL = {"cannon": "C", "archer_tower": "A", "mortar": "M", "air_defense
                  "x_bow": "X", "inferno_tower": "IT", "eagle_artillery": "EA", "crafting_station": "CS",
                  "scattershot": "SS", "monolith": "MO", "spell_tower": "ST", "ricochet_cannon": "RC",
                  "multi_archer_tower": "MA", "multi_gear_tower": "MG", "firespitter": "FS",
-                 "revenge_tower": "RV", "super_wizard_tower": "SW"}
+                 "revenge_tower": "RV", "super_wizard_tower": "SW", "spiky_tower": "SP", "firecracker_tower": "FC"}
 HIDDEN_COLOR = (95, 115, 80)         # a hidden tesla that has not shown itself yet
 TRAP_COLORS = {"armed": (70, 70, 70), "triggered": (255, 200, 0), "spent": (60, 100, 50)}
 SPELL_FLASH = 0.6  # seconds a spell stays drawn
