@@ -724,6 +724,9 @@ class World:
         # druid id, bear id).
         self.flings: list[tuple] = []
         self.transforms: list[tuple] = []
+        # Every druid heal (MISC-13): (tick, druid id, ids of the units it
+        # healed, in the order of the chain).
+        self.heal_chains: list[tuple] = []
         self.army_left: dict[str, int] = dict(army)
         self.army_total: dict[str, int] = dict(army)
         self.troop_levels = troop_levels or {}
@@ -1049,9 +1052,14 @@ class World:
                 name, level = item["name"], item.get("level", 1)
             else:
                 name, level = item
-            if name not in stats.troop_names() or stats.is_hero(name):
+            # Only troops a barracks trains (super troops too): not heroes, pets,
+            # siege machines (they have the castle's own slot) or anything
+            # that only comes out of another unit (a bear, a firemite, ...).
+            if name not in stats.troop_names() or stats.is_hero(name) or stats.is_siege(name):
                 raise ValueError(f"{name!r} is not a troop a clan castle can hold")
             unit = stats.troop(name, int(level))
+            if unit.pet or unit.summoned_only:
+                raise ValueError(f"{name!r} is not a troop a clan castle can hold")
             if unit.suicide or unit.dps <= 0:
                 raise ValueError(f"{name} is not modeled as a defending troop")
             out.append(unit)
@@ -4835,12 +4843,16 @@ class World:
         stale = 2 * max(1, int(round(st.attack_speed / TICK)))     # two heal periods
         hit = {patient.id}
         u = patient
+        healed: list[int] = []
+        if st.heal_chain:
+            self.heal_chains.append((tick, t.id, healed))
         for k in range(max(1, st.heal_chain)):
             if k:
                 r2 = st.heal_bounce ** 2
                 nxt, best_d = None, _INF
                 for v in self._live:
-                    if v.id in hit or v is t or v.hp <= 0 or v.hp >= v.stats.hp or v.stats.siege or v.under:
+                    if v.id in hit or v is t or v.hp <= 0 or v.hp >= v.stats.hp or v.stats.siege or v.under \
+                            or v.stats.spawns:
                         continue
                     d = (v.x - u.x) ** 2 + (v.y - u.y) ** 2
                     if d <= r2 and d < best_d:
@@ -4862,6 +4874,7 @@ class World:
             if u.hp < u.stats.hp:
                 gain = (st.heal_hero if u.stats.hero and st.heal_hero else st.heal) * t.damage_mult * share
                 u.hp = min(u.hp + gain, u.stats.hp)
+                healed.append(u.id)
 
     def _bring_pet(self, hero: Troop, x: float, y: float) -> None:
         """MISC-11: a hero's pet comes down with him. A pet still on the field

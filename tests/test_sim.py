@@ -1680,7 +1680,8 @@ def test_clan_castle_is_empty_unless_the_layout_says_so():
         castle_world(["barbarian"] * 11, {"barbarian": 1}, level=1)
     with pytest.raises(ValueError, match="cannot hold defending troops"):
         World([Placement("town_hall", 2, 2, 4, troops=["barbarian"])], {"barbarian": 1})
-    for bad in ("wall_breaker", "barbarian_king", "lightning_spell"):
+    for bad in ("wall_breaker", "barbarian_king", "lightning_spell", "lassi", "unicorn", "bear", "skeleton",
+                "golemite", "firemite", "wall_wrecker", "battle_drill"):
         with pytest.raises(ValueError):
             castle_world([bad], {"barbarian": 1})
 
@@ -4647,6 +4648,7 @@ def test_druid_heals_in_a_chain_then_turns_into_a_bear():
     # The king is nearest (84, a hero's rate), then the nearest hurt unit within 3 tiles, 4 in all.
     assert [u.stats.hp - u.hp for u in pk] == [920.0, 920.0, 920.0, 1000.0, 1000.0]
     assert king.stats.hp - king.hp == 916.0
+    assert w.heal_chains == [(0, dr.id, [king.id, pk[0].id, pk[1].id, pk[2].id])]    # who, in chain order
     for _ in range(10):
         w.step()
     assert [u.stats.hp - u.hp for u in pk] == [840.0, 840.0, 840.0, 1000.0, 1000.0]
