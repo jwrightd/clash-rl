@@ -1401,6 +1401,115 @@ def giga_inferno_16(distance=4.0):
     return hp - g.hp
 
 
+# ---------------------------------------------------------------- town hall 17
+
+def th17(buildings, army, levels=None, pets=None, hall=(1, 1)):
+    """A town hall 17 world (the attacker of town hall 17), no pets unless asked."""
+    return World([Placement("town_hall", hall[0], hall[1], 17), *buildings], army, levels or {}, seed=0,
+                 attacker_th=17, pets=pets or {})
+
+
+@scenario
+def artillery_volley(units=1):
+    """What the nearest of `units` dragons (in the air: no fire pool) takes
+    from the Inferno Artillery's first volley."""
+    w = th17([], {"dragon": units}, {"dragon": 12}, hall=(20, 20))
+    ds = [put(w, "dragon", 22.0, 28.0 + k) for k in range(units)]
+    while w._shots_fired == 0:
+        w.step()
+    w.run(2.0)
+    return ds[0].stats.hp - ds[0].hp
+
+
+@scenario
+def multi_gear_burst(mode="fast_attack"):
+    """What a pekka 6 tiles away takes from a level 1 multi-gear tower in the
+    first second after its first shot lands."""
+    w = th17([Placement("multi_gear_tower", 20, 20, 1, mode=mode)], {"pekka": 1}, {"pekka": 12}, hall=(38, 38))
+    p = put(w, "pekka", 21.5, 27.5)
+    while p.hp == p.stats.hp:
+        w.step()
+    w.run(0.95)
+    return p.stats.hp - p.hp
+
+
+@scenario
+def firespitter_line(units=3):
+    """How many of `units` pekkas standing one behind the other on its line one firespitter fireball hits."""
+    w = th17([Placement("firespitter", 20, 20, 1, facing=0)], {"pekka": units}, {"pekka": 12}, hall=(38, 38))
+    ps = [put(w, "pekka", 27.5 + 2 * k, 21.5) for k in range(units)]
+    while w._shots_fired == 0:
+        w.step()
+    return sum(p.hp < p.stats.hp for p in ps)
+
+
+@scenario
+def giga_bomb_set_off(valkyries=3):
+    """1 if `valkyries` (8 housing space each) within its trigger radius set off a giga bomb."""
+    w = th17([Placement("giga_bomb", 30, 30, 1)], {"valkyrie": valkyries}, {"valkyrie": 11})
+    for k in range(valkyries):
+        put(w, "valkyrie", 30.0 + k, 31.0)
+    return 0.0 if w.traps[0].armed else 1.0
+
+
+@scenario
+def giga_bomb_blast(distance=4.0):
+    """What a dragon `distance` tiles from a level 1 giga bomb's center takes when it goes off."""
+    w = th17([Placement("giga_bomb", 30, 30, 1)], {"pekka": 1, "dragon": 1}, {"pekka": 12, "dragon": 12})
+    put(w, "pekka", 31.0, 31.0)                   # 25 housing space: sets it off
+    d = put(w, "dragon", 31.0, 31.0 + distance)
+    w.run(1.5)
+    return d.stats.hp - d.hp
+
+
+@scenario
+def meteor_halves(level=2):
+    """Hit points of each meteormite a full level `level` meteor golem comes apart into."""
+    w = th17([Placement("gold_storage", 20, 20, 18)], {"meteor_golem": 1}, {"meteor_golem": level})
+    put(w, "meteor_golem", 27.0, 21.5)
+    while not w.hurls:
+        w.step()
+    a, b = w.troops[-2:]
+    assert a.stats.name == b.stats.name == "meteormite" and a.hp == b.hp
+    return a.hp
+
+
+@scenario
+def wagon_barrel(level=1):
+    """Units that come out of a sky wagon's first barrel (no clan castle troops)."""
+    w = th17([Placement("mortar", 20, 20, 17)], {"sky_wagon": 1}, {"sky_wagon": level}, hall=(38, 38))
+    put(w, "sky_wagon", 21.5, 27.0)
+    while not w.barrels:
+        w.step()
+    w.step()
+    return len(w.troops) - 1
+
+
+@scenario
+def sneezy_boogers(seconds=25.0):
+    """Boogers Sneezy has sneezed `seconds` after she comes down with her king."""
+    w = th17([Placement("gold_storage", 20, 20, 18)], {"barbarian_king": 1}, {"sneezy": 1},
+             pets={"barbarian_king": "sneezy"}, hall=(38, 38))
+    put(w, "barbarian_king", 21.5, 30.0)          # he stands still: nothing falls, no booger dies
+    w.run(seconds)
+    return sum(t.stats.name == "booger" for t in w.troops)
+
+
+@scenario
+def heroic(what="cut", level=1):
+    """A heroic spell on a pekka (or a king): how much of 100 damage it takes
+    ("cut"), or how many tiles a second faster it walks ("speed")."""
+    who = "barbarian_king" if what == "hero_speed" else "pekka"
+    w = th17([], {who: 1, "heroic_spell": 1}, {"heroic_spell": level})
+    t = put(w, who, 30.0, 30.0, frozen=False)
+    assert w.deploy("heroic_spell", 30.0, 30.0)
+    if what == "cut":
+        hp = t.hp
+        w._damage_troop(t, 100.0)
+        return hp - t.hp
+    return t.speed - t.stats.speed
+
+
 def _params():
     out = []
     for fact in FACTS:
@@ -1422,7 +1531,7 @@ def test_the_facts_file_is_well_formed():
     assert len(ids) == len(set(ids)) and len(ids) >= 40
     for f in FACTS:
         assert set(f) <= {"id", "th", "claim", "source", "scenario", "args", "expect", "tolerance", "status", "note"}
-        assert f["scenario"] in SCENARIOS and f["claim"] and f["source"] and 1 <= f["th"] <= 16
+        assert f["scenario"] in SCENARIOS and f["claim"] and f["source"] and 1 <= f["th"] <= 17
         assert f.get("status", "check") in ("check", "info")
         assert f.get("status", "check") == "check" or f.get("note"), "an informational fact says why"
     assert {f["th"] for f in FACTS} >= set(range(1, 8))
