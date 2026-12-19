@@ -2961,9 +2961,15 @@ def army_candidates(th_level: int) -> list[tuple[str, dict[str, int]]]:
     riders     dragon riders with balloons (town hall 13)
     titan      electro titans with druids, bowlers and the flame flinger
                (town hall 14)
+    roots      root riders, who ride through the walls, with druids, hog
+               riders and ranged troops (town hall 15)
 
     The ice block (town hall 14) comes with the big armies, cast like a
-    freeze; the queen charge takes healers that fly.
+    freeze, and so does the totem (town hall 16) where a lone striking spell
+    would go; the queen charge takes healers that fly, and from town hall 15
+    a revive spell for a hero who falls. From town hall 16, where there is
+    room for two siege machines, an army brings one that goes for the town
+    hall and one that goes for the defenses (`_sieges_for`).
 
     Every army brings as many heroes as the hero hall has slots for; a hero
     who supports the others (the Grand Warden) always comes, flying with an
