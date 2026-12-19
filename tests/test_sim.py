@@ -4517,7 +4517,7 @@ def test_town_hall_14_data():
                                                       "wall_breaker", "recall_spell")] == [2, 2, 4, 2, 85, 60, 30, 10, 3]
     assert [stats.troop_level_at_th(n, 13) for n in ("electro_titan", "druid", "flame_flinger",
                                                       "ice_block_spell")] == [0] * 4
-    assert [stats.pet_level_at_th(n, 14) for n in stats.pet_names()] == [10] * 4 + [0] * 7    # TH15-17 pets last
+    assert [stats.pet_level_at_th(n, 14) for n in stats.pet_names()] == [10] * 4 + [0] * 8    # TH15-18 pets last
     assert [stats.pet_level_at_th(n, 13) for n in stats.pet_names()] == [0] * 11
     hall = stats.building("town_hall", 14)
     assert (hall.hp, hall.dps, hall.attack_speed, hall.max_targets, hall.death_damage, hall.death_slow,

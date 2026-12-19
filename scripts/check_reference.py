@@ -650,6 +650,12 @@ def sim_speed_factor() -> float | None:
     return float(m.group(1)) / float(m.group(2) or 1)
 
 
+def ref_levels_of(r: dict, i: int) -> dict:
+    """The reference's level i row of an entry ({} if it has none)."""
+    levels = r.get("levels", [])
+    return levels[i - 1] if i <= len(levels) else {}
+
+
 def compare_buildings(docs: dict, rep: Report) -> list[str]:
     sim = tomllib.loads((SIM_DATA / "buildings.toml").read_text())
     ref_all = {**docs["defenses.json"]["entries"], **docs["buildings.json"]["entries"], **docs["traps.json"]["entries"]}
@@ -789,6 +795,42 @@ def compare_buildings(docs: dict, rep: Report) -> list[str]:
                            ("chain_decay", chain.get("damage_decay_percent")), ("archers", r.get("max_targets"))):
             if key in s:
                 rep.add("building", name, key, s[key], ref_v)
+        # Town hall 18: the revenge tower's stages (DEF-37), the town hall's
+        # guardians (DEF-36), the super wizard tower's flat chain (DEF-38).
+        if "stage_at" in s:
+            rep.add("building", name, "stage_at", s["stage_at"], r.get("stage_thresholds_buildings_destroyed"))
+            for stage, ms in s.get("stages", {}).items():
+                rm = r.get("modes", {}).get(stage, {})
+                rc = rm.get("chain", {})
+                for key, ref_v in (("range", rm.get("range")), ("attack_speed", rm.get("attack_speed")),
+                                   ("chain_targets", rc.get("max_targets", 1 if rm.get("damage_type") == "single"
+                                                            else None)),
+                                   ("chain_distance", rc.get("chain_distance")),
+                                   ("chain_decay", rc.get("damage_decay_percent"))):
+                    if key in ms or key == "chain_targets":
+                        rep.add("building", name, f"{stage} {key}", ms.get(key, 1), ref_v)
+                for i, lv in enumerate(s.get("levels", []), start=1):
+                    rl = rm.get("levels", [])[i - 1] if i <= len(rm.get("levels", [])) else {}
+                    own = lv.get(stage, {})
+                    for key in ("dps", "damage_per_hit"):
+                        rep.add("building", name, f"{stage} L{i} {key}", own.get(key), rl.get(key))
+                    hit, decay = own.get("damage_per_hit", 0), ms.get("chain_decay", 0) / 100
+                    for k, ref_key in ((1, "chain_damage"), (2, "chain_damage_2")):
+                        if ref_key in rl:
+                            rep.add("building", name, f"{stage} L{i} {ref_key}", round(hit * (1 - decay) ** k, 4),
+                                    rl[ref_key], "sim = damage_per_hit x (1 - chain_decay) per bounce")
+        if s.get("chain_flat"):
+            for i, lv in enumerate(s.get("levels", []), start=1):
+                rl = ref_levels_of(r, i)
+                rep.add("building", name, f"L{i} chain_damage", round(lv["damage_per_hit"] * (1 - s["chain_decay"] / 100), 4),
+                        rl.get("chain_damage"), "sim = damage_per_hit x (1 - chain_decay), the same for every unit")
+        if "guardians" in s:
+            ref_g = r.get("guardians", {})
+            rep.add("building", name, "guardians", sorted(s["guardians"]), sorted(ref_g) if ref_g else None)
+            rep.add("building", name, "default guardian", s["guardians"][0],
+                    next((g for g, v in ref_g.items() if v.get("default")), None))
+            rep.add("building", name, "weapon to_level", s.get("weapon", {}).get("to_level"),
+                    r.get("weapon", {}).get("max_level"))
         if "activation" in s:
             w = r.get("activation_weights", {})
             rep.add("building", name, "activation hero weight", 25, w.get("hero"), "sim: a hero counts his trap housing, 25")
@@ -844,7 +886,7 @@ def compare_buildings(docs: dict, rep: Report) -> list[str]:
             rl = ref_levels[i - 1] if i <= len(ref_levels) else None
             if rl is not None and i in ref_weapons:
                 rl = {**ref_weapons[i], **rl}      # the town hall's weapon at this level
-            if weapon is not None and i >= weapon["from_level"]:
+            if weapon is not None and weapon["from_level"] <= i <= weapon.get("to_level", i):
                 # What a level changes in the weapon (DEF-23: the Giga Inferno).
                 rw = ref_weapons.get(i)
                 eff = {**weapon, **lv.get("weapon", {})}
@@ -1101,9 +1143,16 @@ def compare_troops(docs: dict, rep: Report) -> list[str]:
                         "hero_target" if rule.get("attacks_hero_target") or rule.get("otherwise_attacks_hero_target")
                         else
                         "heal_hero" if rule.get("heals_own_hero") else
-                        "near" if "targets_within_tiles_of_hero" in rule else None)
+                        "near" if "targets_within_tiles_of_hero" in rule else
+                        "resources_near" if rule.get("prefers_resources_near_hero") else None)
+                if s.get("pet_rule") == "resources_near":
+                    # MISC-27: the greedy raven.
+                    rep.add("troop", name, "targets", s.get("targets"), r.get("favorite_target"))
+                    rep.add("troop", name, "favorite_damage_mult", s.get("favorite_damage_mult"),
+                            r.get("favorite_target_damage_mult"))
                 if "pet_radius" in s:
-                    rep.add("troop", name, "pet_radius", s["pet_radius"], rule.get("targets_within_tiles_of_hero"))
+                    rep.add("troop", name, "pet_radius", s["pet_radius"], rule.get("targets_within_tiles_of_hero"),
+                            "" if "targets_within_tiles_of_hero" in rule else "ASSUMPTION (MISC-27)")
                 # MISC-26: Sneezy's boogers.
                 booger = r.get("booger", {})
                 for key, ref_v in (("keep_away", rule.get("keeps_tiles_from_hero")),
@@ -1152,6 +1201,42 @@ def compare_troops(docs: dict, rep: Report) -> list[str]:
                 rl = pr["levels"][i - 1] if i <= len(pr.get("levels", [])) else {}
                 rep.add("troop", name, f"L{i} hp", lv.get("hp"), rl.get("booger_hp"), "ref = Sneezy's booger_hp")
                 rep.add("troop", name, f"L{i} dps", lv.get("dps"), rl.get("booger_dps"), "ref = Sneezy's booger_dps")
+            continue
+        if s.get("guardian"):
+            # DEF-36: guardians are on the town hall's entry in buildings.json.
+            gr = docs["buildings.json"]["entries"]["town_hall"].get("guardians", {}).get(name)
+            if gr is None:
+                rep.add("troop", name, "(whole entry)", "present", None)
+                continue
+            rep.add("troop", name, "speed", s.get("speed"), gr.get("speed"), "in-game speed number")
+            rep.add("troop", name, "speed_internal", s.get("speed_internal"), round(gr["speed"] * 12.5, 4),
+                    "ref = speed x 12.5 (the conversion every other unit follows)")
+            for key, ref_key in (("attack_speed", "attack_speed"), ("range", "range"),
+                                 ("patrol_radius", "patrol_radius"), ("search_radius", "search_radius"),
+                                 ("trigger_radius", "trigger_radius"), ("hits_air", "hits_air"),
+                                 ("death_radius", "death_damage_radius"), ("pushback", "pushback")):
+                if key in s and (key != "death_radius" or s[key]):
+                    rep.add("troop", name, key, s[key], gr.get(ref_key))
+            rep.add("troop", name, "splash_radius", s.get("splash_radius"), gr.get("splash_radius"),
+                    "" if "splash_radius" in gr else "ASSUMPTION (DEF-36): the page gives '??'")
+            if gr.get("splash_hits_one_layer"):
+                rep.add("troop", name, "splash hits one layer", not s.get("splash_both"), True)
+            rage = gr.get("rage_when_town_hall_destroyed", {})
+            for key, ref_key in (("hall_rage_speed", "speed_increase"), ("hall_rage_damage", "damage_increase_percent")):
+                if key in s or ref_key in rage:
+                    rep.add("troop", name, key, s.get(key), rage.get(ref_key))
+            if gr.get("death_rage_spell") or "death_rage_radius" in s:
+                rep.add("troop", name, "leaves a rage spell", "death_rage_radius" in s, gr.get("death_rage_spell"))
+            for i, lv in enumerate(s.get("levels", []), start=1):
+                rl = gr["levels"][i - 1] if i <= len(gr["levels"]) else {}
+                for key, ref_key in (("hp", "hp"), ("dps", "dps"), ("damage_per_hit", "damage_per_hit"),
+                                     ("death_damage", "death_damage"), ("log_roll", "log_roll_distance")):
+                    if key in lv:
+                        rep.add("troop", name, f"L{i} {key}", lv[key], rl.get(ref_key))
+                rep.add("troop", name, f"L{i} th", lv.get("th"), rl.get("town_hall_required", 18),
+                        "" if "town_hall_required" in rl else "ref: no town hall column; 18, as the notes take it")
+            if len(gr["levels"]) != len(s.get("levels", [])):
+                rep.add("troop", name, "levels", len(s.get("levels", [])), len(gr["levels"]))
             continue
         if s.get("summoned_by") == "skeleton_trap":
             # A skeleton trap's skeletons: the reference has them under the

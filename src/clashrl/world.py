@@ -193,6 +193,11 @@ class Building:
         # in a burst (DEF-34, DEF-35) are kept in `shells`.
         self.volley = self.stats.artillery
         self.arc = math.radians(self.stats.arc) / 2 if self.stats.arc else 0.0
+        # Town hall 18: the stage a revenge tower is in (DEF-37: 0 = not yet
+        # doing anything; -1: not a revenge tower); the guardian a town hall
+        # or guardian shrine is the post of (DEF-36, its name; None: none).
+        self.stage = 0 if self.stats.stage_at else -1
+        self.guardian: str | None = None
         # Its attack period is not a whole number of ticks (the X-Bow).
         per = self.stats.attack_speed / TICK
         self.carry = per > 0 and abs(per - round(per)) > 1e-6
@@ -793,6 +798,15 @@ class World:
         self._launchers: list[Troop] = []
         self._foxes: list[Troop] = []
         self._totems: list[Troop] = []        # totems standing (SPELL-19): not in the unit pools
+        # Town hall 18. Guardians on the field (DEF-36), revenge towers
+        # (DEF-37). For observers: every log a logger threw as (tick,
+        # guardian id, ids of the units it hit) and every super wizard tower
+        # bolt as (tick, tower id, ids of the units it hit, its target first)
+        # (DEF-38); revenge tower bounces go in `ricochets`.
+        self._guardians: list[Troop] = []
+        self._revenge: list[Building] = []
+        self.guardian_logs: list[tuple] = []
+        self.zaps: list[tuple] = []
         self.army_left: dict[str, int] = dict(army)
         self.army_total: dict[str, int] = dict(army)
         self.troop_levels = troop_levels or {}
@@ -978,6 +992,10 @@ class World:
         for b in self._scored:
             if b.stats.name == "hero_hall" and (b.guards or (b.guards is None and base_th)):
                 self._post_guards(b, base_th)
+        for b in self._scored:
+            if b.guardian is not None:
+                self._post_guardian(b, base_th)
+        self._revenge = [b for b in self._defenses if b.stage == 0]
         if fresh and key is not None:
             # Seen once: remember the layout. Seen twice: keep its blueprint.
             if key in _BLUEPRINT_CACHE:
@@ -1009,6 +1027,20 @@ class World:
             d.cooldowns, d.windups = self._countdowns(st)
             self.defenders.append(d)
             self._out.append(d)
+
+    def _post_guardian(self, post: Building, th: int) -> None:
+        """DEF-36: the guardian stands at its post from the start, at its
+        highest level at the base's town hall."""
+        name = post.guardian
+        level = max(1, stats.guardian_level_at_th(name, th))
+        st = stats.troop(name, level)
+        r = st.patrol_radius
+        d = Troop(id=len(self.defenders), stats=st, x=post.cx, y=post.cy, hp=st.hp, deployed_at=0.0,
+                  search_at=0.0, clock=self._clock, defender=True, home=post, leash2=r * r, sight2=_INF)
+        d.cooldowns, d.windups = self._countdowns(st)
+        self.defenders.append(d)
+        self._out.append(d)
+        self._guardians.append(d)
 
     def _restore(self, bp: _Blueprint) -> None:
         """Set up the map from a blueprint: the same state the slow way
@@ -1089,6 +1121,14 @@ class World:
             self._add_banner(p, st)
             return
         mode = getattr(p, "mode", None)
+        guard = None
+        if st.guardians:
+            # DEF-36: the post of a guardian; its mode names which one.
+            guard = mode or st.guardians[0]
+            if guard not in st.guardians:
+                raise ValueError(f"a level {st.level} {p.name}'s guardian is one of {list(st.guardians)}, "
+                                 f"not {guard!r}")
+            mode = None
         if st.modes or mode is not None:
             st = stats.building(p.name, p.level, mode)   # DEF-15: an X-Bow's mode
         s = st.size
@@ -1097,6 +1137,7 @@ class World:
         if (self.occupant[p.x:p.x + s, p.y:p.y + s] != -1).any() or self._on_banner(p.x, p.y, s):
             raise ValueError(f"{p.name} at ({p.x}, {p.y}) overlaps another building")
         b = Building(id=len(self.buildings), stats=st, x=p.x, y=p.y, hp=st.hp)
+        b.guardian = guard
         self.buildings.append(b)
         self.occupant[p.x:p.x + s, p.y:p.y + s] = b.id
         self.terrain[p.x:p.x + s, p.y:p.y + s] = pathing.WALL if st.is_wall else pathing.BLOCKED
@@ -2465,6 +2506,13 @@ class World:
                 self._air_defenses.remove(b)
             if b.stats.category == "town_hall":
                 self.town_hall_destroyed = True
+                for g in self._guardians:
+                    if g.hp > 0 and g.stats.hall_rage_speed:
+                        # DEF-36: the smasher is enraged for the rest of the battle.
+                        g.damage_mult = g.stats.hall_rage_mult
+                        g.haste_add = g.stats.hall_rage_speed
+            if self._revenge:
+                self._revenge_stage()
             if b.stats.death_damage > 0.0:
                 # DEF-14: a bomb tower blows up a moment after it falls.
                 st = b.stats
@@ -2833,7 +2881,7 @@ class World:
             if foe is None:
                 # Back home (a hero goes back to where his hall stood); a
                 # skeleton has no home and waits where it is.
-                if home is not None and (home.hp > 0 or st.hero):
+                if home is not None and (home.hp > 0 or st.hero or st.guardian):
                     self._step_toward(d, home.cx, home.cy, d.speed * TICK)
                 return
         dx, dy = foe.x - d.x, foe.y - d.y
@@ -2893,6 +2941,17 @@ class World:
             if victim.stats.hero:
                 dmg *= st.favorite_damage_mult
             self._venom(u, victim)
+        if st.log_roll:
+            self._log(u, victim, dmg)          # DEF-36: a logger's log
+            return
+        if st.splash_both and not victim.defender:
+            # DEF-36: the smasher's splash reaches both layers.
+            vx, vy, r2 = victim.x, victim.y, st.splash_radius ** 2
+            for pool in (self._ground, self._air):
+                for other in tuple(pool):
+                    if other.hp > 0 and (other.x - vx) ** 2 + (other.y - vy) ** 2 <= r2:
+                        self._hurt(other, dmg)
+            return
         if st.splash_radius > 0:
             if victim.defender:
                 pool = self._out
@@ -2921,11 +2980,15 @@ class World:
                 self._out_dirty = True
                 st = u.stats
                 if st.death_damage > 0 and st.death_hits_units:
-                    # A defending golem's blast hurts attacking ground units.
+                    # A defending golem's blast hurts attacking ground units
+                    # (a longshot's air units too, DEF-36).
                     r2 = st.death_radius ** 2
-                    for t in tuple(self._ground):
-                        if t.hp > 0 and (t.x - u.x) ** 2 + (t.y - u.y) ** 2 <= r2:
-                            self._damage_troop(t, st.death_damage)
+                    for pool in (self._ground, self._air) if st.death_air else (self._ground,):
+                        for t in tuple(pool):
+                            if t.hp > 0 and (t.x - u.x) ** 2 + (t.y - u.y) ** 2 <= r2:
+                                self._damage_troop(t, st.death_damage)
+                if st.death_rage_radius:
+                    self._death_rage(u)          # DEF-36: a smasher's rage spell
                 if st.splits:
                     self._splits.append((u.x, u.y, st, u))
                 if st.freeze_defense > 0.0:
@@ -3047,6 +3110,8 @@ class World:
     # ------------------------------------------------------------ defenses
 
     def _update_defense(self, b: Building) -> None:
+        if b.stage == 0:
+            return                      # DEF-37: a revenge tower before its first stage
         if b.beam:
             self._update_inferno(b)
             return
@@ -3487,6 +3552,9 @@ class World:
         if st.line_targets:
             self._spit(b, tgt, dmg)            # DEF-35: a firespitter's fireball
             return
+        if st.chain_flat:
+            self._zap(b, tgt, dmg)             # DEF-38: a super wizard tower's bolt
+            return
         p = Projectile(
             id=self._shots_fired, kind=st.name, x=b.cx, y=b.cy,
             target_x=tgt.x, target_y=tgt.y, speed=st.projectile_speed,
@@ -3607,16 +3675,27 @@ class World:
         deployed first), which may be out of the cannon's range."""
         first = p.target
         px, py = p.target_x, p.target_y
-        best, near = p.bounce_reach * p.bounce_reach + _EPS, None
         tick = self._tick
-        for t in (self._air if p.air else self._ground):
-            if t is not first and t.hp > 0 and t.cloak <= tick:
-                d = (t.x - px) ** 2 + (t.y - py) ** 2
-                if d < best:
-                    best, near = d, t
-        if near is not None:
-            self._damage_troop(near, p.bounce)
-            self.ricochets.append((tick, p.source.id if p.source else -1, first.id, near.id))
+        st = p.source.stats if p.source is not None else None
+        # DEF-37: a revenge tower's ball in its last stage bounces twice, each
+        # time from the unit it hit last and weaker again.
+        left = st.chain_targets - 1 if st is not None and st.stage_at else 1
+        hit, dmg = [first], p.bounce
+        while left > 0:
+            best, near = p.bounce_reach * p.bounce_reach + _EPS, None
+            for t in (self._air if p.air else self._ground):
+                if t.hp > 0 and t.cloak <= tick and t not in hit:
+                    d = (t.x - px) ** 2 + (t.y - py) ** 2
+                    if d < best:
+                        best, near = d, t
+            if near is None:
+                break
+            px, py = near.x, near.y
+            self._damage_troop(near, dmg)
+            self.ricochets.append((tick, p.source.id if p.source else -1, hit[-1].id, near.id))
+            hit.append(near)
+            dmg *= 1.0 - st.chain_decay if st is not None else 0.0
+            left -= 1
 
     def _update_archers(self, b: Building, cd: float, raw: float) -> None:
         """DEF-31: a multi-archer tower. Its archers keep their targets while
@@ -4007,7 +4086,7 @@ class World:
                 if sp.max_dps > d.poison_max:
                     d.poison_max = sp.max_dps
                 dps = d.poison_max * min(1.0, d.poison_t / sp.ramp) if sp.ramp > 0 else d.poison_max
-                d.poison_dps = dps * sp.hero_factor if d.stats.hero else dps
+                d.poison_dps = dps * sp.hero_factor if d.stats.hero else dps * d.stats.poison_share
                 d.poison_until = until
                 d.speed_add = -d.stats.speed * sp.slow_speed
                 d.slow_attack = max(d.slow_attack, sp.slow_attack)
@@ -5184,6 +5263,15 @@ class World:
         aim = h.target if h.target is not None and h.target.hp > 0 and not h.target.hidden else None
         t.aim = h.target
         b = aim
+        if st.pet_rule == "resources_near":
+            # MISC-27: a greedy raven: the resource building nearest its hero
+            # within `pet_radius`, else his target.
+            best_key = None
+            for c in self._resources:
+                if c.hp > 0:
+                    d = c.dist_to(h.x, h.y)
+                    if d <= st.pet_radius and (best_key is None or (d, c.id) < best_key):
+                        b, best_key = c, (d, c.id)
         if st.pet_rule == "near" and (aim is None or aim.dist_to(h.x, h.y) > st.pet_radius):
             best_key = None
             for c in self._scored:
@@ -6127,3 +6215,102 @@ class World:
                 self._route(u, u.target)       # the walls in the way are open ground now
                 u.engaged = None
                 u.wake = tick
+
+    # ------------------------------------------------------- town hall 18
+
+    def _death_rage(self, u: Troop) -> None:
+        """DEF-36: a fallen smasher leaves a rage spell for the base where he
+        fell, like a rage spell tower's (DEF-28)."""
+        st = u.stats
+        tick = self._tick
+        end = tick + int(round(st.death_rage_time / TICK))
+        x, y, r2, boost = u.x, u.y, st.death_rage_radius ** 2, st.death_rage_boost
+        self._rages.append([end, x, y, r2, boost])
+        for d in self._defenses + self._cloaked:
+            if (d.cx - x) ** 2 + (d.cy - y) ** 2 <= r2:
+                if d.raged_until <= tick or boost >= d.rage_boost:
+                    d.rage_boost = boost
+                d.raged_until = max(d.raged_until, end)
+
+    def _log(self, u: Troop, victim: Troop, dmg: float) -> None:
+        """DEF-36: a logger's log lands on its target and rolls on `log_roll`
+        tiles the way it was thrown: every attacking unit, ground or air,
+        within `splash_radius` of its path takes the hit once and is knocked
+        `pushback` tiles along it (a ground unit only onto open ground; not a
+        siege machine), and looks again for what to do."""
+        st = u.stats
+        x0, y0 = victim.x, victim.y
+        dx, dy = x0 - u.x, y0 - u.y
+        n = math.hypot(dx, dy)
+        if n < _EPS:
+            dx, dy, n = 1.0, 0.0, 1.0
+        dx, dy = dx / n, dy / n
+        r2, roll, push = st.splash_radius ** 2, st.log_roll, st.pushback
+        lo, hi = -RING + 0.01, MAP_SIZE + RING - 0.01
+        hit = []
+        for pool, air in ((self._ground, False), (self._air, True)):
+            for t in tuple(pool):
+                if t.hp <= 0 or t.under:
+                    continue
+                ax, ay = t.x - x0, t.y - y0
+                along = ax * dx + ay * dy
+                along = 0.0 if along < 0.0 else roll if along > roll else along
+                if (ax - along * dx) ** 2 + (ay - along * dy) ** 2 > r2 + _EPS:
+                    continue
+                self._damage_troop(t, dmg)
+                hit.append(t.id)
+                if t.hp <= 0 or t.stats.siege or not push:
+                    continue
+                nx, ny = t.x + dx * push, t.y + dy * push
+                nx = lo if nx < lo else hi if nx > hi else nx
+                ny = lo if ny < lo else hi if ny > hi else ny
+                if air or self._open_cell(nx, ny):
+                    t.x, t.y = nx, ny
+                if t.foe is None and not t.rejoin and not t.stats.pet:
+                    self._search_after(t, 0.0)
+                else:
+                    t.wake = self._tick + 1
+        self.guardian_logs.append((self._tick, u.id, hit))
+
+    def _revenge_stage(self) -> None:
+        """DEF-37: a building fell: a revenge tower moves to the stage the
+        number of buildings destroyed has reached (it keeps its target)."""
+        n = self.destroyed_scored
+        for b in self._revenge:
+            k = sum(1 for v in b.stats.stage_at if n >= v)
+            if k > b.stage:
+                b.stage = k
+                st = b.stats = stats.building(b.stats.name, b.stats.level, f"stage_{k}")
+                b.pools = ((self._ground,) if st.hits_ground else ()) + ((self._air,) if st.hits_air else ())
+                b.reach2 = (st.range + self.mechanics.defense_range_bonus) ** 2
+                b.min_reach2 = st.min_range ** 2
+                per = st.attack_speed / TICK
+                b.carry = per > 0 and abs(per - round(per)) > 1e-6
+                if b.search_at < self.time:
+                    b.search_at = self.time
+        self._revenge = [b for b in self._revenge if b.hp > 0 and b.stage < len(b.stats.stage_at)]
+
+    def _zap(self, b: Building, tgt: Troop, dmg: float) -> None:
+        """DEF-38: a super wizard tower's bolt: its target takes the hit, then
+        up to `chain_targets` - 1 more attacking units within `chain_distance`
+        tiles of the target, ground or air, the nearest first (ties: the one
+        deployed first), each `chain_decay` less. It lands at once."""
+        st = b.stats
+        tick = self._tick
+        px, py = tgt.x, tgt.y
+        near = []
+        r2 = st.chain_distance ** 2 + _EPS
+        for pool in b.pools:
+            for t in pool:
+                if t is not tgt and t.hp > 0 and t.cloak <= tick:
+                    d = (t.x - px) ** 2 + (t.y - py) ** 2
+                    if d <= r2:
+                        near.append((d, t.id, t))
+        near.sort(key=lambda e: (e[0], e[1]))
+        hit = [tgt] + [t for _, _, t in near[:st.chain_targets - 1]]
+        self._damage_troop(tgt, dmg)
+        rest = dmg * (1.0 - st.chain_decay)
+        for t in hit[1:]:
+            self._damage_troop(t, rest)
+        self.zaps.append((tick, b.id, [t.id for t in hit]))
+

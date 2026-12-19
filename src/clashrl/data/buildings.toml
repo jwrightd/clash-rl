@@ -60,12 +60,21 @@
 # faster), no slow. ASSUMPTIONS (the wiki gives none): the pool radius
 # (`fire_radius`), the climb (`fire_ramp`) and the fireball speed
 # (mechanics.toml).
+# From level 18 the town hall has no weapon and is not a defense
+# (`weapon.to_level`, wiki Guardians, revision 626342, DEF-36): one of the
+# `guardians` (troops.toml; the first is the default) defends it, standing
+# at the town hall at level 18 and on the guardian shrine from level 19. A
+# layout picks the guardian with the post's `mode` (Placement.mode). The
+# guardian is at its highest level at the base's town hall (ASSUMPTION, as
+# for defending heroes).
 [town_hall]
 category = "town_hall"
 size = 4
 resource_target = true
 lightning_immune = true
-weapon = { from_level = 12, range = 10.0, min_range = 0.0, attack_speed = 0.5, splash_radius = 0.0, hits_ground = true, hits_air = true, multi = true, death_radius = 4.0, death_delay = 1.0, death_air = true, wake_at = 51 }
+guardians = ["longshot", "smasher", "logger"]
+guardian_from = 18
+weapon = { from_level = 12, to_level = 17, range = 10.0, min_range = 0.0, attack_speed = 0.5, splash_radius = 0.0, hits_ground = true, hits_air = true, multi = true, death_radius = 4.0, death_delay = 1.0, death_air = true, wake_at = 51 }
 levels = [
   { hp = 400, th = 1 },
   { hp = 800, th = 2 },
@@ -84,6 +93,8 @@ levels = [
   { hp = 9600, dps = 300, max_targets = 4, death_damage = 1000, th = 15, weapon = { attack_speed = 0.128, death_slow = 0.5, death_slow_time = 12.0, death_poison = 180, death_radius = 4.5 } },
   { hp = 10000, dps = 300, max_targets = 4, death_damage = 1100, th = 16, weapon = { attack_speed = 0.128, death_slow = 0.5, death_slow_time = 12.0, death_poison = 180, death_radius = 4.5 } },
   { hp = 10400, dps = 60, damage_per_hit = 210, max_targets = 4, th = 17, weapon = { artillery = true, multi = false, range = 12.0, attack_speed = 3.5, wake_at = 0, fire_dps = 75, fire_time = 6.8, fire_radius = 1.5, fire_ramp = 2.0 } },
+  { hp = 10800, th = 18 },
+  { hp = 11200, th = 19 },
 ]
 
 # Level 2: the level table says town hall 1, but a note on the Town Hall page says that
@@ -181,6 +192,7 @@ levels = [
   { hp = 2150, dps = 54, th = 15 },
   { hp = 2300, dps = 60, th = 16 },
   { hp = 2450, dps = 66, th = 17 },
+  { hp = 2550, dps = 72, th = 18 },
 ]
 
 [air_defense]
@@ -208,6 +220,8 @@ levels = [
   { hp = 1750, dps = 540, th = 15 },
   { hp = 1850, dps = 600, th = 16 },
   { hp = 1950, dps = 650, th = 17 },
+  { hp = 2050, dps = 700, th = 18 },
+  { hp = 2150, dps = 790, th = 19 },
 ]
 
 [wizard_tower]
@@ -298,6 +312,8 @@ levels = [
   { hp = 1450, dps = 160, th = 15 },
   { hp = 1550, dps = 170, th = 16 },
   { hp = 1650, dps = 180, th = 17 },
+  { hp = 1750, dps = 190, th = 18 },
+  { hp = 1950, dps = 210, th = 19 },
 ]
 
 # DEF-14 [likely]. Town hall 8. A splash defense for ground troops, like a
@@ -329,6 +345,7 @@ levels = [
   { hp = 2500, dps = 94, death_damage = 550, th = 15 },
   { hp = 2700, dps = 104, death_damage = 600, th = 16 },
   { hp = 2900, dps = 114, death_damage = 650, th = 17 },
+  { hp = 3050, dps = 122, death_damage = 700, th = 18 },
 ]
 
 # Town hall 9 (DEF-15). The defender sets it to one of two modes: ground only at
@@ -361,6 +378,8 @@ levels = [
   { hp = 4400, dps = 205, th = 15 },
   { hp = 4600, dps = 225, th = 16 },
   { hp = 4800, dps = 235, th = 17 },
+  { hp = 5000, dps = 245, th = 18 },
+  { hp = 5450, dps = 270, th = 19 },
 ]
 
 
@@ -396,6 +415,7 @@ levels = [
   { hp = 4000, dps = 100, dps2 = 230, dps3 = 2300, max_targets = 6, th = 15 },
   { hp = 4400, dps = 120, dps2 = 260, dps3 = 2600, max_targets = 6, th = 16 },
   { hp = 4800, dps = 140, dps2 = 290, dps3 = 2900, max_targets = 6, th = 17 },
+  { hp = 5100, dps = 155, dps2 = 330, dps3 = 3300, max_targets = 6, th = 18 },
 ]
 
 # Town hall 11 (DEF-19, wiki Eagle_Artillery). Asleep until the attacker has
@@ -461,6 +481,7 @@ levels = [
   { hp = 5100, dps = 175, damage_per_hit = 560, inner_min = 400, outer_max = 400, outer_min = 140, th = 15 },
   { hp = 5410, dps = 180, damage_per_hit = 576, inner_min = 420, outer_max = 420, outer_min = 150, th = 16 },
   { hp = 5600, dps = 185, damage_per_hit = 592, inner_min = 440, outer_max = 440, outer_min = 155, th = 17 },
+  { hp = 5800, dps = 190, damage_per_hit = 608, inner_min = 450, outer_max = 450, outer_min = 160, th = 18 },
 ]
 
 # Town hall 15 (DEF-27, wiki Monolith, revision 626321). Shoots one unit,
@@ -481,6 +502,7 @@ levels = [
   { hp = 5050, dps = 175, damage_per_hit = 262.5, bonus_percent = 12, th = 15 },
   { hp = 5353, dps = 193, damage_per_hit = 289.5, bonus_percent = 13, th = 16 },
   { hp = 5656, dps = 209, damage_per_hit = 313.5, bonus_percent = 14, th = 17 },
+  { hp = 5959, dps = 225, damage_per_hit = 337.5, bonus_percent = 15, th = 18 },
 ]
 
 # Town hall 15 (DEF-28, wiki Spell_Tower, revision 626656). Holds one spell,
@@ -541,6 +563,8 @@ levels = [
   { hp = 5400, dps = 360, th = 16 },
   { hp = 5700, dps = 390, th = 16 },
   { hp = 6000, dps = 405, th = 17 },
+  { hp = 6100, dps = 412, th = 18 },
+  { hp = 6500, dps = 440, th = 19 },
 ]
 
 # Town hall 16 (DEF-31, wiki Multi-Archer_Tower). Made by merging two level 21
@@ -562,6 +586,8 @@ levels = [
   { hp = 5000, dps = 100, damage_per_hit = 60, th = 16 },
   { hp = 5200, dps = 108, damage_per_hit = 65, th = 16 },
   { hp = 5400, dps = 116, damage_per_hit = 70, th = 17 },
+  { hp = 5500, dps = 121, damage_per_hit = 73, th = 18 },
+  { hp = 5900, dps = 136, damage_per_hit = 82, th = 19 },
 ]
 
 # Town hall 17 (DEF-34, wiki Multi-Gear_Tower, revision 626707). Made by
@@ -586,6 +612,8 @@ modes = { long_range = { range = 12.0, attack_speed = 1.0 }, fast_attack = { ran
 levels = [
   { hp = 4000, dps = 350, damage_per_hit = 350, fast_attack = { dps = 650, damage_per_hit = 156 }, th = 17 },
   { hp = 4200, dps = 370, damage_per_hit = 370, fast_attack = { dps = 690, damage_per_hit = 165.6 }, th = 17 },
+  { hp = 4350, dps = 390, damage_per_hit = 390, fast_attack = { dps = 710, damage_per_hit = 170.4 }, th = 18 },
+  { hp = 4700, dps = 430, damage_per_hit = 430, fast_attack = { dps = 770, damage_per_hit = 184 }, th = 19 },
 ]
 
 # Town hall 17 (DEF-35, wiki Firespitter, revision 626611). Ground and air,
@@ -616,6 +644,58 @@ arc = 150.0
 levels = [
   { hp = 4500, dps = 410, damage_per_hit = 46.03, th = 17 },
   { hp = 5000, dps = 437, damage_per_hit = 49.05, th = 17 },
+  { hp = 5300, dps = 455, damage_per_hit = 51.07, th = 18 },
+]
+
+# Town hall 18 (DEF-37, wiki Revenge_Tower, revision 626613). Ground and
+# air, range 11. It does nothing until `stage_at[0]` buildings (walls not
+# counted) are destroyed, and gets stronger at the next thresholds; troops
+# that go for defenses go for it from the start. Each stage replaces the
+# one before: stage_1 single shots; stage_2 half the damage twice as often,
+# each shot bouncing to one more unit within `chain_distance` tiles for
+# `chain_decay` percent less; stage_3 faster still, bouncing on to a second
+# unit for that much less again. The bounces work like the ricochet
+# cannon's (DEF-30: the nearest other unit of the layer it hit, measured
+# from the unit hit last). ASSUMPTIONS: the shots land at once (no speed
+# given); the bounce reach is the wiki's "~2 tiles". A level row's table
+# named after a stage holds that stage's damage.
+[revenge_tower]
+category = "defense"
+size = 3
+hits_ground = true
+hits_air = true
+stage_at = [5, 25, 50]
+stages = { stage_1 = { range = 11.0, attack_speed = 1.2 }, stage_2 = { range = 11.0, attack_speed = 0.6, chain_targets = 2, chain_distance = 2.0, chain_decay = 40 }, stage_3 = { range = 11.0, attack_speed = 0.35, chain_targets = 3, chain_distance = 2.0, chain_decay = 40 } }
+levels = [
+  { hp = 5800, stage_1 = { dps = 375, damage_per_hit = 450 }, stage_2 = { dps = 375, damage_per_hit = 225 }, stage_3 = { dps = 642, damage_per_hit = 225 }, th = 18 },
+  { hp = 6200, stage_1 = { dps = 416, damage_per_hit = 500 }, stage_2 = { dps = 416, damage_per_hit = 250 }, stage_3 = { dps = 714, damage_per_hit = 250 }, th = 18 },
+]
+
+# Town hall 18 (DEF-38, wiki Super_Wizard_Tower/Home_Village, revision
+# 626602). Made by merging two level 17 wizard towers. Ground and air,
+# range 8, a lightning bolt every `attack_speed` seconds: its target takes
+# `damage_per_hit`, and up to `chain_targets` - 1 more attacking units
+# within `chain_distance` tiles of the target (it may be outside the
+# tower's range) take `chain_decay` percent less each (`chain_flat`: every
+# one of them the same share, not less and less). ASSUMPTIONS: the bolt
+# lands at once; it chains to ground and air units alike, the nearest to
+# the target first (the wiki says neither).
+[super_wizard_tower]
+category = "defense"
+size = 3
+range = 8.0
+min_range = 0.0
+attack_speed = 1.3
+splash_radius = 0.0
+hits_ground = true
+hits_air = true
+chain_targets = 16
+chain_distance = 4.0
+chain_decay = 60
+chain_flat = true
+levels = [
+  { hp = 6000, dps = 290, damage_per_hit = 377, th = 18 },
+  { hp = 6300, dps = 320, damage_per_hit = 416, th = 18 },
 ]
 
 # Town hall 11 (wiki Crafting_Station). A defense (troops that go for
@@ -652,6 +732,8 @@ levels = [
   { hp = 11000, th = 15 },
   { hp = 12000, th = 16 },
   { hp = 13000, th = 17 },
+  { hp = 14000, th = 18 },
+  { hp = 15000, th = 19 },
 ]
 
 [gold_mine]
@@ -676,6 +758,7 @@ levels = [
   { hp = 1280, th = 12 },
   { hp = 1350, th = 14 },
   { hp = 1400, th = 16 },
+  { hp = 1450, th = 18 },
 ]
 
 [elixir_collector]
@@ -700,6 +783,7 @@ levels = [
   { hp = 1280, th = 12 },
   { hp = 1350, th = 14 },
   { hp = 1400, th = 16 },
+  { hp = 1450, th = 18 },
 ]
 
 [dark_elixir_drill]
@@ -718,6 +802,7 @@ levels = [
   { hp = 1480, th = 12 },
   { hp = 1550, th = 14 },
   { hp = 1600, th = 16 },
+  { hp = 1650, th = 18 },
 ]
 
 [dark_elixir_storage]
@@ -739,6 +824,8 @@ levels = [
   { hp = 4300, th = 15 },
   { hp = 4500, th = 16 },
   { hp = 4700, th = 17 },
+  { hp = 4800, th = 18 },
+  { hp = 4900, th = 19 },
 ]
 
 [dark_barracks]
@@ -785,6 +872,8 @@ levels = [
   { hp = 3900, th = 15 },
   { hp = 4050, th = 16 },
   { hp = 4200, th = 17 },
+  { hp = 4300, th = 18 },
+  { hp = 4400, th = 19 },
 ]
 
 [elixir_storage]
@@ -812,6 +901,8 @@ levels = [
   { hp = 3900, th = 15 },
   { hp = 4050, th = 16 },
   { hp = 4200, th = 17 },
+  { hp = 4300, th = 18 },
+  { hp = 4400, th = 19 },
 ]
 
 # Levels 2 and 3: marked "1*" in the level table, in the game files for town hall 1 but
@@ -859,6 +950,7 @@ levels = [
   { hp = 800, capacity = 75, th = 13 },
   { hp = 850, capacity = 80, th = 15 },
   { hp = 900, capacity = 85, th = 17 },
+  { hp = 950, capacity = 88, th = 18 },
 ]
 
 [laboratory]
@@ -880,6 +972,8 @@ levels = [
   { hp = 1350, th = 15 },
   { hp = 1400, th = 16 },
   { hp = 1450, th = 17 },
+  { hp = 1500, th = 18 },
+  { hp = 1550, th = 19 },
 ]
 
 # capacity = spell housing space
@@ -949,6 +1043,8 @@ levels = [
   { hp = 920, th = 15 },
   { hp = 980, th = 16 },
   { hp = 1040, th = 17 },
+  { hp = 1100, th = 18 },
+  { hp = 1160, th = 19 },
 ]
 
 # Town hall 8. In a battle a plain building; its level caps the attacker's
@@ -967,6 +1063,7 @@ levels = [
   { hp = 1400, th = 15 },
   { hp = 1500, th = 16 },
   { hp = 1600, th = 17 },
+  { hp = 1700, th = 18 },
 ]
 
 # Town hall 9: houses the helpers (lab assistant and so on). A plain building in a battle.
@@ -1014,6 +1111,8 @@ levels = [
   { hp = 5400, capacity = 50, siege = 1, th = 15 },
   { hp = 5600, capacity = 50, siege = 2, th = 16 },
   { hp = 5800, capacity = 55, siege = 2, th = 17 },
+  { hp = 6000, capacity = 55, siege = 2, th = 18 },
+  { hp = 6200, capacity = 60, siege = 2, th = 19 },
 ]
 
 # Moved from town hall 7 to town hall 4 in the May 26, 2026 update.
@@ -1036,6 +1135,8 @@ levels = [
   { hp = 5000, slots = 4, th = 15 },
   { hp = 5400, slots = 4, th = 16 },
   { hp = 5800, slots = 4, th = 17 },
+  { hp = 6000, slots = 4, th = 18 },
+  { hp = 6200, slots = 4, th = 19 },
 ]
 
 # Town hall 14 (wiki Pet_House, revision 626628): pets come to an attack with
@@ -1056,6 +1157,7 @@ levels = [
   { hp = 1250, th = 16 },
   { hp = 1300, th = 16 },
   { hp = 1350, th = 17 },
+  { hp = 1400, th = 18 },
 ]
 
 # The Hero Banner (wiki Hero_Banner, revision 626643): the post a defending hero
@@ -1100,6 +1202,8 @@ levels = [
   { hp = 1800, dps = 135, repair = 80, th = 15 },
   { hp = 1900, dps = 150, repair = 85, th = 16 },
   { hp = 2000, dps = 165, repair = 90, th = 17 },
+  { hp = 2100, dps = 180, repair = 95, th = 18 },
+  { hp = 2200, dps = 195, repair = 100, th = 19 },
 ]
 
 # ---------------------------------------------------------------- traps
@@ -1129,6 +1233,7 @@ levels = [
   { damage = 155, th = 15 },
   { damage = 170, th = 16 },
   { damage = 185, th = 17 },
+  { damage = 200, th = 18 },
 ]
 
 # Ejects ONE troop: the one with the most housing space inside the trigger radius,
@@ -1162,6 +1267,8 @@ levels = [
   { capacity = 18, damage = 1050, th = 15 },
   { capacity = 18, damage = 1200, th = 16 },
   { capacity = 18, damage = 1300, th = 17 },
+  { capacity = 18, damage = 1400, th = 18 },
+  { capacity = 18, damage = 1500, th = 19 },
 ]
 
 # A 2x2 trap. delay: the game data fuse of TRAP-3 [likely] (the wiki gives none).
@@ -1185,6 +1292,7 @@ levels = [
   { damage = 425, radius = 4, th = 15 },
   { damage = 450, radius = 4, th = 16 },
   { damage = 475, radius = 4, th = 17 },
+  { damage = 490, radius = 4.2, th = 18 },
 ]
 
 # TRAP-5 [likely]: set off only by an air unit of at least min_housing housing
@@ -1208,6 +1316,7 @@ levels = [
   { damage = 2800, th = 15 },
   { damage = 3000, th = 16 },
   { damage = 3200, th = 17 },
+  { damage = 3350, th = 18 },
 ]
 
 # Rises and flies at the air troop that set it off, then explodes.
@@ -1235,6 +1344,8 @@ levels = [
   { damage = 350, th = 15 },
   { damage = 375, th = 16 },
   { damage = 400, th = 17 },
+  { damage = 425, th = 18 },
+  { damage = 450, th = 19 },
 ]
 
 # Town hall 8 (TRAP-3 [likely]). Set off by an attacking unit of the layer its
@@ -1259,6 +1370,8 @@ levels = [
   { spawned = 3, skeleton_level = 1, th = 8 },
   { spawned = 4, skeleton_level = 1, th = 9 },
   { spawned = 5, skeleton_level = 1, th = 10 },
+  { spawned = 5, skeleton_level = 2, th = 18 },
+  { spawned = 6, skeleton_level = 2, th = 19 },
 ]
 
 # Town hall 11 (TRAP-8, wiki Tornado_Trap). Set off by an attacking unit of
@@ -1310,4 +1423,5 @@ levels = [
   { damage = 1100, th = 17 },
   { damage = 1200, th = 17 },
   { damage = 1300, th = 17 },
+  { damage = 1400, th = 18 },
 ]
