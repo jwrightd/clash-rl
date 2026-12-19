@@ -209,6 +209,9 @@ function optionIssues(items, catalog, options) {
       if (!modes) add(`${at}: a ${nice(it.name)} has no mode`, i);
       else if (!modes.modes.includes(it.mode))
         add(`${at}: a ${nice(it.name)}'s mode is one of ${modes.modes.join(", ")}, not '${it.mode}'`, i);
+      else if (modes.from && Number.isFinite(it.level) && it.level < (modes.from[it.mode] || 1))
+        // Some modes come with a level (a spell tower's poison from 2, invisibility from 3): the simulator refuses them below it.
+        add(`${at}: a level ${it.level} ${nice(it.name)} cannot hold ${nice(it.mode)} (from level ${modes.from[it.mode]})`, i);
     }
     if (!Array.isArray(it.troops)) return;
     const holds = holders[it.name];
