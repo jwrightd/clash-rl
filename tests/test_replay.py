@@ -16,8 +16,8 @@ import pytest
 from clashrl import layouts, stats, web
 from clashrl.baselines import RandomAgent
 from clashrl.env import CHALLENGE_ARMIES, ClashAttackEnv
-from clashrl.replay import (DATA_PLACEHOLDER, DEATH_BROKE, DEATH_EJECTED, DEATH_EXPLODED, DEATH_RECALLED, DEATH_VANISHED,
-                            FLAG_CLONE, FLAG_FLYING, FLAG_FROZEN, FLAG_HASTED, FLAG_HIDDEN, FLAG_IMMUNE, FLAG_POISONED,
+from clashrl.replay import (DATA_PLACEHOLDER, DEATH_BROKE, DEATH_EJECTED, DEATH_EXPLODED, DEATH_RECALLED, DEATH_SPENT,
+                            DEATH_TURNED, DEATH_VANISHED, FLAG_ANGRY, FLAG_CLONE, FLAG_EGG, FLAG_ICED, FLAG_FLYING, FLAG_FROZEN, FLAG_HASTED, FLAG_HIDDEN, FLAG_IMMUNE, FLAG_POISONED,
                             FLAG_SHIELDED, FLAG_SLOWED, FLAG_SUMMONED, FLAG_TANTRUM, FLAG_UNDER, FLAG_VENOM, FLAG_WARDED,
                             SHIELD_BUILDING, SHIELD_UNIT, TRAP_ARMED, TRAP_SPENT, TRAP_TRIGGERED, Recorder,
                             _static, pack_replay, record_episode, unpack_replay, write_viewer)
@@ -305,6 +305,103 @@ def th13_replay():
     levels = {n: 1 if stats.is_spell(n) else max(1, stats.troop_level_at_th(n, 13)) for n in TH13_ARMY}
     world = World(TH13_LAYOUT, TH13_ARMY, levels, seed=0, castle_troops=TH13_CASTLE)
     return drive(world, TH13_PLAN, seconds=60.0).replay("th13 · scripted")
+
+
+# Town hall 14: four heroes (each brings its pet), armed builder's huts (level 4
+# and 2) with one unarmed (level 1), a pet house, an electro titan, two druids
+# (one dropped alone by the cannon, so both turn into bears before the end), a
+# flame flinger, and an ice block over the army as it crosses the wall; the
+# town hall falls and its Giga Inferno leaves a poison cloud.
+TH14_LAYOUT = [
+    Placement("town_hall", 20, 20, 14),
+    Placement("builder_hut", 17, 17, 4), Placement("builder_hut", 25, 25, 2), Placement("builder_hut", 30, 10, 1),
+    Placement("pet_house", 26, 14, 4),
+    Placement("cannon", 15, 20, 12), Placement("archer_tower", 20, 25, 12), Placement("air_defense", 14, 14, 9),
+    Placement("mortar", 26, 20, 10),
+    Placement("gold_storage", 37, 4, 16), Placement("elixir_storage", 4, 37, 16),
+    Placement("gold_mine", 40, 40, 15), Placement("elixir_collector", 2, 2, 15), Placement("gold_mine", 40, 2, 15),
+    Placement("dark_elixir_storage", 34, 34, 10), Placement("elixir_collector", 30, 36, 15),
+] + [Placement("wall", 12, y, 14) for y in range(16, 30)]
+TH14_ARMY = {"barbarian_king": 1, "archer_queen": 1, "grand_warden": 1, "royal_champion": 1, "electro_titan": 1,
+             "druid": 2, "flame_flinger": 1, "ice_block_spell": 1, "valkyrie": 4}
+TH14_PLAN = [(0.0, "druid", 10, 22), (0.0, "flame_flinger", 4, 22), (0.5, "electro_titan", 4, 21), (0.6, "druid", 4, 23),
+             (1.0, "barbarian_king", 4, 20), (1.1, "archer_queen", 4, 25), (1.2, "grand_warden", 4, 19),
+             (1.3, "royal_champion", 40, 22), (1.5, "valkyrie", 4, 26), (1.6, "valkyrie", 4, 26),
+             (9.0, "ice_block_spell", 13, 21)]
+TH14_KEYS = ("bu", "rp", "ff", "pc", "ea", "hc")
+
+
+@pytest.fixture(scope="module")
+def th14_replay():
+    levels = {n: 1 if stats.is_spell(n) else max(1, stats.troop_level_at_th(n, 14)) for n in TH14_ARMY}
+    world = World(TH14_LAYOUT, TH14_ARMY, levels, seed=0)
+    return drive(world, TH14_PLAN, seconds=90.0).replay("th14 · scripted")
+
+
+# Town hall 15: a monolith, three spell towers (rage at level 1, poison at
+# level 2, invisibility at level 3), a castle with defending troops for the
+# poison lizard, a wall the root rider rides through. The attacker brings the
+# four heroes with the four new pets (the king's phoenix, the queen's poison
+# lizard, the warden's diggy, the Duke's frosty), a root rider, a furnace, a
+# battle drill and a druid. The queen comes in alone with a few hit points and
+# falls: a revive spell brings her back where she fell. The king falls and his
+# phoenix brings him back for a while. The Duke breathes fire at once, and is
+# brought down later (his fire heart goes off). An angry spell lands on the
+# archers.
+TH15_LAYOUT = [
+    Placement("town_hall", 20, 20, 15),
+    Placement("monolith", 14, 19, 2),
+    Placement("spell_tower", 26, 20, 1, mode="rage"),
+    Placement("spell_tower", 20, 15, 2, mode="poison"),
+    Placement("spell_tower", 20, 25, 3, mode="invisibility"),
+    Placement("cannon", 15, 25, 12), Placement("archer_tower", 25, 25, 12), Placement("air_defense", 15, 14, 9),
+    Placement("mortar", 26, 15, 10), Placement("clan_castle", 30, 20, 10, troops=["wizard", "wizard", "valkyrie"]),
+    Placement("gold_storage", 37, 4, 16), Placement("elixir_storage", 4, 37, 16),
+    Placement("gold_mine", 40, 40, 15), Placement("elixir_collector", 2, 2, 15), Placement("gold_mine", 40, 2, 15),
+    Placement("dark_elixir_storage", 34, 34, 10), Placement("elixir_collector", 30, 36, 15),
+] + [Placement("wall", 12, y, 15) for y in range(8, 36)]
+TH15_ARMY = {"barbarian_king": 1, "archer_queen": 1, "grand_warden": 1, "dragon_duke": 1, "root_rider": 1, "furnace": 1,
+             "battle_drill": 1, "druid": 1, "archer": 8, "revive_spell": 1, "angry_spell": 1}
+TH15_PETS = {"barbarian_king": "phoenix", "archer_queen": "poison_lizard", "grand_warden": "diggy", "dragon_duke": "frosty"}
+TH15_PLAN = [(0.0, "root_rider", 4, 28), (0.0, "furnace", 7, 24),
+             (0.5, "barbarian_king", 4, 22), (0.6, "archer_queen", 24, 4), (0.7, "grand_warden", 4, 19),
+             (0.8, "dragon_duke", 22, 4), (1.0, "druid", 4, 23)] + [(1.2 + 0.05 * i, "archer", 5, 28) for i in range(8)] + \
+            [(6.0, "battle_drill", 4, 16)]
+TH15_KEYS = ("tc", "cl", "su", "fb", "fi")
+
+
+@pytest.fixture(scope="module")
+def th15_replay():
+    levels = {n: 1 if stats.is_spell(n) else max(1, stats.troop_level_at_th(n, 15)) for n in TH15_ARMY}
+    world = World(TH15_LAYOUT, TH15_ARMY, levels, seed=0, castle_troops=["valkyrie"], pets=TH15_PETS)
+    rec = Recorder(world)
+    rec(world)
+    todo, done = list(TH15_PLAN), set()
+    hp = {"barbarian_king": 300, "archer_queen": 40, "dragon_duke": 150}
+    while not world.done and world.time < 60.0:
+        while todo and todo[0][0] <= world.time + 1e-9:
+            _, name, x, y = todo.pop(0)
+            assert world.deploy(name, x, y), name
+            if name in hp:
+                world._heroes[name].hp = hp[name]
+        if "blower" not in done and world.time >= 2.0:
+            assert world.use_ability("dragon_duke")
+            done.add("blower")
+        queen = world._heroes.get("archer_queen")
+        if "revive" not in done and queen is not None and queen.hp <= 0 and world.time > 8.0:
+            assert world.deploy("revive_spell", queen.x, queen.y)
+            done.add("revive")
+        archers = [t for t in world.troops if t.stats.name == "archer" and t.hp > 0]
+        if "angry" not in done and world.time >= 7.0 and archers:
+            assert world.deploy("angry_spell", archers[0].x, archers[0].y)
+            done.add("angry")
+        duke = world._heroes.get("dragon_duke")
+        if duke is not None and abs(world.time - 12.0) < 1e-6:
+            duke.hp = 30                      # brought down: his fire heart goes off
+        world.step()
+        rec(world)
+    assert done == {"blower", "revive", "angry"}
+    return rec.replay("th15 · scripted")
 
 
 # ---------------------------------------------------------------- recorder
@@ -940,6 +1037,191 @@ def test_old_replays_keep_playing_without_the_town_hall_13_keys(th12_replay, th1
     assert not any("scatter" in b or "death_slow" in b for b in th12_replay["static"]["buildings"])
 
 
+def test_th14_attack_records_pets_builders_titan_druids_flinger_ice_block_and_poison_cloud(th14_replay):
+    r, S = th14_replay, th14_replay["static"]
+    frames, info, tick = r["frames"], S["troop_info"], S["tick"]
+    kinds = {d["id"]: d["troop"] for d in r["deploys"] if not d.get("spell")}
+    kinds.update({m["id"]: m["troop"] for m in r["summons"]})
+    buildings = {b["id"]: b for b in S["buildings"]}
+    huts = [b for b in S["buildings"] if b["name"] == "builder_hut"]
+    # Builder's huts: armed from level 2 (a defense with a range and repairs), level 1 is not.
+    by_level = {b["level"]: b for b in huts}
+    assert by_level[1]["category"] == "other" and "repair" not in by_level[1]
+    for lv in (2, 4):
+        st_ = stats.building("builder_hut", lv)
+        assert by_level[lv]["category"] == "defense" and by_level[lv]["range"] == st_.range
+        assert (by_level[lv]["repair"], by_level[lv]["repair_range"], by_level[lv]["repair_speed"]) == (st_.repair, st_.repair_range, st_.repair_speed)
+    assert any(b["name"] == "pet_house" and b["level"] == 4 for b in S["buildings"])
+    hall = next(b for b in S["buildings"] if b["name"] == "town_hall")
+    assert hall["death_poison"] == stats.building("town_hall", 14).death_poison > 0
+    # Pets: each hero brings his own, summoned "by" him and "from" him.
+    pets = {m["troop"]: m for m in r["summons"] if info[m["troop"]].get("pet")}
+    assert {k: m["by"] for k, m in pets.items()} == {v: k for k, v in stats.default_pets(14, [
+        "barbarian_king", "archer_queen", "grand_warden", "royal_champion"]).items()}
+    for m in pets.values():
+        assert kinds[m["from"]] == m["by"]
+    assert info["unicorn"]["pet"] == "heal_hero" and info["mighty_yak"]["rage"] > 0 and info["lassi"]["pet_radius"] > 0
+    # Builders: written when they change; the level 4 hut's builder goes out and mends.
+    rows = [row for f in frames for row in f.get("bu", [])]
+    assert {row[0] for row in rows} == {by_level[4]["id"], by_level[2]["id"]}
+    assert any(row[4] == 1 and row[3] >= 0 for row in rows)
+    repairs = [row for f in frames for row in f.get("rp", [])]
+    assert repairs and all(buildings[h]["name"] == "builder_hut" and amount > 0 for h, _, amount in repairs)
+    # The electro titan: her aura (reach, hits, how often), and the ticks it went off.
+    ti = info["electro_titan"]
+    assert ti["aura"] > 0 and ti["aura_hits"] > 0 and ti["aura_every"] > 0
+    pulses = [i for i, f in enumerate(frames) if f.get("ea")]
+    assert len(pulses) > 10 and all(kinds[t] == "electro_titan" for i in pulses for t in frames[i]["ea"])
+    gaps = {b - a for a, b in zip(pulses, pulses[1:])}
+    assert min(gaps) >= round(ti["aura_every"] / tick)
+    # Druids: heal chains, and both turn into bears (a death marked "turned", a bear summoned from the druid).
+    chains = [row for f in frames for row in f.get("hc", [])]
+    assert chains and all(kinds[row[0]] == "druid" and len(row) >= 2 for row in chains)
+    assert any(len(row) >= 3 for row in chains)                       # it bounced on
+    turned = [(i, d) for i, f in enumerate(frames) for d in f.get("dd", []) if d[3] & DEATH_TURNED]
+    assert len(turned) == 2 and all(kinds[d[0]] == "druid" for _, d in turned)
+    bears = [m for m in r["summons"] if m["troop"] == "bear"]
+    assert sorted(m["from"] for m in bears) == sorted(d[0] for _, d in turned)
+    assert all(m["by"] == "druid" for m in bears)
+    assert info["druid"]["turns_into"] == "bear" and info["druid"]["heal_chain"] > 1
+    # The flame flinger: its shots land ("ff"), each leaving a fire.
+    fl = info["flame_flinger"]
+    assert fl["burst"] == 3 and len(fl["fire"]) == 3 and fl["fire"][1] > 0
+    flings = [(i, row) for i, f in enumerate(frames) for row in f.get("ff", [])]
+    assert len(flings) % fl["burst"] == 0 and all(kinds[row[0]] == "flame_flinger" for _, row in flings)
+    # The ice block: its spell, and the units it held flagged.
+    ice = next(s for s in r["spells"] if s["name"] == "ice_block_spell")
+    assert ice["effect"] == "ice_block" and ice["duration"] > 0
+    iced = [(i, t) for i, f in enumerate(frames) for t in f["tr"] if t[7] & FLAG_ICED]
+    assert iced and all(ice["frame"] <= i <= ice["frame"] + round(ice["duration"] / tick) + 1 for i, _ in iced)
+    # The town hall's poison cloud, where it fell, for its time.
+    clouds = [(i, row) for i, f in enumerate(frames) for row in f.get("pc", [])]
+    assert len(clouds) == 1
+    _, (x, y, radius, seconds) = clouds[0]
+    assert (x, y) == (hall["x"] + hall["size"] / 2, hall["y"] + hall["size"] / 2) and radius == hall["death_radius"] and seconds > 0
+    # Optional keys: only written when there is something to say; packing keeps them.
+    for key in TH14_KEYS:
+        assert all(key not in f or f[key] for f in frames)
+    assert unpack_replay(json.loads(json.dumps(pack_replay(r))))["frames"] == frames
+
+
+def test_old_replays_keep_playing_without_the_town_hall_14_keys(th13_replay):
+    """Nothing a town hall 14 replay adds is required: the keys are optional and old replays lack them."""
+    for key in TH14_KEYS:
+        assert not any(key in f for f in th13_replay["frames"])
+    assert not any(t[7] & FLAG_ICED for f in th13_replay["frames"] for t in f["tr"])
+    assert not any(d[3] & DEATH_TURNED for f in th13_replay["frames"] for d in f.get("dd", []))
+    assert not any("repair" in b or "death_poison" in b for b in th13_replay["static"]["buildings"])
+
+
+def test_th15_attack_records_towers_monolith_pets_furnace_drill_duke_revives_and_angry(th15_replay, th14_replay):
+    r, S = th15_replay, th15_replay["static"]
+    frames, info, tick = r["frames"], S["troop_info"], S["tick"]
+    kinds = {d["id"]: d["troop"] for d in r["deploys"] if not d.get("spell")}
+    for m in r["summons"]:
+        kinds.update({m["id"] + k: m["troop"] for k in range(m["n"])})
+    kinds.update({e["id"]: e["hero"] for e in r["revives"]})
+    buildings = {b["id"]: b for b in S["buildings"]}
+    # The monolith and the spell towers, each with what its mode and level hold.
+    mono = next(b for b in S["buildings"] if b["name"] == "monolith")
+    assert mono["bonus"] == stats.building("monolith", 2).bonus_percent > 0 and mono["air"] and mono["ground"]
+    towers = {b["mode"]: b for b in S["buildings"] if b["name"] == "spell_tower"}
+    assert {m: b["level"] for m, b in towers.items()} == {"rage": 1, "poison": 2, "invisibility": 3}
+    for mode, b in towers.items():
+        st_ = stats.building("spell_tower", b["level"], mode)
+        assert b["tower"] and (b["range"], b["spell_radius"], b["spell_time"], b["recharge"]) == \
+            (st_.range, st_.spell_radius, st_.duration, st_.recharge)
+    assert towers["rage"]["boost"] > 0 and "poison_dps" not in towers["rage"]
+    assert towers["poison"]["poison_dps"] > 0 and towers["poison"]["poison_slow"] > 0 and "boost" not in towers["poison"]
+    assert "dwell" not in towers["invisibility"] and towers["rage"]["dwell"] > 0
+    assert not any("tower" in b or "bonus" in b for b in S["buildings"] if b["name"] not in ("spell_tower", "monolith"))
+    # Every tower cast once, centered on itself (rage, invisibility) or on a unit (poison, which leaves a cloud).
+    casts = {buildings[row[0]]["mode"]: (i, row) for i, f in enumerate(frames) for row in f.get("tc", [])}
+    assert set(casts) == {"rage", "poison", "invisibility"}
+    for mode in ("rage", "invisibility"):
+        b = towers[mode]
+        assert casts[mode][1][1:] == [b["x"] + b["size"] / 2, b["y"] + b["size"] / 2]
+    i, (_, x, y) = casts["poison"]
+    assert [x, y, towers["poison"]["spell_radius"], towers["poison"]["spell_time"]] in frames[i].get("pc", [])
+    # The invisibility tower hid the buildings round it (not walls) for its time.
+    i, _ = casts["invisibility"]
+    hid = [row for f in frames for row in f.get("cl", [])]
+    assert hid and all(row in frames[i]["cl"] for row in hid)
+    assert all(n == round(towers["invisibility"]["spell_time"] / tick) and buildings[b]["category"] != "wall" for b, n in hid)
+    assert not any(f.get("rv") for f in frames)          # hidden by a tower is not a hidden tesla showing itself
+    # Pets: each hero brings the pet he was given.
+    pets = {m["troop"]: m for m in r["summons"] if info[m["troop"]].get("pet")}
+    assert {k: m["by"] for k, m in pets.items()} == {v: k for k, v in TH15_PETS.items()}
+    assert info["phoenix"]["revive"] > 0 and info["diggy"]["stun"] > 0 and info["diggy"]["stun_radius"] == 0
+    assert info["poison_lizard"]["poison"] > 0 and info["frosty"]["pet"] == "near"
+    # The phoenix rides as an egg with the king, brings him back once (unhurt for a while), then hatches.
+    phoenix = pets["phoenix"]["id"]
+    eggs = [i for i, f in enumerate(frames) for t in f["tr"] if t[0] == phoenix and t[7] & FLAG_EGG]
+    hatched = [i for i, f in enumerate(frames) for t in f["tr"] if t[0] == phoenix and not t[7] & FLAG_EGG]
+    assert eggs and hatched and max(eggs) < min(hatched)
+    assert not any(t[7] & FLAG_UNDER for f in frames for t in f["tr"] if t[0] == phoenix)
+    back = [e for e in r["revives"] if e["how"] == "phoenix"]
+    assert len(back) == 1 and back[0]["hero"] == "barbarian_king" and back[0]["id"] == back[0]["was"] == pets["phoenix"]["from"]
+    king = back[0]["id"]
+    immune = [i for i, f in enumerate(frames) for t in f["tr"] if t[0] == king and t[7] & FLAG_IMMUNE]
+    assert immune and min(immune) >= back[0]["frame"] and max(immune) - min(immune) <= round(info["phoenix"]["revive"] / tick) + 1
+    assert max(immune) <= min(hatched) <= max(immune) + 2
+    # The revive spell: the queen is back where she fell, as a new unit that is the army's hero again.
+    spell = next(e for e in r["revives"] if e["how"] == "spell")
+    rv = next(s for s in r["spells"] if s["name"] == "revive_spell")
+    assert spell["hero"] == "archer_queen" and spell["frame"] == rv["frame"] and rv["effect"] == "revive"
+    assert kinds[spell["was"]] == "archer_queen" and spell["id"] != spell["was"]
+    assert spell["id"] not in kinds or kinds[spell["id"]] == "archer_queen"
+    assert not any(m["id"] <= spell["id"] < m["id"] + m["n"] for m in r["summons"])
+    assert not any(d.get("id") == spell["id"] for d in r["deploys"])
+    assert S["spell_info"]["revive_spell"]["share"] > 0
+    row = next(t for t in frames[spell["frame"]]["tr"] if t[0] == spell["id"])
+    assert not row[7] & FLAG_SUMMONED and row[4] == pytest.approx(S["spell_info"]["revive_spell"]["share"], abs=0.01)
+    # The angry spell: the units in it are angry for a while.
+    angry = next(s for s in r["spells"] if s["name"] == "angry_spell")
+    assert angry["effect"] == "angry" and angry["duration"] > 0 and S["spell_info"]["angry_spell"]["anger"] > 0
+    raged = [i for i, f in enumerate(frames) for t in f["tr"] if t[7] & FLAG_ANGRY]
+    assert raged and min(raged) >= angry["frame"]
+    assert max(raged) <= angry["frame"] + round((angry["duration"] + S["spell_info"]["angry_spell"]["anger"]) / tick) + 1
+    # The Dragon Duke: his rampage, flame blower and fire heart.
+    duke = info["dragon_duke"]
+    assert duke["tantrum"] > 0 and len(duke["cone"]) == 3 and len(duke["heart"]) == 2 and duke["mend"] > 0
+    blows = [row for f in frames for row in f.get("fb", [])]
+    assert len(blows) == 1 and kinds[blows[0][0]] == "dragon_duke"
+    assert any(kinds.get(d[0]) == "dragon_duke" for f in frames for d in f.get("dd", []))
+    # The root rider; the furnace lets out its firemites and burns out; each firemite leaves a fire.
+    assert info["root_rider"]["wall_hit"] > 0 and info["root_rider"]["wall_speed"] > 0
+    assert any(kinds.get(h[0]) == "root_rider" and buildings[h[1]]["category"] == "wall" for f in frames for h in f["ft"])
+    assert info["furnace"]["spawns"][0][0] == "firemite" and info["furnace"]["lifetime"] > 0 and "siege" not in info["furnace"]
+    mites = [m for m in r["summons"] if m["troop"] == "firemite"]
+    assert mites and all(m["by"] == "furnace" and kinds[m["from"]] == "furnace" for m in mites)
+    spent = [(i, d) for i, f in enumerate(frames) for d in f.get("dd", []) if d[3] & DEATH_SPENT]
+    assert len(spent) == 1 and kinds[spent[0][1][0]] == "furnace"
+    assert spent[0][0] == next(d["frame"] for d in r["deploys"] if d.get("troop") == "furnace") + round(info["furnace"]["lifetime"] / tick) - 1
+    fires = [row for f in frames for row in f.get("fi", [])]
+    burst = [d for f in frames for d in f.get("dd", []) if kinds.get(d[0]) == "firemite" and d[3] & DEATH_EXPLODED]
+    assert fires and len(fires) == len(burst) and all(row[2:] == info["firemite"]["fire"][:2] for row in fires)
+    # The battle drill and diggy stun what they come up at (the drill all round it).
+    stuns = [row for f in frames for row in f.get("su", [])]
+    assert {kinds[row[0]] for row in stuns} == {"battle_drill", "diggy"}
+    assert all(len(row) <= 2 for row in stuns if kinds[row[0]] == "diggy")
+    assert all(buildings[b]["category"] in ("defense", "town_hall") for row in stuns for b in row[1:])   # (its Giga weapon)
+    assert info["battle_drill"]["stun_radius"] > 0 and info["battle_drill"]["wall_break"] > 0
+    # Druid heal chains are the sim's own now: every unit in one was healed.
+    chains = [row for f in frames for row in f.get("hc", [])]
+    assert chains and all(kinds[row[0]] == "druid" and len(set(row[1:])) == len(row) - 1 for row in chains)
+    # Optional keys: only written when there is something to say; packing keeps them.
+    for key in TH15_KEYS:
+        assert any(key in f for f in frames) and all(key not in f or f[key] for f in frames)
+    assert unpack_replay(json.loads(json.dumps(pack_replay(r))))["frames"] == frames
+    # A town hall 14 replay has none of it.
+    for key in TH15_KEYS:
+        assert not any(key in f for f in th14_replay["frames"])
+    assert "revives" not in th14_replay
+    assert not any(t[7] & (FLAG_EGG | FLAG_ANGRY) for f in th14_replay["frames"] for t in f["tr"])
+    assert not any(d[3] & DEATH_SPENT for f in th14_replay["frames"] for d in f.get("dd", []))
+
+
 def test_old_replays_keep_playing_without_the_town_hall_12_keys(th11_replay, th12_replay):
     """Nothing a town hall 12 replay adds is required: the keys are optional."""
     for key in ("aw", "eb", "wt", "og", "sb"):
@@ -1300,6 +1582,63 @@ def test_editor_offers_what_town_hall_13_adds():
     assert re.search(r"^const hasInferno = \(b\) => hasWeapon\(b\) && \(b\.level >= 13", art, re.M)
     for name in ("dragon_rider", "apprentice_warden", "royal_champion", "siege_barracks", "log_launcher", "recall_spell"):
         assert re.search(rf"^  {name}\(px, py, u\) \{{", art, re.M), name
+
+
+def test_editor_offers_what_town_hall_14_adds():
+    data = web.editor_data()
+    caps = layouts.building_caps(14)
+    assert 14 in data["ths"] and data["caps"]["14"] == caps
+    assert caps["pet_house"] == 1 and data["caps"]["13"].get("pet_house", 0) == 0 and caps["builder_hut"] == 5
+    catalog = {b["name"]: b for b in data["catalog"]}
+    assert catalog["pet_house"]["size"] == stats.building("pet_house").size == 3
+    assert data["levels"]["14"]["builder_hut"] == layouts.max_building_level("builder_hut", 14) == 4
+    assert data["levels"]["13"]["builder_hut"] == 1 and data["levels"]["14"]["pet_house"] >= 1
+    assert data["levels"]["14"]["town_hall"] == 14 and catalog["town_hall"]["max_level"] >= 14
+    # Art: the pet house, the armed builder's hut (from level 2: the palette's icon follows the level),
+    # the new units and pets, and the ice block spell.
+    art = (web.WEB_DIR / "iso.js").read_text()
+    assert re.search(r"^  pet_house\(b\) \{", art, re.M)
+    assert re.search(r"^  builder_hut\(b, ctx\) \{[^}]*if \(!\(b\.level >= 2\)\)", art, re.M)
+    for name in ("electro_titan", "druid", "bear", "flame_flinger", "mighty_yak", "unicorn", "electro_owl", "lassi",
+                 "ice_block_spell"):
+        assert re.search(rf"^  {name}\(px, py, u\) \{{", art, re.M), name
+    editor = (web.WEB_DIR.parent / "editor.html").read_text()
+    assert 'const LEVEL_ICONS = ["town_hall", "builder_hut"];' in editor
+
+
+def test_editor_offers_what_town_hall_15_adds():
+    data = web.editor_data()
+    caps = layouts.building_caps(15)
+    assert 15 in data["ths"] and data["caps"]["15"] == caps
+    assert caps["monolith"] == 1 and caps["spell_tower"] == 2
+    assert data["caps"]["14"].get("monolith", 0) == data["caps"]["14"].get("spell_tower", 0) == 0
+    catalog = {b["name"]: b for b in data["catalog"]}
+    for name in ("monolith", "spell_tower"):
+        assert catalog[name]["size"] == stats.building(name).size
+        assert data["levels"]["15"][name] == layouts.max_building_level(name, 15) >= 2
+    assert data["levels"]["15"]["town_hall"] == 15
+    # A spell tower's mode picker: its three spells, the level each needs, ranges at that level; the
+    # simulator refuses a spell below its level the way the page does.
+    tower = data["options"]["modes"]["spell_tower"]
+    assert tower["modes"] == list(stats.building("spell_tower").modes) == ["rage", "poison", "invisibility"]
+    assert tower["default"] == "rage" and tower["from"] == {"rage": 1, "poison": 2, "invisibility": 3}
+    for mode, lv in tower["from"].items():
+        assert tower["ranges"][mode] == stats.building("spell_tower", lv, mode).range
+        if lv > 1:
+            with pytest.raises(ValueError):
+                stats.building("spell_tower", lv - 1, mode)
+    # Buildings whose modes all come at level 1 have no "from".
+    assert all("from" not in data["options"]["modes"][n] for n in ("x_bow", "inferno_tower", "skeleton_trap"))
+    # Art: the monolith, the spell tower (its orb takes its spell), the new units, pets and spells.
+    art = (web.WEB_DIR / "iso.js").read_text()
+    assert re.search(r"^  monolith\(b, ctx\) \{", art, re.M) and re.search(r"^  spell_tower\(b, ctx\) \{", art, re.M)
+    assert set(re.search(r"const SPELL_TOWER_ORBS = \{([^}]*)\}", art).group(1).split()) >= {"rage:", "poison:", "invisibility:"}
+    for name in ("root_rider", "furnace", "firemite", "battle_drill", "dragon_duke", "frosty", "diggy", "poison_lizard",
+                 "phoenix", "phoenix_egg", "revive_spell", "angry_spell"):
+        assert re.search(rf"^  {name}\(px, py, u\) \{{", art, re.M), name
+    # The help names every building with a mode (from the options) and the mode picker greys out a spell the level lacks.
+    editor = (web.WEB_DIR.parent / "editor.html").read_text()
+    assert 'id="help-modes"' in editor and "a spell tower" in editor and "modes.from" in editor
 
 
 def test_simulator_refuses_every_banner_overlap():
@@ -2007,6 +2346,197 @@ def test_viewer_logic_reads_town_hall_13_inferno_logs_barracks_shield_and_recall
     assert done.returncode == 0, done.stderr
 
 
+TH14_VIEWER_CHECK = r"""
+const fs = require("node:fs"), assert = require("node:assert");
+const V = require(process.argv[2]);
+const load = (name) => V.prepareReplay(JSON.parse(fs.readFileSync(process.argv[3] + "/" + name + ".json", "utf8")));
+const r = load("th14"), S = r.static, last = r.frames.length - 1;
+
+// Pets are counted under their heroes, bears under the druids, and none of
+// them is something a hero's ability brought.
+const pets = { barbarian_king: "mighty_yak", archer_queen: "unicorn", grand_warden: "electro_owl", royal_champion: "lassi" };
+const atPets = Math.max(...r._summons.filter((m) => r._info[m.troop].pet).map((m) => m.frame));
+const army = V.armyAt(r, atPets);
+for (const [hero, pet] of Object.entries(pets)) assert.deepStrictEqual(army[hero].brought, { [pet]: 1 }, hero);
+for (const m of r._summons) assert.strictEqual(V.isPetOrBear(r, m), !!r._info[m.troop].pet || m.troop === "bear");
+assert.deepStrictEqual(V.armyAt(r, last).druid.brought, { bear: 2 });
+assert.strictEqual(V.armyAt(r, last).druid.alive, 0);
+// The log: each hero's line names his pet; each druid that turned has a line.
+for (const [hero, pet] of Object.entries(pets)) assert.strictEqual(r._log.find((e) => e.kind === "deploy" && e.troop === hero).pet, pet);
+const turns = r._log.filter((e) => e.kind === "turn");
+assert.deepStrictEqual(turns.map((e) => [e.from, e.troop]), [["druid", "bear"], ["druid", "bear"]]);
+assert.ok(r._log.filter((e) => e.kind === "ability").every((e) => !Object.values(pets).includes(e.summons)));
+// Turns: where each druid was, and the bear that came out of it.
+assert.strictEqual(r._turns.length, 2);
+for (const e of r._turns) { assert.ok(e.bear >= 0 && r._bearOf.get(e.bear) === e.id); assert.strictEqual(r._kind[e.bear], "bear"); }
+// Builders carried from the frames that wrote them; gone with their hut.
+const huts = new Set(S.buildings.filter((b) => b.name === "builder_hut" && b.repair > 0).map((b) => b.id));
+assert.ok(r._hasBuilders && V.buildersAt(r, 0).length === huts.size);
+for (let f = 0; f <= last; f++) for (const row of V.buildersAt(r, f)) assert.ok(huts.has(row[0]) && V.hpAt(r, f, row[0]) > 0);
+assert.strictEqual(V.buildersAt(r, last).length, 0);
+assert.ok(r._repairs.length > 0 && r._repairs.every((e) => huts.has(e.hut)));
+// Fires burn for the flinger's fire time; the cloud for its time; aura pulses and heal chains by frame.
+const fire = r._info.flame_flinger.fire;
+assert.ok(r._fires.length >= 3 && r._fires.every((e) => e.until - e.frame === Math.round(fire[1] / S.tick) && e.radius === fire[0]));
+assert.ok(V.firesAt(r, r._fires[0].frame).length >= 1 && V.firesAt(r, r._fires[0].frame - 1).length === 0);
+assert.strictEqual(r._clouds.length, 1);
+assert.strictEqual(V.cloudsAt(r, r._clouds[0].frame).length, 1);
+assert.strictEqual(V.cloudsAt(r, r._clouds[0].until).length, 0);
+assert.ok(r._pulseAt.some(Boolean) && r._hasHealChains && r._titanTypes.size === 1);
+assert.ok(r.frames.some((f) => f.tr.some((t) => t[7] & V.FLAG_ICED)));
+assert.ok(r._spells.find((s) => s.name === "ice_block_spell").effect === "ice_block");
+
+// Older replays: none of it, and nothing breaks.
+for (const name of ["th13", "old"]) {
+  const o = load(name);
+  assert.deepStrictEqual([o._turns.length, o._fires.length, o._clouds.length, o._repairs.length, o._hasBuilders, o._hasHealChains],
+    [0, 0, 0, 0, false, false]);
+  assert.deepStrictEqual(V.buildersAt(o, 0), []);
+  assert.ok(o._log.every((e) => e.kind !== "turn" && !e.pet));
+}
+"""
+
+
+@pytest.mark.skipif(NODE is None, reason="node is not installed")
+def test_viewer_logic_reads_town_hall_14_pets_builders_druids_fires_and_clouds(th14_replay, th13_replay, tmp_path):
+    for name, r in [("th14", th14_replay), ("th13", th13_replay), ("old", OLD_FORMAT_REPLAY)]:
+        (tmp_path / f"{name}.json").write_text(json.dumps(r))
+    check = tmp_path / "check.cjs"
+    check.write_text(TH14_VIEWER_CHECK)
+    done = subprocess.run([NODE, str(check), str(web.WEB_DIR / "replay_logic.js"), str(tmp_path)],
+                          capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+
+
+TH15_VIEWER_CHECK = r"""
+const fs = require("node:fs"), assert = require("node:assert");
+const V = require(process.argv[2]);
+const load = (name) => V.prepareReplay(JSON.parse(fs.readFileSync(process.argv[3] + "/" + name + ".json", "utf8")));
+const r = load("th15"), S = r.static, last = r.frames.length - 1, B = S.buildings, tick = S.tick;
+
+// Spell tower casts, one per tower, each in its tower's mode and lasting its spell time.
+const towers = B.filter((b) => b.tower);
+assert.deepStrictEqual(r._casts.map((e) => e.mode).sort(), towers.map((b) => b.mode).sort());
+for (const e of r._casts) assert.strictEqual(e.until - e.frame, Math.round(B[e.id].spell_time / tick));
+// Rage and invisibility act like spells on the tower's area; poison is its cloud.
+assert.deepStrictEqual(r._towerSpells.map((e) => e.effect).sort(), ["invisibility", "rage"]);
+const poison = r._casts.find((e) => e.mode === "poison");
+assert.ok(r._clouds.some((e) => e.frame === poison.frame));
+assert.ok(V.castsAt(r, poison.frame).some((e) => e.id === poison.id) && !V.castsAt(r, poison.frame - 1).length);
+assert.ok(V.rechargingAt(r, poison.frame + 1, poison.id) && !V.rechargingAt(r, poison.frame - 1, poison.id));
+// The log has a line per cast, the base's side.
+assert.deepStrictEqual(r._log.filter((e) => e.kind === "tower").map((e) => e.mode).sort(), r._casts.map((e) => e.mode).sort());
+// Buildings an invisibility tower hid: hidden for their span only, the tower among them.
+const invis = r._casts.find((e) => e.mode === "invisibility");
+assert.ok(r._cloak.size >= 1 && r._cloak.has(invis.id));
+for (const [id, spans] of r._cloak) {
+  const [a, b] = spans[0];
+  assert.ok(V.cloakedAt(r, a, id) && V.cloakedAt(r, b - 1, id) && !V.cloakedAt(r, b, id) && !V.cloakedAt(r, a - 1, id));
+}
+// Battle drill and diggy coming up: every building they stunned is stunned after.
+assert.ok(r._surfaces.some((e) => e.kind === "battle_drill") && r._surfaces.some((e) => e.kind === "diggy"));
+for (const e of r._surfaces) for (const id of e.ids) assert.ok(V.stunnedAt(r, e.frame, id), `${e.kind} ${id}`);
+// The flame blower, the fire heart where the duke fell, the furnace burning out.
+assert.strictEqual(r._breaths.length, 1);
+assert.ok(r._breaths[0].cone[0] > 0);
+assert.strictEqual(r._hearts.length, 1);
+assert.strictEqual(r._spent.length, 1);
+assert.strictEqual(r._spent[0].kind, "furnace");
+// Firemites' fires are fires, with nothing thrown; firemites are under the furnace.
+const mites = r._fires.filter((e) => e.mite);
+assert.ok(mites.length >= 1 && mites.every((e) => e.until - e.frame === Math.round(10 / tick)));
+const busy = r._summons.filter((m) => m.troop === "firemite").map((m) => m.frame);
+assert.ok(busy.some((f) => (V.armyAt(r, f + 1).furnace.brought || {}).firemite > 0));
+// Revives: a line each; the spell's hero is a new unit, counted as the hero.
+const rv = r._log.filter((e) => e.kind === "revive");
+assert.deepStrictEqual(rv.map((e) => e.how).sort(), ["phoenix", "spell"]);
+const spell = r._revives.find((e) => e.how === "spell");
+assert.ok(r._revivedIds.has(spell.id) && spell.id !== spell.was);
+assert.strictEqual(V.armyAt(r, spell.frame).archer_queen.alive, 1);
+// Pets under their heroes; the phoenix hatches once.
+const pets = { barbarian_king: "phoenix", archer_queen: "poison_lizard", grand_warden: "diggy", dragon_duke: "frosty" };
+for (const [hero, pet] of Object.entries(pets)) assert.strictEqual(r._log.find((e) => e.kind === "deploy" && e.troop === hero).pet, pet);
+assert.ok(r._hatches.length >= 1 && r._hatches.every((e) => e.kind === "phoenix"));
+assert.ok(r.frames.some((f) => f.tr.some((t) => t[7] & V.FLAG_EGG)));
+// The angry spell's line says how many it made angry.
+const angry = r._log.find((e) => e.kind === "spell" && e.troop === "angry_spell");
+assert.ok(angry.angered >= 1);
+assert.ok(r.frames.some((f) => f.tr.some((t) => t[7] & V.FLAG_ANGRY)));
+
+// Older replays: none of it, and nothing breaks.
+for (const name of ["th14", "old"]) {
+  const o = load(name);
+  assert.deepStrictEqual([o._casts.length, o._towerSpells.length, o._cloak.size, o._surfaces.length, o._breaths.length,
+    o._revives.length, o._hearts.length, o._spent.length, o._hatches.length, o._hasTh15], [0, 0, 0, 0, 0, 0, 0, 0, 0, false]);
+  assert.ok(o._fires.every((e) => !e.mite));
+  assert.ok(o._log.every((e) => e.kind !== "revive" && e.kind !== "tower" && e.angered === undefined));
+}
+"""
+
+
+@pytest.mark.skipif(NODE is None, reason="node is not installed")
+def test_viewer_logic_reads_town_hall_15_towers_cloaks_stuns_breaths_fires_and_revives(th15_replay, th14_replay, tmp_path):
+    for name, r in [("th15", th15_replay), ("th14", th14_replay), ("old", OLD_FORMAT_REPLAY)]:
+        (tmp_path / f"{name}.json").write_text(json.dumps(r))
+    check = tmp_path / "check.cjs"
+    check.write_text(TH15_VIEWER_CHECK)
+    done = subprocess.run([NODE, str(check), str(web.WEB_DIR / "replay_logic.js"), str(tmp_path)],
+                          capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+
+
+# Runs a built viewer page under node with a DOM and canvas that accept every
+# call and do nothing, and draws every frame of every replay in it: what the
+# page draws is not checked, only that drawing never throws.
+DRAW_EVERY_FRAME = r"""
+const fs = require("node:fs"), vm = require("node:vm");
+const html = fs.readFileSync(process.argv[2], "utf8");
+const code = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).join("\n");
+function fake() {
+  const store = {};
+  return new Proxy(function () {}, {
+    get(_, k) {
+      if (k === Symbol.toPrimitive) return (hint) => (hint === "string" ? "" : 0);
+      if (k === Symbol.iterator) return function* () {};
+      if (k === "then") return undefined;
+      if (k in store) return store[k];
+      if (["width", "height", "clientWidth", "clientHeight", "offsetWidth"].includes(k)) return 600;
+      if (k === "length") return 0;
+      return (store[k] = fake());
+    },
+    set(_, k, v) { store[k] = v; return true; },
+    apply() { return fake(); },
+    construct() { return fake(); },
+  });
+}
+const page = { document: fake(), location: { search: "", hash: "" }, console, performance: { now: () => Date.now() },
+  requestAnimationFrame: () => 0, setTimeout: () => 0, getComputedStyle: () => fake(), devicePixelRatio: 1,
+  addEventListener: () => {}, innerWidth: 1200, innerHeight: 800, localStorage: fake(), history: fake(), URLSearchParams,
+  ResizeObserver: function () { return fake(); }, Path2D: function () { return fake(); }, Image: function () { return fake(); } };
+page.window = page;
+vm.createContext(page);
+vm.runInContext(code, page, { filename: "page.js" });
+let frames = 0;
+const n = vm.runInContext("REPLAYS.length", page);
+for (let i = 0; i < n; i++) {
+  vm.runInContext(`load(${i})`, page);
+  const nf = vm.runInContext("st.r.frames.length", page);
+  for (let f = 0; f < nf; f++) { vm.runInContext(`setFrame(${f})`, page); frames++; }
+}
+process.stdout.write(JSON.stringify({ replays: n, frames }));
+"""
+
+
+@pytest.mark.skipif(NODE is None, reason="node is not installed")
+def test_viewer_draws_every_frame_without_an_error(th15_replay, th14_replay, th13_replay, th12_replay, tmp_path):
+    replays = [th15_replay, th14_replay, th13_replay, th12_replay, OLD_FORMAT_REPLAY]
+    page = write_viewer(replays, tmp_path / "v.html")
+    (tmp_path / "draw.cjs").write_text(DRAW_EVERY_FRAME)
+    done = subprocess.run([NODE, str(tmp_path / "draw.cjs"), str(page)], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr[-3000:]
+    assert json.loads(done.stdout) == {"replays": len(replays), "frames": sum(len(r["frames"]) for r in replays)}
+
+
 def test_old_format_replay_still_builds_a_viewer_page(tmp_path):
     html = write_viewer([OLD_FORMAT_REPLAY], tmp_path / "old.html").read_text()
     assert _embedded(html, "REPLAYS") == [OLD_FORMAT_REPLAY]
@@ -2029,6 +2559,10 @@ PROBLEM_KINDS = [
     ("level_sim", r"the simulator only has data up to level \d+$"),
     ("level_th", r": TH\d+ allows at most level \d+$"),
 ]
+
+
+# validate_layout's messages about a building's mode (an unknown one, or one its level cannot hold).
+MODE_PROBLEM = re.compile(r"\bmode\b|cannot be set to '")
 
 
 def _problem_kind(message: str) -> str:
@@ -2090,6 +2624,8 @@ def _agreement_cases() -> list[tuple[str, list[dict], int | None]]:
     cases += _town_hall_11_cases()
     cases += _town_hall_12_cases()
     cases += _town_hall_13_cases()
+    cases += _town_hall_14_cases()
+    cases += _town_hall_15_cases()
     cases.append(("empty", [], None))
     cases.append(("only traps", [{"name": "bomb", "x": 3, "y": 3, "level": 1}, {"name": "air_bomb", "x": 4, "y": 3, "level": 1}], None))
     return cases
@@ -2371,6 +2907,86 @@ def _town_hall_13_cases() -> list[tuple[str, list[dict], int | None]]:
     return cases
 
 
+def _town_hall_14_cases() -> list[tuple[str, list[dict], int | None]]:
+    """What town hall 14 adds: the pet house, builder's huts up to level 4 (armed
+    from 2), and the town hall at 14."""
+    cases = []
+    base = json.loads((ROOT / "bases" / "th14_spread.json").read_text())
+    size = {d["name"]: stats.building(d["name"]).size for d in base}
+    taken = {(d["x"] + i, d["y"] + j) for d in base for i in range(size[d["name"]]) for j in range(size[d["name"]])}
+    at = {name: next(i for i, d in enumerate(base) if d["name"] == name) for name in size}
+    assert base[at["town_hall"]]["level"] == 14
+    assert sum(d["name"] == "pet_house" for d in base) == layouts.building_caps(14)["pet_house"] == 1
+    assert sum(d["name"] == "builder_hut" for d in base) == layouts.building_caps(14)["builder_hut"]
+    patch = _free_patch(taken, 3)
+
+    def variant(name, change, th=None):
+        layout = [dict(d) for d in base]
+        change(layout)
+        cases.append((f"th14: {name}", layout, th))
+
+    variant("as it is, checked as town hall 14", lambda L: None, th=14)
+    variant("one pet house too many", lambda L: L.append({"name": "pet_house", "x": patch[0], "y": patch[1], "level": 1}))
+    variant("one builder's hut too many", lambda L: L.append({"name": "builder_hut", "x": patch[0], "y": patch[1], "level": 1}))
+    variant("builder's hut above its highest level", lambda L: L[at["builder_hut"]].update(
+        level=stats.max_level("building", "builder_hut") + 1))
+    variant("builder's hut at level 1", lambda L: L[at["builder_hut"]].update(level=1))
+    variant("pet house above its highest level", lambda L: L[at["pet_house"]].update(
+        level=stats.max_level("building", "pet_house") + 1))
+    variant("checked as town hall 13 (no pet house, unarmed huts)", lambda L: None, th=13)
+    variant("no pet house, checked as 13", lambda L: L.pop(at["pet_house"]), th=13)
+    variant("town hall above level 14", lambda L: L[at["town_hall"]].update(level=15))
+    variant("no pet house", lambda L: L.pop(at["pet_house"]))
+    variant("pet house on the town hall", lambda L: L[at["pet_house"]].update(
+        x=base[at["town_hall"]]["x"], y=base[at["town_hall"]]["y"]))
+    return cases
+
+
+def _town_hall_15_cases() -> list[tuple[str, list[dict], int | None]]:
+    """What town hall 15 adds: the monolith, two spell towers whose spell
+    comes with the level (rage from 1, poison from 2, invisibility from 3),
+    and the town hall at 15."""
+    cases = []
+    base = json.loads((ROOT / "bases" / "th15_corner.json").read_text())
+    size = {d["name"]: stats.building(d["name"]).size for d in base}
+    taken = {(d["x"] + i, d["y"] + j) for d in base for i in range(size[d["name"]]) for j in range(size[d["name"]])}
+    at = {name: next(i for i, d in enumerate(base) if d["name"] == name) for name in size}
+    tower = {d.get("mode"): i for i, d in enumerate(base) if d["name"] == "spell_tower"}
+    assert base[at["town_hall"]]["level"] == 15 and set(tower) == {"rage", "invisibility"}
+    assert sum(d["name"] == "spell_tower" for d in base) == layouts.building_caps(15)["spell_tower"] == 2
+    assert sum(d["name"] == "monolith" for d in base) == layouts.building_caps(15)["monolith"] == 1
+    patch = _free_patch(taken, 3)
+
+    def variant(name, change, th=None):
+        layout = [dict(d) for d in base]
+        change(layout)
+        cases.append((f"th15: {name}", layout, th))
+
+    def holds(mode, level, which="rage"):
+        return lambda L: L[tower[which]].update(mode=mode, level=level)
+
+    variant("as it is, checked as town hall 15", lambda L: None, th=15)
+    variant("one spell tower too many", lambda L: L.append({"name": "spell_tower", "x": patch[0], "y": patch[1], "level": 1}))
+    variant("one monolith too many", lambda L: L.append({"name": "monolith", "x": patch[0], "y": patch[1], "level": 1}))
+    variant("spell tower above its highest level", lambda L: L[tower["rage"]].update(
+        level=stats.max_level("building", "spell_tower") + 1))
+    variant("monolith above its highest level", lambda L: L[at["monolith"]].update(
+        level=stats.max_level("building", "monolith") + 1))
+    variant("checked as town hall 14 (no monolith, no spell towers)", lambda L: None, th=14)
+    variant("town hall above level 15", lambda L: L[at["town_hall"]].update(level=16))
+    variant("spell tower on the monolith", lambda L: L[tower["rage"]].update(
+        x=base[at["monolith"]]["x"], y=base[at["monolith"]]["y"]))
+    variant("rage at level 1", holds("rage", 1))
+    variant("poison at level 1", holds("poison", 1))
+    variant("poison at level 2", holds("poison", 2))
+    variant("invisibility at level 2", holds("invisibility", 2, "invisibility"))
+    variant("invisibility at level 1", holds("invisibility", 1, "invisibility"))
+    variant("spell tower without a mode, at level 1", lambda L: (L[tower["rage"]].pop("mode"), L[tower["rage"]].update(level=1)))
+    variant("spell tower with a spell it has not", holds("haste", 3))
+    variant("monolith with a mode", lambda L: L[at["monolith"]].update(mode="rage"))
+    return cases
+
+
 AGREEMENT_CHECK = r"""
 const fs = require("node:fs");
 const L = require(process.argv[2]);
@@ -2408,12 +3024,18 @@ def test_editor_validation_agrees_with_validate_layout(tmp_path):
     assert done.returncode == 0, done.stderr
     editor = {row["name"]: row for row in json.loads(done.stdout)}
 
-    seen = set()
+    seen, modes_seen = set(), 0
     for name, layout, th in cases:
         problems = layouts.validate_layout(layout, th, max_reports=10_000)
+        # A mode the building cannot have is an option error in the editor (it says so beside the
+        # mode picker), not one of the layout's problems.
+        modes = [m for m in problems if MODE_PROBLEM.search(m)]
+        problems = [m for m in problems if not MODE_PROBLEM.search(m)]
         expected = sorted(_problem_kind(m) for m in problems)
         assert editor[name]["kinds"] == expected, f"{name}: editor {editor[name]['kinds']}, validate_layout {problems}"
         assert editor[name]["errors"] == len(problems)   # every one of them counts as an error in the editor
+        assert editor[name]["optionErrors"] >= len(modes), f"{name}: validate_layout {modes}"
+        modes_seen += len(modes)
         seen |= set(expected)
         # The page writes a layout back out as it came in, optional keys included (an empty troops list
         # only says something on a hero hall).
@@ -2439,6 +3061,7 @@ def test_editor_validation_agrees_with_validate_layout(tmp_path):
     assert editor["trap beside a building"]["kinds"] == [] and editor["trap on a building"]["kinds"] == ["overlap"]
     assert editor["trap on a trap"]["kinds"] == ["overlap"]
     assert seen == {kind for kind, _ in PROBLEM_KINDS}
+    assert modes_seen > 0          # and the cases include modes the building cannot have
 
     # Town hall 7: the 2x2 trap, the new caps, and the optional keys.
     def th7(name):
@@ -2477,6 +3100,23 @@ def test_editor_validation_agrees_with_validate_layout(tmp_path):
     assert "level_sim" in th11("a banner above its highest level")[0]
     assert {"cap", "th_mismatch"} <= set(th11("banners checked as town hall 10")[0])
     assert th11("hero hall with four heroes")[1] == 1
+
+    # Town hall 15: the monolith and the spell towers are capped; a spell tower's spell comes with its level
+    # (the simulator refuses poison below 2 and invisibility below 3: an error in the editor too).
+    def th15(name):
+        row = editor[f"th15: {name}"]
+        return row["kinds"], row["optionErrors"], row["optionWarnings"]
+    for name in ("as it is, checked as town hall 15", "rage at level 1", "poison at level 2",
+                 "spell tower without a mode, at level 1"):
+        assert th15(name) == ([], 0, 0), name
+    for name in ("spell tower", "monolith"):
+        assert th15(f"one {name} too many") == (["cap"], 0, 0), name
+    for name in ("poison at level 1", "invisibility at level 2", "invisibility at level 1", "spell tower with a spell it has not",
+                 "monolith with a mode"):
+        assert th15(name) == ([], 1, 0), name
+    assert "level_sim" in th15("spell tower above its highest level")[0] and "level_sim" in th15("monolith above its highest level")[0]
+    assert {"cap", "th_mismatch"} <= set(th15("checked as town hall 14 (no monolith, no spell towers)")[0])
+    assert th15("spell tower on the monolith")[0] == ["overlap"]
 
     # Town hall 9: the caps, and the modes and hero slots the simulator checks.
     def th9(name):
@@ -2607,10 +3247,10 @@ def test_replay_script_explains_what_is_wrong_instead_of_crashing(tmp_path, monk
 
 @pytest.mark.skipif(NODE is None, reason="node is not installed")
 def test_built_pages_are_valid_javascript(replay, th5_replay, th9_replay, th10_replay, th11_replay, th12_replay,
-                                         th13_replay, tmp_path):
+                                         th13_replay, th14_replay, th15_replay, tmp_path):
     pages = {
         "viewer": write_viewer([replay, th5_replay, th9_replay, th10_replay, th11_replay, th12_replay, th13_replay,
-                                OLD_FORMAT_REPLAY],
+                                th14_replay, th15_replay, OLD_FORMAT_REPLAY],
                                tmp_path / "v.html"),
         "editor": web.build_editor(tmp_path / "e.html", OPTIONS_LAYOUT, "x.json"),
     }

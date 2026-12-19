@@ -2475,3 +2475,256 @@ args = {}
 expect = 0.8
 tolerance = 1e-9
 status = "check"
+
+[[fact]]
+id = "monolith_takes_a_share_of_max_hp"
+th = 15
+claim = "A level 1 monolith's shot does 225 plus 11 % of its target's maximum hit points (792 of a 7200 pekka)."
+source = "reference defenses.json monolith.levels[0] (damage_per_hit 225, bonus_damage_percent_of_target_max_hp 11); wiki Monolith (revision 626321, 2026-11-16)"
+scenario = "monolith_hit"
+args = { level = 1 }
+expect = 1017.0
+tolerance = 1e-9
+status = "check"
+
+[[fact]]
+id = "rage_spell_tower_60_percent"
+th = 15
+claim = "A rage spell tower's spell makes the defenses in it hit 60 % harder."
+source = "reference defenses.json spell_tower.modes.rage (damage_increase_percent 60); wiki Spell_Tower (revision 626656, 2026-11-21)"
+scenario = "spell_tower"
+args = { what = "rage" }
+expect = 1.6
+tolerance = 1e-9
+status = "check"
+
+[[fact]]
+id = "invisibility_spell_tower_4_5_s"
+th = 15
+claim = "An invisibility spell tower hides the buildings near it for 4.5 seconds."
+source = "reference defenses.json spell_tower.modes.invisibility (duration 4.5); wiki Spell_Tower (revision 626656, 2026-11-21)"
+scenario = "spell_tower"
+args = { what = "hidden" }
+expect = 4.5
+tolerance = 0.1
+status = "check"
+
+[[fact]]
+id = "root_rider_wall_hit"
+th = 15
+claim = "A level 1 root rider hits a wall piece for 4000."
+source = "reference troops.json root_rider.levels[0] damage_vs_walls 4000; wiki Root_Rider (revision 627175, 2026-12-16)"
+scenario = "root_rider_wall_hit"
+args = {}
+expect = 4000.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "furnace_19_firemites"
+th = 15
+claim = "A level 1 furnace lets out 19 firemites over its 60 s."
+source = "reference troops.json furnace (lifetime 60, levels[0] firemites_spawned 19); wiki Furnace (revision 626674, 2026-11-21)"
+scenario = "furnace_firemites"
+args = { level = 1 }
+expect = 19.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "revive_spell_60_percent"
+th = 15
+claim = "A level 1 revive spell brings a knocked-out hero back with 60 % of his hit points."
+source = "reference spells.json revive_spell.levels[0] hero_heal_percent 60; wiki Revive_Spell (revision 626425, 2026-11-17)"
+scenario = "revive_share"
+args = { level = 1 }
+expect = 0.6
+tolerance = 1e-9
+status = "check"
+
+[[fact]]
+id = "angry_spell_7_s"
+th = 15
+claim = "A unit an angry spell reaches goes for defenses for 7 seconds."
+source = "reference spells.json angry_spell.levels[0] anger_duration 7; wiki Angry_Spell (revision 626757, 2026-11-25)"
+scenario = "angry_seconds"
+args = {}
+expect = 7.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "fire_heart_defeat_blast"
+th = 15
+claim = "A level 1 fire heart does 1000 to the buildings around its knocked-out Dragon Duke."
+source = "wiki Fire_Heart (revision 625757, 2026-10-21): damage on defeat 1000 at level 1"
+scenario = "fire_heart_blast"
+args = { level = 1 }
+expect = 1000.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "phoenix_revive_6_5_s"
+th = 15
+claim = "A level 1 phoenix keeps its knocked-out hero on the field for 6.5 seconds."
+source = "reference pets.json phoenix.levels[0] revive_duration 6.5; wiki Phoenix (revision 626784, 2026-11-26)"
+scenario = "phoenix_revive"
+args = { level = 1 }
+expect = 6.5
+tolerance = 0.1
+status = "check"
+
+[[fact]]
+id = "ricochet_cannon_bounce"
+th = 16
+claim = "A level 1 ricochet cannon's ball bounces on to a second ground unit near its target for 201.6 (30 % less than its 288)."
+source = "reference defenses.json ricochet_cannon (chain.damage_decay_percent 30, levels[0] chain_damage 201.6); wiki Ricochet_Cannon"
+scenario = "ricochet"
+args = { level = 1, gap = 2.0 }
+expect = 201.6
+tolerance = 1e-6
+status = "check"
+
+[[fact]]
+id = "ricochet_cannon_bounce_reach"
+th = 16
+claim = "A ricochet cannon's ball bounces only to a unit within 3.5 tiles of its target."
+source = "reference defenses.json ricochet_cannon chain.chain_distance 3.5 (2026-01-28: 4.5 -> 3.5); wiki Ricochet_Cannon"
+scenario = "ricochet"
+args = { level = 1, gap = 4.0 }
+expect = 0.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "multi_archer_tower_one_unit"
+th = 16
+claim = "With one unit in range all three archers of a multi-archer tower shoot it (3 x 60 at level 1)."
+source = "reference defenses.json multi_archer_tower (max_targets 3, levels[0] damage_per_hit 60, notes); wiki Multi-Archer_Tower"
+scenario = "multi_archer"
+args = { units = 1 }
+expect = 180.0
+tolerance = 1e-9
+status = "check"
+
+[[fact]]
+id = "multi_archer_tower_two_units"
+th = 16
+claim = "With two units in range two archers of a multi-archer tower shoot the closer one."
+source = "reference defenses.json multi_archer_tower notes; wiki Multi-Archer_Tower"
+scenario = "multi_archer"
+args = { units = 2 }
+expect = 120.0
+tolerance = 1e-9
+status = "check"
+
+[[fact]]
+id = "multi_archer_tower_three_units"
+th = 16
+claim = "With three units in range each archer of a multi-archer tower shoots a different one."
+source = "reference defenses.json multi_archer_tower notes; wiki Multi-Archer_Tower"
+scenario = "multi_archer"
+args = { units = 3 }
+expect = 60.0
+tolerance = 1e-9
+status = "check"
+
+[[fact]]
+id = "thrower_hit"
+th = 16
+claim = "A level 1 thrower hits for 475."
+source = "reference troops.json thrower.levels[0] damage_per_hit 475; wiki Thrower"
+scenario = "thrower_hit"
+args = { level = 1 }
+expect = 475.0
+tolerance = 1e-9
+status = "check"
+
+[[fact]]
+id = "ruin_knight_six_seconds"
+th = 16
+claim = "A ruin witch clears rubble for 4 s and her ruin knight comes out 2 s later."
+source = "reference troops.json ruin_witch notes (vacuums 4 s, then after 2 s more summons a Ruin Knight); wiki Ruin_Witch"
+scenario = "ruin_knight_after"
+args = { level = 1 }
+expect = 6.0
+tolerance = 0.15
+status = "check"
+
+[[fact]]
+id = "totem_lifetime"
+th = 16
+claim = "A level 1 totem (10000 hit points, losing 334 a second) stands about 30 s when nothing shoots it."
+source = "reference spells.json totem_spell (totem_hp_decay_per_second 334, levels[0] totem_hp 10000); wiki Totem_Spell"
+scenario = "totem_seconds"
+args = { level = 1 }
+expect = 29.94
+tolerance = 0.1
+status = "check"
+
+[[fact]]
+id = "totem_drawn_by_air_defense"
+th = 16
+claim = "Defenses target a totem as both a ground and an air unit: an air defense shoots it."
+source = "reference spells.json totem_spell notes; wiki Totem_Spell"
+scenario = "totem_drawn"
+args = {}
+expect = 1.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "troop_launcher_barrel_l1"
+th = 16
+claim = "A level 1 troop launcher's barrel holds 2 barbarians, 3 archers, 1 giant and 1 wall breaker."
+source = "reference siege_machines.json troop_launcher.levels[0]; wiki Troop_Launcher"
+scenario = "launcher_barrel"
+args = { level = 1 }
+expect = 7.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "spirit_fox_hides_3_s"
+th = 16
+claim = "A level 1 spirit fox turns its hero invisible for 3 seconds when they come down."
+source = "reference pets.json spirit_fox.levels[0] invisibility_duration 3; wiki Spirit_Fox"
+scenario = "fox_hides"
+args = { level = 1 }
+expect = 3.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "angry_jelly_brainwash_25_s"
+th = 16
+claim = "A level 1 angry jelly sends its hero after defenses for 25 seconds."
+source = "reference pets.json angry_jelly.levels[0] brainwash_duration 25; wiki Angry_Jelly"
+scenario = "jelly_brainwash"
+args = { level = 1 }
+expect = 25.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "giga_inferno_16_blast"
+th = 16
+claim = "A level 16 town hall's Giga Inferno does 1100 death damage within 4.5 tiles of its center."
+source = "reference buildings.json town_hall.weapon.giga_inferno_th16 (death_damage 1100, death_damage_radius 4.5); wiki Town_Hall/Giga_Inferno_(TH16)"
+scenario = "giga_inferno_16"
+args = { distance = 4.0 }
+expect = 1100.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "giga_inferno_16_blast_radius"
+th = 16
+claim = "Outside 4.5 tiles the level 16 Giga Inferno's blast does no damage."
+source = "reference buildings.json town_hall.weapon.giga_inferno_th16 death_damage_radius 4.5"
+scenario = "giga_inferno_16"
+args = { distance = 4.6 }
+expect = 0.0
+tolerance = 0.0
+status = "check"

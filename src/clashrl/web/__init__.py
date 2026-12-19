@@ -191,8 +191,12 @@ def placement_options() -> dict:
                    "defends" = the simulator can field it as a defending troop
         guards     {town hall level: [heroes that defend a base of that level]}
         modes      {building or trap: {"modes": [...], "default", "ranges":
-                   {mode: range}, "air": {mode: hits air}}}: the ones whose
-                   "mode" matters (an X-Bow, a skeleton trap)
+                   {mode: range}, "air": {mode: hits air}, "from": {mode:
+                   lowest level}}}: the ones whose "mode" matters (an X-Bow,
+                   an inferno tower, a spell tower, a skeleton trap); "from"
+                   only when a mode needs more than level 1 (a spell tower's
+                   poison from 2, invisibility from 3), ranges and air at
+                   that level
         slots      {building: [hero slots at level 1, 2, ...]} (the hero hall)
 
     Everything is read defensively: a simulator without one of these features
@@ -264,13 +268,25 @@ def _modes_and_slots() -> tuple[dict, dict]:
         listed = tuple(getattr(st, "modes", ()) or ())
         if listed:
             entry = {"modes": list(listed), "default": str(getattr(st, "mode", "") or listed[0]), "ranges": {}, "air": {}}
+            try:
+                top = int(stats.max_level("building", name))
+            except Exception:
+                top = 1
+            low = {}
             for m in listed:
-                try:
-                    ms = stats.building(name, 1, m)
-                except Exception:
-                    continue
-                entry["ranges"][m] = float(getattr(ms, "range", 0.0) or 0.0)
-                entry["air"][m] = bool(getattr(ms, "hits_air", False))
+                # The lowest level that can hold the mode (a spell tower's poison
+                # comes at level 2): stats.building refuses it below that.
+                for lv in range(1, max(1, top) + 1):
+                    try:
+                        ms = stats.building(name, lv, m)
+                    except Exception:
+                        continue
+                    low[m] = lv
+                    entry["ranges"][m] = float(getattr(ms, "range", 0.0) or 0.0)
+                    entry["air"][m] = bool(getattr(ms, "hits_air", False))
+                    break
+            if any(lv > 1 for lv in low.values()):
+                entry["from"] = low
             modes[name] = entry
         elif getattr(st, "category", "") == "trap" and int(getattr(st, "spawned", 0) or 0) > 0:
             modes[name] = {"modes": ["ground", "air"], "default": "ground", "ranges": {}, "air": {"ground": False, "air": True}}

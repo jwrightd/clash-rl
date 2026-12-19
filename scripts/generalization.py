@@ -148,13 +148,19 @@ def cmd_plot(args) -> None:
                 continue
             ax.fill_between(xs[ok], (m - s)[ok] * scale, (m + s)[ok] * scale, color=color, alpha=0.15, lw=0)
             ax.plot(xs[ok], m[ok] * scale, color=color, lw=2, marker="o", ms=7, mec="white", mew=2)
-            last = np.flatnonzero(ok)[-1]
-            ax.annotate(name, (xs[last], m[last] * scale), xytext=(8, 0), textcoords="offset points",
-                        va="center", color=TEXT, fontsize=9)
+            # Name each line at its first point, where the two are furthest apart
+            # (they meet at the right): training above its line, unseen below.
+            first = np.flatnonzero(ok)[0]
+            above = split == "train"
+            ax.annotate(name, (xs[first], m[first] * scale), xytext=(6, 9 if above else -9),
+                        textcoords="offset points", ha="left", va="bottom" if above else "top",
+                        color=TEXT, fontsize=9)
         if rnd:
             y = rnd["unseen"][metric] * scale
             ax.axhline(y, color=BASE, lw=1.5, ls=(0, (4, 3)))
-            ax.annotate("Random agent", (xs[0], y), xytext=(0, 5), textcoords="offset points", color=MUTED, fontsize=9)
+            # At the right end, under the line: the lines end above it there.
+            ax.annotate("Random agent", (xs[-1], y), xytext=(0, -5), textcoords="offset points",
+                        ha="right", va="top", color=MUTED, fontsize=9)
         ax.set_xticks(xs, [k_label(k) for k in ks])
         ax.set_xlabel("Number of distinct training bases")
         ax.set_ylabel(label)

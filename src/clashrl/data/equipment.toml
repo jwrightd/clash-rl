@@ -301,3 +301,62 @@ levels = [
   { shield_damage = 2250, hp = 360, blacksmith = 7 },
   { shield_damage = 2500, hp = 380, blacksmith = 7 },
 ]
+
+# Town hall 15 (HERO-8): the Dragon Duke's default pieces.
+# fire_heart (wiki Fire_Heart, revision 625757): passive. He heals himself
+#   `self_heal` hit points a second all the time (on attack), and when he is
+#   knocked out the buildings and the base's units within `defeat_radius`
+#   tiles take `defeat_damage`.
+# flame_blower (wiki Flame_Blower, revision 624519): the ability breathes a
+#   cone of fire toward his target (or ahead of him) that does `cone_damage`
+#   to every building (not walls) and unit of the base whose center is within
+#   `cone_radius` tiles and `cone_angle` degrees of that line (the 60 degree
+#   cone is an ASSUMPTION; the wiki gives only the reach).
+[fire_heart]
+hero = "dragon_duke"
+defeat_radius = 4.0
+levels = [
+  { defeat_damage = 1000, self_heal = 50, hp = 830 },
+  { defeat_damage = 1000, self_heal = 50, hp = 1100, blacksmith = 1 },
+  { defeat_damage = 1350, self_heal = 70, hp = 1350, blacksmith = 1 },
+  { defeat_damage = 1350, self_heal = 70, hp = 1600, blacksmith = 1 },
+  { defeat_damage = 1350, self_heal = 70, hp = 1850, blacksmith = 1 },
+  { defeat_damage = 1700, self_heal = 90, hp = 2100, blacksmith = 1 },
+  { defeat_damage = 1700, self_heal = 90, hp = 2400, blacksmith = 1 },
+  { defeat_damage = 1700, self_heal = 90, hp = 2600, blacksmith = 1 },
+  { defeat_damage = 2000, self_heal = 110, hp = 2900, blacksmith = 1 },
+  { defeat_damage = 2000, self_heal = 110, hp = 3150, blacksmith = 3 },
+  { defeat_damage = 2000, self_heal = 110, hp = 3400, blacksmith = 3 },
+  { defeat_damage = 2350, self_heal = 120, hp = 3700, blacksmith = 3 },
+  { defeat_damage = 2350, self_heal = 120, hp = 3900, blacksmith = 5 },
+  { defeat_damage = 2350, self_heal = 120, hp = 4200, blacksmith = 5 },
+  { defeat_damage = 2700, self_heal = 130, hp = 4400, blacksmith = 5 },
+  { defeat_damage = 2700, self_heal = 130, hp = 4700, blacksmith = 7 },
+  { defeat_damage = 2700, self_heal = 130, hp = 5000, blacksmith = 7 },
+  { defeat_damage = 3000, self_heal = 140, hp = 5150, blacksmith = 7 },
+]
+
+[flame_blower]
+hero = "dragon_duke"
+cone_radius = 12.0
+cone_angle = 60.0
+levels = [
+  { cone_damage = 1300, hp = 500, recovery = 150 },
+  { cone_damage = 1300, hp = 700, recovery = 250, blacksmith = 1 },
+  { cone_damage = 1375, hp = 900, recovery = 350, blacksmith = 1 },
+  { cone_damage = 1375, hp = 1100, recovery = 450, blacksmith = 1 },
+  { cone_damage = 1375, hp = 1300, recovery = 550, blacksmith = 1 },
+  { cone_damage = 1500, hp = 1500, recovery = 650, blacksmith = 1 },
+  { cone_damage = 1500, hp = 1700, recovery = 750, blacksmith = 1 },
+  { cone_damage = 1500, hp = 1850, recovery = 850, blacksmith = 1 },
+  { cone_damage = 1750, hp = 2000, recovery = 950, blacksmith = 1 },
+  { cone_damage = 1750, hp = 2150, recovery = 1050, blacksmith = 3 },
+  { cone_damage = 1750, hp = 2300, recovery = 1150, blacksmith = 3 },
+  { cone_damage = 2000, hp = 2450, recovery = 1250, blacksmith = 3 },
+  { cone_damage = 2000, hp = 2600, recovery = 1300, blacksmith = 5 },
+  { cone_damage = 2000, hp = 2750, recovery = 1350, blacksmith = 5 },
+  { cone_damage = 2250, hp = 2900, recovery = 1400, blacksmith = 5 },
+  { cone_damage = 2250, hp = 3000, recovery = 1450, blacksmith = 7 },
+  { cone_damage = 2250, hp = 3050, recovery = 1500, blacksmith = 7 },
+  { cone_damage = 2500, hp = 3100, recovery = 1500, blacksmith = 7 },
+]

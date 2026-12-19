@@ -45,6 +45,19 @@ the builder's huts (level 2 on: a turret that shoots ground and air, and a
 builder who walks out to repair damaged buildings nearby); the Giga
 Inferno's blast now also leaves a poison cloud.
 
+Town hall 15 adds the monolith (3x3, one heavy shot that also takes a share
+of its target's hit points) and two spell towers (2x2, they never shoot).
+A spell tower has `"mode"`, the spell it holds: `"rage"` (level 1 on),
+`"poison"` (level 2 on) or `"invisibility"` (level 3); the bases here
+load the first with invisibility and the second with rage. The Giga Inferno's
+blast reaches further.
+
+Town hall 16 adds two ricochet cannons (3x3, ground only: each ball bounces on
+to a second unit near the first) and two multi-archer towers (3x3, three
+archers that spread their arrows over up to three units). Each is made by
+merging two level 21 cannons or archer towers, so the bases here have 3
+cannons and 4 archer towers, the counts with every merge done.
+
 Traps sit next to buildings, in front of doors and deeper in the base than
 not; how deep is the base's trap style, an exponent drawn from 1, 2, 4 or 8
 (column Traps: 1 spreads them over the base, 8 keeps them tight in the core).
@@ -133,6 +146,18 @@ not; how deep is the base's trap style, an exponent drawn from 1, 2, 4 or 8
 | `th14_funnel.json` | 14 | funnel | 144 | 325 | 1 | One ring with deliberate doors that lead troops into lanes between the defenses; the town hall sits in the middle (in its own keep when walls allow). |
 | `th14_spread.json` | 14 | spread | 144 | 325 | 8 | Anti-3-star: every defense on its own walled island, the rest two tiles apart so the base is as wide as it can be, builder huts in the map corners to run out the clock. |
 | `th14_corner.json` | 14 | corner | 144 | 325 | 4 | The whole base pushed into one corner of the map with the town hall deepest, so it can only be approached from two sides. |
+| `th15_turtle.json` | 15 | turtle | 147 | 325 | 1 | Town hall in the walled core next to the splash defense, other defenses in rooms around it, storages and the rest packed outside as a shield. |
+| `th15_compartment.json` | 15 | compartment | 147 | 325 | 8 | Every defense in its own small room, rooms sharing walls, so one breach opens only one building. |
+| `th15_farming.json` | 15 | farming | 147 | 325 | 1 | Storages and the splash defense in the core, town hall left outside far from the base: gives up a star to keep the loot. |
+| `th15_funnel.json` | 15 | funnel | 147 | 325 | 1 | One ring with deliberate doors that lead troops into lanes between the defenses; the town hall sits in the middle (in its own keep when walls allow). |
+| `th15_spread.json` | 15 | spread | 147 | 325 | 4 | Anti-3-star: every defense on its own walled island, the rest two tiles apart so the base is as wide as it can be, builder huts in the map corners to run out the clock. |
+| `th15_corner.json` | 15 | corner | 147 | 325 | 2 | The whole base pushed into one corner of the map with the town hall deepest, so it can only be approached from two sides. |
+| `th16_turtle.json` | 16 | turtle | 143 | 325 | 1 | Town hall in the walled core next to the splash defense, other defenses in rooms around it, storages and the rest packed outside as a shield. |
+| `th16_compartment.json` | 16 | compartment | 143 | 325 | 8 | Every defense in its own small room, rooms sharing walls, so one breach opens only one building. |
+| `th16_farming.json` | 16 | farming | 143 | 325 | 1 | Storages and the splash defense in the core, town hall left outside far from the base: gives up a star to keep the loot. |
+| `th16_funnel.json` | 16 | funnel | 143 | 325 | 4 | One ring with deliberate doors that lead troops into lanes between the defenses; the town hall sits in the middle (in its own keep when walls allow). |
+| `th16_spread.json` | 16 | spread | 143 | 325 | 4 | Anti-3-star: every defense on its own walled island, the rest two tiles apart so the base is as wide as it can be, builder huts in the map corners to run out the clock. |
+| `th16_corner.json` | 16 | corner | 143 | 325 | 8 | The whole base pushed into one corner of the map with the town hall deepest, so it can only be approached from two sides. |
 
 Town hall 1 has no walls, so the two styles that are only about walls
 (compartment, funnel) start at town hall 2.

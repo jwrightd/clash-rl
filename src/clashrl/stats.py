@@ -136,6 +136,25 @@ class TroopStats:
     fire_radius: float = 0.0      # ... each leaving a fire this wide ...
     fire_time: float = 0.0        # ... for this long ...
     fire_dps: float = 0.0         # ... doing this much a second
+    # Town hall 15.
+    wall_hit: float = 0.0         # root rider (MISC-15): her hit on a wall piece ...
+    wall_speed: float = 0.0       # ... every this many seconds
+    stun_time: float = 0.0        # battle drill (MISC-17), diggy (MISC-18): coming up it stuns defenses ...
+    stun_radius: float = 0.0      # ... within this many tiles (0: only the one it came up at) ...
+    wall_break_radius: float = 0.0   # ... and breaks the wall pieces this near (the drill)
+    revive_time: float = 0.0      # phoenix (MISC-18): seconds its hero is back and unhurt
+    # Town hall 16.
+    rubble_summons: str = ""      # ruin witch (MISC-20): what she raises from rubble ...
+    vacuum_time: float = 0.0      # ... after clearing it this long ...
+    summon_delay: float = 0.0     # ... and waiting this long (summon_level, summon_max: which and how many)
+    decoy: bool = False           # a totem (SPELL-19): every defense may target it, nothing else sees it
+    barrel: tuple = ()            # troop launcher (MISC-21): (troop, how many) in a barrel ...
+    barrels: int = 0              # ... barrels in all ...
+    barrel_level: int = 1         # ... level of the troops in them ...
+    group_radius: float = 0.0     # ... thrown at the unit with the most housing space this near it
+    invisible: float = 0.0        # spirit fox (MISC-22): seconds it hides itself and its hero ...
+    invisible_every: float = 0.0  # ... every this many seconds
+    brainwash: float = 0.0        # angry jelly (MISC-23): seconds its hero goes for defenses
 
     @property
     def is_spell(self) -> bool:
@@ -169,6 +188,13 @@ class HeroAbility:
     aura_housing: int = 0         # ... for at most this much housing space at a time
     shield_damage: float = 0.0    # seeking shield (HERO-7): damage to each target ...
     shield_targets: int = 0       # ... and how many targets
+    # Town hall 15 (HERO-8): the fire heart and the flame blower.
+    self_heal: float = 0.0        # hit points a second the hero heals himself (passive)
+    defeat_damage: float = 0.0    # damage around him when he is knocked out ...
+    defeat_radius: float = 0.0    # ... within this many tiles
+    cone_damage: float = 0.0      # the ability's cone of fire: damage ...
+    cone_radius: float = 0.0      # ... reach ...
+    cone_angle: float = 0.0       # ... and full width in degrees
 
 
 @dataclass(frozen=True)
@@ -208,6 +234,10 @@ class SpellStats:
     grow_time: float = 0.0       # overgrowth: seconds the buildings stay tangled
     block_time: float = 0.0      # ice block (SPELL-16): seconds the units inside stand still ...
     reduction: float = 0.0       # ... taking this share less damage
+    revive_share: float = 0.0    # revive (SPELL-17): share of his hit points a hero comes back with
+    anger_time: float = 0.0      # angry (SPELL-18): seconds a unit goes for defenses
+    landing_stun: float = 0.0    # totem (SPELL-19): seconds it stuns what is inside as it lands ...
+    eagle_weight: int = 0        # ... and what it counts toward waking the eagle artillery (0: 5 x housing)
 
     @property
     def is_spell(self) -> bool:
@@ -318,6 +348,30 @@ class BuildingStats:
     repair_range: float = 0.0
     repair_speed: float = 0.0
     builder_speed: float = 0.0
+    # Town hall 15. Spell tower (DEF-28): the spell it holds is `mode`
+    # (rage, poison, invisibility); it casts it `spell_radius` wide for
+    # `duration` seconds, then waits `recharge` seconds. Rage and poison go
+    # off once an attacking unit has been within `range` for `dwell` seconds;
+    # invisibility when a building within `range` is hit. Rage: defenses and
+    # the base's units inside hit `boost` harder; poison: up to `poison_dps`,
+    # `poison_slow` slower. Monolith (DEF-27): each shot also takes
+    # `bonus_percent` percent of its target's hit points.
+    tower: bool = False
+    spell_radius: float = 0.0
+    recharge: float = 0.0
+    dwell: float = 0.0
+    boost: float = 0.0
+    poison_dps: float = 0.0
+    poison_slow: float = 0.0
+    bonus_percent: float = 0.0
+    # Town hall 16. Ricochet cannon (DEF-30): a shot bounces on to
+    # `chain_targets` - 1 more units, each within `chain_distance` tiles of
+    # the one before, each `chain_decay` (a share) weaker. Multi-archer tower
+    # (DEF-31): `archers` shots each volley, spread over the nearest units.
+    chain_targets: int = 0
+    chain_distance: float = 0.0
+    chain_decay: float = 0.0
+    archers: int = 0
 
     @property
     def is_defense(self) -> bool:
@@ -504,19 +558,28 @@ def is_pet(name: str) -> bool:
 @cache
 def pet_level_at_th(name: str, th: int) -> int:
     """Highest level of a pet at a town hall (0 = its pet house level is not
-    there yet): each level row names the town hall its pet house level needs."""
+    there yet): each level row names the town hall its pet house level needs,
+    and a row's own `pet_house` (the pet's when left out) the pet house level."""
     raw = _load("troops.toml")[name]
-    if building_level_at_th("pet_house", th) < raw.get("pet_house", 1):
+    house = building_level_at_th("pet_house", th)
+    first = raw.get("pet_house", 1)
+    if house < first:
         return 0
-    return sum(1 for lv in raw["levels"] if lv.get("th", 1) <= th)
+    return sum(1 for lv in raw["levels"] if lv.get("th", 1) <= th and lv.get("pet_house", first) <= house)
 
 
 # The pairing each pet's wiki page recommends (strategy sections, revisions in
 # SOURCES.md): the yak breaks walls for the king, the unicorn heals a queen
 # walk, the owl adds damage to the warden, L.A.S.S.I jumps walls with the
-# champion.
+# champion. From town hall 15 the Dragon Duke takes the phoenix, the first of
+# the two pets his page calls by far the most common with him (the other, the
+# angry jelly, comes at town hall 16). The town hall 15 and 16 pets' own pages
+# recommend heroes that already have a pet here (frosty and the warden, diggy
+# and the spirit fox with the champion, the poison lizard and the angry jelly
+# with the king), so those pairs stay.
 _PET_PAIRS = {"barbarian_king": "mighty_yak", "archer_queen": "unicorn",
-              "grand_warden": "electro_owl", "royal_champion": "lassi"}
+              "grand_warden": "electro_owl", "royal_champion": "lassi",
+              "dragon_duke": "phoenix"}
 
 
 def default_pets(th: int, heroes) -> dict[str, str]:
@@ -686,6 +749,12 @@ def hero_ability(name: str, level: int = 1, th: int | None = None, gear: tuple =
             out.update(tome_duration=float(g["tome_duration"]), tome_linger=float(g.get("tome_linger", 0.0)))
         elif "shield_damage" in g:
             out.update(shield_damage=float(g["shield_damage"]), shield_targets=int(g["shield_targets"]))
+        elif "cone_damage" in g:
+            out.update(cone_damage=float(g["cone_damage"]), cone_radius=float(g["cone_radius"]),
+                       cone_angle=float(g["cone_angle"]))
+        elif "self_heal" in g:
+            out.update(self_heal=float(g["self_heal"]), defeat_damage=float(g.get("defeat_damage", 0.0)),
+                       defeat_radius=float(g.get("defeat_radius", 0.0)))
         elif "aura_hp_percent" in g:
             out.update(aura_hp_percent=float(g["aura_hp_percent"]), aura_hp_cap=float(g["aura_hp_cap"]),
                        aura_housing=int(g.get("aura_housing", 0)))
@@ -702,8 +771,16 @@ def hero(name: str, level: int = 1, th: int | None = None, gear: tuple = ()) -> 
     row, pieces = _hero_rows(name, level, th, gear)
     hp = float(row["hp"]) + sum(float(g.get("hp", 0.0)) for g in pieces)
     dps = float(row["dps"]) + sum(float(g.get("dps", 0.0)) for g in pieces)
-    return replace(base, hp=hp, dps=dps, damage_per_hit=dps * base.attack_speed,
-                   recovery=hero_ability(name, level, th, gear).recovery)
+    out = replace(base, hp=hp, dps=dps, damage_per_hit=dps * base.attack_speed,
+                  recovery=hero_ability(name, level, th, gear).recovery)
+    raw = _load("troops.toml")[name]
+    if raw.get("rampage_radius"):
+        # HERO-8: the Dragon Duke's royal rampage, on attack only: the baby
+        # dragon's tantrum with his own numbers.
+        out = replace(out, tantrum_radius=float(raw["rampage_radius"]),
+                      tantrum_hit=out.damage_per_hit * (1.0 + float(raw["rampage_damage"]) / 100.0),
+                      tantrum_speed=out.attack_speed / (1.0 + float(raw["rampage_speed"]) / 100.0))
+    return out
 
 
 @cache
@@ -813,9 +890,10 @@ def troop(name: str, level: int = 1) -> TroopStats:
         slam_wall_mult=float(raw.get("slam_wall_mult", 1.0)),
         fights_units=bool(raw.get("fights_units", False)),
         aura_hp=float(lv.get("aura_hp", 0.0)),
-        lifetime=float(raw.get("lifetime", 0.0)),
+        lifetime=float(lv.get("lifetime", raw.get("lifetime", 0.0))),
         spawns=tuple(zip(raw.get("spawns", ()), lv.get("spawned", ()))) if raw.get("spawns") else (),
-        decay=float(raw.get("decay", 0.0)) or (float(lv["hp"]) / float(raw["lifetime"]) if raw.get("lifetime") else 0.0),
+        decay=float(raw.get("decay", 0.0)) or (float(lv["hp"]) / float(lv.get("lifetime", raw.get("lifetime", 0.0)))
+                                               if lv.get("lifetime", raw.get("lifetime")) else 0.0),
         log_range=float(raw.get("log_range", 0.0)),
         log_hits=int(raw.get("log_hits", 0)),
         point_blank=float(lv.get("point_blank", 0.0)),
@@ -837,6 +915,23 @@ def troop(name: str, level: int = 1) -> TroopStats:
         fire_radius=float(raw.get("fire_radius", 0.0)),
         fire_time=float(raw.get("fire_time", 0.0)),
         fire_dps=float(lv.get("fire_dps", 0.0)),
+        wall_hit=float(lv.get("wall_hit", 0.0)),
+        wall_speed=float(raw.get("wall_speed", 0.0)),
+        stun_time=float(lv.get("stun_time", raw.get("stun_time", 0.0))),
+        stun_radius=float(raw.get("stun_radius", 0.0)),
+        wall_break_radius=float(raw.get("wall_break_radius", 0.0)),
+        revive_time=float(lv.get("revive_time", 0.0)),
+        rubble_summons=str(raw.get("rubble_summons", "")),
+        vacuum_time=float(raw.get("vacuum_time", 0.0)),
+        summon_delay=float(raw.get("summon_delay", 0.0)),
+        decoy=bool(raw.get("decoy", False)),
+        barrel=tuple(zip(raw.get("barrel", ()), lv.get("barrel", ()))) if raw.get("barrel") else (),
+        barrels=int(lv.get("barrels", 0)),
+        barrel_level=int(lv.get("barrel_level", 1)),
+        group_radius=float(raw.get("group_radius", 0.0)),
+        invisible=float(lv.get("invisible", 0.0)),
+        invisible_every=float(raw.get("invisible_every", 0.0)),
+        brainwash=float(lv.get("brainwash", 0.0)),
     )
 
 
@@ -859,7 +954,7 @@ def spell(name: str, level: int = 1) -> SpellStats:
     poison = raw["effect"] == "poison"
     interval = float(raw.get("pulse_interval", 0.0))
     pulses = int(raw.get("pulses", 1))
-    if "duration" in lv and interval > 0.0 and raw["effect"] in ("haste", "invisibility"):
+    if "duration" in lv and interval > 0.0 and raw["effect"] in ("haste", "invisibility", "angry"):
         pulses = int(float(lv["duration"]) / interval + 1e-9) + 1   # a pulse every interval, from the cast on
     return SpellStats(
         name=name,
@@ -898,6 +993,10 @@ def spell(name: str, level: int = 1) -> SpellStats:
         grow_time=float(lv.get("duration", 0.0)) if raw["effect"] == "overgrowth" else 0.0,
         block_time=float(lv.get("duration", 0.0)) if raw["effect"] == "ice_block" else 0.0,
         reduction=float(lv.get("reduction", 0.0)) / 100.0,
+        revive_share=float(lv.get("hero_percent", 0.0)) / 100.0 if raw["effect"] == "revive" else 0.0,
+        anger_time=float(lv.get("anger_time", 0.0)),
+        landing_stun=float(raw.get("landing_stun", 0.0)),
+        eagle_weight=int(raw.get("eagle_weight", 0)),
     )
 
 
@@ -916,6 +1015,9 @@ def building(name: str, level: int = 1, mode: str | None = None) -> BuildingStat
         if mode not in modes:
             raise ValueError(f"a {name}'s mode is one of {sorted(modes)}, not {mode!r}")
         raw = {**raw, **modes[mode]}
+        if level < raw.get("min_level", 1):
+            raise ValueError(f"a level {level} {name} cannot be set to {mode!r} "
+                             f"(from level {raw['min_level']})")
     elif mode is not None:
         raise ValueError(f"a {name} has no mode")
     level = max(1, min(level, len(raw["levels"])))
@@ -989,7 +1091,7 @@ def building(name: str, level: int = 1, mode: str | None = None) -> BuildingStat
         burst_interval=float(raw.get("burst_interval", 0.0)),
         shock_radius=float(raw.get("shock_radius", 0.0)),
         shock_damage=float(lv.get("shock_damage", 0.0)),
-        duration=float(lv.get("duration", 0.0)),
+        duration=float(lv.get("duration", raw.get("duration", 0.0))),
         total_damage=float(lv.get("total_damage", 0.0)),
         pull=float(raw.get("pull", 0.0)),
         air_pull=float(raw.get("air_pull", 0.0)),
@@ -1006,6 +1108,18 @@ def building(name: str, level: int = 1, mode: str | None = None) -> BuildingStat
         repair_range=float(raw.get("repair_range", 0.0)),
         repair_speed=float(raw.get("repair_speed", 0.0)),
         builder_speed=float(raw.get("builder_speed", 0.0)) * SHOWN_SPEED_TO_TILES,
+        tower=bool(raw.get("spell_tower", False)),
+        spell_radius=float(raw.get("spell_radius", 0.0)),
+        recharge=float(raw.get("recharge", 0.0)),
+        dwell=float(raw.get("dwell", 0.0)),
+        boost=float(raw.get("boost", 0.0)) / 100.0,
+        poison_dps=float(raw.get("poison_dps", 0.0)),
+        poison_slow=float(raw.get("poison_slow", 0.0)) / 100.0,
+        bonus_percent=float(lv.get("bonus_percent", 0.0)),
+        chain_targets=int(raw.get("chain_targets", 0)),
+        chain_distance=float(raw.get("chain_distance", 0.0)),
+        chain_decay=float(raw.get("chain_decay", 0.0)) / 100.0,
+        archers=int(raw.get("archers", 0)),
     )
 
 

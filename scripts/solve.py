@@ -15,7 +15,10 @@ several armies that fill the camps and the spell factory of that town hall
 riders, miners and so on; from town hall 10 also lava-loon, queen charge and
 bowler-witch, from town hall 11 electro dragons, at town hall 12 yeti smash
 and a siege machine with every army: a battle blimp, stone slammer or wall
-wrecker) and keeps the one whose plan holds up best; --army pins one. Troop
+wrecker; from town hall 13 dragon riders, at town hall 14 electro titans with
+druids and the flame flinger, and the ice block spell with the big armies)
+and keeps the one whose plan holds up best; --army pins one. From town hall
+14 the heroes bring their pets (the plan names them). Troop
 levels default to the env's for the town hall. The Grand Warden flies with an
 army of fliers. From town hall 10 on the army brings clan castle troops that
 suit it (--castle-troops), carried by the siege machine where there is one.
@@ -26,7 +29,10 @@ against random plausible versions instead, as an attacker has to who only
 has a screenshot; --tap-error also tunes the plan against taps that are a
 little off. The report at the end checks all of these either way.
 
-From a screenshot instead of a layout file: scripts/attack.py.
+From a screenshot instead of a layout file: scripts/attack.py. Both take
+their defaults from the solver (clashrl.solve: BUDGET_S, ARMY_S, REFINE_S,
+CHECK_SEEDS, WORKERS). Every budget counts time the machine is awake: if a
+laptop sleeps in the middle, the report says how long, apart.
 
 Writes, into --out (default renders/solve_NAME):
     plan.json     the attack: which troop or spell on which tile at what time
@@ -228,7 +234,18 @@ def print_solver(info: dict) -> None:
               f"{', '.join(str(n) for n in p['three_star_on'])} of {p['scenarios']} scenarios "
               f"none was tuned on ({p['seconds']:.1f}s)")
     print_robustness(info)
-    print(f"total time: {info['seconds']:.1f}s")
+    print(f"total time: {info['seconds']:.1f}s" + stages_text(info))
+
+
+def stages_text(info: dict) -> str:
+    """Where the solve's time went, and how long the machine slept."""
+    out = ""
+    if info.get("stages"):
+        out += " (" + ", ".join(f"{name} {s:.1f}s" for name, s in info["stages"].items()) + ")"
+    if info.get("slept_s", 0) >= 1:
+        out += (f"; the machine also slept for {info['slept_s']:.0f}s in the middle, "
+                "which no budget counts")
+    return out
 
 
 def run_solve(args, layout, name: str) -> None:
@@ -348,6 +365,10 @@ def run_benchmark(args) -> None:
                    "seconds": info["seconds"], "attacks_simulated": attacks,
                    "attacks_per_second": attacks / spent if spent else None,
                    "abilities": plan.get("abilities", []),
+                   # The whole plan, so that it can be checked again later
+                   # (against other trap placements, say) without solving.
+                   "plan": {k: v for k, v in plan.items() if k != "solver"},
+                   "stages": info.get("stages"), "slept_s": info.get("slept_s"),
                    "refine": info["refine"] and {k: info["refine"][k] for k in
                                                  ("seconds", "three_star_on", "attacks_simulated")},
                    **{key: info.get(key) for key, _, _ in CHECKS}}
@@ -402,21 +423,22 @@ def main(argv: list[str] | None = None) -> None:
                    help='the attacker\'s own clan castle troops: "yeti=2,wizard=1", "none", or '
                         '"auto" (the default): from town hall 10 on, troops that suit the army '
                         "(carried by its siege machine from town hall 12)")
-    p.add_argument("--army-seconds", type=float, default=60.0,
+    p.add_argument("--army-seconds", type=float, default=S.ARMY_S,
                    help="when the solver chooses the army: about how long it tries armies for")
     p.add_argument("--troop-level", type=int, default=None,
                    help="one level for every troop and spell (default: the env's levels "
                         "for this town hall)")
-    p.add_argument("--method", default="auto", choices=["auto", "ppo", "search"],
-                   help="search, per-base ppo, or auto (default): search, and ppo with the "
-                        "second half of the budget if the search has found no 3-star by then")
-    p.add_argument("--budget-minutes", type=float, default=2.0,
+    p.add_argument("--method", default="search", choices=["auto", "ppo", "search"],
+                   help="search (the default), per-base ppo, or auto: search, and ppo with the "
+                        "second half of the budget if the search has found no 3-star by then "
+                        "(with one army only)")
+    p.add_argument("--budget-minutes", type=float, default=S.BUDGET_S / 60,
                    help="time limit for finding a 3-star plan")
-    p.add_argument("--refine-seconds", type=float, default=90.0,
+    p.add_argument("--refine-seconds", type=float, default=S.REFINE_S,
                    help="after a 3-star is found, spend up to this long making the plan "
                         "more reliable and faster (0 = keep the first 3-star); it stops "
                         "early when the plan holds up in every scenario it is tried in")
-    p.add_argument("--check-seeds", type=int, default=40,
+    p.add_argument("--check-seeds", type=int, default=S.CHECK_SEEDS,
                    help="replay the plan under this many other sim seeds and report the rate: "
                         "as the layout is, and with traps, hidden teslas, castle defenders "
                         "and tap error varied (with 20 a rate is only good to about +-10 "
@@ -436,7 +458,7 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--init", default=None, metavar="MODEL.zip",
                    help="warm-start PPO from a saved model")
     p.add_argument("--device", default="auto", help="for PPO: auto, mps or cpu")
-    p.add_argument("--workers", type=int, default=5, help="parallel simulator processes")
+    p.add_argument("--workers", type=int, default=S.WORKERS, help="parallel simulator processes")
     p.add_argument("--seed", type=int, default=0, help="random seed of the solver")
     p.add_argument("--sim-seed", type=int, default=0, help="sim seed the plan is found under")
     p.add_argument("--out", default=None, help="output folder (default renders/solve_NAME)")
@@ -452,7 +474,7 @@ def main(argv: list[str] | None = None) -> None:
                    help="comma list of seeds of generated bases (with --th, default 3)")
     p.add_argument("--bench-methods", default="search",
                    help="comma list of: search, ppo, ppo-init (needs --init), auto")
-    p.add_argument("--cap-seconds", type=float, default=120.0,
+    p.add_argument("--cap-seconds", type=float, default=S.BUDGET_S,
                    help="for --benchmark: time limit for finding a 3-star on one base")
     args = p.parse_args(argv)
 

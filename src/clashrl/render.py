@@ -66,16 +66,30 @@ TROOP_COLORS = {
     "sneaky_goblin": (40, 120, 40),
     "super_wall_breaker": (200, 120, 60),
     "super_archer": (230, 80, 160),
+    "root_rider": (110, 150, 60),
+    "furnace": (200, 90, 30),
+    "firemite": (255, 140, 40),
+    "battle_drill": (150, 130, 110),
+    "dragon_duke": (220, 60, 40),
+    "thrower": (190, 160, 110),
+    "ruin_witch": (120, 90, 140),
+    "ruin_knight": (100, 100, 120),
+    "troop_launcher": (140, 110, 80),
+    "totem": (200, 180, 120),
 }
 DEFENDER_COLOR = (150, 60, 200)      # clan castle troops
 TROOP_RADIUS = {"giant": 5, "balloon": 6, "healer": 5, "barbarian_king": 6, "dragon": 7, "hog_rider": 4,
                 "pekka": 6, "valkyrie": 4, "golem": 8, "golemite": 5, "archer_queen": 6,
                 "baby_dragon": 5, "witch": 4, "lava_hound": 8, "minion_prince": 6, "henchman": 5,
                 "miner": 4, "bowler": 5, "bat": 2, "electro_dragon": 7, "ice_golem": 7, "grand_warden": 6,
-                "super_wall_breaker": 4, "super_archer": 4}
+                "super_wall_breaker": 4, "super_archer": 4, "root_rider": 6, "furnace": 6, "firemite": 2,
+                "battle_drill": 5, "dragon_duke": 7, "thrower": 5, "ruin_witch": 5, "ruin_knight": 6,
+                "troop_launcher": 6, "totem": 6}
 DEFENSE_LABEL = {"cannon": "C", "archer_tower": "A", "mortar": "M", "air_defense": "AD",
                  "wizard_tower": "W", "air_sweeper": "AS", "hidden_tesla": "T", "bomb_tower": "BT",
-                 "x_bow": "X", "inferno_tower": "IT", "eagle_artillery": "EA", "crafting_station": "CS"}
+                 "x_bow": "X", "inferno_tower": "IT", "eagle_artillery": "EA", "crafting_station": "CS",
+                 "scattershot": "SS", "monolith": "MO", "spell_tower": "ST", "ricochet_cannon": "RC",
+                 "multi_archer_tower": "MA"}
 HIDDEN_COLOR = (95, 115, 80)         # a hidden tesla that has not shown itself yet
 TRAP_COLORS = {"armed": (70, 70, 70), "triggered": (255, 200, 0), "spent": (60, 100, 50)}
 SPELL_FLASH = 0.6  # seconds a spell stays drawn

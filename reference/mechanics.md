@@ -573,6 +573,37 @@ Facts that apply to every defense first, then one line per defense.
   defenses and units in a large radius (7.5 tiles attacking, smaller and
   shorter defending), without damage. Source: wiki `Ice_Golem` (revision
   626687).
+- **DEF-27 [likely]** Monolith (Town Hall 15): one target, ground or air,
+  range 11, a shot every 1.5 s of `damage_per_hit` plus a percentage of the
+  target's maximum hit points (11 % at level 1); a rage spell tower boosts only
+  the first part. Source: wiki `Monolith` (revision 626321, 2026-11-16).
+- **DEF-28 [likely]** Spell Tower (Town Hall 15): holds one spell, chosen by
+  the defender: rage (level 1 on: cast on the tower once attackers stay in its
+  9 tile range, 5 tiles wide, 18 s, 60 % more damage), poison (level 2 on:
+  cast on the attacker, 5 tiles, 12 s, up to 60 a second, 35 % slower, 25 %
+  slower attacks) or invisibility (level 3: when a building within 4.5 tiles
+  is hit, the buildings within 4.5 tiles cannot be targeted for 4.5 s); then it
+  recharges (70 s, invisibility 50 s). It never shoots. How long attackers
+  must stay in range before rage or poison goes off (1.2 s) and whether the
+  recharge counts from the cast or the end are not given [unsure]. Source:
+  wiki `Spell_Tower` (revision 626656, 2026-11-21).
+- **DEF-29 [likely]** Giga Inferno (Town Hall 15): DEF-26 hitting harder (300
+  a second, a 1000 blast), the blast and its poison cloud 4.5 tiles wide.
+  Source: wiki `Town_Hall/Giga_Inferno_(TH15)` (revision 626903, 2026-11-28).
+- **DEF-30 [likely]** Ricochet Cannon (Town Hall 16, two level 21 cannons
+  merged): a ground-only cannon whose ball, after hitting its target,
+  ricochets to one more ground unit within 3.5 tiles of it (possibly out of
+  range) for 30 % less; nothing if there is none. Which unit and how soon
+  are not given [unsure]. Source: wiki `Ricochet_Cannon` (revision 626589,
+  2026-11-19).
+- **DEF-31 [likely]** Multi-Archer Tower (Town Hall 16, two level 21 archer
+  towers merged): three archers, ground and air. With three or more units in
+  range each takes a different one; with two, two shoot the closer; with
+  one, all three shoot it. Source: wiki `Multi-Archer_Tower` (revision
+  626590, 2026-11-19).
+- **DEF-32 [likely]** Giga Inferno (Town Hall 16): DEF-29 with more hit
+  points and an 1100 blast. Source: wiki `Town_Hall/Giga_Inferno_(TH16)`
+  (revision 626904, 2026-11-28).
 
 ## 7. Traps
 
@@ -730,6 +761,21 @@ Unlock levels in this table are from memory and belong to the stats tables.
   other damage reduction (the Eternal Tome counts as 100 %); air sweepers and
   tornado traps still move frozen units. Source: wiki `Ice_Block_Spell`
   (revision 626763, 2026-11-25).
+- **SPELL-17 [likely]** Revive (Town Hall 15, 2 housing): brings back the
+  knocked-out hero closest to where it lands, within 8 tiles, with 60 % of
+  his hit points (65 % at level 2); nothing if none is in range. Source: wiki
+  `Revive_Spell` (revision 626425, 2026-11-17).
+- **SPELL-18 [likely]** Angry (Town Hall 15, dark, 1 housing): friendly units
+  in its 6 tiles (ground and air) switch to targeting defenses for 7 s; those
+  that already go for defenses are not affected; the spell area stays 5 s.
+  Source: wiki `Angry_Spell` (revision 626757, 2026-11-25).
+- **SPELL-19 [likely]** Totem (Town Hall 16, 1 housing): drops a totem that
+  briefly stuns the buildings and defending troops within its radius as it
+  lands (no duration given [unsure]); defenses then target it as both a
+  ground and an air unit (a closer unit can still be chosen). It does not
+  attack, loses 334 hit points a second, sets off no traps, clan castle or
+  spell tower, and counts as 5 housing space for the eagle artillery.
+  Source: wiki `Totem_Spell` (revision 626323, 2026-11-16).
 
 ## 10. Clan castle and heroes
 
@@ -787,6 +833,13 @@ Unlock levels in this table are from memory and belong to the stats tables.
   units and other buildings; she also gets hit points back. Sources: wiki
   `Royal_Champion` (626494), `Seeking_Shield` (625869, 2026-11-09),
   `Royal_Gem` (621038).
+- **HERO-8 [likely]** Dragon Duke (Town Hall 15, hero hall 9): a flying hero
+  that hits ground and air with no favourite target and, like a baby dragon,
+  rages when no other friendly unit is near. Default equipment: the Fire
+  Heart (heals him every second; when he is knocked out it blasts the area)
+  and the Flame Blower (his ability: a long cone of fire ahead of him). The
+  cone's width is not given [unsure]. Sources: wiki `Dragon_Duke` (626495),
+  `Fire_Heart` (625757), `Flame_Blower` (624519).
 
 ## 11. Other things a simulator gets wrong by default
 
@@ -868,6 +921,51 @@ Unlock levels in this table are from memory and belong to the stats tables.
   buildings and enemy ground units (more to walls); loses 17 hit points a
   second. Splash and fire radius are not given [unsure]. Source: wiki
   `Flame_Flinger` (revision 626727, 2026-11-21).
+- **MISC-15 [likely]** Root Rider (Town Hall 15, 20 housing): goes for
+  defenses, rides through walls with heavy separate wall hits (4000 every
+  0.4 s). Source: wiki `Root_Rider` (revision 627175, 2026-12-16).
+- **MISC-16 [likely]** Furnace (Town Hall 15, 18 housing, dark): a stationary
+  troop that lets out firemites over 60 s (19 at level 1); a firemite runs at
+  the nearest target, blows up and leaves flames. How often they come out is
+  only "at a fixed interval" [unsure]. Sources: wiki `Furnace` (626674),
+  `Furnace/Firemite` (625356).
+- **MISC-17 [likely]** Battle Drill (Town Hall 15 siege machine): burrows to
+  defenses like a miner, and coming up stuns the defenses near it and breaks
+  the walls next to it; stun time and radius are not given [unsure]. Source:
+  wiki `Battle_Drill` (revision 626726, 2026-11-21).
+- **MISC-18 [likely]** Town Hall 15 pets (Pet House 5 to 8): Frosty (sends
+  frostmites, slows), Diggy (burrows to its hero's target, stuns it as it
+  comes up; whether heroes and castle troops are stunned too is in conflict
+  on the page), Poison Lizard (prefers the defender's heroes and troops near
+  its hero; its spit poisons and slows) and Phoenix (an egg nothing can hurt;
+  when its hero is knocked out it brings him back unhurt for a few seconds,
+  then he falls for good and it hatches and fights). Sources: wiki `Frosty`
+  (626769), `Diggy` (625907), `Poison_Lizard` (627038), `Phoenix` (626784).
+- **MISC-19 [likely]** Thrower (Town Hall 16, 16 housing): a long-range
+  (6 tiles) single-target troop that hits ground and air, no favourite
+  target. Source: wiki `Thrower` (revision 627147, 2026-12-15).
+- **MISC-20 [likely]** Ruin Witch (Town Hall 16, 26 housing, dark): does not
+  attack on offense; waits until a building is destroyed, walks to its
+  rubble (not rubble enclosed by walls), clears it for 4 s, and 2 s later a
+  Ruin Knight (melee, ground) comes out, even if she has fallen. Rubble is
+  used once. After her last knight she is gone. Sources: wiki `Ruin_Witch`
+  (626854), `Ruin_Witch/Ruin_Knight` (626711).
+- **MISC-21 [likely]** Troop Launcher (Town Hall 16 siege machine): does not
+  move or attack; once a unit of 2+ housing space is on the field it throws
+  barrels (giant, barbarians, archers, wall breakers at its own level, plus
+  one clan castle troop while any remain, the smallest first) at the
+  attacking group with the most housing space, evenly over its lifetime,
+  losing hit points slowly; then it breaks and drops the castle troops left.
+  Source: wiki `Troop_Launcher` (revision 626020, 2026-11-13).
+- **MISC-22 [likely]** Spirit Fox (Town Hall 16 pet): fights ground targets
+  within 4.5 tiles of its hero; on coming down, and again every 6 s while it
+  lives, it makes itself and its hero invisible for a few seconds (3 at
+  level 1). Source: wiki `Spirit_Fox` (revision 626772, 2026-11-25).
+- **MISC-23 [likely]** Angry Jelly (Town Hall 16 pet, flying): for a while
+  after it comes down (25 s at level 1) or until its hero falls, the hero
+  targets defenses first and no defense or trap targets the jelly; then it
+  is an ordinary flying pet that attacks its hero's target. Source: wiki
+  `Angry_Jelly` (revision 626907, 2026-11-28).
 
 ---
 

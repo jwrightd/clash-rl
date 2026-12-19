@@ -42,6 +42,10 @@
 # in a poison spell (SPELL-7: the damage climbs to `death_poison` a second over
 # the spell's ramp, a hero takes the spell's share, it lingers after they leave)
 # and slowed by `death_slow` while the poison works.
+# At level 15 (wiki Town_Hall/Giga_Inferno_(TH15), revision 626903, DEF-29)
+# the same weapon hits harder and its blast and cloud reach 4.5 tiles.
+# At level 16 (wiki Town_Hall/Giga_Inferno_(TH16), DEF-32) only its hit
+# points and its blast (1100) go up.
 [town_hall]
 category = "town_hall"
 size = 4
@@ -63,6 +67,8 @@ levels = [
   { hp = 7500, dps = 140, max_targets = 4, death_damage = 500, th = 12 },
   { hp = 8200, dps = 220, max_targets = 4, death_damage = 700, th = 13, weapon = { attack_speed = 0.128, death_slow = 0.5, death_slow_time = 8.0 } },
   { hp = 8900, dps = 280, max_targets = 4, death_damage = 900, th = 14, weapon = { attack_speed = 0.128, death_slow = 0.5, death_slow_time = 12.0, death_poison = 180 } },
+  { hp = 9600, dps = 300, max_targets = 4, death_damage = 1000, th = 15, weapon = { attack_speed = 0.128, death_slow = 0.5, death_slow_time = 12.0, death_poison = 180, death_radius = 4.5 } },
+  { hp = 10000, dps = 300, max_targets = 4, death_damage = 1100, th = 16, weapon = { attack_speed = 0.128, death_slow = 0.5, death_slow_time = 12.0, death_poison = 180, death_radius = 4.5 } },
 ]
 
 # Level 2: the level table says town hall 1, but a note on the Town Hall page says that
@@ -97,6 +103,7 @@ levels = [
   { hp = 1870, dps = 125, th = 13 },
   { hp = 2000, dps = 135, th = 13 },
   { hp = 2150, dps = 150, th = 14 },
+  { hp = 2250, dps = 160, th = 15 },
 ]
 
 [archer_tower]
@@ -129,6 +136,7 @@ levels = [
   { hp = 1510, dps = 110, th = 13 },
   { hp = 1600, dps = 120, th = 13 },
   { hp = 1700, dps = 135, th = 14 },
+  { hp = 1800, dps = 145, th = 15 },
 ]
 
 [mortar]
@@ -155,6 +163,8 @@ levels = [
   { hp = 1500, dps = 38, th = 12 },
   { hp = 1700, dps = 42, th = 13 },
   { hp = 1950, dps = 48, th = 14 },
+  { hp = 2150, dps = 54, th = 15 },
+  { hp = 2300, dps = 60, th = 16 },
 ]
 
 [air_defense]
@@ -179,6 +189,8 @@ levels = [
   { hp = 1400, dps = 400, th = 12 },
   { hp = 1500, dps = 440, th = 13 },
   { hp = 1650, dps = 500, th = 14 },
+  { hp = 1750, dps = 540, th = 15 },
+  { hp = 1850, dps = 600, th = 16 },
 ]
 
 [wizard_tower]
@@ -205,6 +217,8 @@ levels = [
   { hp = 2240, dps = 78, th = 13 },
   { hp = 2500, dps = 84, th = 13 },
   { hp = 2800, dps = 90, th = 14 },
+  { hp = 3000, dps = 95, th = 15 },
+  { hp = 3150, dps = 102, th = 16 },
 ]
 
 # Does no damage: every `attack_speed` seconds it blows the air troops in a narrow
@@ -263,6 +277,8 @@ levels = [
   { hp = 1100, dps = 130, th = 13 },
   { hp = 1200, dps = 140, th = 13 },
   { hp = 1350, dps = 150, th = 14 },
+  { hp = 1450, dps = 160, th = 15 },
+  { hp = 1550, dps = 170, th = 16 },
 ]
 
 # DEF-14 [likely]. Town hall 8. A splash defense for ground troops, like a
@@ -291,6 +307,8 @@ levels = [
   { hp = 1600, dps = 64, death_damage = 400, th = 12 },
   { hp = 1900, dps = 72, death_damage = 450, th = 13 },
   { hp = 2300, dps = 84, death_damage = 500, th = 14 },
+  { hp = 2500, dps = 94, death_damage = 550, th = 15 },
+  { hp = 2700, dps = 104, death_damage = 600, th = 16 },
 ]
 
 # Town hall 9 (DEF-15). The defender sets it to one of two modes: ground only at
@@ -320,6 +338,8 @@ levels = [
   { hp = 3700, dps = 130, th = 13 },
   { hp = 4000, dps = 155, th = 13 },
   { hp = 4200, dps = 185, th = 14 },
+  { hp = 4400, dps = 205, th = 15 },
+  { hp = 4600, dps = 225, th = 16 },
 ]
 
 
@@ -352,6 +372,8 @@ levels = [
   { hp = 3000, dps = 55, dps2 = 160, dps3 = 1600, max_targets = 5, th = 12 },
   { hp = 3300, dps = 65, dps2 = 180, dps3 = 1800, max_targets = 5, th = 13 },
   { hp = 3700, dps = 80, dps2 = 210, dps3 = 2100, max_targets = 6, th = 14 },
+  { hp = 4000, dps = 100, dps2 = 230, dps3 = 2300, max_targets = 6, th = 15 },
+  { hp = 4400, dps = 120, dps2 = 260, dps3 = 2600, max_targets = 6, th = 16 },
 ]
 
 # Town hall 11 (DEF-19, wiki Eagle_Artillery). Asleep until the attacker has
@@ -385,6 +407,8 @@ levels = [
   { hp = 4800, damage_per_hit = 275, dps = 82.5, shock_damage = 30, th = 12 },
   { hp = 5200, damage_per_hit = 350, dps = 105, shock_damage = 35, th = 13 },
   { hp = 5600, damage_per_hit = 425, dps = 127.5, shock_damage = 40, th = 14 },
+  { hp = 5900, damage_per_hit = 475, dps = 142.5, shock_damage = 45, th = 15 },
+  { hp = 6200, damage_per_hit = 525, dps = 157.5, shock_damage = 50, th = 16 },
 ]
 
 # Town hall 13 (DEF-24, wiki Scattershot, revision 627042). Lobs a rock at the
@@ -412,6 +436,105 @@ levels = [
   { hp = 3600, dps = 125, damage_per_hit = 400, inner_min = 300, outer_max = 300, outer_min = 100, th = 13 },
   { hp = 4200, dps = 150, damage_per_hit = 480, inner_min = 360, outer_max = 360, outer_min = 120, th = 13 },
   { hp = 4800, dps = 170, damage_per_hit = 544, inner_min = 380, outer_max = 380, outer_min = 130, th = 14 },
+  { hp = 5100, dps = 175, damage_per_hit = 560, inner_min = 400, outer_max = 400, outer_min = 140, th = 15 },
+  { hp = 5410, dps = 180, damage_per_hit = 576, inner_min = 420, outer_max = 420, outer_min = 150, th = 16 },
+]
+
+# Town hall 15 (DEF-27, wiki Monolith, revision 626321). Shoots one unit,
+# ground or air, every `attack_speed` seconds: `damage_per_hit` plus
+# `bonus_percent` percent of the target's full hit points (a hero's with his
+# equipment's; not what he has left). A rage spell tower boosts only the
+# first part.
+[monolith]
+category = "defense"
+size = 3
+range = 11.0
+attack_speed = 1.5
+splash_radius = 0.0
+hits_ground = true
+hits_air = true
+levels = [
+  { hp = 4747, dps = 150, damage_per_hit = 225, bonus_percent = 11, th = 15 },
+  { hp = 5050, dps = 175, damage_per_hit = 262.5, bonus_percent = 12, th = 15 },
+  { hp = 5353, dps = 193, damage_per_hit = 289.5, bonus_percent = 13, th = 16 },
+]
+
+# Town hall 15 (DEF-28, wiki Spell_Tower, revision 626656). Holds one spell,
+# its mode (`Placement.mode`; left out: `default_mode`, an ASSUMPTION): rage
+# from level 1, poison from level 2, invisibility from level 3. It never
+# shoots. Rage and poison go off once attacking units (ground or air, not
+# underground) have been within `range` tiles of it for `dwell` seconds
+# without a break; invisibility when a building (not a wall) within `range`
+# tiles is damaged. After a cast it waits `recharge` seconds.
+#   rage: cast on the tower, `spell_radius` wide, for `duration` seconds: the
+#     defenses whose center is inside hit `boost` percent harder (their shots
+#     and beams; not death blasts, poison or other secondary damage), and the
+#     base's units inside half that for heroes, the full boost for the rest.
+#   poison: cast on the unit that set it off: a poison cloud for `duration`
+#     seconds that works on the attacking units like the TH14 Giga Inferno's
+#     (DEF-26), up to `poison_dps`, `poison_slow` percent slower in speed and
+#     attack rate (the attack rate loss is 25 % in the wiki: one number for
+#     both here, a simplification).
+#   invisibility: the buildings (not walls) whose center is within
+#     `spell_radius` of the tower cannot be targeted or damaged for `duration`
+#     seconds; troops after them look for another target; defenses among them
+#     keep shooting. Defending units are not hidden (not modelled).
+[spell_tower]
+category = "defense"
+size = 2
+spell_tower = true
+hits_ground = true
+hits_air = true
+default_mode = "rage"
+modes = { rage = { min_level = 1, range = 9.0, spell_radius = 5.0, recharge = 70.0, dwell = 1.2, duration = 18.0, boost = 60 }, poison = { min_level = 2, range = 9.0, spell_radius = 5.0, recharge = 70.0, dwell = 1.2, duration = 12.0, poison_dps = 60, poison_slow = 35 }, invisibility = { min_level = 3, range = 4.5, spell_radius = 4.5, recharge = 50.0, duration = 4.5 } }
+levels = [
+  { hp = 2500, th = 15 },
+  { hp = 2800, th = 15 },
+  { hp = 3100, th = 15 },
+]
+
+# Town hall 16 (DEF-30, wiki Ricochet_Cannon). Made by merging two level 21
+# cannons. Shoots ground units like a cannon; each shot hits its target for
+# `damage_per_hit`, then bounces to one more ground unit within
+# `chain_distance` tiles of that target (it may be out of the cannon's range)
+# for `chain_decay` percent less. No bounce if there is no second unit. The
+# bounce lands at once (ASSUMPTION: no flight time given) on the unit nearest
+# the target (ASSUMPTION: the wiki does not say which one).
+[ricochet_cannon]
+category = "defense"
+size = 3
+range = 9.0
+min_range = 0.0
+attack_speed = 0.8
+splash_radius = 0.0
+hits_ground = true
+hits_air = false
+chain_targets = 2
+chain_distance = 3.5
+chain_decay = 30
+levels = [
+  { hp = 5400, dps = 360, th = 16 },
+  { hp = 5700, dps = 390, th = 16 },
+]
+
+# Town hall 16 (DEF-31, wiki Multi-Archer_Tower). Made by merging two level 21
+# archer towers. Three archers, each shooting `damage_per_hit` every
+# `attack_speed` seconds at ground or air units: with three or more units in
+# range each takes a different one, with two the closer one gets two archers,
+# with one all three shoot it. The archers shoot together (ASSUMPTION).
+[multi_archer_tower]
+category = "defense"
+size = 3
+range = 10.0
+min_range = 0.0
+attack_speed = 0.6
+splash_radius = 0.0
+hits_ground = true
+hits_air = true
+archers = 3
+levels = [
+  { hp = 5000, dps = 100, damage_per_hit = 60, th = 16 },
+  { hp = 5200, dps = 108, damage_per_hit = 65, th = 16 },
 ]
 
 # Town hall 11 (wiki Crafting_Station). A defense (troops that go for
@@ -445,6 +568,8 @@ levels = [
   { hp = 8000, th = 12 },
   { hp = 9000, th = 13 },
   { hp = 10000, th = 14 },
+  { hp = 11000, th = 15 },
+  { hp = 12000, th = 16 },
 ]
 
 [gold_mine]
@@ -468,6 +593,7 @@ levels = [
   { hp = 1180, th = 11 },
   { hp = 1280, th = 12 },
   { hp = 1350, th = 14 },
+  { hp = 1400, th = 16 },
 ]
 
 [elixir_collector]
@@ -491,6 +617,7 @@ levels = [
   { hp = 1180, th = 11 },
   { hp = 1280, th = 12 },
   { hp = 1350, th = 14 },
+  { hp = 1400, th = 16 },
 ]
 
 [dark_elixir_drill]
@@ -508,6 +635,7 @@ levels = [
   { hp = 1380, th = 11 },
   { hp = 1480, th = 12 },
   { hp = 1550, th = 14 },
+  { hp = 1600, th = 16 },
 ]
 
 [dark_elixir_storage]
@@ -526,6 +654,8 @@ levels = [
   { hp = 3500, th = 12 },
   { hp = 3800, th = 13 },
   { hp = 4100, th = 14 },
+  { hp = 4300, th = 15 },
+  { hp = 4500, th = 16 },
 ]
 
 [dark_barracks]
@@ -543,6 +673,8 @@ levels = [
   { hp = 900, th = 12 },
   { hp = 950, th = 13 },
   { hp = 1000, th = 14 },
+  { hp = 1050, th = 15 },
+  { hp = 1100, th = 16 },
 ]
 
 [gold_storage]
@@ -567,6 +699,8 @@ levels = [
   { hp = 2900, th = 12 },
   { hp = 3300, th = 13 },
   { hp = 3700, th = 14 },
+  { hp = 3900, th = 15 },
+  { hp = 4050, th = 16 },
 ]
 
 [elixir_storage]
@@ -591,6 +725,8 @@ levels = [
   { hp = 2900, th = 12 },
   { hp = 3300, th = 13 },
   { hp = 3700, th = 14 },
+  { hp = 3900, th = 15 },
+  { hp = 4050, th = 16 },
 ]
 
 # Levels 2 and 3: marked "1*" in the level table, in the game files for town hall 1 but
@@ -615,6 +751,8 @@ levels = [
   { hp = 1050, th = 12 },
   { hp = 1150, th = 13 },
   { hp = 1250, th = 14 },
+  { hp = 1350, th = 15 },
+  { hp = 1450, th = 16 },
 ]
 
 # capacity = troop housing space per camp
@@ -633,6 +771,7 @@ levels = [
   { hp = 600, capacity = 65, th = 11 },
   { hp = 700, capacity = 70, th = 12 },
   { hp = 800, capacity = 75, th = 13 },
+  { hp = 850, capacity = 80, th = 15 },
 ]
 
 [laboratory]
@@ -651,6 +790,8 @@ levels = [
   { hp = 1140, th = 12 },
   { hp = 1210, th = 13 },
   { hp = 1280, th = 14 },
+  { hp = 1350, th = 15 },
+  { hp = 1400, th = 16 },
 ]
 
 # capacity = spell housing space
@@ -665,6 +806,8 @@ levels = [
   { hp = 720, capacity = 10, th = 10 },
   { hp = 840, capacity = 10, th = 11 },
   { hp = 960, capacity = 10, th = 13 },
+  { hp = 1080, capacity = 10, th = 15 },
+  { hp = 1150, capacity = 10, th = 16 },
 ]
 
 # Town hall 8. capacity = spell housing it adds (it shares one pool with the
@@ -680,6 +823,7 @@ levels = [
   { hp = 840, capacity = 1, th = 10 },
   { hp = 950, capacity = 1, th = 12 },
   { hp = 1010, capacity = 1, th = 14 },
+  { hp = 1070, capacity = 1, th = 15 },
 ]
 
 # Town hall 8 (added with the November 16, 2026 update). In a battle it is a
@@ -697,6 +841,8 @@ levels = [
   { hp = 1300, th = 13 },
   { hp = 1400, th = 13 },
   { hp = 1500, th = 14 },
+  { hp = 1600, th = 15 },
+  { hp = 1700, th = 16 },
 ]
 
 [squad_barracks]
@@ -710,6 +856,8 @@ levels = [
   { hp = 740, th = 12 },
   { hp = 800, th = 13 },
   { hp = 860, th = 14 },
+  { hp = 920, th = 15 },
+  { hp = 980, th = 16 },
 ]
 
 # Town hall 8. In a battle a plain building; its level caps the attacker's
@@ -725,6 +873,8 @@ levels = [
   { hp = 1100, th = 12 },
   { hp = 1200, th = 13 },
   { hp = 1300, th = 14 },
+  { hp = 1400, th = 15 },
+  { hp = 1500, th = 16 },
 ]
 
 # Town hall 9: houses the helpers (lab assistant and so on). A plain building in a battle.
@@ -769,6 +919,8 @@ levels = [
   { hp = 4400, capacity = 40, siege = 1, th = 12 },
   { hp = 4800, capacity = 45, siege = 1, th = 13 },
   { hp = 5200, capacity = 45, siege = 1, th = 14 },
+  { hp = 5400, capacity = 50, siege = 1, th = 15 },
+  { hp = 5600, capacity = 50, siege = 2, th = 16 },
 ]
 
 # Moved from town hall 7 to town hall 4 in the May 26, 2026 update.
@@ -788,6 +940,8 @@ levels = [
   { hp = 3800, slots = 3, th = 12 },
   { hp = 4200, slots = 4, th = 13 },
   { hp = 4600, slots = 4, th = 14 },
+  { hp = 5000, slots = 4, th = 15 },
+  { hp = 5400, slots = 4, th = 16 },
 ]
 
 # Town hall 14 (wiki Pet_House, revision 626628): pets come to an attack with
@@ -801,6 +955,12 @@ levels = [
   { hp = 800, th = 14 },
   { hp = 900, th = 14 },
   { hp = 1000, th = 14 },
+  { hp = 1050, th = 15 },
+  { hp = 1100, th = 15 },
+  { hp = 1150, th = 15 },
+  { hp = 1200, th = 15 },
+  { hp = 1250, th = 16 },
+  { hp = 1300, th = 16 },
 ]
 
 # The Hero Banner (wiki Hero_Banner, revision 626643): the post a defending hero
@@ -842,6 +1002,8 @@ levels = [
   { hp = 1000, dps = 80, repair = 50, th = 14 },
   { hp = 1300, dps = 100, repair = 60, th = 14 },
   { hp = 1600, dps = 120, repair = 70, th = 14 },
+  { hp = 1800, dps = 135, repair = 80, th = 15 },
+  { hp = 1900, dps = 150, repair = 85, th = 16 },
 ]
 
 # ---------------------------------------------------------------- traps
@@ -868,6 +1030,8 @@ levels = [
   { damage = 92, th = 11 },
   { damage = 125, th = 13 },
   { damage = 140, th = 14 },
+  { damage = 155, th = 15 },
+  { damage = 170, th = 16 },
 ]
 
 # Ejects ONE troop: the one with the most housing space inside the trigger radius,
@@ -898,6 +1062,8 @@ levels = [
   { capacity = 18, damage = 600, th = 12 },
   { capacity = 18, damage = 750, th = 13 },
   { capacity = 18, damage = 900, th = 14 },
+  { capacity = 18, damage = 1050, th = 15 },
+  { capacity = 18, damage = 1200, th = 16 },
 ]
 
 # A 2x2 trap. delay: the game data fuse of TRAP-3 [likely] (the wiki gives none).
@@ -918,6 +1084,8 @@ levels = [
   { damage = 325, radius = 4, th = 13 },
   { damage = 375, radius = 4, th = 13 },
   { damage = 400, radius = 4, th = 14 },
+  { damage = 425, radius = 4, th = 15 },
+  { damage = 450, radius = 4, th = 16 },
 ]
 
 # TRAP-5 [likely]: set off only by an air unit of at least min_housing housing
@@ -938,6 +1106,8 @@ levels = [
   { damage = 1800, th = 9 },
   { damage = 2100, th = 10 },
   { damage = 2500, th = 13 },
+  { damage = 2800, th = 15 },
+  { damage = 3000, th = 16 },
 ]
 
 # Rises and flies at the air troop that set it off, then explodes.
@@ -962,6 +1132,8 @@ levels = [
   { damage = 252, th = 13 },
   { damage = 280, th = 13 },
   { damage = 325, th = 14 },
+  { damage = 350, th = 15 },
+  { damage = 375, th = 16 },
 ]
 
 # Town hall 8 (TRAP-3 [likely]). Set off by an attacking unit of the layer its

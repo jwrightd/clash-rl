@@ -1162,6 +1162,245 @@ def owl_chain():
     w._troop_attack(owl, a)
     return (b.stats.hp - b.hp) / (a.stats.hp - a.hp)
 
+def th15(buildings, army, levels=None, hall=(36, 36), pets=None):
+    """A town hall 15 base, the town hall out of the way; the attacker is
+    town hall 15 and brings no pets unless asked."""
+    army = dict(army)
+    army["goblin"] = army.get("goblin", 0) + 1
+    return World([Placement("town_hall", hall[0], hall[1], 15), *buildings], army, levels or {}, seed=0,
+                 attacker_th=15, pets=pets or {})
+
+
+@scenario
+def monolith_hit(level=1):
+    """A monolith's first shot on a level 10 pekka (7200 hit points)."""
+    w = th15([Placement("monolith", 20, 20, level)], {"pekka": 1}, {"pekka": 10})
+    p = put(w, "pekka", 21.5, 28.0)
+    while p.hp == p.stats.hp:
+        w.step()
+    return p.stats.hp - p.hp
+
+
+@scenario
+def spell_tower(what):
+    """A spell tower: the factor a rage tower puts on a cannon's shot
+    (`rage`), or how long an invisibility tower hides a building (`hidden`,
+    seconds)."""
+    if what == "rage":
+        w = th15([Placement("spell_tower", 20, 20, 1, mode="rage"), Placement("cannon", 24, 20, 21)],
+                 {"golem": 1}, {"golem": 13})
+        g = put(w, "golem", 21.0, 27.5)
+        hits = []
+        while len(hits) < 2:
+            hp = g.hp
+            w.step()
+            if g.hp != hp:
+                hits.append(hp - g.hp)
+        return hits[1] / hits[0]
+    w = th15([Placement("spell_tower", 20, 20, 3, mode="invisibility"), Placement("gold_mine", 23, 20, 15)],
+             {"golem": 1}, {"golem": 13})
+    mine = first(w, "gold_mine")
+    w._damage_building(mine, 1.0)
+    w.step()
+    n = 0
+    while mine.hidden:
+        w.step()
+        n += 1
+    return n * 0.1
+
+
+@scenario
+def root_rider_wall_hit():
+    """A level 1 root rider's hit on a wall piece."""
+    w = th15([Placement("wall", 20, 20, 16)], {"root_rider": 1}, {"root_rider": 1})
+    r = put(w, "root_rider", 2.0, 2.0)
+    wall = first(w, "wall")
+    w._troop_attack(r, wall)
+    return wall.stats.hp - wall.hp
+
+
+@scenario
+def furnace_firemites(level=1):
+    """How many firemites a furnace lets out before it burns out."""
+    w = th15([Placement("gold_storage", 20, 20, 16)], {"furnace": 1}, {"furnace": level})
+    put(w, "furnace", 21.5, 30.0)
+    w.run(61.0)
+    return sum(t.stats.name == "firemite" for t in w.troops)
+
+
+@scenario
+def revive_share(level=1):
+    """The share of his hit points a knocked-out king comes back with."""
+    w = th15([], {"barbarian_king": 1, "revive_spell": 1}, {"revive_spell": level})
+    k = put(w, "barbarian_king", 10.0, 10.0)
+    w._damage_troop(k, 1e9)
+    assert w.deploy("revive_spell", 10.0, 10.0)
+    w.step()
+    king = w._heroes["barbarian_king"]
+    return king.hp / king.stats.hp
+
+
+@scenario
+def angry_seconds():
+    """How long a barbarian hit by an angry spell goes for defenses."""
+    w = th15([Placement("gold_mine", 20, 20, 15), Placement("cannon", 30, 20, 21)], {"barbarian": 1, "angry_spell": 1})
+    b = put(w, "barbarian", 21.5, 24.0, frozen=False)
+    w.step()
+    assert w.deploy("angry_spell", 21.5, 24.0)
+    w.step()
+    return (b.angry_until - (w._tick - 1)) * 0.1
+
+
+@scenario
+def fire_heart_blast(level=1):
+    """What the fire heart does to a building 3 tiles away when its Dragon Duke is knocked out."""
+    w = th15([Placement("gold_storage", 20, 20, 16)], {"dragon_duke": 1}, {"dragon_duke": 1, "fire_heart": level})
+    d = put(w, "dragon_duke", 21.5, 26.0)
+    st = first(w, "gold_storage")
+    w._damage_troop(d, 1e9)
+    return st.stats.hp - st.hp
+
+
+@scenario
+def phoenix_revive(level=1):
+    """How long a phoenix keeps its knocked-out hero on the field (seconds)."""
+    w = th15([], {"barbarian_king": 1}, {"phoenix": level}, pets={"barbarian_king": "phoenix"})
+    put(w, "barbarian_king", 10.0, 11.0)
+    k = w.troops[0]
+    k.x, k.y = 10.0, 10.0
+    w._damage_troop(k, 1e9)
+    n = 0
+    while k.hp > 0:
+        w.step()
+        n += 1
+    return n * 0.1
+
+
+# ------------------------------------------------------------ town hall 16
+
+def th16(buildings, army, levels=None, pets=None, hall=(1, 1)):
+    """A town hall 16 world (the attacker of town hall 16), no pets unless asked."""
+    return World([Placement("town_hall", hall[0], hall[1], 16), *buildings], army, levels or {}, seed=0,
+                 attacker_th=16, pets=pets or {})
+
+
+@scenario
+def ricochet(level=1, gap=2.0):
+    """What a ricochet cannon's first ball does to the pekka standing `gap`
+    tiles behind its target (another pekka)."""
+    w = th16([Placement("ricochet_cannon", 20, 20, level)], {"pekka": 2}, {"pekka": 10})
+    a = put(w, "pekka", 21.5, 27.0)
+    b = put(w, "pekka", 21.5, 27.0 + gap)
+    while a.hp == a.stats.hp:
+        w.step()
+    return b.stats.hp - b.hp
+
+
+@scenario
+def multi_archer(units=1, level=1):
+    """What the nearest of `units` pekkas takes from a multi-archer tower's
+    first volley."""
+    w = th16([Placement("multi_archer_tower", 20, 20, level)], {"pekka": units}, {"pekka": 10})
+    near = put(w, "pekka", 21.5, 26.0)
+    for k in range(1, units):
+        put(w, "pekka", 21.5 + k, 27.0 + k)
+    while w._shots_fired == 0:
+        w.step()
+    w.run(0.5)                  # the arrows land; the next volley is 0.6 s after the first
+    return near.stats.hp - near.hp
+
+
+@scenario
+def thrower_hit(level=1):
+    """One hit of a thrower on a gold storage 5.5 tiles away."""
+    w = th16([Placement("gold_storage", 20, 20, 17)], {"thrower": 1}, {"thrower": level})
+    put(w, "thrower", 21.5, 28.0)
+    st = first(w, "gold_storage")
+    while st.hp == st.stats.hp:
+        w.step()
+    return st.stats.hp - st.hp
+
+
+@scenario
+def ruin_knight_after(level=1):
+    """Seconds from a ruin witch standing on fresh rubble to her knight."""
+    w = th16([Placement("gold_mine", 20, 20, 17)], {"ruin_witch": 1}, {"ruin_witch": level})
+    w._damage_building(first(w, "gold_mine"), 1e9)
+    put(w, "ruin_witch", 21.5, 21.5)
+    n = 0
+    while not w.knights:
+        w.step()
+        n += 1
+    return (n - 1) * TICK
+
+
+@scenario
+def totem_seconds(level=1):
+    """How long a totem stands with nothing shooting it."""
+    w = th16([], {"totem_spell": 1, "barbarian": 1}, {"totem_spell": level})
+    assert w.deploy("totem_spell", 20.0, 20.0)
+    t = w.troops[-1]
+    n = 0
+    while t.hp > 0:
+        w.step()
+        n += 1
+    return n * TICK
+
+
+@scenario
+def totem_drawn(level=1):
+    """1 if an air defense goes for a totem (it takes ground and air units)."""
+    w = th16([Placement("air_defense", 20, 20, 14)], {"totem_spell": 1, "barbarian": 1}, {"totem_spell": level})
+    assert w.deploy("totem_spell", 21.5, 30.0)
+    t = w.troops[-1]
+    w.run(3.0)
+    return float(first(w, "air_defense").target is t and t.hp < t.stats.hp - 334 * 3.1)
+
+
+@scenario
+def launcher_barrel(level=1):
+    """Troops that come out of a troop launcher's first barrel (no clan castle troops)."""
+    w = th16([Placement("gold_storage", 30, 30, 17)], {"troop_launcher": 1, "giant": 1}, {"troop_launcher": level})
+    put(w, "giant", 10.0, 10.0)
+    put(w, "troop_launcher", 8.0, 8.0)
+    n = len(w.troops)
+    w.step()
+    w.step()
+    return len(w.troops) - n
+
+
+@scenario
+def fox_hides(level=1):
+    """Seconds a spirit fox hides its hero for when they come down."""
+    w = th16([], {"archer_queen": 1}, {"spirit_fox": level}, pets={"archer_queen": "spirit_fox"})
+    put(w, "archer_queen", 10.0, 10.0)
+    q = w._heroes["archer_queen"]
+    w.step()
+    return (q.cloak - (w._tick - 1)) * TICK
+
+
+@scenario
+def jelly_brainwash(level=1):
+    """Seconds an angry jelly sends its hero after defenses for."""
+    w = th16([], {"barbarian_king": 1}, {"angry_jelly": level}, pets={"barbarian_king": "angry_jelly"})
+    put(w, "barbarian_king", 10.0, 10.0)
+    k = w._heroes["barbarian_king"]
+    return (k.washed_until - w._tick) * TICK
+
+
+@scenario
+def giga_inferno_16(distance=4.0):
+    """What a golem `distance` tiles from a level 16 town hall's center takes when it falls."""
+    w = th16([Placement("builder_hut", 2, 2)], {"golem": 1}, {"golem": 10}, hall=(20, 20))
+    g = put(w, "golem", 22.0, 22.0 + distance)
+    w._damage_building(w._hall, 1e9)
+    for _ in range(10):
+        w.step()
+    hp = g.hp
+    w._update_blasts(w._tick)                # the blast alone, before the cloud's first pulse
+    return hp - g.hp
+
+
 def _params():
     out = []
     for fact in FACTS:
@@ -1183,7 +1422,7 @@ def test_the_facts_file_is_well_formed():
     assert len(ids) == len(set(ids)) and len(ids) >= 40
     for f in FACTS:
         assert set(f) <= {"id", "th", "claim", "source", "scenario", "args", "expect", "tolerance", "status", "note"}
-        assert f["scenario"] in SCENARIOS and f["claim"] and f["source"] and 1 <= f["th"] <= 14
+        assert f["scenario"] in SCENARIOS and f["claim"] and f["source"] and 1 <= f["th"] <= 16
         assert f.get("status", "check") in ("check", "info")
         assert f.get("status", "check") == "check" or f.get("note"), "an informational fact says why"
     assert {f["th"] for f in FACTS} >= set(range(1, 8))

@@ -68,9 +68,14 @@ const TROOP_COLORS = { barbarian: "#f5c93a", archer: "#ee5cb6", giant: "#f08c32"
   headhunter: "#8a3ab0", overgrowth_spell: "#5aa83a",
   dragon_rider: "#8a2a34", apprentice_warden: "#2f9a8a", royal_champion: "#3a62c8", siege_barracks: "#b07a3a",
   log_launcher: "#7a5228", recall_spell: "#e0a838",
+  electro_titan: "#2f8a9a", druid: "#4f7a34", bear: "#6e4426", flame_flinger: "#d8602a", mighty_yak: "#5a3c24",
+  unicorn: "#ff8ad0", electro_owl: "#5a7aaa", lassi: "#d8a868", ice_block_spell: "#a8dcff",
   lightning_spell: "#7fd4ff", healing_spell: "#ffe066", rage_spell: "#c04be0",
   poison_spell: "#9ad04a", earthquake_spell: "#c8935a", jump_spell: "#6fe05a", freeze_spell: "#9fe6ff",
-  haste_spell: "#ff7ac8", skeleton_spell: "#b8b4c8", clone_spell: "#5ee0e8", bat_spell: "#8a5ac0" };
+  haste_spell: "#ff7ac8", skeleton_spell: "#b8b4c8", clone_spell: "#5ee0e8", bat_spell: "#8a5ac0",
+  root_rider: "#7a5230", furnace: "#4a4c56", firemite: "#ff7a1e", battle_drill: "#c88a2a", dragon_duke: "#7a1e1e",
+  frosty: "#bfe6f8", diggy: "#8a7a6a", poison_lizard: "#4fa83a", phoenix: "#ff9a2a", revive_spell: "#f0c860",
+  angry_spell: "#e0502a" };
 // Troops this file has no color for get the next unused one, in order of first use.
 const _EXTRA_COLORS = ["#4fc3f7", "#b39ddb", "#ff8a65", "#4db6ac", "#fff176", "#a1887f", "#90caf9", "#c5e1a5"];
 const _assignedColors = new Map();
@@ -294,20 +299,23 @@ const TOPZ = { town_hall: 4.6, cannon: 1.6, archer_tower: 4.1, mortar: 1.5, wall
   air_sweeper: 2.1, hidden_tesla: 3.3, dark_elixir_drill: 3.0, dark_elixir_storage: 2.7, dark_barracks: 2.5,
   seeking_air_mine: 2.0, bomb_tower: 3.6, x_bow: 2.4, helper_hut: 2.6, dark_spell_factory: 2.0, blacksmith: 2.6,
   squad_barracks: 2.3, skeleton_trap: 0.9, inferno_tower: 3.4, bob_hut: 2.5, eagle_artillery: 4.6,
-  crafting_station: 2.4, tornado_trap: 0.6, hero_banner: 6.8, workshop: 3.4, scattershot: 2.9 };
+  crafting_station: 2.4, tornado_trap: 0.6, hero_banner: 6.8, workshop: 3.4, scattershot: 2.9, pet_house: 2.2,
+  monolith: 5.2, spell_tower: 3.5 };
 const MUZZLE_Z = { cannon: 0.9, archer_tower: 3.0, mortar: 1.0, air_defense: 2.2, wizard_tower: 3.9,
   hidden_tesla: 2.75, air_sweeper: 1.3, bomb_tower: 2.9, x_bow: 1.45, inferno_tower: 2.2, eagle_artillery: 3.8,
-  scattershot: 2.4 };
+  scattershot: 2.4, builder_hut: 1.6, monolith: 4.75, spell_tower: 2.95 };
 // A building's mode, as a color: its range ring and the marks on it (an X-Bow's
 // pennant, the glow round an inferno tower's bowls).
-const MODE_COLORS = { ground: "#f0a040", ground_and_air: "#7fd4ff", single: "#ff7a2a", multi: "#d77bff" };
+const MODE_COLORS = { ground: "#f0a040", ground_and_air: "#7fd4ff", single: "#ff7a2a", multi: "#d77bff",
+  rage: "#c860ff", poison: "#a8e040", invisibility: "#dce4ff" };
 const modeColor = (mode) => MODE_COLORS[mode] || MODE_COLORS.ground;
 const xbowModeColor = modeColor;
 const genericHeight = (b) => (b.category === "trap" ? 0.25 : (b.size || 1) <= 1 ? 0.7 : 0.7 + 0.25 * b.size);
 // Height at which to float a health bar (or a label) above a building.
 // A town hall with a weapon (level 12: the Giga Tesla) is taller.
 const hasWeapon = (b) => b.name === "town_hall" && (!!b.weapon || b.level >= 12);
-const topZ = (b) => (hasWeapon(b) ? (b.level >= 13 || b.death_slow > 0 ? 6.0 : 5.9) : TOPZ[b.name] || genericHeight(b) + 1);
+const topZ = (b) => (hasWeapon(b) ? (b.level >= 13 || b.death_slow > 0 ? 6.0 : 5.9)
+  : b.name === "builder_hut" && b.level >= 2 ? 2.4 : TOPZ[b.name] || genericHeight(b) + 1);
 // Where the Giga Tesla's beams start: the orb on top of its coil.
 const TESLA_ORB_Z = 5.15;
 // From level 13 the town hall's weapon is the Giga Inferno (its blast slows: "death_slow").
@@ -505,11 +513,79 @@ const BUILDING_ART = {
     c.moveTo(fx - U * 0.2, fy + U * 0.08); c.lineTo(fx + U * 0.2, fy - U * 0.08); c.stroke();
     circle(fx, fy - U * 0.18, U * 0.16, "#ff8a1e"); circle(fx, fy - U * 0.22, U * 0.09, "#ffe14d");
   },
-  builder_hut(b) {
+  // A builder's hut. From level 2 it is armed: a stone base with a small
+  // turret on its roof, a repeating crossbow that turns to what it aims at.
+  builder_hut(b, ctx) {
+    const x = b.x, y = b.y, s = b.size, cx = x + s / 2, cy = y + s / 2;
+    plate(b);
+    if (!(b.level >= 2)) {
+      box(x + 0.35, y + 0.35, s - 0.7, s - 0.7, 0, 0.75, P.plank);
+      pyramid(x + 0.22, y + 0.22, s - 0.44, s - 0.44, 0.75, 0.8, P.roofBlue);
+      return;
+    }
+    box(x + 0.2, y + 0.2, s - 0.4, s - 0.4, 0, 0.35, P.darkStone);
+    box(x + 0.3, y + 0.3, s - 0.6, s - 0.6, 0.35, 0.65, P.plank);
+    poly([iso(cx - 0.22, y + s - 0.3, 0.35), iso(cx + 0.22, y + s - 0.3, 0.35), iso(cx + 0.22, y + s - 0.3, 0.85),
+          iso(cx - 0.22, y + s - 0.3, 0.85)], "#5a3a1e");                                // the door
+    // Bigger huts get a gold trim (levels 3-4) under a flat roof.
+    if (b.level >= 3) box(x + 0.16, y + 0.16, s - 0.32, s - 0.32, 0.94, 0.08, P.brass);
+    box(x + 0.2, y + 0.2, s - 0.4, s - 0.4, 1.0, 0.12, P.roofBlue);
+    cylinder(cx, cy, 0.36, 1.12, 0.16, P.iron);                                        // the turret ring
+    box(cx - 0.18, cy - 0.18, 0.36, 0.36, 1.28, 0.3, P.wood);                          // its post
+    const [dx, dy] = pointing(ctx), z = 1.75, fired = !!(ctx && ctx.zap);
+    const px = -dy, py = dx;
+    const at = (a, k, h = 0) => iso(cx + dx * a + px * k, cy + dy * a + py * k, z + h);
+    const [ax, ay] = at(-0.45, 0), [bx, by] = at(0.75, 0);
+    c.lineCap = "round";
+    c.strokeStyle = "#4a2e16"; c.lineWidth = U * 0.2; c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.stroke();   // the stock
+    c.strokeStyle = "#8a5a2a"; c.lineWidth = U * 0.1; c.beginPath(); c.moveTo(ax, ay - U * 0.03); c.lineTo(bx, by - U * 0.03); c.stroke();
+    // The bow across the front: two limbs swept back, and the string.
+    const [l0x, l0y] = at(0.35, 0.62), [l1x, l1y] = at(0.35, -0.62), [mx, my] = at(0.7, 0);
+    c.strokeStyle = "#2e3036"; c.lineWidth = U * 0.11;
+    c.beginPath(); c.moveTo(l0x, l0y); c.quadraticCurveTo(mx, my, l1x, l1y); c.stroke();
+    c.strokeStyle = "#9aa0aa"; c.lineWidth = U * 0.04;
+    c.beginPath(); c.moveTo(l0x, l0y); c.quadraticCurveTo(mx, my, l1x, l1y); c.stroke();
+    const [nx, ny] = at(fired ? 0.55 : 0.0, 0);
+    c.strokeStyle = "rgba(245, 238, 220, .95)"; c.lineWidth = Math.max(0.8, U * 0.03);
+    c.beginPath(); c.moveTo(l0x, l0y); c.lineTo(nx, ny); c.lineTo(l1x, l1y); c.stroke();
+    if (!fired) {                                                                       // a bolt ready on it
+      const [tx, ty] = at(0.95, 0);
+      c.strokeStyle = "#e8e0c8"; c.lineWidth = Math.max(1, U * 0.045); c.beginPath(); c.moveTo(nx, ny); c.lineTo(tx, ty); c.stroke();
+      circle(tx, ty, U * 0.05, "#c8ccd4");
+    }
+    c.lineCap = "butt";
+    if (fired) { const [fx, fy] = at(1.0, 0); circle(fx, fy, U * 0.2, "rgba(255, 230, 160, .7)"); }
+    flag(x + 0.35, y + 0.35, 1.12, 2.3, "#f6c632", 0.35);
+  },
+  // The pet house: a fenced yard with a round-roofed kennel, a paw on its sign,
+  // a water trough and a bowl.
+  pet_house(b) {
     const x = b.x, y = b.y, s = b.size;
     plate(b);
-    box(x + 0.35, y + 0.35, s - 0.7, s - 0.7, 0, 0.75, P.plank);
-    pyramid(x + 0.22, y + 0.22, s - 0.44, s - 0.44, 0.75, 0.8, P.roofBlue);
+    poly([iso(x + 0.15, y + 0.15), iso(x + s - 0.15, y + 0.15), iso(x + s - 0.15, y + s - 0.15), iso(x + 0.15, y + s - 0.15)], "#7cb44a");   // the grass yard
+    // The fence round the yard: posts and two rails.
+    c.strokeStyle = "#8a5a2a"; c.lineWidth = Math.max(1, U * 0.06);
+    const edge = [[x + 0.15, y + 0.15], [x + s - 0.15, y + 0.15], [x + s - 0.15, y + s - 0.15], [x + 0.15, y + s - 0.15], [x + 0.15, y + 0.15]];
+    for (const h of [0.25, 0.45]) { c.beginPath(); edge.forEach(([ex, ey], i) => { const [qx, qy] = iso(ex, ey, h); if (i) c.lineTo(qx, qy); else c.moveTo(qx, qy); }); c.stroke(); }
+    // The kennel at the back.
+    box(x + 0.4, y + 0.4, 1.6, 1.4, 0, 0.9, P.plank);
+    const [t0x, t0y] = iso(x + 0.3, y + 1.1, 1.75), [t1x, t1y] = iso(x + 2.1, y + 1.1, 1.75);
+    poly([iso(x + 0.3, y + 0.3, 0.9), iso(x + 2.1, y + 0.3, 0.9), iso(x + 2.1, y + 1.1, 1.75), iso(x + 0.3, y + 1.1, 1.75)], "#c0402e");   // roof, back
+    poly([iso(x + 0.3, y + 1.9, 0.9), iso(x + 2.1, y + 1.9, 0.9), [t1x, t1y], [t0x, t0y]], "#d8503a");                                     // roof, front
+    poly([iso(x + 2.1, y + 0.3, 0.9), iso(x + 2.1, y + 1.9, 0.9), [t1x, t1y]], "#e8c890");                                                // gable
+    // The round door in the gable, and a paw on a sign over it.
+    const [dx, dy] = iso(x + 2.0, y + 1.1, 0.35);
+    c.fillStyle = "#3a2410"; c.beginPath(); c.ellipse(dx, dy, U * 0.26, U * 0.32, 0, Math.PI, 0); c.lineTo(dx + U * 0.26, dy + U * 0.18); c.lineTo(dx - U * 0.26, dy + U * 0.18); c.fill();
+    const [gx, gy] = iso(x + 2.15, y + 1.1, 1.25);
+    circle(gx, gy, U * 0.2, "#f4e2b8", OUTLINE);
+    circle(gx, gy + U * 0.04, U * 0.07, "#7a4a24");
+    for (const [ox, oy] of [[-0.09, -0.07], [-0.03, -0.11], [0.04, -0.11], [0.1, -0.07]]) circle(gx + ox * U, gy + oy * U, U * 0.035, "#7a4a24");
+    // A trough and a bowl in the yard.
+    box(x + 0.5, y + s - 0.75, 1.1, 0.35, 0, 0.25, P.wood);
+    poly([iso(x + 0.58, y + s - 0.68, 0.25), iso(x + 1.52, y + s - 0.68, 0.25), iso(x + 1.52, y + s - 0.48, 0.25), iso(x + 0.58, y + s - 0.48, 0.25)], "#5aa8e0");
+    const [bx, by] = iso(x + s - 0.6, y + s - 0.6, 0.08);
+    c.fillStyle = "#c8443a"; c.beginPath(); c.ellipse(bx, by, U * 0.22, U * 0.11, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = "#a86a3a"; c.beginPath(); c.ellipse(bx, by - U * 0.03, U * 0.15, U * 0.07, 0, 0, Math.PI * 2); c.fill();
   },
   clan_castle(b) {
     const x = b.x, y = b.y, s = b.size, cx = x + s / 2, cy = y + s / 2;
@@ -1041,6 +1117,73 @@ const BUILDING_ART = {
   },
   // ---- traps. ctx.lit: set off, fuse burning. ctx.sprung: 0..1, how far the spring is out.
   // A round grate with a swirl cut in it. ctx.lit: turning (its tornado is drawn by the viewer).
+  // ---- town hall 15
+  // The monolith: a dark stone obelisk on a stepped base, green runes glowing
+  // up its faces and a gold shard floating over its tip. Level 2 has more runes
+  // and a gold band.
+  monolith(b, ctx) {
+    const x = b.x, y = b.y, s = b.size, cx = x + s / 2, cy = y + s / 2, lv = b.level || 1;
+    const firing = !!(ctx && ctx.zap);
+    plate(b);
+    box(x + 0.2, y + 0.2, s - 0.4, s - 0.4, 0, 0.3, MONO_STEP);
+    box(x + 0.55, y + 0.55, s - 1.1, s - 1.1, 0.3, 0.3, MONO_STEP);
+    taperBox(cx, cy, 0.6, 0.34, 0.6, 3.0, MONO_STONE);
+    pyramid(cx - 0.34, cy - 0.34, 0.68, 0.68, 3.6, 0.6, MONO_STONE);
+    if (lv >= 2) {
+      c.strokeStyle = "#d8b048"; c.lineWidth = Math.max(1, U * 0.07);
+      for (const z of [1.0, 3.3]) {
+        const r = lerp(0.6, 0.34, (z - 0.6) / 3.0);
+        c.beginPath(); const [a1, a2] = iso(cx - r, cy + r, z), [b1, b2] = iso(cx + r, cy + r, z), [d1, d2] = iso(cx + r, cy - r, z);
+        c.moveTo(a1, a2); c.lineTo(b1, b2); c.lineTo(d1, d2); c.stroke();
+      }
+    }
+    // Runes up the two faces you see.
+    const glow = firing ? "#eafff4" : "#7cf2c0", n = lv >= 2 ? 6 : 4;
+    c.strokeStyle = glow; c.lineWidth = Math.max(0.8, U * 0.05);
+    c.beginPath();
+    for (let i = 0; i < n; i++) {
+      const z = 1.2 + (i * 2.2) / n, r = lerp(0.6, 0.34, (z - 0.6) / 3.0), k = (i * 7 + b.id) % 3;
+      const [lx, ly] = iso(cx - r * 0.2 + (k - 1) * r * 0.2, cy + r, z), [rx, ry] = iso(cx + r, cy + r * 0.2 - (k - 1) * r * 0.2, z);
+      c.moveTo(lx - U * 0.08, ly - U * 0.04); c.lineTo(lx + U * 0.08, ly + U * 0.04); c.moveTo(lx, ly - U * 0.1); c.lineTo(lx, ly + U * 0.06);
+      c.moveTo(rx - U * 0.08, ry + U * 0.04); c.lineTo(rx + U * 0.08, ry - U * 0.04); c.moveTo(rx, ry - U * 0.1); c.lineTo(rx, ry + U * 0.06);
+    }
+    c.stroke();
+    // The shard over the tip.
+    const [sx, sy] = iso(cx, cy, 4.75), R = U * 0.32;
+    circle(sx, sy, R * (firing ? 1.6 : 1.1), firing ? "rgba(170, 255, 210, .55)" : "rgba(120, 240, 190, .25)");
+    poly([[sx, sy - R * 1.3], [sx + R * 0.55, sy], [sx, sy + R * 0.9], [sx - R * 0.55, sy]], "#f0c850", "rgba(90, 60, 0, .8)");
+    poly([[sx, sy - R * 1.3], [sx + R * 0.55, sy], [sx, sy + R * 0.9]], "#c8962a", null);
+  },
+  // A spell tower: a round stone tower with a ring of stones floating round its
+  // top, holding a big spell orb in a cradle. The orb takes the tower's spell:
+  // rage purple, poison green, invisibility pale blue. ctx.spent: it has cast
+  // and waits for its spell to come back (the orb is small and dim).
+  spell_tower(b, ctx) {
+    const x = b.x, y = b.y, s = b.size, cx = x + s / 2, cy = y + s / 2, lv = b.level || 1;
+    const [light, dark, glow] = SPELL_TOWER_ORBS[b.mode] || SPELL_TOWER_ORBS.rage, spent = !!(ctx && ctx.spent);
+    plate(b);
+    cylinder(cx, cy, 0.82, 0, 0.4, P.stone);
+    cylinder(cx, cy, 0.55, 0.4, 1.7, SPELL_TOWER_WALL);
+    c.fillStyle = "rgba(40, 30, 50, .55)";                                            // a slit window
+    const [wx, wy] = iso(cx + 0.1, cy + 0.55, 1.45); c.fillRect(wx - U * 0.05, wy - U * 0.28, U * 0.1, U * 0.3);
+    cylinder(cx, cy, 0.7, 2.1, 0.22, lv >= 3 ? EAGLE_GOLD : P.stone);
+    for (const d of [-1, 1]) {                                                         // the cradle's arms
+      const [ax, ay] = iso(cx + d * 0.42, cy - d * 0.42, 2.3), [bx, by] = iso(cx + d * 0.66, cy - d * 0.66, 3.35);
+      c.strokeStyle = lv >= 2 ? "#c89a3a" : "#5a5560"; c.lineWidth = Math.max(1.2, U * 0.12); c.lineCap = "round";
+      c.beginPath(); c.moveTo(ax, ay); c.quadraticCurveTo(bx + d * U * 0.3, (ay + by) / 2, bx, by); c.stroke(); c.lineCap = "butt";
+    }
+    const [ox, oy] = iso(cx, cy, 2.95), R = U * (spent ? 0.3 : 0.44);
+    if (!spent) circle(ox, oy, R * 1.5, glow);
+    const g = c.createRadialGradient(ox - R * 0.35, oy - R * 0.4, R * 0.1, ox, oy, R);
+    g.addColorStop(0, spent ? "#d8d4dc" : light); g.addColorStop(1, spent ? "#5a5660" : dark);
+    c.beginPath(); c.arc(ox, oy, R, 0, Math.PI * 2); c.fillStyle = g; c.fill(); c.strokeStyle = OUTLINE; c.lineWidth = Math.max(0.6, U * 0.025); c.stroke();
+    if (!spent) spellGlyph(`${b.mode || "rage"}_spell`, ox, oy, R * 0.55, "rgba(255, 255, 255, .85)", null);
+    // Stones floating round it.
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI / 2 + 0.4, [px, py] = iso(cx + Math.cos(a) * 0.75, cy + Math.sin(a) * 0.75, 2.55 + (i & 1) * 0.15);
+      poly([[px - U * 0.1, py], [px, py - U * 0.1], [px + U * 0.1, py], [px, py + U * 0.08]], "#9a94a4");
+    }
+  },
   tornado_trap(b, ctx) {
     const cx = b.x + b.size / 2, cy = b.y + b.size / 2, lit = !!(ctx && ctx.lit);
     groundEllipse(cx, cy, 0.44 * b.size, "rgba(60, 45, 30, .35)", null);
@@ -1127,6 +1270,21 @@ const HELPER_ROOF = pal("#4f9a4a"), COFFIN = pal("#6b5040");
 const INFERNO_DRUM = pal("#7a3a2a"), BOB_ROOF = pal("#3f9a84");
 const EAGLE_RING = pal("#8a7a62"), EAGLE_GOLD = pal("#c89a3a");
 
+// Town hall 15.
+const MONO_STONE = pal("#34303f"), MONO_STEP = pal("#5a5664"), SPELL_TOWER_WALL = pal("#8a8494");
+// A spell tower's orb by its spell: [light, dark, glow].
+const SPELL_TOWER_ORBS = { rage: ["#f1c8ff", "#8a2ac0", "rgba(200, 90, 255, .3)"],
+  poison: ["#e0ff9a", "#4e7a1a", "rgba(160, 220, 60, .3)"], invisibility: ["#ffffff", "#7a8ad8", "rgba(210, 222, 255, .4)"] };
+// A box that narrows as it goes up: square footprint of half-width r0 at z0,
+// r1 at z0 + h (an obelisk).
+function taperBox(cx, cy, r0, r1, z0, h, p) {
+  const z1 = z0 + h;
+  const Wb = iso(cx - r0, cy + r0, z0), Sb = iso(cx + r0, cy + r0, z0), Eb = iso(cx + r0, cy - r0, z0);
+  const Nt = iso(cx - r1, cy - r1, z1), Et = iso(cx + r1, cy - r1, z1), St = iso(cx + r1, cy + r1, z1), Wt = iso(cx - r1, cy + r1, z1);
+  poly([Wt, St, Sb, Wb], p.left);
+  poly([St, Et, Eb, Sb], p.right);
+  poly([Nt, Et, St, Wt], p.top);
+}
 const GIGA_WALL = pal("#6a7c9c"), GIGA_TRIM = pal("#d8b048"), GIGA_ROOF = pal("#3a4258");
 // A cog of radius R (pixels) centered on (x, y).
 function gearShape(x, y, R, fill) {
@@ -1399,12 +1557,17 @@ const TROOP_SIZE = { giant: [1.15, 0.9], balloon: [1.0, 0.6], wizard: [1.0, 0.6]
   wall_wrecker: [1.0, 1.45], battle_blimp: [1.56, 1.5], stone_slammer: [1.6, 1.6], yeti: [1.36, 1.3], yetimite: [0.52, 0.56],
   headhunter: [0.92, 0.8],
   dragon_rider: [1.36, 1.6], apprentice_warden: [1.0, 0.8], royal_champion: [1.36, 1.2], siege_barracks: [1.3, 1.4],
-  log_launcher: [1.1, 1.45] };
+  log_launcher: [1.1, 1.45], electro_titan: [1.52, 1.0], druid: [1.14, 0.8], bear: [1.12, 1.7], flame_flinger: [1.36, 1.3],
+  mighty_yak: [0.82, 1.15], unicorn: [1.06, 0.9], electro_owl: [0.86, 1.1], lassi: [0.58, 0.8],
+  root_rider: [1.34, 1.2], furnace: [1.3, 0.9], firemite: [0.5, 0.45], battle_drill: [0.96, 1.36], dragon_duke: [1.22, 1.7],
+  frosty: [0.84, 0.62], diggy: [0.48, 0.8], poison_lizard: [0.72, 0.75], phoenix: [0.9, 1.3], phoenix_egg: [0.38, 0.3] };
 const LARGE_TROOPS = new Set(["giant", "dragon", "barbarian_king", "pekka", "golem", "archer_queen", "lava_hound",
   "minion_prince", "bowler", "grand_warden", "electro_dragon", "ice_golem", "wall_wrecker", "battle_blimp", "stone_slammer",
-  "yeti", "dragon_rider", "royal_champion", "siege_barracks", "log_launcher"]);
+  "yeti", "dragon_rider", "royal_champion", "siege_barracks", "log_launcher", "electro_titan", "bear", "flame_flinger",
+  "root_rider", "furnace", "dragon_duke", "battle_drill"]);
 const MEDIUM_TROOPS = new Set(["balloon", "hog_rider", "healer", "valkyrie", "golemite", "baby_dragon", "witch", "henchman",
-  "miner", "super_wall_breaker", "super_archer", "headhunter", "apprentice_warden"]);
+  "miner", "super_wall_breaker", "super_archer", "headhunter", "apprentice_warden", "druid", "mighty_yak", "unicorn",
+  "electro_owl", "frosty", "poison_lizard", "phoenix"]);
 const isLargeTroop = (name, info) => LARGE_TROOPS.has(name) || (!TROOP_ART[name] && !!info && (info.housing >= 5 || !!info.hero));
 function troopShadow(x, y, name, info, flying) {
   const [gx, gy] = iso(x, y, 0), u = U * 1.8;
@@ -2090,8 +2253,375 @@ const TROOP_ART = {
     }
     return py - 1.04 * u;
   },
+  // ---- town hall 14
+  // The electro titan: a towering woman in teal armor with a glowing core, a
+  // crown of crackling prongs and a whip of lightning in one hand.
+  electro_titan(px, py, u) {
+    const on = animFrame & 2;
+    for (const d of [-1, 1]) poly([[px + d * 0.06 * u, py], [px + d * 0.2 * u, py], [px + d * 0.18 * u, py - 0.42 * u], [px + d * 0.06 * u, py - 0.42 * u]], "#3c5a66");   // legs
+    for (const d of [-1, 1]) poly([[px + d * 0.04 * u, py], [px + d * 0.24 * u, py], [px + d * 0.22 * u, py - 0.08 * u], [px + d * 0.05 * u, py - 0.08 * u]], "#c8d8de");   // boots
+    poly([[px - 0.3 * u, py - 0.38 * u], [px + 0.3 * u, py - 0.38 * u], [px + 0.24 * u, py - 1.0 * u], [px - 0.24 * u, py - 1.0 * u]], "#2f8a9a");   // the armor
+    poly([[px - 0.34 * u, py - 0.36 * u], [px + 0.34 * u, py - 0.36 * u], [px + 0.26 * u, py - 0.52 * u], [px - 0.26 * u, py - 0.52 * u]], "#c8d8de");   // a silver belt
+    for (const d of [-1, 1]) {
+      circle(px + d * 0.3 * u, py - 0.96 * u, 0.13 * u, "#c8d8de", OUTLINE);           // pauldrons
+      poly([[px + d * 0.3 * u, py - 0.92 * u], [px + d * 0.4 * u, py - 0.92 * u], [px + d * 0.42 * u, py - 0.56 * u], [px + d * 0.32 * u, py - 0.56 * u]], "#3c5a66");   // arms
+    }
+    circle(px, py - 0.74 * u, 0.12 * u, on ? "#f4ffff" : "#9ff0ff", OUTLINE);           // the core
+    circle(px, py - 0.74 * u, 0.2 * u, on ? "rgba(160, 240, 255, .45)" : "rgba(120, 220, 255, .3)");
+    for (const d of [-1, 1]) poly([[px + d * 0.1 * u, py - 1.2 * u], [px + d * 0.19 * u, py - 1.12 * u], [px + d * 0.2 * u, py - 0.9 * u], [px + d * 0.12 * u, py - 0.94 * u]], "#1e3a4a");   // long dark hair at the sides
+    circle(px, py - 1.13 * u, 0.14 * u, "#d8a880", OUTLINE);                            // face
+    c.fillStyle = "#1e3a4a"; c.beginPath(); c.arc(px, py - 1.15 * u, 0.15 * u, Math.PI * 1.05, -0.05 * Math.PI); c.fill();   // and on top
+    circle(px - 0.05 * u, py - 1.13 * u, 0.022 * u, "#0a3a4a"); circle(px + 0.05 * u, py - 1.13 * u, 0.022 * u, "#0a3a4a");
+    // The crown: three prongs with sparks between them.
+    for (const [dx, h] of [[-0.12, 0.2], [0, 0.28], [0.12, 0.2]])
+      poly([[px + (dx - 0.04) * u, py - 1.24 * u], [px + (dx + 0.04) * u, py - 1.24 * u], [px + dx * u, py - (1.24 + h) * u]], "#c8d8de");
+    c.strokeStyle = on ? "#ffffff" : "#9ff0ff"; c.lineWidth = Math.max(1, 0.03 * u);
+    c.beginPath(); c.moveTo(px - 0.12 * u, py - 1.42 * u); c.lineTo(px - 0.05 * u, py - 1.36 * u); c.lineTo(px, py - 1.5 * u);
+    c.lineTo(px + 0.06 * u, py - 1.38 * u); c.lineTo(px + 0.12 * u, py - 1.42 * u); c.stroke();
+    // The whip: a loop of lightning hanging from her right hand.
+    const hx = px + 0.38 * u, hy = py - 0.56 * u;
+    circle(hx, hy, 0.07 * u, "#d8a880", OUTLINE);
+    c.strokeStyle = "rgba(120, 230, 255, .5)"; c.lineWidth = Math.max(2, 0.09 * u);
+    c.beginPath(); c.moveTo(hx, hy); c.bezierCurveTo(hx + 0.4 * u, hy + 0.1 * u, hx + 0.25 * u, hy + 0.5 * u, hx + 0.05 * u, hy + 0.48 * u); c.stroke();
+    c.strokeStyle = on ? "#ffffff" : "#c8f6ff"; c.lineWidth = Math.max(1, 0.035 * u);
+    c.beginPath(); c.moveTo(hx, hy); c.bezierCurveTo(hx + 0.4 * u, hy + 0.1 * u, hx + 0.25 * u, hy + 0.5 * u, hx + 0.05 * u, hy + 0.48 * u); c.stroke();
+    return py - 1.52 * u;
+  },
+  // A druid: a hooded healer in green and brown with a staff that ends in
+  // antlers and a glowing leaf.
+  druid(px, py, u) {
+    c.strokeStyle = "#6a4a28"; c.lineWidth = 0.05 * u; c.lineCap = "round";            // the staff
+    c.beginPath(); c.moveTo(px - 0.32 * u, py - 0.02 * u); c.lineTo(px - 0.36 * u, py - 1.02 * u);
+    c.moveTo(px - 0.36 * u, py - 0.94 * u); c.lineTo(px - 0.48 * u, py - 1.12 * u);
+    c.moveTo(px - 0.36 * u, py - 0.94 * u); c.lineTo(px - 0.24 * u, py - 1.14 * u);
+    c.moveTo(px - 0.43 * u, py - 1.04 * u); c.lineTo(px - 0.52 * u, py - 1.04 * u); c.stroke(); c.lineCap = "butt";
+    const gx = px - 0.36 * u, gy = py - 1.08 * u;
+    circle(gx, gy, 0.12 * u, (animFrame & 2) ? "rgba(150, 240, 110, .5)" : "rgba(130, 220, 90, .35)");
+    c.fillStyle = "#9fe66a"; c.beginPath(); c.ellipse(gx, gy, 0.05 * u, 0.09 * u, 0.4, 0, Math.PI * 2); c.fill();
+    poly([[px - 0.26 * u, py - 0.02 * u], [px + 0.26 * u, py - 0.02 * u], [px + 0.15 * u, py - 0.7 * u], [px - 0.15 * u, py - 0.7 * u]], "#4f7a34");   // the robe
+    poly([[px - 0.06 * u, py - 0.02 * u], [px + 0.06 * u, py - 0.02 * u], [px + 0.04 * u, py - 0.6 * u], [px - 0.04 * u, py - 0.6 * u]], "#7a5430");   // a brown panel
+    c.fillStyle = "#d8b86a"; c.fillRect(px - 0.17 * u, py - 0.42 * u, 0.34 * u, 0.05 * u);   // the belt
+    circle(px - 0.33 * u, py - 0.52 * u, 0.065 * u, "#c89a70", OUTLINE);               // the hand on the staff
+    circle(px, py - 0.8 * u, 0.14 * u, "#c89a70", OUTLINE);                            // face
+    c.fillStyle = "#3e6228"; c.beginPath(); c.arc(px, py - 0.83 * u, 0.17 * u, Math.PI * 0.95, Math.PI * 0.05); c.fill();   // the hood
+    poly([[px - 0.17 * u, py - 0.83 * u], [px - 0.02 * u, py - 1.06 * u], [px + 0.17 * u, py - 0.83 * u]], "#3e6228");
+    for (const d of [-1, 1]) poly([[px + d * 0.1 * u, py - 0.98 * u], [px + d * 0.2 * u, py - 1.12 * u], [px + d * 0.14 * u, py - 0.96 * u]], "#efe2c4");   // small antlers on the hood
+    circle(px - 0.045 * u, py - 0.79 * u, 0.02 * u, "#223"); circle(px + 0.045 * u, py - 0.79 * u, 0.02 * u, "#223");
+    return py - 1.14 * u;
+  },
+  // The bear a druid turns into: a big brown bear on all fours with a green
+  // leaf mark on its shoulder.
+  bear(px, py, u) {
+    u *= 1.3;
+    for (const [dx, dy] of [[-0.36, -0.02], [-0.16, 0.02], [0.18, -0.02], [0.38, 0.02]])
+      poly([[px + (dx - 0.07) * u, py + dy * u], [px + (dx + 0.07) * u, py + dy * u], [px + (dx + 0.07) * u, py + (dy - 0.3) * u], [px + (dx - 0.07) * u, py + (dy - 0.3) * u]], "#4a2e18");   // legs
+    c.fillStyle = "#6e4426"; c.beginPath(); c.ellipse(px - 0.02 * u, py - 0.46 * u, 0.5 * u, 0.28 * u, 0, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = OUTLINE; c.lineWidth = Math.max(0.6, U * 0.025); c.stroke();
+    c.fillStyle = "#7e5230"; c.beginPath(); c.ellipse(px - 0.16 * u, py - 0.6 * u, 0.26 * u, 0.16 * u, -0.2, 0, Math.PI * 2); c.fill();   // the hump
+    c.fillStyle = "#7ac24a"; c.beginPath(); c.ellipse(px - 0.08 * u, py - 0.56 * u, 0.06 * u, 0.11 * u, 0.6, 0, Math.PI * 2); c.fill();   // the leaf mark
+    circle(px + 0.44 * u, py - 0.56 * u, 0.2 * u, "#6e4426", OUTLINE);                 // head
+    for (const d of [-1, 1]) circle(px + (0.44 + d * 0.12) * u, py - 0.74 * u, 0.06 * u, "#5a361c", OUTLINE);   // ears
+    c.fillStyle = "#c89a6a"; c.beginPath(); c.ellipse(px + 0.56 * u, py - 0.5 * u, 0.1 * u, 0.07 * u, 0, 0, Math.PI * 2); c.fill();   // snout
+    circle(px + 0.64 * u, py - 0.52 * u, 0.03 * u, "#1a1008");
+    circle(px + 0.42 * u, py - 0.6 * u, 0.025 * u, "#111"); circle(px + 0.5 * u, py - 0.61 * u, 0.025 * u, "#111");
+    return py - 0.86 * u;
+  },
+  // A flame flinger: a wheeled catapult whose basket holds a burning pot.
+  flame_flinger(px, py, u) {
+    const turn = (animFrame * 0.2) % (Math.PI * 2);
+    for (const [dx, dy] of [[-0.42, -0.02], [0.34, 0.04]]) circle(px + dx * u, py + dy * u - 0.14 * u, 0.15 * u, "#4a3018", OUTLINE);   // back wheels
+    poly([[px - 0.6 * u, py - 0.2 * u], [px + 0.5 * u, py - 0.2 * u], [px + 0.48 * u, py - 0.42 * u], [px - 0.58 * u, py - 0.42 * u]], "#7a4a24");   // the bed
+    c.fillStyle = "#3a3d44"; c.fillRect(px - 0.6 * u, py - 0.34 * u, 1.1 * u, 0.04 * u);   // iron band
+    for (const d of [-1, 1]) poly([[px + (d * 0.12 - 0.05) * u, py - 0.42 * u], [px + (d * 0.12 + 0.05) * u, py - 0.42 * u], [px + (d * 0.12 + 0.03) * u, py - 0.82 * u], [px + (d * 0.12 - 0.03) * u, py - 0.82 * u]], "#5a3a1e");   // uprights
+    c.lineCap = "round";
+    c.strokeStyle = "#5a3a1e"; c.lineWidth = 0.1 * u;                                     // the arm, cocked back
+    c.beginPath(); c.moveTo(px + 0.3 * u, py - 0.5 * u); c.lineTo(px - 0.38 * u, py - 0.98 * u); c.stroke(); c.lineCap = "butt";
+    circle(px - 0.42 * u, py - 1.0 * u, 0.15 * u, "#3a2a1a", OUTLINE);                  // the basket
+    circle(px - 0.42 * u, py - 1.06 * u, 0.1 * u, "#5a4a3a", OUTLINE);                  // the pot in it
+    flame(px - 0.42 * u, py - 1.1 * u, 0.32 * u, 0.16 * u, 7, !!(animFrame & 2));
+    for (const [dx, dy] of [[-0.3, 0.06], [0.44, 0.1]]) {                               // front wheels
+      const wx = px + dx * u, wy = py + dy * u - 0.14 * u;
+      circle(wx, wy, 0.16 * u, "#6b4220", OUTLINE);
+      c.strokeStyle = "#3a2410"; c.lineWidth = Math.max(0.8, 0.03 * u);
+      c.beginPath(); c.moveTo(wx + Math.cos(turn) * 0.13 * u, wy + Math.sin(turn) * 0.13 * u);
+      c.lineTo(wx - Math.cos(turn) * 0.13 * u, wy - Math.sin(turn) * 0.13 * u); c.stroke();
+    }
+    return py - 1.36 * u;
+  },
+  // ---- pets
+  // The mighty yak: a big shaggy brown yak with pale curved horns.
+  mighty_yak(px, py, u) {
+    for (const [dx, dy] of [[-0.32, -0.02], [-0.14, 0.02], [0.16, -0.02], [0.32, 0.02]])
+      poly([[px + (dx - 0.05) * u, py + dy * u], [px + (dx + 0.05) * u, py + dy * u], [px + (dx + 0.05) * u, py + (dy - 0.26) * u], [px + (dx - 0.05) * u, py + (dy - 0.26) * u]], "#2e1e12");
+    c.fillStyle = "#5a3c24"; c.beginPath(); c.ellipse(px - 0.04 * u, py - 0.44 * u, 0.44 * u, 0.26 * u, 0, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = OUTLINE; c.lineWidth = Math.max(0.6, U * 0.025); c.stroke();
+    // The long fringe of hair hanging under it.
+    c.fillStyle = "#4a3020";
+    c.beginPath(); c.moveTo(px - 0.46 * u, py - 0.42 * u);
+    for (let i = 0; i <= 8; i++) c.lineTo(px + (-0.46 + i * 0.11) * u, py - (i & 1 ? 0.14 : 0.2) * u);
+    c.lineTo(px + 0.42 * u, py - 0.42 * u); c.closePath(); c.fill();
+    c.fillStyle = "#6a4a2e"; c.beginPath(); c.ellipse(px - 0.12 * u, py - 0.62 * u, 0.24 * u, 0.12 * u, -0.15, 0, Math.PI * 2); c.fill();   // the hump
+    circle(px + 0.4 * u, py - 0.46 * u, 0.17 * u, "#4a3020", OUTLINE);                  // head
+    c.strokeStyle = "#efe4c8"; c.lineWidth = Math.max(1, 0.06 * u); c.lineCap = "round";  // horns
+    c.beginPath(); c.moveTo(px + 0.3 * u, py - 0.56 * u); c.quadraticCurveTo(px + 0.16 * u, py - 0.74 * u, px + 0.3 * u, py - 0.8 * u);
+    c.moveTo(px + 0.5 * u, py - 0.56 * u); c.quadraticCurveTo(px + 0.64 * u, py - 0.74 * u, px + 0.5 * u, py - 0.8 * u); c.stroke(); c.lineCap = "butt";
+    c.fillStyle = "#8a6a4e"; c.beginPath(); c.ellipse(px + 0.44 * u, py - 0.38 * u, 0.09 * u, 0.06 * u, 0, 0, Math.PI * 2); c.fill();   // muzzle
+    circle(px + 0.35 * u, py - 0.5 * u, 0.022 * u, "#111"); circle(px + 0.47 * u, py - 0.5 * u, 0.022 * u, "#111");
+    return py - 0.82 * u;
+  },
+  // The unicorn: a small white horse with a gold horn and a pink and violet mane.
+  unicorn(px, py, u) {
+    for (const [dx, dy] of [[-0.24, -0.02], [-0.1, 0.02], [0.12, -0.02], [0.24, 0.02]])
+      poly([[px + (dx - 0.035) * u, py + dy * u], [px + (dx + 0.035) * u, py + dy * u], [px + (dx + 0.035) * u, py + (dy - 0.28) * u], [px + (dx - 0.035) * u, py + (dy - 0.28) * u]], "#e8e4f0");
+    c.fillStyle = "#f6f4fb"; c.beginPath(); c.ellipse(px, py - 0.4 * u, 0.3 * u, 0.15 * u, 0, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = OUTLINE; c.lineWidth = Math.max(0.6, U * 0.025); c.stroke();
+    poly([[px - 0.28 * u, py - 0.44 * u], [px - 0.42 * u, py - 0.3 * u], [px - 0.36 * u, py - 0.5 * u]], "#d06ad8");   // tail
+    poly([[px + 0.16 * u, py - 0.46 * u], [px + 0.24 * u, py - 0.74 * u], [px + 0.34 * u, py - 0.68 * u], [px + 0.26 * u, py - 0.4 * u]], "#f6f4fb", OUTLINE);   // neck
+    c.fillStyle = "#f6f4fb"; c.beginPath(); c.ellipse(px + 0.34 * u, py - 0.74 * u, 0.12 * u, 0.07 * u, 0.4, 0, Math.PI * 2); c.fill(); c.stroke();   // head
+    poly([[px + 0.18 * u, py - 0.46 * u], [px + 0.2 * u, py - 0.78 * u], [px + 0.28 * u, py - 0.82 * u], [px + 0.14 * u, py - 0.6 * u]], "#ff8ad0");   // mane
+    poly([[px + 0.12 * u, py - 0.5 * u], [px + 0.16 * u, py - 0.7 * u], [px + 0.2 * u, py - 0.66 * u]], "#9a6ae0");
+    poly([[px + 0.3 * u, py - 0.8 * u], [px + 0.36 * u, py - 0.8 * u], [px + 0.38 * u, py - 1.04 * u]], "#f6d040", OUTLINE);   // the horn
+    circle(px + 0.36 * u, py - 0.76 * u, 0.02 * u, "#223");
+    if (animFrame & 2) twinkle(px + 0.4 * u, py - 1.06 * u, 0.06 * u, "rgba(255, 250, 200, .95)");
+    return py - 1.06 * u;
+  },
+  // The electro owl: a slate-blue owl with its wings out, big yellow eyes and
+  // sparks on its wing tips.
+  electro_owl(px, py, u) {
+    const flap = (animFrame & 4) ? 0.08 : 0;
+    for (const d of [-1, 1])
+      poly([[px + d * 0.1 * u, py - 0.42 * u], [px + d * 0.52 * u, py - (0.62 + flap) * u], [px + d * 0.46 * u, py - 0.42 * u], [px + d * 0.34 * u, py - 0.3 * u]], "#3a5a8a");
+    c.fillStyle = "#5a7aaa"; c.beginPath(); c.ellipse(px, py - 0.4 * u, 0.17 * u, 0.22 * u, 0, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = OUTLINE; c.lineWidth = Math.max(0.6, U * 0.025); c.stroke();
+    c.fillStyle = "#c8d8ee"; c.beginPath(); c.ellipse(px, py - 0.34 * u, 0.1 * u, 0.13 * u, 0, 0, Math.PI * 2); c.fill();   // belly
+    circle(px, py - 0.66 * u, 0.15 * u, "#4a6a9a", OUTLINE);                          // head
+    for (const d of [-1, 1]) poly([[px + d * 0.08 * u, py - 0.76 * u], [px + d * 0.15 * u, py - 0.86 * u], [px + d * 0.13 * u, py - 0.72 * u]], "#3a5a8a");   // ear tufts
+    for (const d of [-1, 1]) { circle(px + d * 0.06 * u, py - 0.67 * u, 0.05 * u, "#ffe14d"); circle(px + d * 0.06 * u, py - 0.67 * u, 0.022 * u, "#111"); }
+    poly([[px - 0.025 * u, py - 0.62 * u], [px + 0.025 * u, py - 0.62 * u], [px, py - 0.57 * u]], "#e8a030");   // beak
+    if (animFrame & 2) for (const d of [-1, 1]) twinkle(px + d * 0.52 * u, py - (0.64 + flap) * u, 0.07 * u, "rgba(200, 240, 255, .95)");
+    return py - 0.86 * u;
+  },
+  // L.A.S.S.I: a quick tan dog with floppy brown ears and a red scarf.
+  lassi(px, py, u) {
+    for (const [dx, dy] of [[-0.2, -0.02], [-0.08, 0.02], [0.1, -0.02], [0.2, 0.02]])
+      poly([[px + (dx - 0.03) * u, py + dy * u], [px + (dx + 0.03) * u, py + dy * u], [px + (dx + 0.03) * u, py + (dy - 0.2) * u], [px + (dx - 0.03) * u, py + (dy - 0.2) * u]], "#a87a48");
+    c.fillStyle = "#d8a868"; c.beginPath(); c.ellipse(px, py - 0.28 * u, 0.25 * u, 0.12 * u, 0, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = OUTLINE; c.lineWidth = Math.max(0.6, U * 0.025); c.stroke();
+    c.strokeStyle = "#c89858"; c.lineWidth = Math.max(1, 0.05 * u); c.lineCap = "round";   // a wagging tail
+    const wag = (animFrame & 2) ? 0.06 : -0.02;
+    c.beginPath(); c.moveTo(px - 0.24 * u, py - 0.32 * u); c.lineTo(px - 0.36 * u, py - (0.46 + wag) * u); c.stroke(); c.lineCap = "butt";
+    circle(px + 0.24 * u, py - 0.44 * u, 0.12 * u, "#d8a868", OUTLINE);                 // head
+    c.fillStyle = "#e8c08a"; c.beginPath(); c.ellipse(px + 0.34 * u, py - 0.41 * u, 0.07 * u, 0.05 * u, 0, 0, Math.PI * 2); c.fill();   // muzzle
+    circle(px + 0.4 * u, py - 0.42 * u, 0.025 * u, "#1a1008");
+    poly([[px + 0.16 * u, py - 0.52 * u], [px + 0.12 * u, py - 0.34 * u], [px + 0.2 * u, py - 0.4 * u]], "#7a4a24");   // an ear
+    circle(px + 0.26 * u, py - 0.47 * u, 0.02 * u, "#111");
+    poly([[px + 0.12 * u, py - 0.36 * u], [px + 0.3 * u, py - 0.32 * u], [px + 0.24 * u, py - 0.26 * u], [px + 0.18 * u, py - 0.2 * u], [px + 0.14 * u, py - 0.28 * u]], "#d8443a");   // the scarf
+    return py - 0.58 * u;
+  },
+  // ---- town hall 15
+  // A root rider: a hulking walking stump on root legs, leaves sprouting from
+  // its back, its rider in a green hood swinging a club of wood.
+  root_rider(px, py, u) {
+    const step = (animFrame & 2) ? 0.04 : -0.04;
+    c.strokeStyle = "#5a3a1c"; c.lineCap = "round";
+    for (const [dx, k] of [[-0.36, 1], [-0.12, -1], [0.14, 1], [0.38, -1]]) {             // root legs
+      c.lineWidth = 0.09 * u;
+      c.beginPath(); c.moveTo(px + dx * u, py - 0.34 * u); c.quadraticCurveTo(px + (dx + 0.08 * k) * u, py - 0.14 * u, px + (dx + step * k) * u, py); c.stroke();
+    }
+    c.lineCap = "butt";
+    c.fillStyle = "#7a5230"; c.beginPath(); c.ellipse(px, py - 0.5 * u, 0.5 * u, 0.26 * u, 0, 0, Math.PI * 2); c.fill();   // the trunk
+    c.strokeStyle = OUTLINE; c.lineWidth = Math.max(0.6, U * 0.025); c.stroke();
+    c.strokeStyle = "#5a3a1c"; c.lineWidth = Math.max(0.8, 0.025 * u);                    // bark lines
+    c.beginPath(); for (const k of [-0.3, -0.05, 0.2]) { c.moveTo(px + k * u, py - 0.68 * u); c.lineTo(px + (k + 0.06) * u, py - 0.32 * u); } c.stroke();
+    for (const [dx, dy, a] of [[-0.42, -0.72, -0.6], [-0.3, -0.8, -0.2], [0.36, -0.7, 0.5]]) {   // leaves
+      c.fillStyle = "#5aa83a"; c.beginPath(); c.ellipse(px + dx * u, py + dy * u, 0.12 * u, 0.06 * u, a, 0, Math.PI * 2); c.fill();
+    }
+    circle(px + 0.46 * u, py - 0.6 * u, 0.15 * u, "#8a6038", OUTLINE);                  // its head, a knot
+    circle(px + 0.5 * u, py - 0.62 * u, 0.03 * u, "#f4e070");
+    // The rider.
+    poly([[px - 0.12 * u, py - 0.66 * u], [px + 0.14 * u, py - 0.66 * u], [px + 0.1 * u, py - 1.02 * u], [px - 0.08 * u, py - 1.02 * u]], "#3e7a2c");
+    circle(px + 0.01 * u, py - 1.1 * u, 0.12 * u, "#e0b088", OUTLINE);
+    c.fillStyle = "#2e5a22"; c.beginPath(); c.arc(px + 0.01 * u, py - 1.13 * u, 0.14 * u, Math.PI * 0.95, Math.PI * 0.05); c.fill();
+    poly([[px - 0.13 * u, py - 1.13 * u], [px - 0.02 * u, py - 1.34 * u], [px + 0.15 * u, py - 1.13 * u]], "#2e5a22");
+    c.strokeStyle = "#6b4220"; c.lineWidth = 0.09 * u; c.lineCap = "round";               // the club
+    c.beginPath(); c.moveTo(px + 0.12 * u, py - 0.9 * u); c.lineTo(px + 0.42 * u, py - 1.22 * u); c.stroke(); c.lineCap = "butt";
+    circle(px + 0.44 * u, py - 1.24 * u, 0.09 * u, "#7a5230", OUTLINE);
+    return py - 1.34 * u;
+  },
+  // A furnace: an iron stove on short legs, its grate glowing, a chimney
+  // puffing sparks (the firemites come out of it).
+  furnace(px, py, u) {
+    for (const d of [-1, 1]) poly([[px + (d * 0.3 - 0.06) * u, py], [px + (d * 0.3 + 0.06) * u, py], [px + (d * 0.28 + 0.05) * u, py - 0.2 * u], [px + (d * 0.28 - 0.05) * u, py - 0.2 * u]], "#2a2a30");
+    poly([[px - 0.44 * u, py - 0.16 * u], [px + 0.44 * u, py - 0.16 * u], [px + 0.4 * u, py - 0.86 * u], [px - 0.4 * u, py - 0.86 * u]], "#4a4c56");
+    c.fillStyle = "#6a6c78"; c.fillRect(px - 0.44 * u, py - 0.9 * u, 0.88 * u, 0.08 * u);   // the top rim
+    for (const k of [0.3, 0.6]) { c.fillStyle = "#3a3c44"; c.fillRect(px - 0.42 * u, py - k * u, 0.84 * u, 0.035 * u); }   // iron bands
+    const hot = (animFrame & 2) ? "#ffd24a" : "#ff8a1e";
+    c.fillStyle = "#1a1010"; c.beginPath(); c.arc(px, py - 0.42 * u, 0.2 * u, Math.PI, 0); c.lineTo(px + 0.2 * u, py - 0.26 * u); c.lineTo(px - 0.2 * u, py - 0.26 * u); c.closePath(); c.fill();
+    c.fillStyle = hot; c.beginPath(); c.arc(px, py - 0.4 * u, 0.14 * u, Math.PI, 0); c.lineTo(px + 0.14 * u, py - 0.28 * u); c.lineTo(px - 0.14 * u, py - 0.28 * u); c.closePath(); c.fill();
+    c.strokeStyle = "#2a2a30"; c.lineWidth = Math.max(0.8, 0.03 * u);                    // the grate
+    c.beginPath(); for (const k of [-0.1, 0, 0.1]) { c.moveTo(px + k * u, py - 0.54 * u); c.lineTo(px + k * u, py - 0.28 * u); } c.stroke();
+    poly([[px + 0.12 * u, py - 0.88 * u], [px + 0.3 * u, py - 0.88 * u], [px + 0.3 * u, py - 1.22 * u], [px + 0.12 * u, py - 1.22 * u]], "#3a3c44");   // the chimney
+    flame(px + 0.21 * u, py - 1.22 * u, 0.26 * u, 0.12 * u, 5, !!(animFrame & 2));
+    return py - 1.3 * u;
+  },
+  // A firemite: a little hopping flame with two eyes.
+  firemite(px, py, u) {
+    u *= 0.7;
+    const hop = (animFrame & 2) ? 0.06 * u : 0;
+    flame(px, py - hop, 0.5 * u, 0.22 * u, 3, true);
+    circle(px, py - 0.14 * u - hop, 0.13 * u, "#ff7a1e", OUTLINE);
+    for (const d of [-1, 1]) circle(px + d * 0.05 * u, py - 0.17 * u - hop, 0.03 * u, "#2a1000");
+    return py - 0.5 * u - hop;
+  },
+  // A battle drill: a steel drill bit on the front of a small engine on tracks,
+  // its exhaust smoking.
+  battle_drill(px, py, u) {
+    poly([[px - 0.5 * u, py - 0.02 * u], [px + 0.36 * u, py - 0.02 * u], [px + 0.4 * u, py - 0.2 * u], [px - 0.54 * u, py - 0.2 * u]], "#3a3530");   // track
+    for (let i = 0; i < 5; i++) circle(px + (-0.42 + i * 0.19) * u, py - 0.1 * u, 0.06 * u, "#6a6258");
+    poly([[px - 0.46 * u, py - 0.2 * u], [px + 0.2 * u, py - 0.2 * u], [px + 0.16 * u, py - 0.68 * u], [px - 0.4 * u, py - 0.68 * u]], "#c88a2a");   // the engine
+    c.fillStyle = "#8a5a1a"; c.fillRect(px - 0.44 * u, py - 0.46 * u, 0.62 * u, 0.05 * u);
+    circle(px - 0.16 * u, py - 0.5 * u, 0.08 * u, "#3a3d44", OUTLINE);                  // a gauge
+    poly([[px - 0.38 * u, py - 0.68 * u], [px - 0.28 * u, py - 0.68 * u], [px - 0.28 * u, py - 0.92 * u], [px - 0.38 * u, py - 0.92 * u]], "#3a3d44");   // exhaust
+    circle(px - 0.33 * u, py - (1.0 + ((animFrame & 3) * 0.04)) * u, 0.08 * u, "rgba(90, 85, 80, .6)");
+    // The bit: a cone pointing forward, a spiral round it that turns.
+    const tip = [px + 0.78 * u, py - 0.36 * u], base = px + 0.18 * u;
+    poly([[base, py - 0.62 * u], tip, [base, py - 0.1 * u]], "#b8bcc8");
+    c.strokeStyle = "#6a6e7a"; c.lineWidth = Math.max(0.8, 0.035 * u);
+    c.beginPath();
+    for (let i = 0; i < 4; i++) {
+      const k = ((i + (animFrame & 3) * 0.25) / 4), xx = lerp(base, tip[0], k), hh = lerp(0.26, 0, k) * u;
+      c.moveTo(xx, py - 0.36 * u - hh); c.lineTo(xx + 0.08 * u, py - 0.36 * u + hh);
+    }
+    c.stroke();
+    return py - 0.96 * u;
+  },
+  // The Dragon Duke: a dark red dragon in a gold crown, wings spread, a fire
+  // heart glowing in his chest.
+  dragon_duke(px, py, u) {
+    const flap = (animFrame & 2) ? 0.06 : 0;
+    for (const d of [-1, 1])   // wings
+      poly([[px + d * 0.12 * u, py - 0.62 * u], [px + d * 0.84 * u, py - (1.06 + flap) * u], [px + d * 0.72 * u, py - 0.7 * u],
+            [px + d * 0.82 * u, py - 0.44 * u], [px + d * 0.48 * u, py - 0.5 * u], [px + d * 0.22 * u, py - 0.3 * u]], "#4a1414");
+    c.strokeStyle = "#d8a040"; c.lineWidth = Math.max(0.8, 0.025 * u);
+    c.beginPath(); for (const d of [-1, 1]) { c.moveTo(px + d * 0.14 * u, py - 0.6 * u); c.lineTo(px + d * 0.82 * u, py - (1.04 + flap) * u); } c.stroke();
+    poly([[px - 0.12 * u, py - 0.3 * u], [px + 0.42 * u, py - 0.04 * u], [px + 0.52 * u, py - 0.14 * u], [px + 0.14 * u, py - 0.36 * u]], "#6a1a1a");   // tail
+    circle(px, py - 0.48 * u, 0.3 * u, "#7a1e1e", OUTLINE);                            // body
+    const beat = (animFrame & 4) ? 1 : 0.8;
+    circle(px, py - 0.46 * u, 0.13 * u * beat, "rgba(255, 140, 40, .55)");
+    circle(px, py - 0.46 * u, 0.07 * u, "#ffd85a");                                    // the fire heart
+    circle(px, py - 0.88 * u, 0.2 * u, "#8a2424", OUTLINE);                            // head
+    circle(px, py - 0.8 * u, 0.11 * u, "#6a1a1a");                                     // snout
+    for (const d of [-1, 1]) poly([[px + d * 0.13 * u, py - 1.0 * u], [px + d * 0.26 * u, py - 1.16 * u], [px + d * 0.06 * u, py - 1.04 * u]], "#2a1010");   // horns
+    poly([[px - 0.13 * u, py - 1.04 * u], [px - 0.13 * u, py - 1.18 * u], [px - 0.065 * u, py - 1.1 * u], [px, py - 1.22 * u],
+          [px + 0.065 * u, py - 1.1 * u], [px + 0.13 * u, py - 1.18 * u], [px + 0.13 * u, py - 1.04 * u]], "#f0c040", "rgba(90, 60, 0, .8)");   // crown
+    circle(px - 0.08 * u, py - 0.92 * u, 0.035 * u, "#ffe14d"); circle(px + 0.08 * u, py - 0.92 * u, 0.035 * u, "#ffe14d");
+    circle(px, py - 0.74 * u, 0.045 * u, (animFrame & 2) ? "#ffd65a" : "#ff6a1e");
+    return py - 1.22 * u;
+  },
+  // Frosty: a small round snow creature with an icy blue tuft and a frosty breath.
+  frosty(px, py, u) {
+    circle(px, py - 0.24 * u, 0.24 * u, "#eef8ff", OUTLINE);
+    circle(px, py - 0.56 * u, 0.17 * u, "#f6fcff", OUTLINE);
+    for (const k of [-0.07, 0, 0.07]) poly([[px + (k - 0.03) * u, py - 0.7 * u], [px + k * u, py - 0.84 * u], [px + (k + 0.03) * u, py - 0.7 * u]], "#8fd8f0");   // icy tuft
+    circle(px - 0.06 * u, py - 0.58 * u, 0.03 * u, "#1a3a5a"); circle(px + 0.06 * u, py - 0.58 * u, 0.03 * u, "#1a3a5a");
+    circle(px, py - 0.5 * u, 0.03 * u, "#5ab0e0");
+    for (const d of [-1, 1]) circle(px + d * 0.24 * u, py - 0.3 * u, 0.07 * u, "#d8ecf8", OUTLINE);   // little arms
+    if (animFrame & 2) twinkle(px + 0.2 * u, py - 0.7 * u, 0.06 * u, "rgba(220, 245, 255, .95)");
+    return py - 0.84 * u;
+  },
+  // Diggy: a little armadillo in a miner's helmet with a lamp.
+  diggy(px, py, u) {
+    c.fillStyle = "#8a7a6a"; c.beginPath(); c.ellipse(px, py - 0.22 * u, 0.3 * u, 0.2 * u, 0, Math.PI, 0); c.fill();
+    c.strokeStyle = OUTLINE; c.lineWidth = Math.max(0.6, U * 0.025); c.stroke();
+    c.strokeStyle = "#6a5a4a"; c.lineWidth = Math.max(0.6, 0.025 * u);                  // shell bands
+    c.beginPath(); for (const k of [-0.15, 0, 0.15]) { c.moveTo(px + k * u, py - 0.42 * u); c.lineTo(px + k * 1.2 * u, py - 0.04 * u); } c.stroke();
+    c.fillStyle = "#6a5a4a"; c.fillRect(px - 0.3 * u, py - 0.06 * u, 0.6 * u, 0.06 * u);
+    circle(px + 0.32 * u, py - 0.22 * u, 0.12 * u, "#c8a888", OUTLINE);                 // head
+    c.fillStyle = "#f0b030"; c.beginPath(); c.arc(px + 0.32 * u, py - 0.26 * u, 0.13 * u, Math.PI, 0); c.fill();   // helmet
+    circle(px + 0.36 * u, py - 0.34 * u, 0.04 * u, (animFrame & 2) ? "#fff8c0" : "#ffe070");   // its lamp
+    circle(px + 0.4 * u, py - 0.2 * u, 0.025 * u, "#111");
+    for (const d of [-1, 1]) poly([[px + (0.4 + d * 0.02) * u, py - 0.12 * u], [px + (0.48 + d * 0.02) * u, py - 0.04 * u], [px + (0.36 + d * 0.02) * u, py - 0.06 * u]], "#efe4c8");   // claws
+    return py - 0.48 * u;
+  },
+  // The poison lizard: a green lizard up on its back legs, purple spots and a
+  // drip of venom from its jaw.
+  poison_lizard(px, py, u) {
+    c.strokeStyle = "#3e8a2a"; c.lineWidth = 0.08 * u; c.lineCap = "round";            // tail
+    c.beginPath(); c.moveTo(px - 0.08 * u, py - 0.12 * u); c.quadraticCurveTo(px - 0.42 * u, py - 0.04 * u, px - 0.48 * u, py - 0.26 * u); c.stroke(); c.lineCap = "butt";
+    for (const d of [-1, 1]) poly([[px + (d * 0.1 - 0.04) * u, py], [px + (d * 0.1 + 0.04) * u, py], [px + d * 0.08 * u, py - 0.2 * u]], "#2e6a1e");
+    c.fillStyle = "#4fa83a"; c.beginPath(); c.ellipse(px, py - 0.34 * u, 0.17 * u, 0.24 * u, 0.15, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = OUTLINE; c.lineWidth = Math.max(0.6, U * 0.025); c.stroke();
+    c.fillStyle = "#c8e88a"; c.beginPath(); c.ellipse(px + 0.04 * u, py - 0.3 * u, 0.08 * u, 0.16 * u, 0.15, 0, Math.PI * 2); c.fill();   // belly
+    for (const [dx, dy] of [[-0.1, -0.42], [-0.06, -0.26], [0.1, -0.48]]) circle(px + dx * u, py + dy * u, 0.035 * u, "#8a3ab0");
+    c.fillStyle = "#4fa83a"; c.beginPath(); c.ellipse(px + 0.1 * u, py - 0.62 * u, 0.15 * u, 0.1 * u, 0.2, 0, Math.PI * 2); c.fill(); c.stroke();   // head
+    circle(px + 0.1 * u, py - 0.66 * u, 0.035 * u, "#ffe14d"); circle(px + 0.1 * u, py - 0.66 * u, 0.015 * u, "#111");
+    dropGlyph(px + 0.24 * u, py - (0.5 - ((animFrame & 3) * 0.03)) * u, 0.05 * u, "#b85af0", null);
+    return py - 0.72 * u;
+  },
+  // The phoenix: a bird of fire, gold and orange wings, a long burning tail.
+  phoenix(px, py, u) {
+    const flap = (animFrame & 2) ? 0.08 : 0;
+    flame(px - 0.3 * u, py - 0.28 * u, 0.36 * u, 0.12 * u, 9, true);                 // the tail
+    for (const d of [-1, 1]) {
+      poly([[px + d * 0.08 * u, py - 0.44 * u], [px + d * 0.62 * u, py - (0.8 + flap) * u], [px + d * 0.5 * u, py - 0.5 * u], [px + d * 0.34 * u, py - 0.34 * u]], "#ff7a1e");
+      poly([[px + d * 0.12 * u, py - 0.46 * u], [px + d * 0.5 * u, py - (0.72 + flap) * u], [px + d * 0.36 * u, py - 0.46 * u]], "#ffd24a", null);
+    }
+    c.fillStyle = "#ff9a2a"; c.beginPath(); c.ellipse(px, py - 0.4 * u, 0.13 * u, 0.2 * u, 0, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = OUTLINE; c.lineWidth = Math.max(0.6, U * 0.025); c.stroke();
+    circle(px + 0.04 * u, py - 0.64 * u, 0.11 * u, "#ffb83a", OUTLINE);                 // head
+    flame(px + 0.02 * u, py - 0.72 * u, 0.18 * u, 0.07 * u, 4, !!(animFrame & 2));     // its crest
+    poly([[px + 0.13 * u, py - 0.66 * u], [px + 0.22 * u, py - 0.62 * u], [px + 0.13 * u, py - 0.6 * u]], "#d8a020");   // beak
+    circle(px + 0.07 * u, py - 0.66 * u, 0.025 * u, "#3a0a00");
+    return py - 0.9 * u;
+  },
+  // A phoenix's egg: gold with glowing cracks (it rides with its hero until it hatches).
+  phoenix_egg(px, py, u) {
+    c.fillStyle = "#f0c860"; c.beginPath(); c.ellipse(px, py - 0.2 * u, 0.13 * u, 0.18 * u, 0, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = OUTLINE; c.lineWidth = Math.max(0.6, U * 0.025); c.stroke();
+    c.strokeStyle = (animFrame & 2) ? "#fff3a0" : "#ff7a1e"; c.lineWidth = Math.max(0.8, 0.025 * u);
+    c.beginPath(); c.moveTo(px - 0.1 * u, py - 0.22 * u); c.lineTo(px - 0.03 * u, py - 0.16 * u); c.lineTo(px + 0.03 * u, py - 0.24 * u); c.lineTo(px + 0.1 * u, py - 0.18 * u); c.stroke();
+    return py - 0.38 * u;
+  },
 };
 
+// A four-pointed glint of radius R at screen (x, y).
+function twinkle(x, y, R, color) {
+  c.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4 - Math.PI / 2, d = i & 1 ? R * 0.3 : R;
+    c.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d);
+  }
+  c.closePath(); c.fillStyle = color; c.fill();
+}
+// The builder of an armed builder's hut: a small worker in blue overalls and a
+// yellow cap with a hammer. `swing` (0..1) raises the hammer; returns the top.
+function builderFigure(px, py, u, swing = 0) {
+  for (const d of [-1, 1]) poly([[px + d * 0.03 * u, py], [px + d * 0.09 * u, py], [px + d * 0.08 * u, py - 0.16 * u], [px + d * 0.03 * u, py - 0.16 * u]], "#2a3a6a");
+  poly([[px - 0.12 * u, py - 0.14 * u], [px + 0.12 * u, py - 0.14 * u], [px + 0.1 * u, py - 0.42 * u], [px - 0.1 * u, py - 0.42 * u]], "#3a62b0");   // overalls
+  c.fillStyle = "#d8b048"; c.fillRect(px - 0.06 * u, py - 0.38 * u, 0.12 * u, 0.08 * u);                  // a tool pouch
+  circle(px, py - 0.52 * u, 0.1 * u, "#f2c28c", OUTLINE);                                 // face
+  c.fillStyle = "#6a4a2a"; c.beginPath(); c.ellipse(px, py - 0.47 * u, 0.07 * u, 0.04 * u, 0, 0, Math.PI); c.fill();   // beard
+  c.fillStyle = "#f6c632"; c.beginPath(); c.arc(px, py - 0.56 * u, 0.11 * u, Math.PI, 0); c.fill();   // the cap
+  c.fillRect(px - 0.02 * u, py - 0.58 * u, 0.16 * u, 0.03 * u);
+  // The hammer: from the hand, swung up and over.
+  const a = -0.4 - swing * 1.6, hx = px + 0.14 * u, hy = py - 0.32 * u;
+  const ex = hx + Math.cos(a) * 0.24 * u, ey = hy + Math.sin(a) * 0.24 * u;
+  c.strokeStyle = "#7a5228"; c.lineWidth = Math.max(1, 0.035 * u);
+  c.beginPath(); c.moveTo(hx, hy); c.lineTo(ex, ey); c.stroke();
+  c.save(); c.translate(ex, ey); c.rotate(a + Math.PI / 2);
+  c.fillStyle = "#8a8e98"; c.fillRect(-0.07 * u, -0.035 * u, 0.14 * u, 0.07 * u); c.restore();
+  circle(hx, hy, 0.04 * u, "#f2c28c");
+  return py - 0.68 * u;
+}
+// A cube of ice in face-on view, about 2r across (the ice block spell).
+function iceCubeGlyph(x, y, r, fill, stroke) {
+  const top = [[x, y - r], [x + r * 0.86, y - r * 0.5], [x, y], [x - r * 0.86, y - r * 0.5]];
+  const left = [[x - r * 0.86, y - r * 0.5], [x, y], [x, y + r], [x - r * 0.86, y + r * 0.5]];
+  const right = [[x, y], [x + r * 0.86, y - r * 0.5], [x + r * 0.86, y + r * 0.5], [x, y + r]];
+  poly(top, "#ffffff", stroke); poly(left, fill, stroke); poly(right, "rgba(150, 200, 235, .95)", stroke);
+  c.strokeStyle = "rgba(255, 255, 255, .9)"; c.lineWidth = Math.max(0.6, r * 0.09);
+  c.beginPath(); c.moveTo(x - r * 0.6, y - r * 0.1); c.lineTo(x - r * 0.35, y + r * 0.35); c.stroke();
+}
 // The royal champion's seeking shield, face on: a blue disc with a gold rim and
 // a gold star, radius R pixels, at screen (x, y). `spin` (radians) turns the star.
 function shieldDisc(x, y, R, spin) {
@@ -2273,6 +2803,24 @@ const SPELL_ART = {
     vineGlyph(px, cy, R * 0.75, "#eaffd0", "#1d4a12");
     return cy - R;
   },
+  ice_block_spell(px, py, u) {
+    const cy = py - 0.42 * u, R = 0.36 * u;
+    spellOrb(px, cy, R, "#e8f8ff", "#2a6aa8");
+    iceCubeGlyph(px, cy, R * 0.62, "#bfe6ff", "rgba(20, 60, 110, .8)");
+    return cy - R;
+  },
+  revive_spell(px, py, u) {
+    const cy = py - 0.42 * u, R = 0.36 * u;
+    spellOrb(px, cy, R, "#fff8d8", "#c8901a");
+    wingGlyph(px, cy, R * 0.7, "#ffffff", "#9a6a08");
+    return cy - R;
+  },
+  angry_spell(px, py, u) {
+    const cy = py - 0.42 * u, R = 0.36 * u;
+    spellOrb(px, cy, R, "#ffc8a0", "#b8301a");
+    angerGlyph(px, cy, R * 0.7, "#fff0e0", "#5a0a00");
+    return cy - R;
+  },
 };
 // An arrow curling round and back up (recall), about 2r across.
 function recallGlyph(x, y, r, fill, stroke) {
@@ -2418,6 +2966,39 @@ function veilGlyph(x, y, r, fill, stroke) {
     c.quadraticCurveTo(x + r * 0.45, y + r * (k + 0.25), x + r * 0.9, y + r * k); c.stroke();
   }
 }
+// Two wings spread from a small heart (revive), about 2r across.
+function wingGlyph(x, y, r, fill, stroke) {
+  for (const d of [-1, 1]) {
+    c.beginPath(); c.moveTo(x + d * r * 0.12, y + r * 0.1);
+    c.quadraticCurveTo(x + d * r * 0.5, y - r * 0.9, x + d * r, y - r * 0.55);
+    c.quadraticCurveTo(x + d * r * 0.8, y - r * 0.2, x + d * r * 0.9, y - r * 0.05);
+    c.quadraticCurveTo(x + d * r * 0.55, y + r * 0.05, x + d * r * 0.7, y + r * 0.3);
+    c.quadraticCurveTo(x + d * r * 0.4, y + r * 0.4, x + d * r * 0.12, y + r * 0.1);
+    c.closePath(); c.fillStyle = fill; c.fill();
+    if (stroke) { c.strokeStyle = stroke; c.lineWidth = Math.max(0.5, r * 0.08); c.stroke(); }
+  }
+  c.beginPath(); c.moveTo(x, y + r * 0.85);
+  c.bezierCurveTo(x - r * 0.5, y + r * 0.45, x - r * 0.3, y + r * 0.05, x, y + r * 0.3);
+  c.bezierCurveTo(x + r * 0.3, y + r * 0.05, x + r * 0.5, y + r * 0.45, x, y + r * 0.85);
+  c.fillStyle = "#ff7a6a"; c.fill();
+  if (stroke) { c.strokeStyle = stroke; c.lineWidth = Math.max(0.5, r * 0.08); c.stroke(); }
+}
+// Two slanted brows over a scowl with puffs of steam (angry), about 2r across.
+function angerGlyph(x, y, r, fill, stroke) {
+  c.lineCap = "round";
+  for (const [w, col] of [[0.34, stroke], [0.2, fill]]) {
+    if (!col) continue;
+    c.strokeStyle = col; c.lineWidth = Math.max(1, r * w);
+    c.beginPath();
+    c.moveTo(x - r * 0.75, y - r * 0.45); c.lineTo(x - r * 0.15, y - r * 0.1);
+    c.moveTo(x + r * 0.75, y - r * 0.45); c.lineTo(x + r * 0.15, y - r * 0.1);
+    c.moveTo(x - r * 0.45, y + r * 0.6); c.quadraticCurveTo(x, y + r * 0.25, x + r * 0.45, y + r * 0.6);
+    c.stroke();
+  }
+  c.lineCap = "butt";
+  const eye = stroke || fill;
+  circle(x - r * 0.4, y + r * 0.12, r * 0.13, eye); circle(x + r * 0.4, y + r * 0.12, r * 0.13, eye);
+}
 function spellGlyph(name, x, y, r, fill, stroke) {
   if (name === "healing_spell") plusGlyph(x, y, r * 0.8, fill, stroke);
   else if (name === "rage_spell") chevronGlyph(x, y, r * 0.8, fill, stroke);
@@ -2432,6 +3013,9 @@ function spellGlyph(name, x, y, r, fill, stroke) {
   else if (name === "invisibility_spell") veilGlyph(x, y, r * 0.85, fill, stroke);
   else if (name === "overgrowth_spell") vineGlyph(x, y, r * 0.85, fill, stroke);
   else if (name === "recall_spell") recallGlyph(x, y, r * 0.85, fill, stroke);
+  else if (name === "ice_block_spell") iceCubeGlyph(x, y, r * 0.8, fill, stroke);
+  else if (name === "revive_spell") wingGlyph(x, y, r * 0.85, fill, stroke);
+  else if (name === "angry_spell") angerGlyph(x, y, r * 0.85, fill, stroke);
   else boltGlyph(x, y, r, fill, stroke);
 }
 // A lightning-bolt shape centered on (x, y), about 2r tall.
