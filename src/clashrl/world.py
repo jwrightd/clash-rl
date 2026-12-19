@@ -779,6 +779,9 @@ class World:
         self._rubble_taken: dict[int, Troop] = {}
         self._knights_due: list[tuple] = []
         self.knights: list[tuple] = []
+        # Every barrel a troop launcher (MISC-21) or a sky wagon (MISC-25)
+        # threw: (tick, siege machine id, x, y, siege machine name); the
+        # name, last, tells which kind threw it.
         self.barrels: list[tuple] = []
         # Town hall 17. Fire pools (DEF-33): [end tick, x, y, radius^2, max
         # dps, seconds to full heat]; golems coming apart or together at the
@@ -5780,7 +5783,7 @@ class World:
             # One clan castle troop rides in each barrel, the smallest first.
             k = min(range(len(self._castle_left)), key=lambda i: (self._castle_left[i].housing, i))
             units.append(self._castle_left.pop(k))
-        self.barrels.append((self._tick, t.id, x, y))
+        self.barrels.append((self._tick, t.id, x, y, t.stats.name))
         self._cargo.append((x, y, units))
 
     def _totem(self, sp: SpellStats, px: float, py: float) -> None:
@@ -6148,7 +6151,7 @@ class World:
         if t is self._carrier and self._castle_left:
             k = min(range(len(self._castle_left)), key=lambda i: (self._castle_left[i].housing, i))
             units.append(self._castle_left.pop(k))
-        self.barrels.append((self._tick, t.id, px, py))
+        self.barrels.append((self._tick, t.id, px, py, t.stats.name))
         self._cargo.append((px, py, units))
         t.spawned += 1
         if t.spawned >= st.throws:

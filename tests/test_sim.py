@@ -5200,7 +5200,7 @@ def test_troop_launcher_waits_then_throws_barrels_at_the_biggest_group():
         pin(spawn(w, "giant", 12.0 + 0.3 * k, 12.0))
     w.step()
     w.step()
-    assert len(w.barrels) == 1 and w.barrels[0][2:] == (12.0, 12.0)
+    assert len(w.barrels) == 1 and w.barrels[0][2:] == (12.0, 12.0, "troop_launcher")
     came = Counter(t.stats.name for t in w.troops[-8:])
     assert came == Counter({"barbarian": 2, "archer": 4, "giant": 1, "wall_breaker": 1})   # with the CC archer
     assert [st.name for st in w._castle_left] == ["pekka", "giant"]
@@ -5562,7 +5562,8 @@ def test_sky_wagon_throws_barrels_then_breaks_apart():
         w.step()
     # Four barrels (on the mortars, then on the town hall: a defense at town
     # hall 17), the pekka riding in the last; then it breaks apart.
-    assert [b[2:] for b in w.barrels] == [(21.5, 29), (21.5, 23), (26, 23), (38, 6)]
+    assert [b[2:] for b in w.barrels] == [(21.5, 29, "sky_wagon"), (21.5, 23, "sky_wagon"), (26, 23, "sky_wagon"),
+                                         (38, 6, "sky_wagon")]
     assert w.siege_breaks[-1] == (w.barrels[-1][0], wagon.id)
     w.step()
     assert w._castle_left == [] and [t.stats.name for t in w.troops].count("pekka") == 1
