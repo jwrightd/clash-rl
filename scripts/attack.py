@@ -45,7 +45,7 @@ import numpy as np
 
 from clashrl import solve as S
 from clashrl import stats
-from clashrl.layouts import infer_th, max_building_level, sim_buildings, validate_layout
+from clashrl.layouts import _is_trap, building_caps, infer_th, max_building_level, sim_buildings, validate_layout
 from clashrl.world import MAP_SIZE, Placement
 
 
@@ -147,8 +147,20 @@ def summarize(layout: list[Placement]) -> str:
                      for (name, level), n in sorted(counts.items()))
 
 
-def parse_screenshot(args, out: Path) -> tuple[list[Placement], list[float]]:
-    """Screenshot -> (layout, score per building); writes overlay.png."""
+def completeness(layout: list[Placement], th: int) -> tuple[int, int]:
+    """(buildings found, most the town hall allows), walls and traps left out.
+
+    Every labelled screenshot, fully built or not, has at least 84% of the
+    town hall's buildings, so a parse far below that missed much of the base
+    (usually a wrong grid) and an attack planned on it says little."""
+    caps = building_caps(th)
+    most = sum(n for name, n in caps.items() if name != "wall" and not _is_trap(name))
+    found = sum(1 for b in layout if b.name != "wall" and not _is_trap(b.name))
+    return found, most
+
+
+def parse_screenshot(args, out: Path):
+    """Screenshot -> (layout, score per building, town hall guess or None); writes overlay.png."""
     # Imported here: the solver's worker processes import this file too, and
     # they have no use for the vision code.
     from PIL import Image
@@ -167,7 +179,7 @@ def parse_screenshot(args, out: Path) -> tuple[list[Placement], list[float]]:
     if isinstance(sources, dict) and any(name in s for s in sources.values()):
         print(f"note: {name} is one of the pictures the parser was built from, so this parse "
               "is better than it would be on a new picture")
-    result = parse_image(image, parser, parse_corners(args.corners) if args.corners else None)
+    result = parse_image(image, parser, parse_corners(args.corners) if args.corners else None, th=args.th)
     if result.grid is not None:
         g = result.grid
         print(f"grid: tile {g.tile_w:.1f} x {g.tile_h:.1f} px, "
@@ -178,7 +190,7 @@ def parse_screenshot(args, out: Path) -> tuple[list[Placement], list[float]]:
     draw_overlay(image, result.corners, result.layout, title=name,
                  scores=result.scores).save(out / "overlay.png")
     print(f"wrote {out / 'overlay.png'} (check it: the attack is planned on what is drawn there)")
-    return result.layout, result.scores
+    return result.layout, result.scores, result.th_guess
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -199,6 +211,9 @@ def main(argv: list[str] | None = None) -> int:
                    help='"giant=4,archer=20", "full" for the env\'s full army for the town '
                         'hall, or "challenge" for its small one (default: the solver tries '
                         "several armies that fill the camps and keeps the best)")
+    p.add_argument("--allow-partial", action="store_true",
+                   help="attack the parse even when far fewer buildings were found than "
+                        "the town hall has (normally a sign the grid was read wrong)")
     p.add_argument("--castle-troops", default="auto",
                    help='your own clan castle troops: "yeti=2,wizard=1", "none", or "auto" (the '
                         "default): from town hall 10 on, troops that suit the army")
@@ -245,10 +260,10 @@ def main(argv: list[str] | None = None) -> int:
     # 1. The base.
     if args.image:
         print(f"screenshot: {source}")
-        found, scores = parse_screenshot(args, out)
+        found, scores, guess = parse_screenshot(args, out)
     else:
         print(f"layout: {source}")
-        found, scores = cli.load_layout(source), None
+        found, scores, guess = cli.load_layout(source), None, None
     print(f"found {len(found)} buildings and traps: {summarize(found) or 'nothing'}")
     layout, changes = sanitize(found, scores)
     for line in changes:
@@ -268,7 +283,22 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError:
         print("STOPPED: no town hall was found, so the base cannot be 3-starred in the "
               f"simulator. Add it to {out / 'layout.json'} and run again with --layout.")
+        if guess is not None:
+            print(f"  best guess of its level: {guess.text()}")
+            if guess.level is not None:
+                print(f"  (or run again with --th {guess.level} if that guess looks right)")
         return 2
+    if args.image:
+        got, most = completeness(found, th)
+        if most and got < 0.6 * most:
+            msg = (f"only {got} of the up to {most} buildings a TH{th} base has were found "
+                   f"(walls and traps not counted); the grid was probably read wrong, so "
+                   f"check {out / 'overlay.png'}")
+            if not args.allow_partial:
+                print(f"STOPPED: {msg}. Give the map corners with --corners, or run again "
+                      "with --allow-partial to attack what was found.")
+                return 2
+            print(f"WARNING: {msg} (attacking it anyway: --allow-partial)")
     fits = lowest_th(layout)
     if fits is not None and fits < th and args.th is None:
         print(f"WARNING: the town hall was read as level {th}, but nearly every other "

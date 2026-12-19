@@ -515,6 +515,34 @@ def test_attack_script_drops_what_the_sim_cannot_load(tmp_path, capsys):
     assert "no town hall" in capsys.readouterr().out
 
 
+def test_attack_script_stops_on_a_parse_that_missed_most_of_the_base(tmp_path, capsys, monkeypatch):
+    attack = load_script("attack")
+    P = S.Placement
+    full = [P(b["name"], b["x"], b["y"], b["level"]) for b in json.loads((SCRIPTS.parent / "bases" / "th10_turtle.json").read_text())]
+    got, most = attack.completeness(full, 10)
+    assert got >= 0.84 * most  # a whole base is far above the line
+    # A parse that found only the town hall and a few buildings: the grid was read wrong.
+    sparse = [b for b in full if b.name in ("town_hall", "cannon", "wall")]
+    assert attack.completeness(sparse, 10)[0] < 0.6 * most
+    image = tmp_path / "shot.png"
+    image.write_bytes(b"")
+    monkeypatch.setattr(attack, "parse_screenshot", lambda args, out: (sparse, [0.9] * len(sparse), None))
+    assert attack.main([str(image), "--out", str(tmp_path / "o")]) == 2
+    out = capsys.readouterr().out
+    assert "STOPPED" in out and "--allow-partial" in out
+
+    # No town hall recognised: the parser's best guess is passed on.
+    class Guess:
+        level = 9
+        def text(self):
+            return "TH9 (confidence 0.70). Evidence: walls"
+    no_th = [b for b in full if b.name != "town_hall"]
+    monkeypatch.setattr(attack, "parse_screenshot", lambda args, out: (no_th, [0.9] * len(no_th), Guess()))
+    assert attack.main([str(image), "--out", str(tmp_path / "o2")]) == 2
+    out = capsys.readouterr().out
+    assert "no town hall" in out and "TH9 (confidence 0.70)" in out and "--th 9" in out
+
+
 def test_attack_script_notices_a_town_hall_read_too_high():
     attack = load_script("attack")
     P = S.Placement
