@@ -16,8 +16,8 @@ import pytest
 from clashrl import layouts, stats, web
 from clashrl.baselines import RandomAgent
 from clashrl.env import CHALLENGE_ARMIES, ClashAttackEnv
-from clashrl.replay import (DATA_PLACEHOLDER, DEATH_BROKE, DEATH_EJECTED, DEATH_EXPLODED, DEATH_RECALLED, DEATH_TURNED,
-                            DEATH_VANISHED, FLAG_CLONE, FLAG_ICED, FLAG_FLYING, FLAG_FROZEN, FLAG_HASTED, FLAG_HIDDEN, FLAG_IMMUNE, FLAG_POISONED,
+from clashrl.replay import (DATA_PLACEHOLDER, DEATH_BROKE, DEATH_EJECTED, DEATH_EXPLODED, DEATH_RECALLED, DEATH_SPENT,
+                            DEATH_TURNED, DEATH_VANISHED, FLAG_ANGRY, FLAG_CLONE, FLAG_EGG, FLAG_ICED, FLAG_FLYING, FLAG_FROZEN, FLAG_HASTED, FLAG_HIDDEN, FLAG_IMMUNE, FLAG_POISONED,
                             FLAG_SHIELDED, FLAG_SLOWED, FLAG_SUMMONED, FLAG_TANTRUM, FLAG_UNDER, FLAG_VENOM, FLAG_WARDED,
                             SHIELD_BUILDING, SHIELD_UNIT, TRAP_ARMED, TRAP_SPENT, TRAP_TRIGGERED, Recorder,
                             _static, pack_replay, record_episode, unpack_replay, write_viewer)
@@ -336,6 +336,72 @@ def th14_replay():
     levels = {n: 1 if stats.is_spell(n) else max(1, stats.troop_level_at_th(n, 14)) for n in TH14_ARMY}
     world = World(TH14_LAYOUT, TH14_ARMY, levels, seed=0)
     return drive(world, TH14_PLAN, seconds=90.0).replay("th14 · scripted")
+
+
+# Town hall 15: a monolith, three spell towers (rage at level 1, poison at
+# level 2, invisibility at level 3), a castle with defending troops for the
+# poison lizard, a wall the root rider rides through. The attacker brings the
+# four heroes with the four new pets (the king's phoenix, the queen's poison
+# lizard, the warden's diggy, the Duke's frosty), a root rider, a furnace, a
+# battle drill and a druid. The queen comes in alone with a few hit points and
+# falls: a revive spell brings her back where she fell. The king falls and his
+# phoenix brings him back for a while. The Duke breathes fire at once, and is
+# brought down later (his fire heart goes off). An angry spell lands on the
+# archers.
+TH15_LAYOUT = [
+    Placement("town_hall", 20, 20, 15),
+    Placement("monolith", 14, 19, 2),
+    Placement("spell_tower", 26, 20, 1, mode="rage"),
+    Placement("spell_tower", 20, 15, 2, mode="poison"),
+    Placement("spell_tower", 20, 25, 3, mode="invisibility"),
+    Placement("cannon", 15, 25, 12), Placement("archer_tower", 25, 25, 12), Placement("air_defense", 15, 14, 9),
+    Placement("mortar", 26, 15, 10), Placement("clan_castle", 30, 20, 10, troops=["wizard", "wizard", "valkyrie"]),
+    Placement("gold_storage", 37, 4, 16), Placement("elixir_storage", 4, 37, 16),
+    Placement("gold_mine", 40, 40, 15), Placement("elixir_collector", 2, 2, 15), Placement("gold_mine", 40, 2, 15),
+    Placement("dark_elixir_storage", 34, 34, 10), Placement("elixir_collector", 30, 36, 15),
+] + [Placement("wall", 12, y, 15) for y in range(8, 36)]
+TH15_ARMY = {"barbarian_king": 1, "archer_queen": 1, "grand_warden": 1, "dragon_duke": 1, "root_rider": 1, "furnace": 1,
+             "battle_drill": 1, "druid": 1, "archer": 8, "revive_spell": 1, "angry_spell": 1}
+TH15_PETS = {"barbarian_king": "phoenix", "archer_queen": "poison_lizard", "grand_warden": "diggy", "dragon_duke": "frosty"}
+TH15_PLAN = [(0.0, "root_rider", 4, 28), (0.0, "furnace", 7, 24),
+             (0.5, "barbarian_king", 4, 22), (0.6, "archer_queen", 24, 4), (0.7, "grand_warden", 4, 19),
+             (0.8, "dragon_duke", 22, 4), (1.0, "druid", 4, 23)] + [(1.2 + 0.05 * i, "archer", 5, 28) for i in range(8)] + \
+            [(6.0, "battle_drill", 4, 16)]
+TH15_KEYS = ("tc", "cl", "su", "fb", "fi")
+
+
+@pytest.fixture(scope="module")
+def th15_replay():
+    levels = {n: 1 if stats.is_spell(n) else max(1, stats.troop_level_at_th(n, 15)) for n in TH15_ARMY}
+    world = World(TH15_LAYOUT, TH15_ARMY, levels, seed=0, castle_troops=["valkyrie"], pets=TH15_PETS)
+    rec = Recorder(world)
+    rec(world)
+    todo, done = list(TH15_PLAN), set()
+    hp = {"barbarian_king": 300, "archer_queen": 40, "dragon_duke": 150}
+    while not world.done and world.time < 60.0:
+        while todo and todo[0][0] <= world.time + 1e-9:
+            _, name, x, y = todo.pop(0)
+            assert world.deploy(name, x, y), name
+            if name in hp:
+                world._heroes[name].hp = hp[name]
+        if "blower" not in done and world.time >= 2.0:
+            assert world.use_ability("dragon_duke")
+            done.add("blower")
+        queen = world._heroes.get("archer_queen")
+        if "revive" not in done and queen is not None and queen.hp <= 0 and world.time > 8.0:
+            assert world.deploy("revive_spell", queen.x, queen.y)
+            done.add("revive")
+        archers = [t for t in world.troops if t.stats.name == "archer" and t.hp > 0]
+        if "angry" not in done and world.time >= 7.0 and archers:
+            assert world.deploy("angry_spell", archers[0].x, archers[0].y)
+            done.add("angry")
+        duke = world._heroes.get("dragon_duke")
+        if duke is not None and abs(world.time - 12.0) < 1e-6:
+            duke.hp = 30                      # brought down: his fire heart goes off
+        world.step()
+        rec(world)
+    assert done == {"blower", "revive", "angry"}
+    return rec.replay("th15 · scripted")
 
 
 # ---------------------------------------------------------------- recorder
@@ -1046,6 +1112,114 @@ def test_old_replays_keep_playing_without_the_town_hall_14_keys(th13_replay):
     assert not any(t[7] & FLAG_ICED for f in th13_replay["frames"] for t in f["tr"])
     assert not any(d[3] & DEATH_TURNED for f in th13_replay["frames"] for d in f.get("dd", []))
     assert not any("repair" in b or "death_poison" in b for b in th13_replay["static"]["buildings"])
+
+
+def test_th15_attack_records_towers_monolith_pets_furnace_drill_duke_revives_and_angry(th15_replay, th14_replay):
+    r, S = th15_replay, th15_replay["static"]
+    frames, info, tick = r["frames"], S["troop_info"], S["tick"]
+    kinds = {d["id"]: d["troop"] for d in r["deploys"] if not d.get("spell")}
+    for m in r["summons"]:
+        kinds.update({m["id"] + k: m["troop"] for k in range(m["n"])})
+    kinds.update({e["id"]: e["hero"] for e in r["revives"]})
+    buildings = {b["id"]: b for b in S["buildings"]}
+    # The monolith and the spell towers, each with what its mode and level hold.
+    mono = next(b for b in S["buildings"] if b["name"] == "monolith")
+    assert mono["bonus"] == stats.building("monolith", 2).bonus_percent > 0 and mono["air"] and mono["ground"]
+    towers = {b["mode"]: b for b in S["buildings"] if b["name"] == "spell_tower"}
+    assert {m: b["level"] for m, b in towers.items()} == {"rage": 1, "poison": 2, "invisibility": 3}
+    for mode, b in towers.items():
+        st_ = stats.building("spell_tower", b["level"], mode)
+        assert b["tower"] and (b["range"], b["spell_radius"], b["spell_time"], b["recharge"]) == \
+            (st_.range, st_.spell_radius, st_.duration, st_.recharge)
+    assert towers["rage"]["boost"] > 0 and "poison_dps" not in towers["rage"]
+    assert towers["poison"]["poison_dps"] > 0 and towers["poison"]["poison_slow"] > 0 and "boost" not in towers["poison"]
+    assert "dwell" not in towers["invisibility"] and towers["rage"]["dwell"] > 0
+    assert not any("tower" in b or "bonus" in b for b in S["buildings"] if b["name"] not in ("spell_tower", "monolith"))
+    # Every tower cast once, centered on itself (rage, invisibility) or on a unit (poison, which leaves a cloud).
+    casts = {buildings[row[0]]["mode"]: (i, row) for i, f in enumerate(frames) for row in f.get("tc", [])}
+    assert set(casts) == {"rage", "poison", "invisibility"}
+    for mode in ("rage", "invisibility"):
+        b = towers[mode]
+        assert casts[mode][1][1:] == [b["x"] + b["size"] / 2, b["y"] + b["size"] / 2]
+    i, (_, x, y) = casts["poison"]
+    assert [x, y, towers["poison"]["spell_radius"], towers["poison"]["spell_time"]] in frames[i].get("pc", [])
+    # The invisibility tower hid the buildings round it (not walls) for its time.
+    i, _ = casts["invisibility"]
+    hid = [row for f in frames for row in f.get("cl", [])]
+    assert hid and all(row in frames[i]["cl"] for row in hid)
+    assert all(n == round(towers["invisibility"]["spell_time"] / tick) and buildings[b]["category"] != "wall" for b, n in hid)
+    assert not any(f.get("rv") for f in frames)          # hidden by a tower is not a hidden tesla showing itself
+    # Pets: each hero brings the pet he was given.
+    pets = {m["troop"]: m for m in r["summons"] if info[m["troop"]].get("pet")}
+    assert {k: m["by"] for k, m in pets.items()} == {v: k for k, v in TH15_PETS.items()}
+    assert info["phoenix"]["revive"] > 0 and info["diggy"]["stun"] > 0 and info["diggy"]["stun_radius"] == 0
+    assert info["poison_lizard"]["poison"] > 0 and info["frosty"]["pet"] == "near"
+    # The phoenix rides as an egg with the king, brings him back once (unhurt for a while), then hatches.
+    phoenix = pets["phoenix"]["id"]
+    eggs = [i for i, f in enumerate(frames) for t in f["tr"] if t[0] == phoenix and t[7] & FLAG_EGG]
+    hatched = [i for i, f in enumerate(frames) for t in f["tr"] if t[0] == phoenix and not t[7] & FLAG_EGG]
+    assert eggs and hatched and max(eggs) < min(hatched)
+    assert not any(t[7] & FLAG_UNDER for f in frames for t in f["tr"] if t[0] == phoenix)
+    back = [e for e in r["revives"] if e["how"] == "phoenix"]
+    assert len(back) == 1 and back[0]["hero"] == "barbarian_king" and back[0]["id"] == back[0]["was"] == pets["phoenix"]["from"]
+    king = back[0]["id"]
+    immune = [i for i, f in enumerate(frames) for t in f["tr"] if t[0] == king and t[7] & FLAG_IMMUNE]
+    assert immune and min(immune) >= back[0]["frame"] and max(immune) - min(immune) <= round(info["phoenix"]["revive"] / tick) + 1
+    assert max(immune) <= min(hatched) <= max(immune) + 2
+    # The revive spell: the queen is back where she fell, as a new unit that is the army's hero again.
+    spell = next(e for e in r["revives"] if e["how"] == "spell")
+    rv = next(s for s in r["spells"] if s["name"] == "revive_spell")
+    assert spell["hero"] == "archer_queen" and spell["frame"] == rv["frame"] and rv["effect"] == "revive"
+    assert kinds[spell["was"]] == "archer_queen" and spell["id"] != spell["was"]
+    assert spell["id"] not in kinds or kinds[spell["id"]] == "archer_queen"
+    assert not any(m["id"] <= spell["id"] < m["id"] + m["n"] for m in r["summons"])
+    assert not any(d.get("id") == spell["id"] for d in r["deploys"])
+    assert S["spell_info"]["revive_spell"]["share"] > 0
+    row = next(t for t in frames[spell["frame"]]["tr"] if t[0] == spell["id"])
+    assert not row[7] & FLAG_SUMMONED and row[4] == pytest.approx(S["spell_info"]["revive_spell"]["share"], abs=0.01)
+    # The angry spell: the units in it are angry for a while.
+    angry = next(s for s in r["spells"] if s["name"] == "angry_spell")
+    assert angry["effect"] == "angry" and angry["duration"] > 0 and S["spell_info"]["angry_spell"]["anger"] > 0
+    raged = [i for i, f in enumerate(frames) for t in f["tr"] if t[7] & FLAG_ANGRY]
+    assert raged and min(raged) >= angry["frame"]
+    assert max(raged) <= angry["frame"] + round((angry["duration"] + S["spell_info"]["angry_spell"]["anger"]) / tick) + 1
+    # The Dragon Duke: his rampage, flame blower and fire heart.
+    duke = info["dragon_duke"]
+    assert duke["tantrum"] > 0 and len(duke["cone"]) == 3 and len(duke["heart"]) == 2 and duke["mend"] > 0
+    blows = [row for f in frames for row in f.get("fb", [])]
+    assert len(blows) == 1 and kinds[blows[0][0]] == "dragon_duke"
+    assert any(kinds.get(d[0]) == "dragon_duke" for f in frames for d in f.get("dd", []))
+    # The root rider; the furnace lets out its firemites and burns out; each firemite leaves a fire.
+    assert info["root_rider"]["wall_hit"] > 0 and info["root_rider"]["wall_speed"] > 0
+    assert any(kinds.get(h[0]) == "root_rider" and buildings[h[1]]["category"] == "wall" for f in frames for h in f["ft"])
+    assert info["furnace"]["spawns"][0][0] == "firemite" and info["furnace"]["lifetime"] > 0 and "siege" not in info["furnace"]
+    mites = [m for m in r["summons"] if m["troop"] == "firemite"]
+    assert mites and all(m["by"] == "furnace" and kinds[m["from"]] == "furnace" for m in mites)
+    spent = [(i, d) for i, f in enumerate(frames) for d in f.get("dd", []) if d[3] & DEATH_SPENT]
+    assert len(spent) == 1 and kinds[spent[0][1][0]] == "furnace"
+    assert spent[0][0] == next(d["frame"] for d in r["deploys"] if d.get("troop") == "furnace") + round(info["furnace"]["lifetime"] / tick) - 1
+    fires = [row for f in frames for row in f.get("fi", [])]
+    burst = [d for f in frames for d in f.get("dd", []) if kinds.get(d[0]) == "firemite" and d[3] & DEATH_EXPLODED]
+    assert fires and len(fires) == len(burst) and all(row[2:] == info["firemite"]["fire"][:2] for row in fires)
+    # The battle drill and diggy stun what they come up at (the drill all round it).
+    stuns = [row for f in frames for row in f.get("su", [])]
+    assert {kinds[row[0]] for row in stuns} == {"battle_drill", "diggy"}
+    assert all(len(row) <= 2 for row in stuns if kinds[row[0]] == "diggy")
+    assert all(buildings[b]["category"] in ("defense", "town_hall") for row in stuns for b in row[1:])   # (its Giga weapon)
+    assert info["battle_drill"]["stun_radius"] > 0 and info["battle_drill"]["wall_break"] > 0
+    # Druid heal chains are the sim's own now: every unit in one was healed.
+    chains = [row for f in frames for row in f.get("hc", [])]
+    assert chains and all(kinds[row[0]] == "druid" and len(set(row[1:])) == len(row) - 1 for row in chains)
+    # Optional keys: only written when there is something to say; packing keeps them.
+    for key in TH15_KEYS:
+        assert any(key in f for f in frames) and all(key not in f or f[key] for f in frames)
+    assert unpack_replay(json.loads(json.dumps(pack_replay(r))))["frames"] == frames
+    # A town hall 14 replay has none of it.
+    for key in TH15_KEYS:
+        assert not any(key in f for f in th14_replay["frames"])
+    assert "revives" not in th14_replay
+    assert not any(t[7] & (FLAG_EGG | FLAG_ANGRY) for f in th14_replay["frames"] for t in f["tr"])
+    assert not any(d[3] & DEATH_SPENT for f in th14_replay["frames"] for d in f.get("dd", []))
 
 
 def test_old_replays_keep_playing_without_the_town_hall_12_keys(th11_replay, th12_replay):
