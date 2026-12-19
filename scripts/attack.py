@@ -45,7 +45,8 @@ import numpy as np
 
 from clashrl import solve as S
 from clashrl import stats
-from clashrl.layouts import _is_trap, building_caps, infer_th, max_building_level, sim_buildings, validate_layout
+from clashrl.layouts import (_BANNERS, _is_trap, building_caps, infer_th, max_building_level, sim_buildings,
+                             validate_layout)
 from clashrl.world import MAP_SIZE, Placement
 
 
@@ -159,8 +160,46 @@ def completeness(layout: list[Placement], th: int) -> tuple[int, int]:
     return found, most
 
 
+# A parse that leaves this many kinds of defense (the clan castle counts as
+# one) out entirely or at under half of what the town hall has missed part of
+# the base, whatever its share of the buildings (a town hall just upgraded
+# lacks at most the one new kind).
+MISSING_KINDS = 2
+
+
+def shortfalls(layout: list[Placement], th: int) -> list[tuple[str, int, int, bool]]:
+    """The kinds of building a TH`th` base has that a parse found none of or
+    under half of, as (name, found, most the town hall allows, whether it is
+    a defense or the clan castle). Walls, traps and hidden buildings (never
+    in a screenshot) are left out."""
+    caps = building_caps(th)
+    known = set(sim_buildings())
+    out = []
+    for name, most in sorted(caps.items()):
+        if (most <= 0 or name in ("wall", "town_hall") or name in _BANNERS or name not in known
+                or _is_trap(name)):
+            continue
+        st = stats.building(name)
+        if st.hidden:
+            continue
+        found = sum(1 for b in layout if b.name == name)
+        if found == 0 or found < 0.5 * most:
+            out.append((name, found, int(most), bool(st.is_defense or name == "clan_castle")))
+    return out
+
+
+def library_top(parser) -> int | None:
+    """The highest town hall level the parser has labelled examples of
+    (None when it cannot say)."""
+    levels = [k.level for keys in (getattr(parser, "keys", None) or {}).values()
+              for k in keys if getattr(k, "name", None) == "town_hall"]
+    return max(levels) if levels else None
+
+
 def parse_screenshot(args, out: Path):
-    """Screenshot -> (layout, score per building, town hall guess or None); writes overlay.png."""
+    """Screenshot -> (layout, score per building, town hall guess or None,
+    highest town hall level the parser has examples of or None); writes
+    overlay.png."""
     # Imported here: the solver's worker processes import this file too, and
     # they have no use for the vision code.
     from PIL import Image
@@ -190,7 +229,8 @@ def parse_screenshot(args, out: Path):
     draw_overlay(image, result.corners, result.layout, title=name,
                  scores=result.scores).save(out / "overlay.png")
     print(f"wrote {out / 'overlay.png'} (check it: the attack is planned on what is drawn there)")
-    return result.layout, result.scores, result.th_guess
+    top = getattr(result.th_guess, "library_top", None) or library_top(parser)
+    return result.layout, result.scores, result.th_guess, top
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -213,7 +253,8 @@ def main(argv: list[str] | None = None) -> int:
                         "several armies that fill the camps and keeps the best)")
     p.add_argument("--allow-partial", action="store_true",
                    help="attack the parse even when far fewer buildings were found than "
-                        "the town hall has (normally a sign the grid was read wrong)")
+                        "the town hall has (normally a sign the grid was read wrong), or "
+                        "when several kinds of defense are missing from it")
     p.add_argument("--castle-troops", default="auto",
                    help='your own clan castle troops: "yeti=2,wizard=1", "none", or "auto" (the '
                         "default): from town hall 10 on, troops that suit the army")
@@ -260,10 +301,12 @@ def main(argv: list[str] | None = None) -> int:
     # 1. The base.
     if args.image:
         print(f"screenshot: {source}")
-        found, scores, guess = parse_screenshot(args, out)
+        parsed = parse_screenshot(args, out)
+        found, scores, guess = parsed[:3]
+        top = parsed[3] if len(parsed) > 3 else getattr(guess, "library_top", None)
     else:
         print(f"layout: {source}")
-        found, scores, guess = cli.load_layout(source), None, None
+        found, scores, guess, top = cli.load_layout(source), None, None, None
     print(f"found {len(found)} buildings and traps: {summarize(found) or 'nothing'}")
     layout, changes = sanitize(found, scores)
     for line in changes:
@@ -299,6 +342,30 @@ def main(argv: list[str] | None = None) -> int:
                       "with --allow-partial to attack what was found.")
                 return 2
             print(f"WARNING: {msg} (attacking it anyway: --allow-partial)")
+        short = shortfalls(found, th)
+        if short:
+            missing = [item for item in short if item[3]]
+            text = ", ".join(f"{name} {got_}/{most_}" for name, got_, most_, _ in short)
+            msg = (f"the parse has none or under half of these, which a TH{th} base has: {text}"
+                   f" (found/most); check {out / 'overlay.png'}")
+            if len(missing) >= MISSING_KINDS and not args.allow_partial:
+                print(f"STOPPED: {msg}. {len(missing)} kinds of defense (or the clan castle) "
+                      "are missing, so the attack would be planned on part of the base. Fix "
+                      f"{out / 'layout.json'} and run again with --layout, or run again with "
+                      "--allow-partial to attack what was found.")
+                return 2
+            print(f"WARNING: {msg}" + (" (attacking it anyway: --allow-partial)"
+                                       if len(missing) >= MISSING_KINDS else ""))
+        if args.th is None and top is not None and th >= top:
+            if th > top:
+                print(f"STOPPED: the town hall was read as level {th}, but the parser has "
+                      f"examples of town halls up to level {top} only, so the reading cannot "
+                      "be trusted and the army would be wrong. Run again with --th N (the "
+                      "base's real town hall level).")
+                return 2
+            print(f"WARNING: the town hall was read as level {th}, the highest the parser has "
+                  f"examples of: a higher town hall is often read as this one. If the base is "
+                  "higher, run again with --th N, or the army below is too weak for it.")
     fits = lowest_th(layout)
     if fits is not None and fits < th and args.th is None:
         print(f"WARNING: the town hall was read as level {th}, but nearly every other "

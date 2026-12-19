@@ -1359,3 +1359,94 @@ def test_totem_revive_and_angry_spells_open_where_they_help():
         assert any(abs(totem[0].ax - x) < 1.5 and abs(totem[0].ay - y) < 1.5 for x, y, _ in spots)
         # The revive well after the heroes went in, later than the boosts.
         assert len(revive) == 1 and revive[0].tick >= 300 and revive[0].tick > max(g.tick for g in rage)
+
+
+class _Planned(Exception):
+    """Raised in place of solving: the script got as far as planning."""
+
+
+def _no_solve(*args, **kwargs):
+    raise _Planned
+
+
+def test_attack_script_stops_on_a_parse_that_misses_kinds_of_defense(tmp_path, capsys, monkeypatch):
+    attack = load_script("attack")
+    full = fixture("th9_turtle")
+    assert attack.shortfalls(full, 9) == []
+    # Most of the base is there, but two of six archer towers, three of
+    # seven gold mines and no clan castle: a part of the base was missed.
+    towers = [b for b in full if b.name == "archer_tower"][:2]
+    mines = [b for b in full if b.name == "gold_mine"][:3]
+    parse = [b for b in full if b.name not in ("archer_tower", "gold_mine", "clan_castle")] + towers + mines
+    got, most = attack.completeness(parse, 9)
+    assert got >= 0.6 * most
+    short = {name: (n, cap, defense) for name, n, cap, defense in attack.shortfalls(parse, 9)}
+    assert short["archer_tower"] == (2, 6, True) and short["clan_castle"] == (0, 1, True)
+    assert short["gold_mine"] == (3, 7, False)
+    image = tmp_path / "shot.png"
+    image.write_bytes(b"")
+    monkeypatch.setattr(attack, "parse_screenshot", lambda args, out: (parse, [0.9] * len(parse), None))
+    monkeypatch.setattr(attack.S, "solve", _no_solve)
+    assert attack.main([str(image), "--out", str(tmp_path / "o")]) == 2
+    out = capsys.readouterr().out
+    assert "STOPPED" in out and "archer_tower 2/6" in out and "clan_castle 0/1" in out
+    assert "--allow-partial" in out
+    with pytest.raises(_Planned):
+        attack.main([str(image), "--out", str(tmp_path / "o2"), "--allow-partial"])
+    assert "WARNING" in capsys.readouterr().out
+    # One kind short (a town hall just upgraded, without its new defense) only warns.
+    one = [b for b in full if b.name != "x_bow"]
+    monkeypatch.setattr(attack, "parse_screenshot", lambda args, out: (one, [0.9] * len(one), None))
+    with pytest.raises(_Planned):
+        attack.main([str(image), "--out", str(tmp_path / "o3")])
+    out = capsys.readouterr().out
+    assert "WARNING" in out and "x_bow 0/" in out and "STOPPED" not in out
+
+
+def test_attack_script_does_not_trust_a_town_hall_the_parser_has_no_examples_of(tmp_path, capsys,
+                                                                                monkeypatch):
+    attack = load_script("attack")
+
+    class Key:
+        def __init__(self, name, level):
+            self.name, self.level = name, level
+
+    class Library:
+        keys = {4: [Key("town_hall", 9), Key("town_hall", 10), Key("gold_storage", 12)], 3: [Key("cannon", 13)]}
+
+    assert attack.library_top(Library()) == 10
+    assert attack.library_top(object()) is None
+    image = tmp_path / "shot.png"
+    image.write_bytes(b"")
+    monkeypatch.setattr(attack.S, "solve", _no_solve)
+    # Read as town hall 14 with examples up to 10: the reading cannot be right.
+    th14 = fixture("th14_turtle")
+    monkeypatch.setattr(attack, "parse_screenshot", lambda args, out: (th14, [0.9] * len(th14), None, 10))
+    assert attack.main([str(image), "--out", str(tmp_path / "o")]) == 2
+    out = capsys.readouterr().out
+    assert "STOPPED" in out and "up to level 10" in out and "--th" in out
+    with pytest.raises(_Planned):     # --th settles it
+        attack.main([str(image), "--out", str(tmp_path / "o2"), "--th", "14"])
+    assert "STOPPED" not in capsys.readouterr().out
+    # Read as the top level itself: a warning, the base may be higher.
+    th10 = fixture("th10_turtle")
+    monkeypatch.setattr(attack, "parse_screenshot", lambda args, out: (th10, [0.9] * len(th10), None, 10))
+    with pytest.raises(_Planned):
+        attack.main([str(image), "--out", str(tmp_path / "o3")])
+    out = capsys.readouterr().out
+    assert "WARNING" in out and "highest the parser has examples of" in out
+    # The parser's own guess carries the level too (no town hall sprite seen).
+
+    class Guess:
+        level, library_top = 12, 10
+
+        def text(self):
+            return "TH12"
+
+    th12 = fixture("th12_turtle")
+    monkeypatch.setattr(attack, "parse_screenshot", lambda args, out: (th12, [0.9] * len(th12), Guess()))
+    assert attack.main([str(image), "--out", str(tmp_path / "o4")]) == 2
+    assert "up to level 10" in capsys.readouterr().out
+    # A layout file is not a parse: nothing to doubt.
+    with pytest.raises(_Planned):
+        attack.main(["--layout", str(SCRIPTS.parent / "bases" / "th14_turtle.json"), "--out", str(tmp_path / "o5")])
