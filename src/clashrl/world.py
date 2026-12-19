@@ -5494,17 +5494,25 @@ class World:
         if t.search_at is not None and self.time + _EPS < t.search_at:
             t.wake = self._tick_at(t.search_at)
             return
-        # The nearest rubble no one has taken that she can walk to without
-        # breaking a wall (ties: destroyed first).
+        # The nearest rubble (straight line to its footprint; ties: destroyed
+        # first) no one has taken that she can walk to without breaking a wall.
         taken = self._rubble_taken
-        best, best_plan = None, None
-        for r in self._rubble:
+        px, py = t.x, t.y
+        free = []
+        for i, r in enumerate(self._rubble):
             owner = taken.get(r.id)
             if owner is not None and (owner.hp > 0 or owner.rubble is not r):
                 continue
+            dx = max(r.kx0 - px, 0.0, px - r.kx1)
+            dy = max(r.ky0 - py, 0.0, py - r.ky1)
+            free.append((dx * dx + dy * dy, i, r))
+        free.sort(key=lambda e: (e[0], e[1]))
+        best, best_plan = None, None
+        for _, _, r in free:
             plan = self._plan(t, r)
-            if plan[0] < _INF and plan[1] is None and (best is None or plan[0] < best_plan[0]):
+            if plan[0] < _INF and plan[1] is None:
                 best, best_plan = r, plan
+                break
         t.last_search = self.time
         if best is None:
             t.search_at = self.time + self._search_interval

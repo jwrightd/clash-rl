@@ -1365,8 +1365,9 @@ Rules followed:
 - **Thrower** (MISC-19): an ordinary ranged troop (range 6, ground and air,
   no favourite target, one target a hit).
 - **Ruin witch** (MISC-20): never attacks on offense. She waits for a
-  building (not a wall) to be destroyed, walks to the nearest rubble no one
-  has used or taken that she can reach without breaking a wall, clears it for
+  building (not a wall) to be destroyed, walks to the nearest rubble (straight
+  line to its footprint) no one has used or taken that she can reach without
+  breaking a wall, clears it for
   4 s, and 2 s later a ruin knight of level `summon_level` comes out at the
   rubble's center (also if she fell meanwhile). A rubble is used once. After
   `summon_max` knights she is gone (not lost). She keeps the battle going

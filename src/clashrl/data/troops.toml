@@ -1145,8 +1145,9 @@ levels = [
 
 # Town hall 16 (dark barracks 13, wiki Ruin_Witch, MISC-20). She never
 # attacks on offense. She waits for a building (not a wall) to be destroyed,
-# walks to the nearest rubble no other witch has used or taken that she can
-# reach without breaking a wall (the wiki: not rubble enclosed by walls),
+# walks to the nearest rubble (straight line) no other witch has used or
+# taken that she can reach without breaking a wall (the wiki: not rubble
+# enclosed by walls),
 # clears it for `vacuum_time` seconds, and `summon_delay` seconds later a
 # ruin knight of level `summon_level` comes out there (also if she fell in
 # the meantime). After `summon_max` knights she is gone. A rubble is used once.
