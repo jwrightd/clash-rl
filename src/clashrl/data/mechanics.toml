@@ -173,6 +173,11 @@ builder_hut = { speed = 18.0, homing = true }
 # DEF-27 [sim] UNVERIFIED: the monolith's bolt. The reference has no speed;
 # an archer tower's arrow is used.
 monolith = { speed = 18.0, homing = true }
+# DEF-30, DEF-31 [sim] UNVERIFIED: no speeds in the reference; the ricochet
+# cannon's ball flies like a cannon's, the multi-archer tower's arrows like an
+# archer tower's.
+ricochet_cannon = { speed = 12.0, homing = true }
+multi_archer_tower = { speed = 18.0, homing = true }
 
 [clan_castle]
 # CC-1 [unsure]: the troops inside come out when an attacking unit is within the

@@ -529,3 +529,59 @@ seeking_air_mine = 8
 skeleton_trap = 4
 tornado_trap = 1
 
+
+# Town hall 16 (reference/stats/town_halls.json): two ricochet cannons and two
+# multi-archer towers, each made by merging two level 21 cannons or archer
+# towers, so 3 cannons and 4 archer towers are left (the counts the wiki's
+# table gives with every merge done); the other counts and the traps are as
+# at town hall 15.
+[th16.buildings]
+town_hall = 1
+cannon = 3
+archer_tower = 4
+ricochet_cannon = 2
+multi_archer_tower = 2
+mortar = 4
+air_defense = 4
+wizard_tower = 5
+air_sweeper = 2
+hidden_tesla = 5
+bomb_tower = 2
+x_bow = 4
+inferno_tower = 3
+eagle_artillery = 1
+scattershot = 2
+spell_tower = 2
+monolith = 1
+crafting_station = 1
+gold_mine = 7
+elixir_collector = 7
+dark_elixir_drill = 3
+gold_storage = 4
+elixir_storage = 4
+dark_elixir_storage = 1
+army_camp = 4
+barracks = 1
+dark_barracks = 1
+laboratory = 1
+spell_factory = 1
+dark_spell_factory = 1
+squad_barracks = 1
+blacksmith = 1
+workshop = 1
+pet_house = 1
+helper_hut = 1
+bob_hut = 1
+clan_castle = 1
+hero_hall = 1
+builder_hut = 5
+wall = 325
+
+[th16.traps]
+bomb = 8
+spring_trap = 9
+air_bomb = 7
+giant_bomb = 7
+seeking_air_mine = 8
+skeleton_trap = 4
+tornado_trap = 1

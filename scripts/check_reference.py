@@ -750,6 +750,13 @@ def compare_buildings(docs: dict, rep: Report) -> list[str]:
                              ("shock_radius", "shockwave_radius"), ("activation", "activation_housing_space")):
             if key in s:
                 rep.add("building", name, key, s[key], r.get(ref_key))
+        # Town hall 16: the ricochet cannon's bounce (DEF-30), the
+        # multi-archer tower's archers (DEF-31).
+        chain = r.get("chain", {})
+        for key, ref_v in (("chain_targets", chain.get("max_targets")), ("chain_distance", chain.get("chain_distance")),
+                           ("chain_decay", chain.get("damage_decay_percent")), ("archers", r.get("max_targets"))):
+            if key in s:
+                rep.add("building", name, key, s[key], ref_v)
         if "activation" in s:
             w = r.get("activation_weights", {})
             rep.add("building", name, "activation hero weight", 25, w.get("hero"), "sim: a hero counts his trap housing, 25")
@@ -1063,7 +1070,8 @@ def compare_troops(docs: dict, rep: Report) -> list[str]:
                     rep.add("troop", name, "burrows", s["burrows"], r.get("abilities", {}).get("burrows"))
                 for i, lv in enumerate(s.get("levels", []), start=1):
                     rl = r["levels"][i - 1] if i <= len(r["levels"]) else {}
-                    for key, ref_key in (("stun_time", "stun_duration"), ("revive_time", "revive_duration")):
+                    for key, ref_key in (("stun_time", "stun_duration"), ("revive_time", "revive_duration"),
+                                         ("invisible", "invisibility_duration"), ("brainwash", "brainwash_duration")):
                         if key in lv:
                             rep.add("troop", name, f"L{i} {key}", lv[key], rl.get(ref_key))
                 for i, lv in enumerate(s.get("levels", []), start=1):
@@ -1075,6 +1083,15 @@ def compare_troops(docs: dict, rep: Report) -> list[str]:
             # A skeleton trap's skeletons: the reference has them under the
             # trap, in its ground mode (the witch's skeletons are another unit).
             r = _trap_skeleton_ref(docs, s)
+        if s.get("decoy") and s.get("summoned_by", "").endswith("_spell"):
+            # SPELL-19: a totem's hit points are its spell's.
+            sr = docs["spells.json"]["entries"].get(s["summoned_by"], {})
+            rep.add("troop", name, "decay", s.get("decay"), sr.get("totem_hp_decay_per_second"))
+            rep.add("troop", name, "trap_housing", s.get("trap_housing"), sr.get("totem_counts_as_housing"))
+            for i, lv in enumerate(s.get("levels", []), start=1):
+                rl = sr["levels"][i - 1] if i <= len(sr.get("levels", [])) else {}
+                rep.add("troop", name, f"L{i} hp", lv.get("hp"), rl.get("totem_hp"), "ref = the spell's totem_hp")
+            continue
         if r is None:
             rep.add("troop", name, "(whole entry)", "present", None)
             continue
@@ -1167,6 +1184,21 @@ def compare_troops(docs: dict, rep: Report) -> list[str]:
             rep.add("troop", name, "spawns", list(s.get("spawns", [])), [r["spawns"]] if "spawns" in r else None)
         if "fire_time" in s and "flame_duration" in r:
             rep.add("troop", name, "fire_time", s["fire_time"], r["flame_duration"])
+        # Town hall 16: the ruin witch (MISC-20), the troop launcher (MISC-21),
+        # the spirit fox (MISC-22) and the angry jelly (MISC-23).
+        if "rubble_summons" in s:
+            rep.add("troop", name, "rubble_summons", s["rubble_summons"], r.get("spawns"))
+            rep.add("troop", name, "targets rubble", s.get("targets"), r.get("favorite_target"))
+        if "invisible_every" in s:
+            rep.add("troop", name, "invisible_every", s["invisible_every"], r.get("invisibility_cooldown"))
+        if "barrel" in s:
+            for i, lv in enumerate(s.get("levels", []), start=1):
+                rl = r["levels"][i - 1] if i <= len(r["levels"]) else {}
+                rep.add("troop", name, f"L{i} lifetime", lv.get("lifetime"), rl.get("lifetime"))
+                rep.add("troop", name, f"L{i} barrels", lv.get("barrels"), rl.get("barrels"))
+                rep.add("troop", name, f"L{i} barrel_level", lv.get("barrel_level"), rl.get("barrel_troop_level"))
+                for unit, n in zip(s["barrel"], lv.get("barrel", [])):
+                    rep.add("troop", name, f"L{i} barrel {unit}", n, rl.get(f"barrel_{unit}s"))
         if "tantrum_radius" in s:   # a baby dragon
             rep.add("troop", name, "tantrum_radius", s["tantrum_radius"],
                     r.get("abilities", {}).get("tantrum", {}).get("no_friendly_air_within_tiles"))
@@ -1197,8 +1229,9 @@ def compare_troops(docs: dict, rep: Report) -> list[str]:
                                   ("freeze_defense", ("death_freeze_time_defense",)),
                                   ("splits", ("golemites_spawned", "lava_pups_offense")),
                                   ("splits_defense", ("lava_pups_defense",)),
-                                  ("summon", ("skeletons_per_summon",)), ("summon_max", ("max_skeletons",)),
-                                  ("summon_level", ("skeleton_level",)), ("armor", ("armor_hp",)),
+                                  ("summon", ("skeletons_per_summon",)),
+                                  ("summon_max", ("max_skeletons", "max_ruin_knights")),
+                                  ("summon_level", ("skeleton_level", "ruin_knight_level")), ("armor", ("armor_hp",)),
                                   ("tantrum_hit", ("enraged_damage_per_hit",)), ("tantrum_dps", ("enraged_dps",)),
                                   ("mites", ("yetimites",)), ("poison_dps", ("poison_max_dps",)),
                                   ("poison_slow", ("poison_speed_decrease_percent",)),
@@ -1301,6 +1334,8 @@ def compare_spells(docs: dict, rep: Report) -> list[str]:
             rep.add("spell", name, "summons", s["summons"], r.get("summons", "spell_skeleton" if "skeleton" in name else None))
         if "lifespan" in s:
             rep.add("spell", name, "lifespan", s["lifespan"], r.get("clone_lifespan"))
+        if s.get("effect") == "totem":
+            rep.add("spell", name, "eagle_weight", s.get("eagle_weight"), r.get("totem_eagle_activation_housing"))
         if s.get("effect") == "recall":
             # SPELL-15: a hero takes 25 of its capacity (World._recall uses a hero's trap_housing).
             rep.add("spell", name, "hero housing", 25, r.get("recall_housing", {}).get("hero"),
@@ -1318,7 +1353,8 @@ def compare_spells(docs: dict, rep: Report) -> list[str]:
                                   ("max_dps", ("max_dps",)), ("speed_decrease", ("speed_decrease_percent",)),
                                   ("attack_rate_decrease", ("attack_rate_decrease_percent",)),
                                   ("reduction", ("damage_reduction_percent",)),
-                                  ("hero_percent", ("hero_heal_percent",)), ("anger_time", ("anger_duration",))):
+                                  ("hero_percent", ("hero_heal_percent",)), ("anger_time", ("anger_duration",)),
+                                  ("totem_hp", ("totem_hp",))):
                 if key in lv:
                     rep.add("spell", name, f"L{i} {key}", lv[key],
                             None if rl is None else next((rl[k] for k in ref_keys if k in rl), None))

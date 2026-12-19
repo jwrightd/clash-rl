@@ -4517,8 +4517,8 @@ def test_town_hall_14_data():
                                                       "wall_breaker", "recall_spell")] == [2, 2, 4, 2, 85, 60, 30, 10, 3]
     assert [stats.troop_level_at_th(n, 13) for n in ("electro_titan", "druid", "flame_flinger",
                                                       "ice_block_spell")] == [0] * 4
-    assert [stats.pet_level_at_th(n, 14) for n in stats.pet_names()] == [10] * 4 + [0] * 4    # TH15's pets last
-    assert [stats.pet_level_at_th(n, 13) for n in stats.pet_names()] == [0] * 8
+    assert [stats.pet_level_at_th(n, 14) for n in stats.pet_names()] == [10] * 4 + [0] * 6    # TH15 and TH16 pets last
+    assert [stats.pet_level_at_th(n, 13) for n in stats.pet_names()] == [0] * 10
     hall = stats.building("town_hall", 14)
     assert (hall.hp, hall.dps, hall.attack_speed, hall.max_targets, hall.death_damage, hall.death_slow,
             hall.death_slow_time, hall.death_poison) == (8900.0, 280.0, 0.128, 4, 900.0, 0.5, 12.0, 180.0)
@@ -4788,7 +4788,7 @@ def th15_world(extra, army, levels=None, hall=(2, 2), **kw):
 
 
 def test_town_hall_15_data():
-    assert stats.th_levels()[-1] == 15
+    assert 15 in stats.th_levels()
     counts, traps = stats.building_counts(15), stats.trap_counts(15)
     assert [counts[n] for n in ("spell_tower", "monolith", "pet_house", "builder_hut", "cannon", "wall")] == \
         [2, 1, 1, 5, 7, 325]
@@ -4818,7 +4818,7 @@ def test_town_hall_15_data():
 
 
 def test_monolith_adds_a_share_of_its_targets_hit_points():
-    w = th15_world([Placement("monolith", 20, 20, 2)], {"pekka": 1}, {"pekka": 11})
+    w = th15_world([Placement("monolith", 20, 20, 2)], {"pekka": 1}, {"pekka": 10})
     p = pin(spawn(w, "pekka", 21.5, 28.0))
     while p.hp == p.stats.hp:
         w.step()

@@ -1173,8 +1173,8 @@ def th15(buildings, army, levels=None, hall=(36, 36), pets=None):
 
 @scenario
 def monolith_hit(level=1):
-    """A monolith's first shot on a level 11 pekka (7200 hit points)."""
-    w = th15([Placement("monolith", 20, 20, level)], {"pekka": 1}, {"pekka": 11})
+    """A monolith's first shot on a level 10 pekka (7200 hit points)."""
+    w = th15([Placement("monolith", 20, 20, level)], {"pekka": 1}, {"pekka": 10})
     p = put(w, "pekka", 21.5, 28.0)
     while p.hp == p.stats.hp:
         w.step()

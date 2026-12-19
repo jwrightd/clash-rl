@@ -51,6 +51,7 @@ levels = [
   { hp = 230, dps = 38, lab = 10 },
   { hp = 250, dps = 42, lab = 12 },
   { hp = 270, dps = 45, lab = 13 },
+  { hp = 290, dps = 48, lab = 14 },
 ]
 
 [archer]
@@ -79,6 +80,7 @@ levels = [
   { hp = 56, dps = 31, lab = 10 },
   { hp = 60, dps = 34, lab = 12 },
   { hp = 64, dps = 37, lab = 13 },
+  { hp = 68, dps = 40, lab = 14 },
 ]
 
 [giant]
@@ -107,6 +109,7 @@ levels = [
   { hp = 1850, dps = 70, lab = 10 },
   { hp = 2000, dps = 78, lab = 11 },
   { hp = 2200, dps = 86, lab = 13 },
+  { hp = 2400, dps = 94, lab = 14 },
 ]
 
 [goblin]
@@ -161,6 +164,7 @@ levels = [
   { hp = 112, dps = 86, death_damage = 48, lab = 11 },
   { hp = 130, dps = 94, death_damage = 54, lab = 12 },
   { hp = 140, dps = 102, death_damage = 60, lab = 13 },
+  { hp = 150, dps = 110, death_damage = 66, lab = 14 },
 ]
 
 [balloon]
@@ -188,6 +192,7 @@ levels = [
   { hp = 840, dps = 236, death_damage = 268, lab = 10 },
   { hp = 940, dps = 256, death_damage = 322, lab = 11 },
   { hp = 1040, dps = 276, death_damage = 352, lab = 12 },
+  { hp = 1140, dps = 290, death_damage = 375, lab = 14 },
 ]
 
 [wizard]
@@ -216,6 +221,7 @@ levels = [
   { hp = 230, dps = 230, lab = 10 },
   { hp = 250, dps = 245, lab = 11 },
   { hp = 270, dps = 260, lab = 13 },
+  { hp = 290, dps = 275, lab = 14 },
 ]
 
 
@@ -246,6 +252,7 @@ levels = [
   { hp = 1600, dps = 0, heal = 72, heal_hero = 56, lab = 11 },
   { hp = 1700, dps = 0, heal = 72, heal_hero = 62, lab = 12 },
   { hp = 1800, dps = 0, heal = 76, heal_hero = 68, lab = 13 },
+  { hp = 1900, dps = 0, heal = 80, heal_hero = 75, lab = 14 },
 ]
 
 # AIR-3. range: the reference stat table's 3; the game data says 2.5.
@@ -274,6 +281,7 @@ levels = [
   { hp = 4200, dps = 330, lab = 11 },
   { hp = 4500, dps = 350, lab = 12 },
   { hp = 4900, dps = 370, lab = 13 },
+  { hp = 5300, dps = 390, lab = 14 },
 ]
 
 # Made in the dark barracks (`dark_barracks` is the level it needs).
@@ -303,6 +311,7 @@ levels = [
   { hp = 102, dps = 66, lab = 11 },
   { hp = 108, dps = 70, lab = 12 },
   { hp = 114, dps = 74, lab = 13 },
+  { hp = 120, dps = 78, lab = 14 },
 ]
 
 # jumps_walls: walls are not in its way (PATH-10).
@@ -334,6 +343,7 @@ levels = [
   { hp = 1050, dps = 176, lab = 11 },
   { hp = 1150, dps = 187, lab = 12 },
   { hp = 1350, dps = 200, lab = 13 },
+  { hp = 1500, dps = 213, lab = 14 },
 ]
 
 # Town hall 8. No favorite target; trap_housing: too heavy for any spring trap
@@ -363,6 +373,7 @@ levels = [
   { hp = 6300, dps = 660, lab = 10 },
   { hp = 6700, dps = 735, lab = 11 },
   { hp = 7200, dps = 810, lab = 13 },
+  { hp = 7700, dps = 875, lab = 14 },
 ]
 
 # Town hall 8. splash_around: her swing hits every ground target (buildings,
@@ -395,6 +406,7 @@ levels = [
   { hp = 1800, dps = 196, lab = 11 },
   { hp = 2000, dps = 208, lab = 12 },
   { hp = 2400, dps = 223, lab = 13 },
+  { hp = 2600, dps = 238, lab = 14 },
 ]
 
 # Town hall 8. Goes for defenses. When it dies it blows up (death_damage within
@@ -429,6 +441,7 @@ levels = [
   { hp = 8200, dps = 80, death_damage = 800, splits = 3, lab = 11 },
   { hp = 8500, dps = 85, death_damage = 850, splits = 3, lab = 12 },
   { hp = 8800, dps = 90, death_damage = 900, splits = 3, lab = 13 },
+  { hp = 9200, dps = 95, death_damage = 950, splits = 4, lab = 14 },
 ]
 
 # Never trained: only comes out of a dying golem (summoned_only). Housing 6 is
@@ -490,6 +503,7 @@ levels = [
   { hp = 1800, dps = 135, tantrum_hit = 270, tantrum_dps = 405, lab = 11 },
   { hp = 1900, dps = 145, tantrum_hit = 290, tantrum_dps = 435, lab = 12 },
   { hp = 2000, dps = 155, tantrum_hit = 310, tantrum_dps = 465, lab = 13 },
+  { hp = 2100, dps = 165, tantrum_hit = 330, tantrum_dps = 495, lab = 14 },
 ]
 
 # Town hall 9 (dark barracks level 5). Ranged splash, hits ground and air. Every
@@ -518,6 +532,7 @@ levels = [
   { hp = 470, dps = 165, summon = 4, summon_max = 12, summon_level = 1, lab = 9 },
   { hp = 520, dps = 185, summon = 4, summon_max = 14, summon_level = 1, lab = 10 },
   { hp = 540, dps = 200, summon = 4, summon_max = 15, summon_level = 1, lab = 13 },
+  { hp = 560, dps = 220, summon = 5, summon_max = 16, summon_level = 1, lab = 14 },
 ]
 
 # A witch's skeleton. Never trained. It sets off no trap and does not bring out
@@ -569,6 +584,7 @@ levels = [
   { hp = 7200, dps = 16, death_damage = 250, splits = 14, splits_defense = 11, lab = 9 },
   { hp = 7600, dps = 18, death_damage = 300, splits = 16, splits_defense = 12, lab = 10 },
   { hp = 8000, dps = 20, death_damage = 350, splits = 18, splits_defense = 13, lab = 11 },
+  { hp = 8500, dps = 22, death_damage = 400, splits = 20, splits_defense = 14, lab = 14 },
 ]
 
 [lava_pup]
@@ -724,6 +740,7 @@ levels = [
   { hp = 1000, dps = 128, lab = 11 },
   { hp = 1150, dps = 136, lab = 12 },
   { hp = 1350, dps = 144, lab = 13 },
+  { hp = 1550, dps = 160, lab = 14 },
 ]
 
 
@@ -755,6 +772,7 @@ levels = [
   { hp = 505, dps = 102, lab = 11 },
   { hp = 530, dps = 108, lab = 12 },
   { hp = 565, dps = 114, lab = 13 },
+  { hp = 600, dps = 126, lab = 14 },
 ]
 
 # Town hall 11 (barracks 13, wiki Electro_Dragon). AIR-8: each hit is a chain
@@ -793,6 +811,7 @@ levels = [
   { hp = 4700, dps = 350, strike_damage = 95, strikes = 6, lab = 11 },
   { hp = 5000, dps = 380, strike_damage = 105, strikes = 6, lab = 12 },
   { hp = 5400, dps = 410, strike_damage = 115, strikes = 6, lab = 13 },
+  { hp = 5700, dps = 440, strike_damage = 125, strikes = 6, lab = 14 },
 ]
 
 # Town hall 11 (dark barracks 8, wiki Ice_Golem). DEF-21: each hit slows the
@@ -827,6 +846,7 @@ levels = [
   { hp = 3400, dps = 40, freeze = 7, freeze_defense = 3, lab = 10 },
   { hp = 3600, dps = 44, freeze = 7.5, freeze_defense = 3.25, lab = 12 },
   { hp = 3900, dps = 48, freeze = 8, freeze_defense = 3.5, lab = 13 },
+  { hp = 4200, dps = 52, freeze = 8.5, freeze_defense = 3.5, lab = 14 },
 ]
 
 
@@ -858,6 +878,7 @@ levels = [
   { hp = 3500, dps = 270, mites = 10, lab = 11 },
   { hp = 3700, dps = 290, mites = 11, lab = 12 },
   { hp = 3900, dps = 310, mites = 12, lab = 13 },
+  { hp = 4100, dps = 330, mites = 13, lab = 14 },
 ]
 
 # Yetimite (wiki Yeti/Yetimite, reference troops.json): comes only out of a
@@ -941,6 +962,7 @@ levels = [
   { hp = 4100, dps = 340, death_damage = 700, lab = 0 },
   { hp = 4400, dps = 370, death_damage = 800, lab = 11 },
   { hp = 4700, dps = 400, death_damage = 900, lab = 12 },
+  { hp = 5100, dps = 430, death_damage = 1000, lab = 14 },
 ]
 
 # Town hall 13 (dark barracks 10, wiki Apprentice_Warden, revision 626782,
@@ -1004,6 +1026,7 @@ levels = [
   { hp = 7200, dps = 180, aura_damage = 30, lab = 0 },
   { hp = 7700, dps = 200, aura_damage = 40, lab = 12 },
   { hp = 8200, dps = 220, aura_damage = 50, lab = 13 },
+  { hp = 8700, dps = 240, aura_damage = 55, lab = 14 },
 ]
 
 # Town hall 14 (dark barracks 11, wiki Druid, revision 627121, and Druid/Bear,
@@ -1047,6 +1070,7 @@ levels = [
   { hp = 1300, dps = 0, heal = 80, heal_hero = 84, lab = 0 },
   { hp = 1400, dps = 0, heal = 85, heal_hero = 89.25, lab = 12 },
   { hp = 1500, dps = 0, heal = 90, heal_hero = 99, lab = 13 },
+  { hp = 1600, dps = 0, heal = 95, heal_hero = 104.5, lab = 14 },
 ]
 
 # What a druid turns into: goes for defenses, does not pass walls; 10 housing
@@ -1095,6 +1119,111 @@ wall_speed = 0.4
 levels = [
   { hp = 6200, dps = 95, wall_hit = 4000, lab = 0 },
   { hp = 6350, dps = 105, wall_hit = 4000, lab = 13 },
+  { hp = 6500, dps = 115, wall_hit = 4000, lab = 14 },
+]
+
+# Town hall 16 (barracks 18, wiki Thrower, MISC-19). A long-range troop with
+# no favourite target: one unit at a time, ground or air, from 6 tiles.
+[thrower]
+housing = 16
+barracks = 18
+speed = 16
+speed_internal = 200
+flying = false
+range = 6.0
+attack_speed = 2.5
+hits_air = true
+targets = "any"
+favorite_damage_mult = 1.0
+splash_radius = 0.0
+suicide = false
+death_radius = 0.0
+levels = [
+  { hp = 2200, dps = 190, lab = 0 },
+  { hp = 2350, dps = 210, lab = 14 },
+]
+
+# Town hall 16 (dark barracks 13, wiki Ruin_Witch, MISC-20). She never
+# attacks on offense. She waits for a building (not a wall) to be destroyed,
+# walks to the nearest rubble no other witch has used or taken that she can
+# reach without breaking a wall (the wiki: not rubble enclosed by walls),
+# clears it for `vacuum_time` seconds, and `summon_delay` seconds later a
+# ruin knight of level `summon_level` comes out there (also if she fell in
+# the meantime). After `summon_max` knights she is gone. A rubble is used once.
+# As a clan castle troop she does not fight here (the wiki: 25 a second,
+# 50 a hit; not modelled).
+[ruin_witch]
+housing = 26
+dark_barracks = 13
+speed = 12
+speed_internal = 150
+flying = false
+range = 0.8
+attack_speed = 2.0
+hits_air = false
+targets = "rubble"
+favorite_damage_mult = 1.0
+splash_radius = 0.0
+suicide = false
+death_radius = 0.0
+rubble_summons = "ruin_knight"
+vacuum_time = 4.0
+summon_delay = 2.0
+levels = [
+  { hp = 2300, dps = 0, summon_level = 1, summon_max = 10, lab = 14 },
+  { hp = 2550, dps = 0, summon_level = 2, summon_max = 10, lab = 14 },
+]
+
+# What a ruin witch raises from rubble (wiki Ruin_Witch): melee, ground only,
+# no favourite target, three times the damage on walls. Its speed is not on
+# the movement speed page: the 14 shown is taken as 1.75 tiles a second
+# (speed_internal 175, ASSUMPTION: the usual 12.5 to 1).
+[ruin_knight]
+summoned_only = true
+summoned_by = "ruin_witch"
+housing = 18
+speed = 14
+speed_internal = 175
+flying = false
+range = 0.6
+attack_speed = 1.0
+hits_air = false
+targets = "any"
+favorite_damage_mult = 1.0
+wall_damage_mult = 3.0
+splash_radius = 0.0
+suicide = false
+death_radius = 0.0
+levels = [
+  { hp = 2900, dps = 240 },
+  { hp = 3200, dps = 270 },
+]
+
+# What a totem spell puts down (wiki Totem_Spell, SPELL-19): it never moves
+# or attacks, sets off no trap and loses `decay` hit points a second. Its hit
+# points are the spell's (one level here per spell level).
+[totem]
+summoned_only = true
+summoned_by = "totem_spell"
+housing = 0
+trap_housing = 20
+speed = 0
+speed_internal = 0
+flying = false
+range = 0.0
+attack_speed = 1.0
+hits_air = false
+targets = "none"
+favorite_damage_mult = 1.0
+splash_radius = 0.0
+suicide = false
+death_radius = 0.0
+triggers_traps = false
+decoy = true
+decay = 334.0
+levels = [
+  { hp = 10000, dps = 0 },
+  { hp = 11000, dps = 0 },
 ]
 
 # Town hall 15 (dark barracks 12, wiki Furnace, revision 626674, MISC-16).
@@ -1123,6 +1252,7 @@ spawns = ["firemite"]
 levels = [
   { hp = 1530, dps = 0, spawned = [19], lab = 0 },
   { hp = 1620, dps = 0, spawned = [20], lab = 13 },
+  { hp = 1710, dps = 0, spawned = [21], lab = 14 },
 ]
 
 # What a furnace lets out (wiki Furnace/Firemite, revision 625356, MISC-16):
@@ -1299,6 +1429,7 @@ levels = [
   { hp = 3700, dps = 0, spawned = [1, 8], lab = 10 },
   { hp = 4100, dps = 0, spawned = [1, 10], lab = 10 },
   { hp = 4500, dps = 0, spawned = [1, 11], lab = 11 },
+  { hp = 4800, dps = 0, spawned = [2, 11], lab = 14 },
 ]
 
 # Log launcher (town hall 13, workshop 5, wiki Log_Launcher, revision 626729,
@@ -1341,6 +1472,7 @@ levels = [
   { hp = 4400, dps = 160, point_blank = 3000, lab = 10 },
   { hp = 4800, dps = 180, point_blank = 3100, lab = 10 },
   { hp = 5200, dps = 200, point_blank = 3200, lab = 11 },
+  { hp = 5500, dps = 220, point_blank = 3400, lab = 14 },
 ]
 
 # Flame flinger (town hall 14, workshop 6, wiki Flame_Flinger, revision
@@ -1384,6 +1516,7 @@ levels = [
   { hp = 1800, dps = 140, damage_per_hit = 250, fire_dps = 95, lab = 10 },
   { hp = 1900, dps = 154, damage_per_hit = 275, fire_dps = 105, lab = 10 },
   { hp = 2000, dps = 168, damage_per_hit = 300, fire_dps = 120, lab = 11 },
+  { hp = 2100, dps = 183, damage_per_hit = 325, fire_dps = 130, lab = 14 },
 ]
 
 
@@ -1422,6 +1555,45 @@ levels = [
   { hp = 5100, dps = 470, lab = 13 },
   { hp = 5400, dps = 510, lab = 13 },
   { hp = 5800, dps = 550, lab = 13 },
+]
+
+# Troop launcher (town hall 16, workshop 8, wiki Troop_Launcher, MISC-21).
+# Stays where it is dropped and never attacks. Once an attacking unit of 2 or
+# more housing space (a hero counts; not spell skeletons, bats, furnaces or
+# firemites) is on the field it throws its `barrels` barrels, the first at
+# once and the rest evenly over its `lifetime` (ASSUMPTION: the wiki gives no
+# pace), each to the attacking ground unit with the most housing space of
+# attacking ground units within `group_radius` tiles of it (ASSUMPTION: the
+# wiki says "the group with the most housing space"; ties: deployed first);
+# the barrel lands at once (ASSUMPTION) and lets out `barrel` (giants,
+# barbarians, archers, wall breakers) of level `barrel_level` and one clan
+# castle troop it carries, smallest first. After the last barrel, or when its
+# time runs out, it breaks apart and lets out the clan castle troops left. It
+# loses its hit points evenly over its lifetime (ASSUMPTION: the wiki says
+# only that it loses them slowly). Its small heal (6 every 6 s) is not
+# modelled.
+[troop_launcher]
+siege = true
+workshop = 8
+housing = 1
+trap_housing = 30
+speed = 0
+speed_internal = 0
+flying = false
+range = 0.0
+attack_speed = 1.0
+hits_air = false
+targets = "none"
+favorite_damage_mult = 1.0
+splash_radius = 0.0
+suicide = false
+death_radius = 0.0
+barrel = ["giant", "barbarian", "archer", "wall_breaker"]
+group_radius = 5.0
+levels = [
+  { hp = 2000, dps = 0, lifetime = 80, barrels = 5, barrel = [1, 2, 3, 1], barrel_level = 9, lab = 0 },
+  { hp = 2200, dps = 0, lifetime = 88, barrels = 5, barrel = [1, 2, 3, 2], barrel_level = 10, lab = 14 },
+  { hp = 2400, dps = 0, lifetime = 96, barrels = 6, barrel = [1, 2, 4, 2], barrel_level = 11, lab = 14 },
 ]
 
 # Super troops (from town hall 11, wiki Super_Troops): a boosted version of a
@@ -1482,6 +1654,7 @@ levels = [
   { hp = 450, dps = 120, death_damage = 275 },
   { hp = 475, dps = 130, death_damage = 313 },
   { hp = 500, dps = 140, death_damage = 338 },
+  { hp = 525, dps = 150, death_damage = 363 },
 ]
 
 # Super archer (wiki Super_Archer, revision 626658): sees targets `range` tiles
@@ -1509,6 +1682,7 @@ levels = [
   { hp = 510, dps = 132 },
   { hp = 565, dps = 144 },
   { hp = 605, dps = 156 },
+  { hp = 645, dps = 162 },
 ]
 
 # A hero is deployed once, like a troop, and takes no army camp space.
@@ -1633,6 +1807,11 @@ levels = [
   { hp = 10583, dps = 560, recovery = 2500, th = 15 },
   { hp = 10710, dps = 567, recovery = 2500, th = 15 },
   { hp = 10838, dps = 574, recovery = 2650, th = 15 },
+  { hp = 10965, dps = 581, recovery = 2650, th = 16 },
+  { hp = 11093, dps = 587, recovery = 2650, th = 16 },
+  { hp = 11220, dps = 594, recovery = 2650, th = 16 },
+  { hp = 11348, dps = 601, recovery = 2650, th = 16 },
+  { hp = 11475, dps = 608, recovery = 2800, th = 16 },
 ]
 low_th = [
   { th = 4, hp = 722.5, dps = 51, recovery = 100 },
@@ -1752,6 +1931,11 @@ levels = [
   { hp = 3048, dps = 741, recovery = 370, th = 15 },
   { hp = 3072, dps = 745, recovery = 370, th = 15 },
   { hp = 3096, dps = 748, recovery = 385, th = 15 },
+  { hp = 3120, dps = 751, recovery = 385, th = 16 },
+  { hp = 3144, dps = 755, recovery = 385, th = 16 },
+  { hp = 3168, dps = 758, recovery = 385, th = 16 },
+  { hp = 3192, dps = 762, recovery = 385, th = 16 },
+  { hp = 3216, dps = 765, recovery = 400, th = 16 },
 ]
 
 # Town hall 9 (hero hall level 3). Flies, ranged, hits ground and air. Ability
@@ -1847,6 +2031,16 @@ levels = [
   { hp = 3014, dps = 649, recovery = 750, th = 15 },
   { hp = 3056, dps = 652, recovery = 750, th = 15 },
   { hp = 3098, dps = 656, recovery = 800, th = 15 },
+  { hp = 3161, dps = 658, recovery = 800, th = 16 },
+  { hp = 3224, dps = 661, recovery = 800, th = 16 },
+  { hp = 3287, dps = 665, recovery = 800, th = 16 },
+  { hp = 3350, dps = 670, recovery = 800, th = 16 },
+  { hp = 3413, dps = 675, recovery = 850, th = 16 },
+  { hp = 3476, dps = 680, recovery = 850, th = 16 },
+  { hp = 3539, dps = 685, recovery = 850, th = 16 },
+  { hp = 3602, dps = 690, recovery = 850, th = 16 },
+  { hp = 3665, dps = 695, recovery = 850, th = 16 },
+  { hp = 3728, dps = 700, recovery = 900, th = 16 },
 ]
 
 # Town hall 11 (hero hall level 5, wiki Grand_Warden, revision 626948). HERO-4:
@@ -1946,6 +2140,11 @@ levels = [
   { hp = 2295, dps = 292, recovery = 238, th = 15 },
   { hp = 2312, dps = 294, recovery = 238, th = 15 },
   { hp = 2329, dps = 297, recovery = 247, th = 15 },
+  { hp = 2346, dps = 299, recovery = 247, th = 16 },
+  { hp = 2363, dps = 302, recovery = 247, th = 16 },
+  { hp = 2380, dps = 304, recovery = 247, th = 16 },
+  { hp = 2397, dps = 307, recovery = 247, th = 16 },
+  { hp = 2414, dps = 309, recovery = 256, th = 16 },
 ]
 
 # Town hall 13 (hero hall level 7, wiki Royal_Champion, revision 626494). Throws
@@ -2017,6 +2216,11 @@ levels = [
   { hp = 3859, dps = 522, recovery = 1100, th = 15 },
   { hp = 3885, dps = 526, recovery = 1100, th = 15 },
   { hp = 3910, dps = 530, recovery = 1200, th = 15 },
+  { hp = 3936, dps = 533, recovery = 1200, th = 16 },
+  { hp = 3961, dps = 536, recovery = 1200, th = 16 },
+  { hp = 3987, dps = 539, recovery = 1200, th = 16 },
+  { hp = 4012, dps = 542, recovery = 1200, th = 16 },
+  { hp = 4038, dps = 545, recovery = 1300, th = 16 },
 ]
 
 # Dragon Duke (town hall 15, hero hall 9, wiki Dragon_Duke, revision 626495,
@@ -2062,6 +2266,11 @@ levels = [
   { hp = 9625, dps = 332, recovery = 3750, th = 15 },
   { hp = 9700, dps = 336, recovery = 3750, th = 15 },
   { hp = 9775, dps = 340, recovery = 4000, th = 15 },
+  { hp = 9850, dps = 344, recovery = 4000, th = 16 },
+  { hp = 9925, dps = 348, recovery = 4000, th = 16 },
+  { hp = 10000, dps = 352, recovery = 4000, th = 16 },
+  { hp = 10075, dps = 356, recovery = 4000, th = 16 },
+  { hp = 10150, dps = 360, recovery = 4250, th = 16 },
 ]
 
 # Pets (town hall 14, wiki Pet_House, revision 626628, and each pet's page,
@@ -2155,6 +2364,11 @@ levels = [
   { hp = 2300, dps = 135, th = 14 },
   { hp = 2400, dps = 140, th = 14 },
   { hp = 2500, dps = 145, th = 14 },
+  { hp = 2600, dps = 150, pet_house = 9, th = 16 },
+  { hp = 2700, dps = 155, pet_house = 9, th = 16 },
+  { hp = 2800, dps = 160, pet_house = 9, th = 16 },
+  { hp = 2900, dps = 165, pet_house = 9, th = 16 },
+  { hp = 3000, dps = 170, pet_house = 9, th = 16 },
 ]
 
 # 20 times the damage to walls. Its first hit after stopping comes 0.5 s in
@@ -2383,4 +2597,81 @@ levels = [
   { hp = 3960, dps = 234, revive_time = 7.5, th = 15 },
   { hp = 4080, dps = 242, revive_time = 7.5, th = 15 },
   { hp = 4200, dps = 250, revive_time = 8.5, th = 15 },
+]
+
+# Spirit fox (`Spirit_Fox`, MISC-22): a ground pet that hits ground units and
+# buildings within 4.5 tiles of its hero (as frosty). On deployment it hides
+# itself and its hero (no defense or defending unit picks them) for
+# `invisible` seconds, and again every `invisible_every` seconds while it
+# lives (ASSUMPTION: counted from the start of the last time; the wiki says
+# "after each 6 seconds"); alone when its hero is down.
+[spirit_fox]
+summoned_only = true
+pet = true
+pet_house = 9
+pet_rule = "near"
+pet_radius = 4.5
+housing = 0
+trap_housing = 20
+speed = 24
+speed_internal = 300
+flying = false
+range = 2.5
+attack_speed = 1.6
+hits_air = false
+targets = "any"
+favorite_damage_mult = 1.0
+splash_radius = 0.0
+suicide = false
+death_radius = 0.0
+invisible_every = 6.0
+levels = [
+  { hp = 1900, dps = 108, invisible = 3, th = 16 },
+  { hp = 2000, dps = 116, invisible = 3, th = 16 },
+  { hp = 2100, dps = 124, invisible = 3, th = 16 },
+  { hp = 2200, dps = 132, invisible = 3, th = 16 },
+  { hp = 2300, dps = 140, invisible = 3.5, th = 16 },
+  { hp = 2400, dps = 148, invisible = 3.5, th = 16 },
+  { hp = 2500, dps = 156, invisible = 3.5, th = 16 },
+  { hp = 2600, dps = 164, invisible = 3.5, th = 16 },
+  { hp = 2700, dps = 172, invisible = 3.5, th = 16 },
+  { hp = 2800, dps = 180, invisible = 4, th = 16 },
+]
+
+# Angry jelly (`Angry_Jelly`, MISC-23): a flying pet that hits its hero's
+# target, ground or air. For `brainwash` seconds after it comes down (or
+# until its hero falls) its hero goes for defenses (and still fights the
+# base's units, TGT-5), and the jelly cannot be targeted by defenses or
+# defending units and sets off no trap; afterwards it is an ordinary flying
+# pet. The wiki's "stays above the hero" is followed loosely: it goes for its
+# hero's target.
+[angry_jelly]
+summoned_only = true
+pet = true
+pet_house = 10
+pet_rule = "hero_target"
+housing = 0
+trap_housing = 20
+speed = 16
+speed_internal = 200
+flying = true
+range = 1.5
+attack_speed = 0.75
+hits_air = true
+targets = "any"
+favorite_damage_mult = 1.0
+splash_radius = 0.0
+suicide = false
+death_radius = 0.0
+levels = [
+  { hp = 1450, dps = 112, brainwash = 25, th = 16 },
+  { hp = 1525, dps = 121, brainwash = 25, th = 16 },
+  { hp = 1600, dps = 130, brainwash = 25, th = 16 },
+  { hp = 1675, dps = 139, brainwash = 25, th = 16 },
+  { hp = 1750, dps = 148, brainwash = 30, th = 16 },
+  { hp = 1825, dps = 157, brainwash = 30, th = 16 },
+  { hp = 1900, dps = 166, brainwash = 30, th = 16 },
+  { hp = 1975, dps = 175, brainwash = 30, th = 16 },
+  { hp = 2050, dps = 184, brainwash = 30, th = 16 },
+  { hp = 2125, dps = 193, brainwash = 35, th = 16 },
 ]
