@@ -1700,9 +1700,14 @@ Simplified or assumed (UNVERIFIED unless a source is named):
 - Level rows without a reference value: the stone slammer's level 6 slam
   (`slam_min`, `slam_max`) is level 5's (the wiki marks it uncertain); a
   siege barracks' own damage stays 0.
-- The units summoned by others (golemites, yetimites, the druid's bear, the
-  ruin knight, meteormites) keep the level rows they had: as before, a unit
-  above the summoned unit's last row uses that last row.
+- Bug fixed with town hall 19 (2026-12-19): the units that come out of
+  others had fewer level rows than the units they come out of (golemites 9
+  of 16, yetimites 2 of 9, the druid's bear 3 of 7, ruin knights 2 of 5,
+  meteormites 2 of 4), so a golemite of a level 10 golem, a yetimite of a
+  level 3 yeti, a bear of a level 4 druid or a knight of a level 3 ruin witch
+  had the last row's numbers. Every row is now there, from the reference
+  (`check_reference.py` compares them). Attacks at town halls 13-17 that
+  bring yetis, druids or ruin witches come out differently.
 - The env's `FULL_ARMIES[18]` and `CHALLENGE_ARMIES[18]` are made up for
   training (valid for town hall 18), not taken from a source.
 

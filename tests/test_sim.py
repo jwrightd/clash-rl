@@ -2785,6 +2785,8 @@ def test_blueprints_follow_the_layout_not_the_list():
 # the fixtures were drawn again and the hall's footprint changed.
 # The ten at town halls 3 to 5 when the fixtures got a trap style each
 # (2026-12-18): their traps moved.
+# The four at town hall 13 when the units that come out of others got their
+# missing level rows (2026-12-19): a level 3 yeti's yetimites were level 2.
 
 BASES = Path(__file__).resolve().parent.parent / "bases"
 
@@ -2803,10 +2805,10 @@ RECORDED_ATTACKS = {
     "th5_funnel/random/1": (12, 0, 105.1, 31, 31, 137220.0, 0.0, 1991.1388173529942),
     "th5_corner/line/3": (8, 0, 52.5, 31, 31, 133816.0, 0.0, 3214.453972559459),
     # Town hall 13 (added with it; the ones above did not change).
-    "th13_turtle/line/0": (48, 2, 74.8, 153, 153, 2490340.2, 0.0, 8248.586242969977),
-    "th13_spread/point/1": (18, 1, 74.8, 71, 71, 2811987.54, 0.0, 3567.871530448171),
-    "th13_funnel/random/2": (52, 1, 64.0, 133, 133, 2518616.38, 0.0, 6565.084159440705),
-    "th13_compartment/line/3": (24, 0, 36.5, 74, 74, 2718390.6, 0.0, 7139.836638499927),
+    "th13_turtle/line/0": (50, 2, 66.8, 153, 153, 2482453.1, 0.0, 8111.508612383893),
+    "th13_spread/point/1": (14, 1, 47.4, 62, 62, 2822145.54, 0.0, 3088.9414634702534),
+    "th13_funnel/random/2": (52, 1, 64.0, 133, 133, 2517464.38, 0.0, 6565.084159440705),
+    "th13_compartment/line/3": (24, 0, 36.5, 74, 74, 2717259.9, 0.0, 7061.07124077246),
 }
 
 

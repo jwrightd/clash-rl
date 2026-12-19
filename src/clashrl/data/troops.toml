@@ -511,6 +511,13 @@ levels = [
   { hp = 1400, dps = 13, death_damage = 130 },
   { hp = 1500, dps = 14, death_damage = 140 },
   { hp = 1580, dps = 15, death_damage = 150 },
+  { hp = 1640, dps = 16, death_damage = 160 },
+  { hp = 1700, dps = 17, death_damage = 170 },
+  { hp = 1760, dps = 18, death_damage = 180 },
+  { hp = 1840, dps = 19, death_damage = 190 },
+  { hp = 1920, dps = 20, death_damage = 200 },
+  { hp = 2120, dps = 24, death_damage = 210 },
+  { hp = 2360, dps = 28, death_damage = 220 },
 ]
 
 # Town hall 9 (barracks level 11). Flies, splash, hits ground and air. Tantrum:
@@ -966,6 +973,13 @@ jumps_walls = true
 levels = [
   { hp = 300, dps = 56 },
   { hp = 350, dps = 64 },
+  { hp = 400, dps = 72 },
+  { hp = 450, dps = 78 },
+  { hp = 500, dps = 84 },
+  { hp = 550, dps = 88 },
+  { hp = 575, dps = 90 },
+  { hp = 590, dps = 92 },
+  { hp = 600, dps = 94 },
 ]
 
 # Headhunter (dark barracks level 9, wiki Headhunter, revision 627146). Goes
@@ -1163,6 +1177,10 @@ levels = [
   { hp = 1900, dps = 150 },
   { hp = 2000, dps = 160 },
   { hp = 2100, dps = 170 },
+  { hp = 2300, dps = 185 },
+  { hp = 2500, dps = 205 },
+  { hp = 2750, dps = 225 },
+  { hp = 3000, dps = 245 },
 ]
 
 # Town hall 15 (barracks 17, wiki Root_Rider, revision 627175, MISC-15).
@@ -1275,6 +1293,9 @@ death_radius = 0.0
 levels = [
   { hp = 2900, dps = 240 },
   { hp = 3200, dps = 270 },
+  { hp = 3500, dps = 300 },
+  { hp = 3800, dps = 330 },
+  { hp = 4100, dps = 360 },
 ]
 
 # What a totem spell puts down (wiki Totem_Spell, SPELL-19): it never moves
@@ -1433,6 +1454,8 @@ jumps_walls = true
 levels = [
   { hp = 7650, dps = 190, damage_per_hit = 285 },
   { hp = 8450, dps = 210, damage_per_hit = 315 },
+  { hp = 9250, dps = 230, damage_per_hit = 345 },
+  { hp = 10000, dps = 250, damage_per_hit = 375 },
 ]
 
 # Siege machines (town hall 12, workshop; wiki Siege_Machines, revision
