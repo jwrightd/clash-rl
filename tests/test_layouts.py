@@ -543,3 +543,33 @@ def test_each_base_draws_a_trap_style():
     finally:
         L.TRAP_TIGHTNESS = keep
     assert got[8] < got[1] - 0.1
+
+
+@pytest.mark.parametrize("name,level,mode,ok", [
+    ("spell_tower", 1, None, True),
+    ("spell_tower", 1, "rage", True),
+    ("spell_tower", 1, "poison", False),           # poison from level 2
+    ("spell_tower", 2, "poison", True),
+    ("spell_tower", 2, "invisibility", False),     # invisibility from level 3
+    ("spell_tower", 3, "invisibility", True),
+    ("spell_tower", 3, "bogus", False),
+    ("x_bow", 4, "ground_and_air", True),
+    ("x_bow", 4, "air", False),
+    ("cannon", 1, "air", False),                   # no modes at all
+    ("skeleton_trap", 1, "air", True),
+    ("skeleton_trap", 1, "sea", False),
+    ("bomb", 1, "air", False),
+])
+def test_validator_checks_modes_as_the_simulator_does(name, level, mode, ok):
+    layout = [Placement("town_hall", 1, 1, 15), Placement(name, 20, 20, level, mode=mode)]
+    problems = L.validate_layout(layout, th=15)
+    assert (problems == []) == ok, problems
+    as_dicts = [{"name": p.name, "x": p.x, "y": p.y, "level": p.level, **({"mode": p.mode} if p.mode else {})}
+                for p in layout]
+    assert (L.validate_layout(as_dicts, th=15) == []) == ok
+    if ok:
+        World(layout, {})
+    else:
+        assert any(f"{name} at (20, 20)" in p for p in problems)
+        with pytest.raises(ValueError):
+            World(layout, {})

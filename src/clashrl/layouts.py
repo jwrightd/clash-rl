@@ -443,7 +443,9 @@ def validate_layout(layout: Iterable, th: int | None = None, max_reports: int = 
     Checks: malformed entries, building names the simulator does not know,
     footprints off the map or overlapping, exactly one town hall, counts over
     the real cap for the town hall level, levels above what the town hall
-    level allows or above what the simulator has data for.
+    level allows or above what the simulator has data for, and modes the
+    simulator would refuse (a mode on a building without modes, an unknown
+    mode, or one the building's level cannot hold).
 
     `th` defaults to the level of the layout's town hall. Buildings the
     simulator does not model are reported but still checked for bounds and
@@ -526,6 +528,54 @@ def validate_layout(layout: Iterable, th: int | None = None, max_reports: int = 
             real = max_building_level(name, th)
             if real and level > real:
                 problems.append(f"{name} level {level}: TH{th} allows at most level {real}")
+
+    # Modes, checked the way the simulator checks them when it builds the base.
+    problems += _mode_problems(layout, sim)
+    return problems
+
+
+def _mode_problems(layout: Iterable, sim: set[str]) -> list[str]:
+    """A mode on a building that has none, a mode the building does not know,
+    or one its level cannot hold (a spell tower: poison from level 2,
+    invisibility from 3), as World refuses them."""
+    problems: list[str] = []
+    if isinstance(layout, (str, bytes, dict)) or not isinstance(layout, Iterable):
+        return problems
+    seen: set[tuple] = set()
+    for item in layout:
+        if isinstance(item, Placement):
+            name, x, y, level, mode = item.name, item.x, item.y, item.level, getattr(item, "mode", None)
+        elif isinstance(item, dict) and {"name", "x", "y"} <= set(item):
+            name, x, y, level, mode = item["name"], item["x"], item["y"], item.get("level", 1), item.get("mode")
+        else:
+            continue
+        if mode is None:
+            continue        # every building takes no mode (its default one)
+        if not isinstance(name, str) or name not in sim or isinstance(level, bool) \
+                or not isinstance(level, (int, np.integer)) or not 1 <= level <= _sim_levels(name):
+            continue        # already reported, or a level the simulator has no data for
+        key = (name, int(level), mode)
+        if key in seen:
+            continue
+        seen.add(key)
+        try:
+            st = stats.building(name)
+        except (KeyError, ValueError):
+            continue
+        if st.category == "banner":
+            continue        # a hero banner takes no mode
+        if st.category == "trap":
+            if st.spawned:
+                if mode not in (None, "ground", "air"):
+                    problems.append(f"{name} at ({x}, {y}): a skeleton trap's mode is 'ground' or 'air', "
+                                    f"not {mode!r}")
+            else:
+                problems.append(f"{name} at ({x}, {y}) has no mode (got {mode!r})")
+            continue
+        try:
+            stats.building(name, int(level), mode)
+        except ValueError as e:
+            problems.append(f"{name} at ({x}, {y}): {e}")
     return problems
 
 
