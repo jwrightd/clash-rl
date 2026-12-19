@@ -19,8 +19,8 @@ def count(layout, name):
 
 # ------------------------------------------------------------------- caps
 
-def test_caps_cover_th1_to_th15():
-    for th in range(1, 16):
+def test_caps_cover_th1_to_th16():
+    for th in range(1, 17):
         caps = L.building_caps(th)
         assert caps["town_hall"] == 1
         assert all(isinstance(v, int) and v >= 0 for v in caps.values())
@@ -66,15 +66,28 @@ def test_caps_known_values():
     assert [L.max_building_level(n, 15) for n in ("town_hall", "spell_tower", "monolith", "pet_house", "builder_hut",
                                                   "cannon", "inferno_tower", "scattershot", "wall")] == \
         [15, 3, 2, 8, 5, 21, 9, 4, 16]
+    # Town hall 16: two ricochet cannons and two multi-archer towers, each
+    # merged from two level 21 cannons or archer towers (7 - 4 = 3, 8 - 4 = 4).
+    th16 = L.building_caps(16)
+    assert (th16["ricochet_cannon"], th16["multi_archer_tower"], th16["cannon"], th16["archer_tower"],
+            th16["wall"], th16["spell_tower"], th16["monolith"], th16["hero_banner"]) == (2, 2, 3, 4, 325, 2, 1, 4)
+    assert (th15["ricochet_cannon"], th15["multi_archer_tower"]) == (0, 0)
+    assert [L.max_building_level(n, 16) for n in ("town_hall", "ricochet_cannon", "multi_archer_tower", "cannon",
+                                                  "archer_tower", "pet_house", "builder_hut", "monolith", "wall")] == \
+        [16, 2, 2, 21, 21, 10, 6, 3, 17]
 
 
 def test_caps_never_shrink_with_town_hall_level():
+    """Except where buildings are merged into new ones: at town hall 16 four
+    cannons become two ricochet cannons and four archer towers two
+    multi-archer towers."""
+    merged = {("cannon", 16): 4, ("archer_tower", 16): 4}
     for name in L.building_caps(1):
-        counts = [L.building_caps(th)[name] for th in range(1, 16)]
+        counts = [L.building_caps(th)[name] + merged.get((name, th), 0) for th in range(1, 17)]
         assert counts == sorted(counts), name
 
 
-@pytest.mark.parametrize("th", [0, 16, -1, 2.5, "3", True])
+@pytest.mark.parametrize("th", [0, 17, -1, 2.5, "3", True])
 def test_caps_reject_bad_town_hall_levels(th):
     with pytest.raises(ValueError):
         L.building_caps(th)
@@ -83,7 +96,7 @@ def test_caps_reject_bad_town_hall_levels(th):
 def test_every_capped_building_has_levels_and_a_size():
     for name in L.building_caps(1):
         assert L._REAL_SIZES[name] >= 1
-        for th in range(1, 15):
+        for th in range(1, 17):
             level = L.max_building_level(name, th)
             # Available <=> it has a level.
             assert (level > 0) == (L.building_caps(th)[name] > 0), (name, th)
@@ -103,7 +116,7 @@ def test_caps_follow_the_reference_table_when_it_is_present(tmp_path, monkeypatc
                            "walls": 25 * (th - 1), "traps": {"bomb": 9}},
                 "max_levels": {"buildings": {"town_hall": th, "cannon": th + 1}, "traps": {"bomb": 2}}}
     ref = tmp_path / "town_halls.json"
-    ref.write_text(json.dumps({"schema_version": 1, "entries": {str(th): entry(th, 7) for th in range(1, 16)}}))
+    ref.write_text(json.dumps({"schema_version": 1, "entries": {str(th): entry(th, 7) for th in range(1, 17)}}))
     monkeypatch.setattr(L, "REFERENCE_FILE", ref)
     assert L.caps_source() == str(ref)
     caps = L.building_caps(3)
@@ -284,7 +297,7 @@ def test_make_base_rejects_bad_arguments():
     with pytest.raises(ValueError):
         L.make_base(0, "turtle")
     with pytest.raises(ValueError):
-        L.make_base(16, "turtle")
+        L.make_base(17, "turtle")
 
 
 # A made-up catalog with every real TH1-10 building, standing in for what the
@@ -323,11 +336,11 @@ def full_catalog(monkeypatch):
     monkeypatch.setattr(L, "_sim_levels", lambda name: 20)
 
 
-@pytest.mark.parametrize("th", range(1, 16))
+@pytest.mark.parametrize("th", range(1, 17))
 def test_generators_pick_up_new_buildings(full_catalog, th):
     """With the whole real catalog (traps, 2x2 and 4x4 buildings, up to 114
     buildings and 275 walls) every style still builds a valid, complete base."""
-    assert L.supported_ths() == list(range(1, 16))
+    assert L.supported_ths() == list(range(1, 17))
     for style in L.STYLES:
         layout = L.make_base(th, style, np.random.default_rng(th))
         assert L.validate_layout(layout, th) == [], style
@@ -530,3 +543,33 @@ def test_each_base_draws_a_trap_style():
     finally:
         L.TRAP_TIGHTNESS = keep
     assert got[8] < got[1] - 0.1
+
+
+@pytest.mark.parametrize("name,level,mode,ok", [
+    ("spell_tower", 1, None, True),
+    ("spell_tower", 1, "rage", True),
+    ("spell_tower", 1, "poison", False),           # poison from level 2
+    ("spell_tower", 2, "poison", True),
+    ("spell_tower", 2, "invisibility", False),     # invisibility from level 3
+    ("spell_tower", 3, "invisibility", True),
+    ("spell_tower", 3, "bogus", False),
+    ("x_bow", 4, "ground_and_air", True),
+    ("x_bow", 4, "air", False),
+    ("cannon", 1, "air", False),                   # no modes at all
+    ("skeleton_trap", 1, "air", True),
+    ("skeleton_trap", 1, "sea", False),
+    ("bomb", 1, "air", False),
+])
+def test_validator_checks_modes_as_the_simulator_does(name, level, mode, ok):
+    layout = [Placement("town_hall", 1, 1, 15), Placement(name, 20, 20, level, mode=mode)]
+    problems = L.validate_layout(layout, th=15)
+    assert (problems == []) == ok, problems
+    as_dicts = [{"name": p.name, "x": p.x, "y": p.y, "level": p.level, **({"mode": p.mode} if p.mode else {})}
+                for p in layout]
+    assert (L.validate_layout(as_dicts, th=15) == []) == ok
+    if ok:
+        World(layout, {})
+    else:
+        assert any(f"{name} at (20, 20)" in p for p in problems)
+        with pytest.raises(ValueError):
+            World(layout, {})

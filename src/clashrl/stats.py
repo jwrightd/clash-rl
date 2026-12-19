@@ -143,6 +143,18 @@ class TroopStats:
     stun_radius: float = 0.0      # ... within this many tiles (0: only the one it came up at) ...
     wall_break_radius: float = 0.0   # ... and breaks the wall pieces this near (the drill)
     revive_time: float = 0.0      # phoenix (MISC-18): seconds its hero is back and unhurt
+    # Town hall 16.
+    rubble_summons: str = ""      # ruin witch (MISC-20): what she raises from rubble ...
+    vacuum_time: float = 0.0      # ... after clearing it this long ...
+    summon_delay: float = 0.0     # ... and waiting this long (summon_level, summon_max: which and how many)
+    decoy: bool = False           # a totem (SPELL-19): every defense may target it, nothing else sees it
+    barrel: tuple = ()            # troop launcher (MISC-21): (troop, how many) in a barrel ...
+    barrels: int = 0              # ... barrels in all ...
+    barrel_level: int = 1         # ... level of the troops in them ...
+    group_radius: float = 0.0     # ... thrown at the unit with the most housing space this near it
+    invisible: float = 0.0        # spirit fox (MISC-22): seconds it hides itself and its hero ...
+    invisible_every: float = 0.0  # ... every this many seconds
+    brainwash: float = 0.0        # angry jelly (MISC-23): seconds its hero goes for defenses
 
     @property
     def is_spell(self) -> bool:
@@ -224,6 +236,8 @@ class SpellStats:
     reduction: float = 0.0       # ... taking this share less damage
     revive_share: float = 0.0    # revive (SPELL-17): share of his hit points a hero comes back with
     anger_time: float = 0.0      # angry (SPELL-18): seconds a unit goes for defenses
+    landing_stun: float = 0.0    # totem (SPELL-19): seconds it stuns what is inside as it lands ...
+    eagle_weight: int = 0        # ... and what it counts toward waking the eagle artillery (0: 5 x housing)
 
     @property
     def is_spell(self) -> bool:
@@ -350,6 +364,14 @@ class BuildingStats:
     poison_dps: float = 0.0
     poison_slow: float = 0.0
     bonus_percent: float = 0.0
+    # Town hall 16. Ricochet cannon (DEF-30): a shot bounces on to
+    # `chain_targets` - 1 more units, each within `chain_distance` tiles of
+    # the one before, each `chain_decay` (a share) weaker. Multi-archer tower
+    # (DEF-31): `archers` shots each volley, spread over the nearest units.
+    chain_targets: int = 0
+    chain_distance: float = 0.0
+    chain_decay: float = 0.0
+    archers: int = 0
 
     @property
     def is_defense(self) -> bool:
@@ -549,9 +571,15 @@ def pet_level_at_th(name: str, th: int) -> int:
 # The pairing each pet's wiki page recommends (strategy sections, revisions in
 # SOURCES.md): the yak breaks walls for the king, the unicorn heals a queen
 # walk, the owl adds damage to the warden, L.A.S.S.I jumps walls with the
-# champion.
+# champion. From town hall 15 the Dragon Duke takes the phoenix, the first of
+# the two pets his page calls by far the most common with him (the other, the
+# angry jelly, comes at town hall 16). The town hall 15 and 16 pets' own pages
+# recommend heroes that already have a pet here (frosty and the warden, diggy
+# and the spirit fox with the champion, the poison lizard and the angry jelly
+# with the king), so those pairs stay.
 _PET_PAIRS = {"barbarian_king": "mighty_yak", "archer_queen": "unicorn",
-              "grand_warden": "electro_owl", "royal_champion": "lassi"}
+              "grand_warden": "electro_owl", "royal_champion": "lassi",
+              "dragon_duke": "phoenix"}
 
 
 def default_pets(th: int, heroes) -> dict[str, str]:
@@ -862,9 +890,10 @@ def troop(name: str, level: int = 1) -> TroopStats:
         slam_wall_mult=float(raw.get("slam_wall_mult", 1.0)),
         fights_units=bool(raw.get("fights_units", False)),
         aura_hp=float(lv.get("aura_hp", 0.0)),
-        lifetime=float(raw.get("lifetime", 0.0)),
+        lifetime=float(lv.get("lifetime", raw.get("lifetime", 0.0))),
         spawns=tuple(zip(raw.get("spawns", ()), lv.get("spawned", ()))) if raw.get("spawns") else (),
-        decay=float(raw.get("decay", 0.0)) or (float(lv["hp"]) / float(raw["lifetime"]) if raw.get("lifetime") else 0.0),
+        decay=float(raw.get("decay", 0.0)) or (float(lv["hp"]) / float(lv.get("lifetime", raw.get("lifetime", 0.0)))
+                                               if lv.get("lifetime", raw.get("lifetime")) else 0.0),
         log_range=float(raw.get("log_range", 0.0)),
         log_hits=int(raw.get("log_hits", 0)),
         point_blank=float(lv.get("point_blank", 0.0)),
@@ -892,6 +921,17 @@ def troop(name: str, level: int = 1) -> TroopStats:
         stun_radius=float(raw.get("stun_radius", 0.0)),
         wall_break_radius=float(raw.get("wall_break_radius", 0.0)),
         revive_time=float(lv.get("revive_time", 0.0)),
+        rubble_summons=str(raw.get("rubble_summons", "")),
+        vacuum_time=float(raw.get("vacuum_time", 0.0)),
+        summon_delay=float(raw.get("summon_delay", 0.0)),
+        decoy=bool(raw.get("decoy", False)),
+        barrel=tuple(zip(raw.get("barrel", ()), lv.get("barrel", ()))) if raw.get("barrel") else (),
+        barrels=int(lv.get("barrels", 0)),
+        barrel_level=int(lv.get("barrel_level", 1)),
+        group_radius=float(raw.get("group_radius", 0.0)),
+        invisible=float(lv.get("invisible", 0.0)),
+        invisible_every=float(raw.get("invisible_every", 0.0)),
+        brainwash=float(lv.get("brainwash", 0.0)),
     )
 
 
@@ -955,6 +995,8 @@ def spell(name: str, level: int = 1) -> SpellStats:
         reduction=float(lv.get("reduction", 0.0)) / 100.0,
         revive_share=float(lv.get("hero_percent", 0.0)) / 100.0 if raw["effect"] == "revive" else 0.0,
         anger_time=float(lv.get("anger_time", 0.0)),
+        landing_stun=float(raw.get("landing_stun", 0.0)),
+        eagle_weight=int(raw.get("eagle_weight", 0)),
     )
 
 
@@ -1074,6 +1116,10 @@ def building(name: str, level: int = 1, mode: str | None = None) -> BuildingStat
         poison_dps=float(raw.get("poison_dps", 0.0)),
         poison_slow=float(raw.get("poison_slow", 0.0)) / 100.0,
         bonus_percent=float(lv.get("bonus_percent", 0.0)),
+        chain_targets=int(raw.get("chain_targets", 0)),
+        chain_distance=float(raw.get("chain_distance", 0.0)),
+        chain_decay=float(raw.get("chain_decay", 0.0)) / 100.0,
+        archers=int(raw.get("archers", 0)),
     )
 
 
