@@ -5045,6 +5045,246 @@ def test_env_and_generator_at_town_hall_15():
     assert world_digest(w1) == world_digest(w2)
 
 
+
+# ------------------------------------------------------------ town hall 16
+
+def th16_world(extra, army, levels=None, hall=(2, 2), **kw):
+    """A town hall 16 base: the town hall (with its Giga Inferno) and a plain
+    builder hut out of the way, plus `extra`. No pets unless asked for."""
+    kw.setdefault("pets", {})
+    return World([Placement("town_hall", hall[0], hall[1], 16), Placement("builder_hut", 40, 40), *extra],
+                 army, levels or {}, seed=0, attacker_th=kw.pop("attacker_th", 16), **kw)
+
+
+def test_town_hall_16_data():
+    assert 16 in stats.th_levels()
+    counts, traps = stats.building_counts(16), stats.trap_counts(16)
+    assert [counts[n] for n in ("ricochet_cannon", "multi_archer_tower", "cannon", "archer_tower", "spell_tower",
+                                "monolith", "wall")] == [2, 2, 3, 4, 2, 1, 325]
+    assert traps == stats.trap_counts(15)
+    assert (stats.camp_capacity(16), stats.spell_capacity(16), stats.hero_slots(16)) == (320, 11, 4)
+    assert (stats.siege_capacity(16), stats.castle_capacity(16)) == (2, 50)
+    names = ("thrower", "ruin_witch", "troop_launcher", "totem_spell", "barbarian_king", "archer_queen",
+             "minion_prince", "grand_warden", "royal_champion", "dragon_duke", "pekka", "super_archer")
+    assert [stats.troop_level_at_th(n, 16) for n in names] == [2, 2, 3, 2, 95, 95, 80, 70, 45, 15, 11, 12]
+    assert [stats.troop_level_at_th(n, 15) for n in names[:4]] == [0] * 4
+    assert [stats.pet_level_at_th(n, 16) for n in ("spirit_fox", "angry_jelly", "electro_owl", "phoenix")] == \
+        [10, 10, 15, 10]
+    assert [stats.pet_level_at_th(n, 15) for n in ("spirit_fox", "angry_jelly")] == [0, 0]
+    th = stats.building("town_hall", 16)
+    assert (th.hp, th.dps, th.death_damage, th.death_radius, th.death_poison, th.max_targets) == \
+        (10000.0, 300.0, 1100.0, 4.5, 180.0, 4)
+    rc = stats.building("ricochet_cannon", 1)
+    assert (rc.hp, rc.damage_per_hit, rc.range, rc.attack_speed, rc.hits_air, rc.chain_targets, rc.chain_distance,
+            rc.chain_decay, rc.size) == (5400.0, 288.0, 9.0, 0.8, False, 2, 3.5, 0.3, 3)
+    ma = stats.building("multi_archer_tower", 2)
+    assert (ma.hp, ma.damage_per_hit, ma.range, ma.attack_speed, ma.hits_air, ma.archers) == \
+        (5200.0, 65.0, 10.0, 0.6, True, 3)
+    th_ = stats.troop("thrower", 2)
+    assert (th_.hp, th_.damage_per_hit, th_.range, th_.housing, th_.hits_air, th_.speed) == \
+        (2350.0, 525.0, 6.0, 16, True, 2.0)
+    rw = stats.troop("ruin_witch", 2)
+    assert (rw.hp, rw.housing, rw.rubble_summons, rw.summon_level, rw.summon_max, rw.vacuum_time,
+            rw.summon_delay) == (2550.0, 26, "ruin_knight", 2, 10, 4.0, 2.0)
+    rk = stats.troop("ruin_knight", 2)
+    assert (rk.hp, rk.dps, rk.housing, rk.wall_damage_mult) == (3200.0, 270.0, 18, 3.0)
+    tl = stats.troop("troop_launcher", 3)
+    assert (tl.hp, tl.lifetime, tl.barrels, tl.barrel_level, tl.decay, tl.siege) == (2400.0, 96.0, 6, 11, 25.0, True)
+    assert tl.barrel == (("giant", 1), ("barbarian", 2), ("archer", 4), ("wall_breaker", 2))
+    totem = stats.spell("totem_spell", 2)
+    assert (totem.housing, totem.radius, totem.landing_stun, totem.eagle_weight, totem.lab) == (1, 5.0, 1.0, 5, 14)
+    assert (stats.troop("totem", 2).hp, stats.troop("totem", 2).decay) == (11000.0, 334.0)
+    fox, jelly = stats.troop("spirit_fox", 10), stats.troop("angry_jelly", 10)
+    assert (fox.hp, fox.dps, fox.invisible, fox.invisible_every, fox.pet_rule, fox.pet_radius) == \
+        (2800.0, 180.0, 4.0, 6.0, "near", 4.5)
+    assert (jelly.hp, jelly.dps, jelly.brainwash, jelly.flying, jelly.pet_rule) == \
+        (2125.0, 193.0, 35.0, True, "hero_target")
+    # The other workstreams' units stay as they were below town hall 16.
+    assert stats.troop("pekka", 10).hp == 7200.0 and stats.troop("pekka", 11).hp == 7700.0
+
+
+def test_ricochet_cannon_bounces_to_the_unit_nearest_its_target():
+    w = th16_world([Placement("ricochet_cannon", 20, 20, 1)], {"pekka": 3}, {"pekka": 10})
+    a = pin(spawn(w, "pekka", 21.5, 27.0))
+    b = pin(spawn(w, "pekka", 23.5, 27.0))         # 2 tiles from the target
+    c = pin(spawn(w, "pekka", 21.5, 30.0))         # 3 tiles from it
+    while a.hp == a.stats.hp:
+        w.step()
+    assert a.stats.hp - a.hp == 288.0
+    assert b.stats.hp - b.hp == pytest.approx(201.6) and c.hp == c.stats.hp
+    cannon = next(x for x in w.buildings if x.stats.name == "ricochet_cannon")
+    assert w.ricochets == [(w._tick - 1, cannon.id, a.id, b.id)]
+    # No second unit near enough: no bounce, and air units are never bounced to.
+    w = th16_world([Placement("ricochet_cannon", 20, 20, 1)], {"pekka": 1, "balloon": 1}, {"pekka": 10})
+    a = pin(spawn(w, "pekka", 21.5, 27.0))
+    bal = pin(spawn(w, "balloon", 22.0, 27.5))
+    while a.hp == a.stats.hp:
+        w.step()
+    assert bal.hp == bal.stats.hp and w.ricochets == []
+
+
+def test_multi_archer_tower_spreads_its_archers():
+    w = th16_world([Placement("multi_archer_tower", 20, 20, 1)], {"pekka": 4, "balloon": 1}, {"pekka": 10})
+    units = [pin(spawn(w, "pekka", 21.5 + k, 26.0 + k)) for k in range(4)]
+    bal = pin(spawn(w, "balloon", 21.5, 15.0))
+    while w._shots_fired == 0:
+        w.step()
+    assert w._shots_fired == 3
+    tower = next(x for x in w.buildings if x.stats.name == "multi_archer_tower")
+    # The three nearest (the balloon is nearer than the far pekkas: it hits air too).
+    assert sorted(t.id for t in tower.beams) == sorted([units[0].id, bal.id, units[1].id])
+    w.run(0.5)
+    hit = [t for t in units + [bal] if t.hp < t.stats.hp]
+    assert len(hit) == 3 and all(t.stats.hp - t.hp == 60.0 for t in hit)
+
+
+def test_ruin_witch_clears_rubble_and_raises_knights():
+    w = th16_world([Placement("gold_mine", 20, 20, 17), Placement("elixir_collector", 30, 20, 17)],
+                   {"ruin_witch": 2, "barbarian": 1}, {"ruin_witch": 1})
+    mine = next(b for b in w.buildings if b.stats.name == "gold_mine")
+    witch = spawn(w, "ruin_witch", 21.5, 26.0)
+    w.run(2.0)
+    assert witch.rubble is None and not w.knights          # nothing destroyed yet: she waits
+    w._damage_building(mine, 1e9)
+    while witch.vac_end == 0:
+        w.step()
+    assert witch.rubble is mine
+    start = w._tick
+    while not w.knights:
+        w.step()
+    tick, wid, kid = w.knights[0]
+    assert wid == witch.id and w.troops[kid].stats.name == "ruin_knight" and w.troops[kid].stats.level == 1
+    assert 59 <= tick - start <= 61                         # 4 s clearing and 2 s more
+    # A rubble is cleared once: a second witch finds nothing more to clear.
+    w2 = spawn(w, "ruin_witch", 22.0, 26.0)
+    w.run(10.0)
+    assert w2.rubble is None and len(w.knights) <= 2
+    # She does not count toward destruction or hit anything.
+    assert w.destroyed_scored == 1
+
+
+def test_ruin_witch_is_gone_after_her_last_knight_and_skips_walled_rubble():
+    shut = [Placement("wall", x, y, 1) for x in range(19, 24) for y in (19, 23)] + \
+           [Placement("wall", x, y, 1) for y in range(20, 23) for x in (19, 23)]
+    w = th16_world([Placement("gold_mine", 20, 20, 17), *shut, Placement("elixir_collector", 30, 20, 17)],
+                   {"ruin_witch": 1, "barbarian": 1}, {"ruin_witch": 1})
+    witch = spawn(w, "ruin_witch", 31.5, 27.0)
+    w._damage_building(next(b for b in w.buildings if b.stats.name == "gold_mine"), 1e9)
+    w.run(1.0)
+    assert witch.rubble is None                              # walled in: not for her
+    w._damage_building(next(b for b in w.buildings if b.stats.name == "elixir_collector"), 1e9)
+    w.run(1.0)
+    assert witch.rubble is not None and witch.rubble.stats.name == "elixir_collector"
+    w = th16_world([Placement("gold_mine", 20, 20, 17)], {"ruin_witch": 1, "barbarian": 1},
+                   {"ruin_witch": 1})
+    witch = spawn(w, "ruin_witch", 21.5, 21.5)
+    witch.stats = replace(witch.stats, summon_max=1)
+    w._damage_building(w.buildings[-1], 1e9)
+    w.run(5.0)
+    assert witch.hp <= 0 and w.troops_lost == 0             # cleared her last rubble: gone, not lost
+    w.run(2.0)
+    assert len(w.knights) == 1                               # the knight still comes
+
+
+def test_troop_launcher_waits_then_throws_barrels_at_the_biggest_group():
+    w = th16_world([Placement("gold_storage", 30, 30, 17)], {"troop_launcher": 1, "giant": 3, "archer": 1},
+                   {"troop_launcher": 1}, castle_troops=["pekka", "archer", "giant"], hall=(36, 36))
+    tl = spawn(w, "troop_launcher", 5.0, 5.0)
+    assert w.castle_carrier == tl.id
+    spawn(w, "archer", 6.0, 6.0)                             # 1 housing space: not enough to start it
+    w.run(1.0)
+    assert w.barrels == []
+    for k in range(3):
+        pin(spawn(w, "giant", 12.0 + 0.3 * k, 12.0))
+    w.step()
+    w.step()
+    assert len(w.barrels) == 1 and w.barrels[0][2:] == (12.0, 12.0)
+    came = Counter(t.stats.name for t in w.troops[-8:])
+    assert came == Counter({"barbarian": 2, "archer": 4, "giant": 1, "wall_breaker": 1})   # with the CC archer
+    assert [st.name for st in w._castle_left] == ["pekka", "giant"]
+    assert all(t.stats.level == 9 for t in w.troops[-8:-1])
+    # Five barrels at level 1, one every 16 s; then it breaks and lets out the rest.
+    w.run(70.0)
+    assert len(w.barrels) == 5 and tl.hp <= 0 and w._castle_left == []
+    assert w.siege_breaks[-1][1] == tl.id
+
+
+def test_totem_stuns_and_draws_every_defense():
+    w = th16_world([Placement("air_defense", 20, 20, 14), Placement("cannon", 26, 20, 21)],
+                   {"totem_spell": 1, "pekka": 1}, {"pekka": 10})
+    p = pin(spawn(w, "pekka", 27.5, 27.0))
+    w.run(3.0)
+    cannon = next(b for b in w.buildings if b.stats.name == "cannon")
+    ad = next(b for b in w.buildings if b.stats.name == "air_defense")
+    assert cannon.target is p and ad.target is None
+    assert w.deploy("totem_spell", 24.0, 24.0)
+    totem = w.troops[-1]
+    assert totem.stats.name == "totem" and totem not in w._ground and totem not in w._air
+    assert cannon.stun == 1.0 and ad.stun == 1.0 and cannon.target is None
+    w.run(3.5)
+    assert ad.target is totem                                # an air defense shoots it too
+    assert totem.hp < totem.stats.hp - 3.5 * 334 - 1.0
+    alive = w.troops_alive
+    w._damage_troop(totem, 1e9)
+    assert totem.hp == 0 and w.troops_alive == alive and w.troops_lost == 0
+
+
+def test_spirit_fox_hides_itself_and_its_hero_again_and_again():
+    w = th16_world([Placement("gold_mine", 20, 20, 17)], {"archer_queen": 1}, {"spirit_fox": 1},
+                   pets={"archer_queen": "spirit_fox"}, hall=(36, 36))
+    spawn(w, "archer_queen", 21.5, 30.0)
+    q, fox = w._heroes["archer_queen"], w._pets_out["archer_queen"]
+    w.run(12.5)
+    assert [e[0] for e in w.fox_cloaks] == [0, 60, 120]
+    assert all(e[1:] == (fox.id, q.id) for e in w.fox_cloaks)
+    assert q.cloak == fox.cloak == 120 + 30
+
+
+def test_angry_jelly_sends_its_hero_after_defenses():
+    w = th16_world([Placement("gold_mine", 20, 30, 17), Placement("cannon", 20, 10, 21)],
+                   {"barbarian_king": 1}, {"angry_jelly": 1}, pets={"barbarian_king": "angry_jelly"})
+    spawn(w, "barbarian_king", 21.5, 34.0)
+    king, jelly = w._heroes["barbarian_king"], w._pets_out["barbarian_king"]
+    w.step()
+    assert king.target.stats.name == "cannon"                # not the gold mine next to him
+    assert king.washed_until == jelly.cloak == 250
+    # Without the jelly he goes for the mine.
+    w = th16_world([Placement("gold_mine", 20, 30, 17), Placement("cannon", 20, 10, 21)], {"barbarian_king": 1})
+    spawn(w, "barbarian_king", 21.5, 34.0)
+    w.step()
+    assert w._heroes["barbarian_king"].target.stats.name == "gold_mine"
+    # His fall ends the jelly's spell.
+    w = th16_world([], {"barbarian_king": 1}, {"angry_jelly": 1}, pets={"barbarian_king": "angry_jelly"})
+    spawn(w, "barbarian_king", 21.5, 34.0)
+    king, jelly = w._heroes["barbarian_king"], w._pets_out["barbarian_king"]
+    w._damage_troop(king, 1e9)
+    assert jelly.cloak <= w._tick
+
+
+def test_env_and_generator_at_town_hall_16():
+    layout = generate_base(16, np.random.default_rng(1))
+    names = Counter(p.name for p in layout)
+    assert (names["ricochet_cannon"], names["multi_archer_tower"], names["cannon"], names["archer_tower"]) == \
+        (2, 2, 3, 4)
+    env = ClashAttackEnv(th_level=16, army=FULL_ARMIES[16], castle_troops=["pekka", "archer"])
+    check_env(env, skip_render_check=True)
+    assert env.observation_space["grid"].shape == (len(GRID_CHANNELS), 44, 44)
+    assert env.action_space.n == 1 + len(DEPLOY_TYPES) * 22 * 22
+    for name in ("ricochet_cannon_hp", "multi_archer_tower_hp", "thrower", "ruin_witch", "troop_launcher"):
+        assert name in GRID_CHANNELS
+    assert {"thrower", "ruin_witch", "troop_launcher", "totem_spell"} <= set(DEPLOY_TYPES)
+    assert not {"ruin_knight", "totem", "spirit_fox", "angry_jelly"} & set(DEPLOY_TYPES)
+    for army in (FULL_ARMIES[16], CHALLENGE_ARMIES[16]):
+        assert stats.army_problems(army, 16) == []
+    for agent in (RandomAgent(seed=0), FunnelAgent()):
+        run_episode(env, agent, seed=0)
+        assert env.world.destroyed_scored > 0
+    bases = sorted(Path(__file__).resolve().parents[1].glob("bases/th16_*.json"))
+    assert len(bases) == 6
+    w1 = scripted_attack(load_layout(bases[0]), FULL_ARMIES[16], 16, "line", 0)
+    w2 = scripted_attack(load_layout(bases[0]), FULL_ARMIES[16], 16, "line", 0)
+    assert world_digest(w1) == world_digest(w2)
+
 if __name__ == "__main__":
     import sys
     if "--record" in sys.argv:

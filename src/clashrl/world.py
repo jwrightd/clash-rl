@@ -3003,7 +3003,7 @@ class World:
             self._update_archers(b, cd, raw)
             return
         tgt = b.target
-        if self._alive == 0:
+        if self._alive == 0 and not self._totems:
             if tgt is not None:
                 b.target = None
             return
@@ -3144,7 +3144,7 @@ class World:
             b.ramp_at = -1.0
             return
         st = b.stats
-        if self._alive == 0:
+        if self._alive == 0 and not self._totems:
             b.target = None
             b.beams = ()
             return
@@ -3541,7 +3541,7 @@ class World:
         `attack_speed` seconds each archer shoots: with three targets one
         arrow each, with two the closer gets two, with one it gets all."""
         st = b.stats
-        if self._alive == 0:
+        if self._alive == 0 and not self._totems:
             b.target = None
             b.beams = ()
             return
