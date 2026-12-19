@@ -374,6 +374,25 @@ def test_levels_that_cannot_be_read_fall_back_to_the_town_hall_maximum_with_a_fl
     assert check_layout(dec.layout) == []
 
 
+def test_colour_signature_tells_wall_colours_apart():
+    from clashrl.vision.exemplar import colour_signature
+    d = 16
+    black = torch.full((30, 3, d), 0.12)
+    gold = black.clone()
+    gold[:, 0, ::4], gold[:, 1, ::4], gold[:, 2, ::4] = 0.85, 0.65, 0.15       # every fourth pixel gold trim
+    lava = torch.stack([torch.full((30, d), 0.9), torch.full((30, d), 0.4), torch.full((30, d), 0.1)], dim=1)
+    ones = torch.ones(30, d)
+    sig = {k: colour_signature(v, ones) for k, v in (("black", black), ("gold", gold), ("lava", lava))}
+    for v in sig.values():
+        assert abs(float(v.sum()) - 1.0) < 1e-5
+    dist = lambda a, b: float((sig[a] - sig[b]).abs().sum())
+    assert 0.3 < dist("black", "gold") < dist("black", "lava")
+    # pixels without weight (the ground) do not count
+    mixed = torch.cat([black, lava])
+    weights = torch.cat([ones, torch.zeros(30, d)])
+    assert float((colour_signature(mixed, weights) - sig["black"]).abs().sum()) < 1e-5
+
+
 def test_parse_result_reports_town_hall_validity_and_doubts():
     result = ParseResult([Placement("town_hall", 20, 20, 4), Placement("mortar", 10, 10, 2),
                           Placement("mortar", 14, 10, 2)], [0.9, 0.8, 0.7], CORNERS, None, th=4,

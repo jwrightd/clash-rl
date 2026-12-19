@@ -536,6 +536,8 @@ LATTICE_RANGE = (0.84, 1.04)   # tile size relative to the outline's, searched b
 LATTICE_MIN = 0.06       # fold strength the lattice needs at another size to override the outline
 LATTICE_GAIN = 2.5       # ... and how much sharper than at the outline's size it must fold there
 LATTICE_VOTE = 1.3       # how much sharper the lattice must fold at the outline's size to prefer it to the pattern's
+LATTICE_FAINT = 0.1      # tile pattern fold below which a near tie in the lattice vote goes to the outline (0.05-0.09 on war bases, 0.11-0.13 where the pattern was right)
+LATTICE_TIE = 1.1        # ... a near tie: the pattern's size folds at most this much sharper
 LATTICE_DIFF = 0.03      # relative size difference below which the outline's size is kept
 
 
@@ -659,7 +661,12 @@ def detect_grid(image: Image.Image, aspect: float = 0.75) -> GridEstimate:
         # folds clearly sharper there, else the pattern's.
         own, out = _lattice_strength(gray, centre, a, aspect), _lattice_strength(gray, centre, wa, aspect)
         info["whole_field"]["lattice_vote"] = (own, out)
-        outline_wins = out > LATTICE_VOTE * own
+        fold = float(min(abs(zx), abs(zy)))
+        info["whole_field"]["lattice_vote"] = (own, out, fold)
+        # the outline's size when the lattice folds clearly sharper there, or
+        # when the tile pattern is faint and the lattice folds about as
+        # sharply at both sizes
+        outline_wins = out > LATTICE_VOTE * own or (fold < LATTICE_FAINT and own <= LATTICE_TIE * out)
     else:
         outline_wins = False
     if whole and (abs(wa / a - 1.0) > FIELD_AGREE or outline_wins):
