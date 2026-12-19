@@ -1774,6 +1774,30 @@ def test_editor_offers_what_town_hall_15_adds():
     assert 'id="help-modes"' in editor and "a spell tower" in editor and "modes.from" in editor
 
 
+def test_editor_offers_what_town_hall_16_adds():
+    data = web.editor_data()
+    caps = layouts.building_caps(16)
+    assert 16 in data["ths"] and data["caps"]["16"] == caps
+    assert caps["ricochet_cannon"] == caps["multi_archer_tower"] == 2
+    assert data["caps"]["15"].get("ricochet_cannon", 0) == data["caps"]["15"].get("multi_archer_tower", 0) == 0
+    # Cannons and archer towers merge into them: fewer of each at 16.
+    assert caps["cannon"] < data["caps"]["15"]["cannon"] and caps["archer_tower"] < data["caps"]["15"]["archer_tower"]
+    catalog = {b["name"]: b for b in data["catalog"]}
+    for name in ("ricochet_cannon", "multi_archer_tower"):
+        assert catalog[name]["size"] == stats.building(name).size == 3 and catalog[name]["category"] == "defense"
+        assert data["levels"]["16"][name] == layouts.max_building_level(name, 16) >= 1
+        assert name not in data["options"]["modes"]          # neither has modes
+    assert data["levels"]["16"]["town_hall"] == 16
+    # Art: both defenses (the tower's archers take their targets), the level 16 hall, the new units, pets and spell.
+    art = (web.WEB_DIR / "iso.js").read_text()
+    assert re.search(r"^  ricochet_cannon\(b, ctx\) \{", art, re.M) and re.search(r"^  multi_archer_tower\(b, ctx\) \{", art, re.M)
+    assert "ctx.aims" in art and "v16 = (b.level || 0) >= 16" in art
+    for name in ("thrower", "ruin_witch", "ruin_knight", "troop_launcher", "totem", "spirit_fox", "angry_jelly", "totem_spell"):
+        assert re.search(rf"^  {name}\(px, py, u\) \{{", art, re.M), name
+    for name in ("ricochet_cannon", "multi_archer_tower"):
+        assert re.search(rf"\b{name}: [0-9.]+", art.split("const TOPZ")[1].split("};")[0]), name
+        assert re.search(rf"\b{name}: [0-9.]+", art.split("const MUZZLE_Z")[1].split("};")[0]), name
+
 def test_simulator_refuses_every_banner_overlap():
     """A hero banner on a building, on a trap or on another banner is refused
     by both validators. The World refuses one that lands on a building placed
@@ -2835,6 +2859,7 @@ def _agreement_cases() -> list[tuple[str, list[dict], int | None]]:
     cases += _town_hall_13_cases()
     cases += _town_hall_14_cases()
     cases += _town_hall_15_cases()
+    cases += _town_hall_16_cases()
     cases.append(("empty", [], None))
     cases.append(("only traps", [{"name": "bomb", "x": 3, "y": 3, "level": 1}, {"name": "air_bomb", "x": 4, "y": 3, "level": 1}], None))
     return cases
@@ -3195,6 +3220,47 @@ def _town_hall_15_cases() -> list[tuple[str, list[dict], int | None]]:
     variant("monolith with a mode", lambda L: L[at["monolith"]].update(mode="rage"))
     return cases
 
+
+
+def _town_hall_16_cases() -> list[tuple[str, list[dict], int | None]]:
+    """What town hall 16 adds: two ricochet cannons and two multi-archer
+    towers (3x3 defenses; fewer cannons and archer towers, merged into
+    them), the town hall at 16, and every town hall 16 base as it is."""
+    cases = []
+    base = json.loads((ROOT / "bases" / "th16_corner.json").read_text())
+    size = {d["name"]: stats.building(d["name"]).size for d in base}
+    taken = {(d["x"] + i, d["y"] + j) for d in base for i in range(size[d["name"]]) for j in range(size[d["name"]])}
+    at = {name: next(i for i, d in enumerate(base) if d["name"] == name) for name in size}
+    caps = layouts.building_caps(16)
+    assert base[at["town_hall"]]["level"] == 16
+    for name in ("ricochet_cannon", "multi_archer_tower"):
+        assert size[name] == 3 and sum(d["name"] == name for d in base) == caps[name] == 2
+    patch = _free_patch(taken, 3)
+
+    def variant(name, change, th=None):
+        layout = [dict(d) for d in base]
+        change(layout)
+        cases.append((f"th16: {name}", layout, th))
+
+    variant("as it is, checked as town hall 16", lambda L: None, th=16)
+    variant("checked as town hall 15 (no ricochet cannons, no multi-archer towers)", lambda L: None, th=15)
+    variant("one ricochet cannon too many", lambda L: L.append({"name": "ricochet_cannon", "x": patch[0], "y": patch[1], "level": 1}))
+    variant("one multi-archer tower too many",
+            lambda L: L.append({"name": "multi_archer_tower", "x": patch[0], "y": patch[1], "level": 1}))
+    variant("one cannon too many", lambda L: L.append({"name": "cannon", "x": patch[0], "y": patch[1], "level": 1}))
+    variant("ricochet cannon above its highest level", lambda L: L[at["ricochet_cannon"]].update(
+        level=stats.max_level("building", "ricochet_cannon") + 1))
+    variant("multi-archer tower above its highest level", lambda L: L[at["multi_archer_tower"]].update(
+        level=stats.max_level("building", "multi_archer_tower") + 1))
+    variant("ricochet cannon at level 2, checked as town hall 15", lambda L: L[at["ricochet_cannon"]].update(level=2), th=15)
+    variant("town hall above level 16", lambda L: L[at["town_hall"]].update(level=17))
+    variant("multi-archer tower on the ricochet cannon", lambda L: L[at["multi_archer_tower"]].update(
+        x=base[at["ricochet_cannon"]]["x"] + 1, y=base[at["ricochet_cannon"]]["y"] + 1))
+    variant("ricochet cannon off the map", lambda L: L[at["ricochet_cannon"]].update(x=43, y=0))
+    variant("ricochet cannon with a mode", lambda L: L[at["ricochet_cannon"]].update(mode="multi"))
+    for path in sorted((ROOT / "bases").glob("th16_*.json")):
+        cases.append((f"th16: {path.stem} as it is", json.loads(path.read_text()), None))
+    return cases
 
 AGREEMENT_CHECK = r"""
 const fs = require("node:fs");
