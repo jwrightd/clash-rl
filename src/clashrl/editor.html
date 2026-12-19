@@ -813,8 +813,10 @@ function updateBanner() {
 
 // ================================================================ panels
 const palEls = {};
-// The palette's town hall shows the level picked (town hall 12 carries the Giga Tesla, 13 the Giga Inferno).
-const iconLevel = (name) => (name === "town_hall" ? levelFor(name) : undefined);
+// The palette's town hall shows the level picked (town hall 12 carries the Giga Tesla, 13 the Giga Inferno);
+// the builder's hut the level a new one gets (from level 2 it is armed).
+const LEVEL_ICONS = ["town_hall", "builder_hut"];
+const iconLevel = (name) => (LEVEL_ICONS.includes(name) ? levelFor(name) : undefined);
 function drawIcon(cv, b) {
   const dpr = window.devicePixelRatio || 1;
   cv.width = Math.round(52 * dpr); cv.height = Math.round(44 * dpr);
@@ -826,12 +828,14 @@ function drawIcon(cv, b) {
   finally { [TW, TH, U, OX, OY] = saved; }
   cv.dataset.level = level === undefined ? "" : String(level);
 }
-// Redraw the palette's town hall when the level it would get changes.
+// Redraw the palette's town hall (and builder's hut) when the level it would get changes.
 function refreshHallIcon() {
-  const el = palEls.town_hall, b = CATALOG.town_hall;
-  if (!el || !b) return;
-  const cv = el.btn.querySelector("canvas");
-  if (cv && cv.dataset.level !== String(iconLevel("town_hall"))) drawIcon(cv, b);
+  for (const name of LEVEL_ICONS) {
+    const el = palEls[name], b = CATALOG[name];
+    if (!el || !b) continue;
+    const cv = el.btn.querySelector("canvas");
+    if (cv && cv.dataset.level !== String(iconLevel(name))) drawIcon(cv, b);
+  }
 }
 function buildPalette() {
   const groups = new Map();

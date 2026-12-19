@@ -52,10 +52,30 @@ replays of a sim without that feature, still load):
                                       "fights"           the royal champion: she takes on the base's
                                                          units too
                                       "shield"           her seeking shield: targets one throw hits
+                                      # town hall 14, each only on the units it applies to:
+                                      "pet", "pet_radius"    a pet: how it picks its target ("near":
+                                                         within pet_radius tiles of its hero,
+                                                         "hero_target", "heal_hero"); it comes
+                                                         down with its hero (a summons "by" him)
+                                      "rage"             a mighty yak: seconds it is enraged when
+                                                         its hero falls
+                                      "aura_hits", "aura_every"   an electro titan: the damage her
+                                                         aura ("aura": its reach) does every
+                                                         aura_every seconds
+                                      "heal_chain", "heal_bounce"   a druid: units one heal reaches,
+                                                         each this close to the one before
+                                      "turns_into", "turns_after"   a druid: what he turns into, and
+                                                         after how many seconds (sooner if his hit
+                                                         points run out)
+                                      "burst", "burst_gap", "fire"   a flame flinger: shots in a burst,
+                                                         seconds apart; each leaves a fire
+                                                         [radius, seconds, damage per second]
                                       }},
                 "spell_info": {name: {"radius", "housing", "stun", "damage",     optional
                                       "effect", "duration", "interval",
-                                      "summons"}},       what it calls (a bat spell: "bat")
+                                      "summons",         what it calls (a bat spell: "bat")
+                                      "reduction"}},     an ice block: share of the damage the units
+                                                         in it do not take
                 "buildings": [{"id", "name", "category", "x", "y", "size",
                                "level", "range", "min_range", "splash",
                                "air", "ground",
@@ -92,6 +112,14 @@ replays of a sim without that feature, still load):
                                                         target, then a cone of `cone` degrees behind
                                                         it (seen from the scattershot), `inner`
                                                         then `outer` tiles deep
+                               "death_poison"           town hall 14 (the Giga Inferno): its blast
+                                                        leaves a poison cloud (up to this much
+                                                        damage a second; "pc" says where and how long)
+                               "repair", "repair_range", "repair_speed"   an armed builder's hut
+                                                        (level 2 on): its builder gives back
+                                                        `repair` hit points a second, in hits
+                                                        repair_speed seconds apart, to buildings
+                                                        within repair_range tiles of the hut
                                }],
                 "banners": [{"id", "name", "x", "y", "size", "hero"}],   optional: hero banners,
                                                   the posts of the defending heroes (ids are
@@ -159,7 +187,9 @@ replays of a sim without that feature, still load):
                                                          damage (his eternal tome), 8192 = its
                                                          poison is a headhunter's (with 32),
                                                          16384 = has an apprentice warden's
-                                                         aura hit points; 128 on an attacking
+                                                         aura hit points, 32768 = in an ice
+                                                         block (with 16: it stands still and
+                                                         takes less damage); 128 on an attacking
                                                          unit: slowed by the Giga Inferno
                  "sh": [[defense id, troop id]]          who each defense aims at
                  "fd": [[defense id, troop id, x, y]]    defense shots this tick
@@ -179,7 +209,10 @@ replays of a sim without that feature, still load):
                                                          its goal, was opened or whose time
                                                          ran out (not lost; World.siege_breaks),
                                                          16 = taken back by a recall spell
-                                                         (not lost: it can be dropped again)
+                                                         (not lost: it can be dropped again),
+                                                         32 = a druid that turned into a bear
+                                                         (World.transforms; the bear is a
+                                                         summons "by" the druid)
                  "bs": [[building id, seconds]]          defenses that are stunned
                  "pj": [[id, x, y, target x, target y, kind, splash, start x, start y]]
                                                          shots in flight (kind = name of
@@ -232,6 +265,25 @@ replays of a sim without that feature, still load):
                  "lg": [[launcher id, x, y, building id, ...]]   a log launched this tick from
                                                          (x, y) toward the town hall, and the
                                                          buildings it hit in order (World.logs)
+                 # town hall 14:
+                 "bu": [[hut id, x, y, building id, busy]]   the builders of the armed builder's
+                                                         huts (World.builders), in the frames
+                                                         where any of them changed: where each
+                                                         is, the building he is going to or
+                                                         repairing (-1: none), busy 1 = at it
+                                                         and repairing; a builder whose hut has
+                                                         fallen is gone
+                 "rp": [[hut id, building id, hit points]]   repairs this tick (World.repairs)
+                 "ff": [[flinger id, x, y]]              flame flinger shots that landed this
+                                                         tick (World.flings); each leaves a fire
+                                                         (its "fire" in troop_info)
+                 "pc": [[x, y, radius, seconds]]         poison clouds the Giga Inferno's blast
+                                                         left this tick, and how long each lasts
+                 "ea": [titan id, ...]                   electro titans whose aura hit this tick
+                 "hc": [[druid id, unit id, ...]]        a druid's heal this tick and the units
+                                                         it reached, in order (the first is his
+                                                         patient; the rest are the units near
+                                                         the one before whose hit points rose)
                 }]}
 
 A trap is hidden until something sets it off, so the viewer only shows the
@@ -251,7 +303,9 @@ for a while; it is not one of the hidden buildings of "rv". At town hall 13
 the town hall's weapon is the Giga Inferno (the same records, and
 "death_slow"). A siege barracks' troops are summons "by" it. Units a recall
 spell took back leave the field without dying ("dd" flag 16) and are in the
-army again: dropped again, they are new units ("back" in "deploys").
+army again: dropped again, they are new units ("back" in "deploys"). At
+town hall 14 a hero's pet is a summons "by" its hero; a druid that turns into
+a bear leaves the field (flag 32) and the bear is a summons "by" him.
 
 The recorder only relies on the long-standing parts of the sim (World.buildings /
 troops / time / destruction / stars and the basic Building and Troop fields);
@@ -295,9 +349,11 @@ FLAG_UNDER, FLAG_CLONE = 512, 1024
 FLAG_SHIELDED, FLAG_IMMUNE = 2048, 4096          # town hall 11: the Grand Warden's life gem and tome
 FLAG_VENOM = 8192                                 # town hall 12: poisoned by a headhunter
 FLAG_WARDED = 16384                               # town hall 13: an apprentice warden's aura hit points
+FLAG_ICED = 32768                                 # town hall 14: in an ice block
 DEATH_EJECTED, DEATH_EXPLODED, DEATH_VANISHED = 1, 2, 4
 DEATH_BROKE = 8                                   # a siege machine broke apart (not lost)
 DEATH_RECALLED = 16                               # town hall 13: taken back by a recall spell (not lost)
+DEATH_TURNED = 32                                 # town hall 14: a druid turned into a bear (not lost)
 # What a seeking shield hit ("rs").
 SHIELD_BUILDING, SHIELD_UNIT = 0, 1
 # Trap states as stored in "tp".
@@ -385,7 +441,15 @@ def _unit_flags(t, tick: int | None = None) -> int:
             flags |= FLAG_HIDDEN
         if _num(t, "immune") > tick:
             flags |= FLAG_IMMUNE
+        if _num(t, "block_until") > tick:
+            flags |= FLAG_ICED
     return flags
+
+
+def _heals_in_range(st) -> bool:
+    """A druid or a unicorn: it heals whoever is within its range (the sim
+    does not mark it as close the way it does a healer)."""
+    return _num(st, "heal_chain") > 0 or getattr(st, "pet_rule", "") == "heal_hero"
 
 
 def _last_tick(w) -> int:
@@ -532,6 +596,10 @@ def _spell_info(name: str, level: int = 1) -> dict | None:
         info["interval"] = round(_num(sp, "pulse_interval"), 3)
     elif _num(sp, "grow_time") > 0:
         info["duration"] = round(_num(sp, "grow_time"), 2)     # an overgrowth: how long buildings stay tangled
+    elif _num(sp, "block_time") > 0:
+        info["duration"] = round(_num(sp, "block_time"), 2)    # an ice block: how long the units in it stand still
+    if _num(sp, "reduction") > 0:
+        info["reduction"] = round(_num(sp, "reduction"), 3)
     return info
 
 
@@ -612,6 +680,11 @@ def _static(w, troop_types: list[str] | None = None, troop_info: dict | None = N
             row.update(death_slow=_num(st, "death_slow"), death_slow_time=_num(st, "death_slow_time"))
         if _num(st, "scatter_cone") > 0:
             row["scatter"] = [_num(st, "scatter_cone"), _num(st, "scatter_inner"), _num(st, "scatter_outer")]
+        if _num(st, "death_poison") > 0:
+            row["death_poison"] = _num(st, "death_poison")
+        if _num(st, "repair") > 0:
+            row.update(repair=_num(st, "repair"), repair_range=_num(st, "repair_range"),
+                       repair_speed=_num(st, "repair_speed"))
         buildings.append(row)
     # Hero banners: who stands at each (a defending hero's home is his banner).
     posted = {}
@@ -792,6 +865,15 @@ class Recorder:
         self._waiting: dict[str, list] = {}    # name -> hit point fractions of the recalled ones not dropped again
         self._recall_queue: list[list] = []    # units each recall spell took back, for its "spells" entry
         self._hp_kept: dict[int, float] = {}   # troop id -> hit point fraction in its last row
+        # Town hall 14.
+        self._n_transforms = 0                 # World.transforms read so far
+        self._turned: dict[int, int] = {}      # bear id -> the druid it was
+        self._turned_from: set[int] = set()    # druids that turned into a bear
+        self._n_repairs = 0                    # World.repairs read so far
+        self._n_flings = 0                     # World.flings read so far
+        self._builders = None                  # the "bu" rows last written
+        self._clouds: dict[int, object] = {}   # id() of a poison cloud already recorded -> the cloud
+        self._titans: dict[int, int] = {}      # electro titan id -> her aura_tick at the last frame
 
     def _type_index(self, t) -> int:
         name = t.stats.name
@@ -874,6 +956,24 @@ class Recorder:
                 info["fights"] = True
             if getattr(st, "hero", False) and _shield_targets(str(name)) > 0:
                 info["shield"] = _shield_targets(str(name))
+            # Town hall 14: only on the units they apply to.
+            if getattr(st, "pet", False) is True:
+                info["pet"] = str(getattr(st, "pet_rule", "") or "near")
+                if _num(st, "pet_radius") > 0:
+                    info["pet_radius"] = _num(st, "pet_radius")
+            if _num(st, "rage_time") > 0:
+                info["rage"] = _num(st, "rage_time")
+            if _num(st, "aura_damage") > 0:
+                info.update(aura=_num(st, "aura_radius"), aura_hits=round(_num(st, "aura_damage"), 1),
+                            aura_every=_num(st, "aura_speed"))
+            if _num(st, "heal_chain") > 0:
+                info.update(heal_chain=int(_num(st, "heal_chain")), heal_bounce=_num(st, "heal_bounce"))
+            turns = getattr(st, "transforms_into", "")
+            if isinstance(turns, str) and turns:
+                info.update(turns_into=turns, turns_after=_num(st, "transform_after"))
+            if int(_num(st, "burst")) > 0 and _num(st, "fire_time") > 0:
+                info.update(burst=int(_num(st, "burst")), burst_gap=_num(st, "burst_gap"),
+                            fire=[_num(st, "fire_radius"), _num(st, "fire_time"), round(_num(st, "fire_dps"), 1)])
             self.troop_info[name] = info
         return self.troop_types.index(name)
 
@@ -883,6 +983,9 @@ class Recorder:
         that just fell and broke into it, or a skeleton spell (id -1).
         ("", -1) when none of these can be told."""
         name = u.stats.name
+        owner = getattr(u, "owner", None)
+        if owner is not None and getattr(u.stats, "pet", False) is True and hasattr(owner, "id"):
+            return str(owner.stats.name), int(owner.id)        # a pet comes down with its hero
         for o in units:
             raised = getattr(o, "raised", None)
             if raised and any(s is u for s in raised):
@@ -948,6 +1051,7 @@ class Recorder:
         frame = len(self.frames)
         new = w.troops[self._n_troops:]
         recalls = self._recalls(w)
+        self._transforms(w)
         army = getattr(w, "army_total", None)
         army = army if isinstance(army, dict) else None
         left = getattr(w, "army_left", None)
@@ -999,7 +1103,11 @@ class Recorder:
                 continue
             if not dropped:
                 self._spawned.add(t.id)        # it came out of another unit, or a clone spell copied it
-                by, src = self._clone_source(w, t) if clone else self._source(w, t, w.troops, self._dead, heroes)
+                if t.id in self._turned and 0 <= self._turned[t.id] < len(w.troops):
+                    druid = w.troops[self._turned[t.id]]
+                    by, src = str(druid.stats.name), int(druid.id)      # a druid that turned into a bear
+                else:
+                    by, src = self._clone_source(w, t) if clone else self._source(w, t, w.troops, self._dead, heroes)
                 self._add_summon(frame, when, t, by, src)
                 continue
             entry = {"frame": frame, "t": when, "troop": name, "x": _r2(t.x), "y": _r2(t.y), "id": int(t.id)}
@@ -1035,6 +1143,20 @@ class Recorder:
         if isinstance(cid, int) and not isinstance(cid, bool) and 0 <= cid < len(w.troops):
             return str(w.troops[cid].stats.name), cid
         return "clan_castle", -1
+
+    def _transforms(self, w) -> None:
+        """Druids that turned into bears since the last frame (World.transforms)."""
+        turned = getattr(w, "transforms", None)
+        if not isinstance(turned, list):
+            return
+        for item in turned[self._n_transforms:]:
+            try:
+                druid, bear = int(item[1]), int(item[2])
+            except (TypeError, ValueError, IndexError):
+                continue
+            self._turned[bear] = druid
+            self._turned_from.add(druid)
+        self._n_transforms = len(turned)
 
     def _recalls(self, w) -> list[int]:
         """Units a recall spell took back since the last frame (World.recalls)."""
@@ -1242,6 +1364,7 @@ class Recorder:
         for i in revealed:
             del self._still_hidden[i]
         tangled = self._tangles(w)
+        chains_healed = self._heal_chains(w)
 
         troops = []
         deaths = []
@@ -1274,7 +1397,12 @@ class Recorder:
                     patient = getattr(t, "patient", None)
                     if patient is not None and _alive(patient):
                         state = HEAL_MOVING
-                        if getattr(t, "foe_close", False):
+                        if _heals_in_range(t.stats):
+                            # A druid or a unicorn: healing while the patient is within its range.
+                            reach = _num(t.stats, "range")
+                            if (patient.x - t.x) ** 2 + (patient.y - t.y) ** 2 <= reach * reach + 1e-9:
+                                state = HEAL_PULSE if _hit_now(t, w) else HEAL_ON
+                        elif getattr(t, "foe_close", False):
                             state = HEAL_PULSE if _hit_now(t, w) else HEAL_ON
                         healing.append([t.id, _unit_id(patient), state])
             elif t.id not in self._dead:
@@ -1287,6 +1415,8 @@ class Recorder:
                     flags |= DEATH_VANISHED
                 if t.id in self._recalled:
                     flags |= DEATH_RECALLED
+                if t.id in self._turned_from:
+                    flags |= DEATH_TURNED
                 deaths.append([t.id, _r2(t.x), _r2(t.y), flags])
         self._siege_breaks(w, deaths)
         shields, logs = self._throws(w)
@@ -1379,6 +1509,7 @@ class Recorder:
             self._weight = weighed = weight
 
         defenders, defenders_died, defender_hits = self._defenders(w)
+        builders, repairs, flings, clouds, pulses = self._th14(w)
         gusts = getattr(w, "gusts", None) or ()
         blown = [[int(g[1]), round(float(g[2]), 3)] for g in gusts[self._n_gusts:]]
         self._n_gusts = len(gusts)
@@ -1393,10 +1524,100 @@ class Recorder:
                           ("tf", foes), ("uh", unit_hits + defender_hits), ("hl", healing),
                           ("gu", blown), ("rv", revealed), ("bc", chilled), ("ob", _orbs(w)), ("ib", beams),
                           ("aw", woke), ("ch", chains), ("eb", bolts), ("wt", weighed), ("bi", iced),
-                          ("og", tangled), ("sb", drops), ("rs", shields), ("lg", logs)):
+                          ("og", tangled), ("sb", drops), ("rs", shields), ("lg", logs),
+                          ("bu", builders), ("rp", repairs), ("ff", flings), ("pc", clouds), ("ea", pulses),
+                          ("hc", chains_healed)):
             if rows:
                 frame[key] = rows
         self.frames.append(frame)
+
+    def _th14(self, w) -> tuple[list, list, list, list, list]:
+        """What town hall 14 adds to a frame: the builders (when any of them
+        changed), repairs, flame flinger shots that landed, new poison clouds
+        and electro titan aura hits, from the sim's own lists."""
+        builders, repairs, flings, clouds, pulses = [], [], [], [], []
+        walking = getattr(w, "builders", None)
+        if isinstance(walking, list) and (walking or self._builders):
+            rows = []
+            for b in walking:
+                hut, target = getattr(b, "hut", None), getattr(b, "target", None)
+                if hut is None:
+                    continue
+                rows.append([int(hut.id), _r2(_num(b, "x")), _r2(_num(b, "y")), _building_id(target),
+                             int(bool(getattr(b, "busy", False)))])
+            if rows != self._builders:
+                self._builders = builders = rows
+        done = getattr(w, "repairs", None)
+        if isinstance(done, list):
+            for item in done[self._n_repairs:]:
+                try:
+                    repairs.append([int(item[1]), int(item[2]), round(float(item[3]), 1)])
+                except (TypeError, ValueError, IndexError):
+                    continue
+            self._n_repairs = len(done)
+        landed = getattr(w, "flings", None)
+        if isinstance(landed, list):
+            for item in landed[self._n_flings:]:
+                try:
+                    flings.append([int(item[1]), _r2(item[2]), _r2(item[3])])
+                except (TypeError, ValueError, IndexError):
+                    continue
+            self._n_flings = len(landed)
+        tick = _last_tick(w)
+        live = getattr(w, "_clouds", None)
+        if isinstance(live, list) and (live or self._clouds):
+            seen = {}
+            for cl in live:
+                seen[id(cl)] = cl
+                if id(cl) in self._clouds:
+                    continue
+                try:
+                    clouds.append([_r2(cl[1]), _r2(cl[2]), _r2(math.sqrt(float(cl[3]))),
+                                   round(max(0, int(cl[0]) - tick) * _tick_seconds(), 1)])
+                except (TypeError, ValueError, IndexError):
+                    continue
+            self._clouds = seen
+        for t in getattr(w, "_titans", None) or ():
+            due = getattr(t, "aura_tick", None)
+            if not isinstance(due, int) or isinstance(due, bool) or not _alive(t):
+                continue
+            every = max(1, int(round(_num(t.stats, "aura_speed") / _tick_seconds())))
+            if self._titans.get(t.id) != due and due == tick + every and _num(t, "frozen") <= tick:
+                pulses.append(int(t.id))
+            self._titans[t.id] = due
+        return builders, repairs, flings, clouds, pulses
+
+    def _heal_chains(self, w) -> list:
+        """The druids that healed this tick and the units each heal reached:
+        his patient, then each time the nearest unit within his bounce of the
+        one before whose hit points rose since the last frame."""
+        out = []
+        for t in w.troops:
+            st = t.stats
+            if _num(st, "heal_chain") <= 0 or not _alive(t) or not _hit_now(t, w):
+                continue
+            patient = getattr(t, "patient", None)
+            if patient is None or not hasattr(patient, "id"):
+                continue
+            chain, last = [int(patient.id)], patient
+            r2 = _num(st, "heal_bounce") ** 2
+            while len(chain) < int(_num(st, "heal_chain")):
+                best, best_d = None, r2 + 1e-9
+                for u in w.troops:
+                    if u.id in chain or u is t or not _alive(u):
+                        continue
+                    before = self._hp_kept.get(u.id)
+                    if before is None or _hp_fraction(u) <= before:
+                        continue
+                    d = (u.x - last.x) ** 2 + (u.y - last.y) ** 2
+                    if d <= best_d:
+                        best, best_d = u, d
+                if best is None:
+                    break
+                chain.append(int(best.id))
+                last = best
+            out.append([int(t.id), *chain])
+        return out
 
     def _bolts(self, w) -> tuple[list, list]:
         """Electro dragon bolts since the last frame, from the sim's own lists:

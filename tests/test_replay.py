@@ -16,8 +16,8 @@ import pytest
 from clashrl import layouts, stats, web
 from clashrl.baselines import RandomAgent
 from clashrl.env import CHALLENGE_ARMIES, ClashAttackEnv
-from clashrl.replay import (DATA_PLACEHOLDER, DEATH_BROKE, DEATH_EJECTED, DEATH_EXPLODED, DEATH_RECALLED, DEATH_VANISHED,
-                            FLAG_CLONE, FLAG_FLYING, FLAG_FROZEN, FLAG_HASTED, FLAG_HIDDEN, FLAG_IMMUNE, FLAG_POISONED,
+from clashrl.replay import (DATA_PLACEHOLDER, DEATH_BROKE, DEATH_EJECTED, DEATH_EXPLODED, DEATH_RECALLED, DEATH_TURNED,
+                            DEATH_VANISHED, FLAG_CLONE, FLAG_ICED, FLAG_FLYING, FLAG_FROZEN, FLAG_HASTED, FLAG_HIDDEN, FLAG_IMMUNE, FLAG_POISONED,
                             FLAG_SHIELDED, FLAG_SLOWED, FLAG_SUMMONED, FLAG_TANTRUM, FLAG_UNDER, FLAG_VENOM, FLAG_WARDED,
                             SHIELD_BUILDING, SHIELD_UNIT, TRAP_ARMED, TRAP_SPENT, TRAP_TRIGGERED, Recorder,
                             _static, pack_replay, record_episode, unpack_replay, write_viewer)
@@ -305,6 +305,37 @@ def th13_replay():
     levels = {n: 1 if stats.is_spell(n) else max(1, stats.troop_level_at_th(n, 13)) for n in TH13_ARMY}
     world = World(TH13_LAYOUT, TH13_ARMY, levels, seed=0, castle_troops=TH13_CASTLE)
     return drive(world, TH13_PLAN, seconds=60.0).replay("th13 · scripted")
+
+
+# Town hall 14: four heroes (each brings its pet), armed builder's huts (level 4
+# and 2) with one unarmed (level 1), a pet house, an electro titan, two druids
+# (one dropped alone by the cannon, so both turn into bears before the end), a
+# flame flinger, and an ice block over the army as it crosses the wall; the
+# town hall falls and its Giga Inferno leaves a poison cloud.
+TH14_LAYOUT = [
+    Placement("town_hall", 20, 20, 14),
+    Placement("builder_hut", 17, 17, 4), Placement("builder_hut", 25, 25, 2), Placement("builder_hut", 30, 10, 1),
+    Placement("pet_house", 26, 14, 4),
+    Placement("cannon", 15, 20, 12), Placement("archer_tower", 20, 25, 12), Placement("air_defense", 14, 14, 9),
+    Placement("mortar", 26, 20, 10),
+    Placement("gold_storage", 37, 4, 16), Placement("elixir_storage", 4, 37, 16),
+    Placement("gold_mine", 40, 40, 15), Placement("elixir_collector", 2, 2, 15), Placement("gold_mine", 40, 2, 15),
+    Placement("dark_elixir_storage", 34, 34, 10), Placement("elixir_collector", 30, 36, 15),
+] + [Placement("wall", 12, y, 14) for y in range(16, 30)]
+TH14_ARMY = {"barbarian_king": 1, "archer_queen": 1, "grand_warden": 1, "royal_champion": 1, "electro_titan": 1,
+             "druid": 2, "flame_flinger": 1, "ice_block_spell": 1, "valkyrie": 4}
+TH14_PLAN = [(0.0, "druid", 10, 22), (0.0, "flame_flinger", 4, 22), (0.5, "electro_titan", 4, 21), (0.6, "druid", 4, 23),
+             (1.0, "barbarian_king", 4, 20), (1.1, "archer_queen", 4, 25), (1.2, "grand_warden", 4, 19),
+             (1.3, "royal_champion", 40, 22), (1.5, "valkyrie", 4, 26), (1.6, "valkyrie", 4, 26),
+             (9.0, "ice_block_spell", 13, 21)]
+TH14_KEYS = ("bu", "rp", "ff", "pc", "ea", "hc")
+
+
+@pytest.fixture(scope="module")
+def th14_replay():
+    levels = {n: 1 if stats.is_spell(n) else max(1, stats.troop_level_at_th(n, 14)) for n in TH14_ARMY}
+    world = World(TH14_LAYOUT, TH14_ARMY, levels, seed=0)
+    return drive(world, TH14_PLAN, seconds=90.0).replay("th14 · scripted")
 
 
 # ---------------------------------------------------------------- recorder
@@ -940,6 +971,83 @@ def test_old_replays_keep_playing_without_the_town_hall_13_keys(th12_replay, th1
     assert not any("scatter" in b or "death_slow" in b for b in th12_replay["static"]["buildings"])
 
 
+def test_th14_attack_records_pets_builders_titan_druids_flinger_ice_block_and_poison_cloud(th14_replay):
+    r, S = th14_replay, th14_replay["static"]
+    frames, info, tick = r["frames"], S["troop_info"], S["tick"]
+    kinds = {d["id"]: d["troop"] for d in r["deploys"] if not d.get("spell")}
+    kinds.update({m["id"]: m["troop"] for m in r["summons"]})
+    buildings = {b["id"]: b for b in S["buildings"]}
+    huts = [b for b in S["buildings"] if b["name"] == "builder_hut"]
+    # Builder's huts: armed from level 2 (a defense with a range and repairs), level 1 is not.
+    by_level = {b["level"]: b for b in huts}
+    assert by_level[1]["category"] == "other" and "repair" not in by_level[1]
+    for lv in (2, 4):
+        st_ = stats.building("builder_hut", lv)
+        assert by_level[lv]["category"] == "defense" and by_level[lv]["range"] == st_.range
+        assert (by_level[lv]["repair"], by_level[lv]["repair_range"], by_level[lv]["repair_speed"]) == (st_.repair, st_.repair_range, st_.repair_speed)
+    assert any(b["name"] == "pet_house" and b["level"] == 4 for b in S["buildings"])
+    hall = next(b for b in S["buildings"] if b["name"] == "town_hall")
+    assert hall["death_poison"] == stats.building("town_hall", 14).death_poison > 0
+    # Pets: each hero brings his own, summoned "by" him and "from" him.
+    pets = {m["troop"]: m for m in r["summons"] if info[m["troop"]].get("pet")}
+    assert {k: m["by"] for k, m in pets.items()} == {v: k for k, v in stats.default_pets(14, [
+        "barbarian_king", "archer_queen", "grand_warden", "royal_champion"]).items()}
+    for m in pets.values():
+        assert kinds[m["from"]] == m["by"]
+    assert info["unicorn"]["pet"] == "heal_hero" and info["mighty_yak"]["rage"] > 0 and info["lassi"]["pet_radius"] > 0
+    # Builders: written when they change; the level 4 hut's builder goes out and mends.
+    rows = [row for f in frames for row in f.get("bu", [])]
+    assert {row[0] for row in rows} == {by_level[4]["id"], by_level[2]["id"]}
+    assert any(row[4] == 1 and row[3] >= 0 for row in rows)
+    repairs = [row for f in frames for row in f.get("rp", [])]
+    assert repairs and all(buildings[h]["name"] == "builder_hut" and amount > 0 for h, _, amount in repairs)
+    # The electro titan: her aura (reach, hits, how often), and the ticks it went off.
+    ti = info["electro_titan"]
+    assert ti["aura"] > 0 and ti["aura_hits"] > 0 and ti["aura_every"] > 0
+    pulses = [i for i, f in enumerate(frames) if f.get("ea")]
+    assert len(pulses) > 10 and all(kinds[t] == "electro_titan" for i in pulses for t in frames[i]["ea"])
+    gaps = {b - a for a, b in zip(pulses, pulses[1:])}
+    assert min(gaps) >= round(ti["aura_every"] / tick)
+    # Druids: heal chains, and both turn into bears (a death marked "turned", a bear summoned from the druid).
+    chains = [row for f in frames for row in f.get("hc", [])]
+    assert chains and all(kinds[row[0]] == "druid" and len(row) >= 2 for row in chains)
+    assert any(len(row) >= 3 for row in chains)                       # it bounced on
+    turned = [(i, d) for i, f in enumerate(frames) for d in f.get("dd", []) if d[3] & DEATH_TURNED]
+    assert len(turned) == 2 and all(kinds[d[0]] == "druid" for _, d in turned)
+    bears = [m for m in r["summons"] if m["troop"] == "bear"]
+    assert sorted(m["from"] for m in bears) == sorted(d[0] for _, d in turned)
+    assert all(m["by"] == "druid" for m in bears)
+    assert info["druid"]["turns_into"] == "bear" and info["druid"]["heal_chain"] > 1
+    # The flame flinger: its shots land ("ff"), each leaving a fire.
+    fl = info["flame_flinger"]
+    assert fl["burst"] == 3 and len(fl["fire"]) == 3 and fl["fire"][1] > 0
+    flings = [(i, row) for i, f in enumerate(frames) for row in f.get("ff", [])]
+    assert len(flings) % fl["burst"] == 0 and all(kinds[row[0]] == "flame_flinger" for _, row in flings)
+    # The ice block: its spell, and the units it held flagged.
+    ice = next(s for s in r["spells"] if s["name"] == "ice_block_spell")
+    assert ice["effect"] == "ice_block" and ice["duration"] > 0
+    iced = [(i, t) for i, f in enumerate(frames) for t in f["tr"] if t[7] & FLAG_ICED]
+    assert iced and all(ice["frame"] <= i <= ice["frame"] + round(ice["duration"] / tick) + 1 for i, _ in iced)
+    # The town hall's poison cloud, where it fell, for its time.
+    clouds = [(i, row) for i, f in enumerate(frames) for row in f.get("pc", [])]
+    assert len(clouds) == 1
+    _, (x, y, radius, seconds) = clouds[0]
+    assert (x, y) == (hall["x"] + hall["size"] / 2, hall["y"] + hall["size"] / 2) and radius == hall["death_radius"] and seconds > 0
+    # Optional keys: only written when there is something to say; packing keeps them.
+    for key in TH14_KEYS:
+        assert all(key not in f or f[key] for f in frames)
+    assert unpack_replay(json.loads(json.dumps(pack_replay(r))))["frames"] == frames
+
+
+def test_old_replays_keep_playing_without_the_town_hall_14_keys(th13_replay):
+    """Nothing a town hall 14 replay adds is required: the keys are optional and old replays lack them."""
+    for key in TH14_KEYS:
+        assert not any(key in f for f in th13_replay["frames"])
+    assert not any(t[7] & FLAG_ICED for f in th13_replay["frames"] for t in f["tr"])
+    assert not any(d[3] & DEATH_TURNED for f in th13_replay["frames"] for d in f.get("dd", []))
+    assert not any("repair" in b or "death_poison" in b for b in th13_replay["static"]["buildings"])
+
+
 def test_old_replays_keep_playing_without_the_town_hall_12_keys(th11_replay, th12_replay):
     """Nothing a town hall 12 replay adds is required: the keys are optional."""
     for key in ("aw", "eb", "wt", "og", "sb"):
@@ -1300,6 +1408,28 @@ def test_editor_offers_what_town_hall_13_adds():
     assert re.search(r"^const hasInferno = \(b\) => hasWeapon\(b\) && \(b\.level >= 13", art, re.M)
     for name in ("dragon_rider", "apprentice_warden", "royal_champion", "siege_barracks", "log_launcher", "recall_spell"):
         assert re.search(rf"^  {name}\(px, py, u\) \{{", art, re.M), name
+
+
+def test_editor_offers_what_town_hall_14_adds():
+    data = web.editor_data()
+    caps = layouts.building_caps(14)
+    assert 14 in data["ths"] and data["caps"]["14"] == caps
+    assert caps["pet_house"] == 1 and data["caps"]["13"].get("pet_house", 0) == 0 and caps["builder_hut"] == 5
+    catalog = {b["name"]: b for b in data["catalog"]}
+    assert catalog["pet_house"]["size"] == stats.building("pet_house").size == 3
+    assert data["levels"]["14"]["builder_hut"] == layouts.max_building_level("builder_hut", 14) == 4
+    assert data["levels"]["13"]["builder_hut"] == 1 and data["levels"]["14"]["pet_house"] >= 1
+    assert data["levels"]["14"]["town_hall"] == 14 and catalog["town_hall"]["max_level"] >= 14
+    # Art: the pet house, the armed builder's hut (from level 2: the palette's icon follows the level),
+    # the new units and pets, and the ice block spell.
+    art = (web.WEB_DIR / "iso.js").read_text()
+    assert re.search(r"^  pet_house\(b\) \{", art, re.M)
+    assert re.search(r"^  builder_hut\(b, ctx\) \{[^}]*if \(!\(b\.level >= 2\)\)", art, re.M)
+    for name in ("electro_titan", "druid", "bear", "flame_flinger", "mighty_yak", "unicorn", "electro_owl", "lassi",
+                 "ice_block_spell"):
+        assert re.search(rf"^  {name}\(px, py, u\) \{{", art, re.M), name
+    editor = (web.WEB_DIR.parent / "editor.html").read_text()
+    assert 'const LEVEL_ICONS = ["town_hall", "builder_hut"];' in editor
 
 
 def test_simulator_refuses_every_banner_overlap():
@@ -2007,6 +2137,120 @@ def test_viewer_logic_reads_town_hall_13_inferno_logs_barracks_shield_and_recall
     assert done.returncode == 0, done.stderr
 
 
+TH14_VIEWER_CHECK = r"""
+const fs = require("node:fs"), assert = require("node:assert");
+const V = require(process.argv[2]);
+const load = (name) => V.prepareReplay(JSON.parse(fs.readFileSync(process.argv[3] + "/" + name + ".json", "utf8")));
+const r = load("th14"), S = r.static, last = r.frames.length - 1;
+
+// Pets are counted under their heroes, bears under the druids, and none of
+// them is something a hero's ability brought.
+const pets = { barbarian_king: "mighty_yak", archer_queen: "unicorn", grand_warden: "electro_owl", royal_champion: "lassi" };
+const atPets = Math.max(...r._summons.filter((m) => r._info[m.troop].pet).map((m) => m.frame));
+const army = V.armyAt(r, atPets);
+for (const [hero, pet] of Object.entries(pets)) assert.deepStrictEqual(army[hero].brought, { [pet]: 1 }, hero);
+for (const m of r._summons) assert.strictEqual(V.isPetOrBear(r, m), !!r._info[m.troop].pet || m.troop === "bear");
+assert.deepStrictEqual(V.armyAt(r, last).druid.brought, { bear: 2 });
+assert.strictEqual(V.armyAt(r, last).druid.alive, 0);
+// The log: each hero's line names his pet; each druid that turned has a line.
+for (const [hero, pet] of Object.entries(pets)) assert.strictEqual(r._log.find((e) => e.kind === "deploy" && e.troop === hero).pet, pet);
+const turns = r._log.filter((e) => e.kind === "turn");
+assert.deepStrictEqual(turns.map((e) => [e.from, e.troop]), [["druid", "bear"], ["druid", "bear"]]);
+assert.ok(r._log.filter((e) => e.kind === "ability").every((e) => !Object.values(pets).includes(e.summons)));
+// Turns: where each druid was, and the bear that came out of it.
+assert.strictEqual(r._turns.length, 2);
+for (const e of r._turns) { assert.ok(e.bear >= 0 && r._bearOf.get(e.bear) === e.id); assert.strictEqual(r._kind[e.bear], "bear"); }
+// Builders carried from the frames that wrote them; gone with their hut.
+const huts = new Set(S.buildings.filter((b) => b.name === "builder_hut" && b.repair > 0).map((b) => b.id));
+assert.ok(r._hasBuilders && V.buildersAt(r, 0).length === huts.size);
+for (let f = 0; f <= last; f++) for (const row of V.buildersAt(r, f)) assert.ok(huts.has(row[0]) && V.hpAt(r, f, row[0]) > 0);
+assert.strictEqual(V.buildersAt(r, last).length, 0);
+assert.ok(r._repairs.length > 0 && r._repairs.every((e) => huts.has(e.hut)));
+// Fires burn for the flinger's fire time; the cloud for its time; aura pulses and heal chains by frame.
+const fire = r._info.flame_flinger.fire;
+assert.ok(r._fires.length >= 3 && r._fires.every((e) => e.until - e.frame === Math.round(fire[1] / S.tick) && e.radius === fire[0]));
+assert.ok(V.firesAt(r, r._fires[0].frame).length >= 1 && V.firesAt(r, r._fires[0].frame - 1).length === 0);
+assert.strictEqual(r._clouds.length, 1);
+assert.strictEqual(V.cloudsAt(r, r._clouds[0].frame).length, 1);
+assert.strictEqual(V.cloudsAt(r, r._clouds[0].until).length, 0);
+assert.ok(r._pulseAt.some(Boolean) && r._hasHealChains && r._titanTypes.size === 1);
+assert.ok(r.frames.some((f) => f.tr.some((t) => t[7] & V.FLAG_ICED)));
+assert.ok(r._spells.find((s) => s.name === "ice_block_spell").effect === "ice_block");
+
+// Older replays: none of it, and nothing breaks.
+for (const name of ["th13", "old"]) {
+  const o = load(name);
+  assert.deepStrictEqual([o._turns.length, o._fires.length, o._clouds.length, o._repairs.length, o._hasBuilders, o._hasHealChains],
+    [0, 0, 0, 0, false, false]);
+  assert.deepStrictEqual(V.buildersAt(o, 0), []);
+  assert.ok(o._log.every((e) => e.kind !== "turn" && !e.pet));
+}
+"""
+
+
+@pytest.mark.skipif(NODE is None, reason="node is not installed")
+def test_viewer_logic_reads_town_hall_14_pets_builders_druids_fires_and_clouds(th14_replay, th13_replay, tmp_path):
+    for name, r in [("th14", th14_replay), ("th13", th13_replay), ("old", OLD_FORMAT_REPLAY)]:
+        (tmp_path / f"{name}.json").write_text(json.dumps(r))
+    check = tmp_path / "check.cjs"
+    check.write_text(TH14_VIEWER_CHECK)
+    done = subprocess.run([NODE, str(check), str(web.WEB_DIR / "replay_logic.js"), str(tmp_path)],
+                          capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+
+
+# Runs a built viewer page under node with a DOM and canvas that accept every
+# call and do nothing, and draws every frame of every replay in it: what the
+# page draws is not checked, only that drawing never throws.
+DRAW_EVERY_FRAME = r"""
+const fs = require("node:fs"), vm = require("node:vm");
+const html = fs.readFileSync(process.argv[2], "utf8");
+const code = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).join("\n");
+function fake() {
+  const store = {};
+  return new Proxy(function () {}, {
+    get(_, k) {
+      if (k === Symbol.toPrimitive) return (hint) => (hint === "string" ? "" : 0);
+      if (k === Symbol.iterator) return function* () {};
+      if (k === "then") return undefined;
+      if (k in store) return store[k];
+      if (["width", "height", "clientWidth", "clientHeight", "offsetWidth"].includes(k)) return 600;
+      if (k === "length") return 0;
+      return (store[k] = fake());
+    },
+    set(_, k, v) { store[k] = v; return true; },
+    apply() { return fake(); },
+    construct() { return fake(); },
+  });
+}
+const page = { document: fake(), location: { search: "", hash: "" }, console, performance: { now: () => Date.now() },
+  requestAnimationFrame: () => 0, setTimeout: () => 0, getComputedStyle: () => fake(), devicePixelRatio: 1,
+  addEventListener: () => {}, innerWidth: 1200, innerHeight: 800, localStorage: fake(), history: fake(), URLSearchParams,
+  ResizeObserver: function () { return fake(); }, Path2D: function () { return fake(); }, Image: function () { return fake(); } };
+page.window = page;
+vm.createContext(page);
+vm.runInContext(code, page, { filename: "page.js" });
+let frames = 0;
+const n = vm.runInContext("REPLAYS.length", page);
+for (let i = 0; i < n; i++) {
+  vm.runInContext(`load(${i})`, page);
+  const nf = vm.runInContext("st.r.frames.length", page);
+  for (let f = 0; f < nf; f++) { vm.runInContext(`setFrame(${f})`, page); frames++; }
+}
+process.stdout.write(JSON.stringify({ replays: n, frames }));
+"""
+
+
+@pytest.mark.skipif(NODE is None, reason="node is not installed")
+def test_viewer_draws_every_frame_without_an_error(th14_replay, th13_replay, th12_replay, tmp_path):
+    replays = [th14_replay, th13_replay, th12_replay, OLD_FORMAT_REPLAY]
+    page = write_viewer(replays, tmp_path / "v.html")
+    (tmp_path / "draw.cjs").write_text(DRAW_EVERY_FRAME)
+    done = subprocess.run([NODE, str(tmp_path / "draw.cjs"), str(page)], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr[-3000:]
+    assert json.loads(done.stdout) == {"replays": len(replays), "frames": sum(len(r["frames"]) for r in replays)}
+
+
 def test_old_format_replay_still_builds_a_viewer_page(tmp_path):
     html = write_viewer([OLD_FORMAT_REPLAY], tmp_path / "old.html").read_text()
     assert _embedded(html, "REPLAYS") == [OLD_FORMAT_REPLAY]
@@ -2090,6 +2334,7 @@ def _agreement_cases() -> list[tuple[str, list[dict], int | None]]:
     cases += _town_hall_11_cases()
     cases += _town_hall_12_cases()
     cases += _town_hall_13_cases()
+    cases += _town_hall_14_cases()
     cases.append(("empty", [], None))
     cases.append(("only traps", [{"name": "bomb", "x": 3, "y": 3, "level": 1}, {"name": "air_bomb", "x": 4, "y": 3, "level": 1}], None))
     return cases
@@ -2371,6 +2616,41 @@ def _town_hall_13_cases() -> list[tuple[str, list[dict], int | None]]:
     return cases
 
 
+def _town_hall_14_cases() -> list[tuple[str, list[dict], int | None]]:
+    """What town hall 14 adds: the pet house, builder's huts up to level 4 (armed
+    from 2), and the town hall at 14."""
+    cases = []
+    base = json.loads((ROOT / "bases" / "th14_spread.json").read_text())
+    size = {d["name"]: stats.building(d["name"]).size for d in base}
+    taken = {(d["x"] + i, d["y"] + j) for d in base for i in range(size[d["name"]]) for j in range(size[d["name"]])}
+    at = {name: next(i for i, d in enumerate(base) if d["name"] == name) for name in size}
+    assert base[at["town_hall"]]["level"] == 14
+    assert sum(d["name"] == "pet_house" for d in base) == layouts.building_caps(14)["pet_house"] == 1
+    assert sum(d["name"] == "builder_hut" for d in base) == layouts.building_caps(14)["builder_hut"]
+    patch = _free_patch(taken, 3)
+
+    def variant(name, change, th=None):
+        layout = [dict(d) for d in base]
+        change(layout)
+        cases.append((f"th14: {name}", layout, th))
+
+    variant("as it is, checked as town hall 14", lambda L: None, th=14)
+    variant("one pet house too many", lambda L: L.append({"name": "pet_house", "x": patch[0], "y": patch[1], "level": 1}))
+    variant("one builder's hut too many", lambda L: L.append({"name": "builder_hut", "x": patch[0], "y": patch[1], "level": 1}))
+    variant("builder's hut above its highest level", lambda L: L[at["builder_hut"]].update(
+        level=stats.max_level("building", "builder_hut") + 1))
+    variant("builder's hut at level 1", lambda L: L[at["builder_hut"]].update(level=1))
+    variant("pet house above its highest level", lambda L: L[at["pet_house"]].update(
+        level=stats.max_level("building", "pet_house") + 1))
+    variant("checked as town hall 13 (no pet house, unarmed huts)", lambda L: None, th=13)
+    variant("no pet house, checked as 13", lambda L: L.pop(at["pet_house"]), th=13)
+    variant("town hall above level 14", lambda L: L[at["town_hall"]].update(level=15))
+    variant("no pet house", lambda L: L.pop(at["pet_house"]))
+    variant("pet house on the town hall", lambda L: L[at["pet_house"]].update(
+        x=base[at["town_hall"]]["x"], y=base[at["town_hall"]]["y"]))
+    return cases
+
+
 AGREEMENT_CHECK = r"""
 const fs = require("node:fs");
 const L = require(process.argv[2]);
@@ -2607,10 +2887,10 @@ def test_replay_script_explains_what_is_wrong_instead_of_crashing(tmp_path, monk
 
 @pytest.mark.skipif(NODE is None, reason="node is not installed")
 def test_built_pages_are_valid_javascript(replay, th5_replay, th9_replay, th10_replay, th11_replay, th12_replay,
-                                         th13_replay, tmp_path):
+                                         th13_replay, th14_replay, tmp_path):
     pages = {
         "viewer": write_viewer([replay, th5_replay, th9_replay, th10_replay, th11_replay, th12_replay, th13_replay,
-                                OLD_FORMAT_REPLAY],
+                                th14_replay, OLD_FORMAT_REPLAY],
                                tmp_path / "v.html"),
         "editor": web.build_editor(tmp_path / "e.html", OPTIONS_LAYOUT, "x.json"),
     }

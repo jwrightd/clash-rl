@@ -2475,3 +2475,102 @@ args = {}
 expect = 0.8
 tolerance = 1e-9
 status = "check"
+
+[[fact]]
+id = "monolith_takes_a_share_of_max_hp"
+th = 15
+claim = "A level 1 monolith's shot does 225 plus 11 % of its target's maximum hit points (792 of a 7200 pekka)."
+source = "reference defenses.json monolith.levels[0] (damage_per_hit 225, bonus_damage_percent_of_target_max_hp 11); wiki Monolith (revision 626321, 2026-11-16)"
+scenario = "monolith_hit"
+args = { level = 1 }
+expect = 1017.0
+tolerance = 1e-9
+status = "check"
+
+[[fact]]
+id = "rage_spell_tower_60_percent"
+th = 15
+claim = "A rage spell tower's spell makes the defenses in it hit 60 % harder."
+source = "reference defenses.json spell_tower.modes.rage (damage_increase_percent 60); wiki Spell_Tower (revision 626656, 2026-11-21)"
+scenario = "spell_tower"
+args = { what = "rage" }
+expect = 1.6
+tolerance = 1e-9
+status = "check"
+
+[[fact]]
+id = "invisibility_spell_tower_4_5_s"
+th = 15
+claim = "An invisibility spell tower hides the buildings near it for 4.5 seconds."
+source = "reference defenses.json spell_tower.modes.invisibility (duration 4.5); wiki Spell_Tower (revision 626656, 2026-11-21)"
+scenario = "spell_tower"
+args = { what = "hidden" }
+expect = 4.5
+tolerance = 0.1
+status = "check"
+
+[[fact]]
+id = "root_rider_wall_hit"
+th = 15
+claim = "A level 1 root rider hits a wall piece for 4000."
+source = "reference troops.json root_rider.levels[0] damage_vs_walls 4000; wiki Root_Rider (revision 627175, 2026-12-16)"
+scenario = "root_rider_wall_hit"
+args = {}
+expect = 4000.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "furnace_19_firemites"
+th = 15
+claim = "A level 1 furnace lets out 19 firemites over its 60 s."
+source = "reference troops.json furnace (lifetime 60, levels[0] firemites_spawned 19); wiki Furnace (revision 626674, 2026-11-21)"
+scenario = "furnace_firemites"
+args = { level = 1 }
+expect = 19.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "revive_spell_60_percent"
+th = 15
+claim = "A level 1 revive spell brings a knocked-out hero back with 60 % of his hit points."
+source = "reference spells.json revive_spell.levels[0] hero_heal_percent 60; wiki Revive_Spell (revision 626425, 2026-11-17)"
+scenario = "revive_share"
+args = { level = 1 }
+expect = 0.6
+tolerance = 1e-9
+status = "check"
+
+[[fact]]
+id = "angry_spell_7_s"
+th = 15
+claim = "A unit an angry spell reaches goes for defenses for 7 seconds."
+source = "reference spells.json angry_spell.levels[0] anger_duration 7; wiki Angry_Spell (revision 626757, 2026-11-25)"
+scenario = "angry_seconds"
+args = {}
+expect = 7.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "fire_heart_defeat_blast"
+th = 15
+claim = "A level 1 fire heart does 1000 to the buildings around its knocked-out Dragon Duke."
+source = "wiki Fire_Heart (revision 625757, 2026-10-21): damage on defeat 1000 at level 1"
+scenario = "fire_heart_blast"
+args = { level = 1 }
+expect = 1000.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "phoenix_revive_6_5_s"
+th = 15
+claim = "A level 1 phoenix keeps its knocked-out hero on the field for 6.5 seconds."
+source = "reference pets.json phoenix.levels[0] revive_duration 6.5; wiki Phoenix (revision 626784, 2026-11-26)"
+scenario = "phoenix_revive"
+args = { level = 1 }
+expect = 6.5
+tolerance = 0.1
+status = "check"
