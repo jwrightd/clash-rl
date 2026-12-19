@@ -214,6 +214,9 @@ _REAL_SIZES: dict[str, int] = {
 # values as the solver's trap styles (solve.TRAP_DEPTHS).
 TRAP_TIGHTNESS = (1, 2, 4, 8)
 
+# The level a spell tower needs for each spell (DEF-28, buildings.toml).
+_SPELL_TOWER_FROM = {"rage": 1, "poison": 2, "invisibility": 3}
+
 _TRAPS = frozenset({"bomb", "spring_trap", "air_bomb", "giant_bomb",
                     "seeking_air_mine", "skeleton_trap", "tornado_trap"})
 
@@ -731,6 +734,14 @@ class _Canvas:
         elif name == "inferno_tower":
             # Every second inferno tower is set to multi mode (DEF-16).
             p.mode = "multi" if sum(q.name == name for q in self.out) % 2 else "single"
+        elif name == "spell_tower":
+            # DEF-28: the first spell tower holds invisibility, the second rage,
+            # a third poison (as far as the tower's level allows; an
+            # ASSUMPTION about what players load).
+            k = sum(q.name == name for q in self.out)
+            allowed = [m for m in ("invisibility", "rage", "poison")
+                       if _SPELL_TOWER_FROM[m] <= p.level] or ["rage"]
+            p.mode = allowed[k % len(allowed)]
         self.out.append(p)
         self.centers.setdefault(name, []).append((x + s / 2, y + s / 2))
 
@@ -1488,6 +1499,13 @@ def export(out_dir: str | Path = BASES_DIR, ths: Iterable[int] = FIXTURE_THS) ->
         "the builder's huts (level 2 on: a turret that shoots ground and air, and a",
         "builder who walks out to repair damaged buildings nearby); the Giga",
         "Inferno's blast now also leaves a poison cloud.",
+        "",
+        "Town hall 15 adds the monolith (3x3, one heavy shot that also takes a share",
+        "of its target's hit points) and two spell towers (2x2, they never shoot).",
+        "A spell tower has `\"mode\"`, the spell it holds: `\"rage\"` (level 1 on),",
+        "`\"poison\"` (level 2 on) or `\"invisibility\"` (level 3); the bases here",
+        "load the first with invisibility and the second with rage. The Giga Inferno's",
+        "blast reaches further.",
         "",
         "Traps sit next to buildings, in front of doors and deeper in the base than",
         "not; how deep is the base's trap style, an exponent drawn from 1, 2, 4 or 8",

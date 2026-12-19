@@ -673,6 +673,16 @@ def compare_buildings(docs: dict, rep: Report) -> list[str]:
                 for key in ("range", "hits_air"):
                     if key in ms:
                         rep.add("building", name, f"mode {mode} {key}", ms[key], rm.get(key))
+                # Spell tower (DEF-28): each spell's numbers.
+                for key, ref_key in (("min_level", "min_level"), ("spell_radius", "spell_radius"),
+                                     ("recharge", "recharge_time"), ("duration", "duration"),
+                                     ("boost", "damage_increase_percent"), ("poison_dps", "max_dps"),
+                                     ("poison_slow", "speed_decrease_percent")):
+                    if key in ms:
+                        rep.add("building", name, f"mode {mode} {key}", ms[key], rm.get(ref_key))
+                if "dwell" in ms:
+                    rep.add("building", name, f"mode {mode} dwell", ms["dwell"], 1.2 if rm.get("trigger") ==
+                            "attacker_in_range" else None, "ref: the notes' 1.2 s for an attacker_in_range trigger")
                 # Inferno tower (DEF-16): single mode's damage steps, multi mode's targets.
                 ref_ml = rm.get("levels", [])
                 if ms.get("ramp"):
@@ -786,6 +796,7 @@ def compare_buildings(docs: dict, rep: Report) -> list[str]:
                       "spawned": ("spawned_units",), "skeleton_level": ("skeleton_level",),
                       "slots": ("hero_slots",), "siege": ("siege_capacity",),
                       "max_targets": ("max_targets",),
+                      "bonus_percent": ("bonus_damage_percent_of_target_max_hp",),
                       "inner_min": ("inner_splash_damage_min",), "outer_max": ("outer_splash_damage_max",),
                       "outer_min": ("outer_splash_damage_min",),
                       "capacity": ("spring_capacity", "troop_capacity", "spell_capacity"),
@@ -1016,6 +1027,8 @@ def compare_troops(docs: dict, rep: Report) -> list[str]:
                 for key, ref_key in (("log_range", "max_distance"), ("log_hits", "max_buildings_hit")):
                     if key in s:
                         rep.add("troop", name, key, s[key], r.get("log", {}).get(ref_key))
+                if "stun_time" in s:
+                    rep.add("troop", name, "burrows", s.get("burrows"), r.get("abilities", {}).get("burrows"))
                 if "spawns" in s:
                     for i, lv in enumerate(s.get("levels", []), start=1):
                         rl = r["levels"][i - 1] if i <= len(r["levels"]) else {}
@@ -1028,7 +1041,8 @@ def compare_troops(docs: dict, rep: Report) -> list[str]:
                 rule = r.get("target_rule", {})
                 rep.add("troop", name, "pet_house", s.get("pet_house"), r.get("pet_house_required"))
                 rep.add("troop", name, "pet_rule", s.get("pet_rule"),
-                        "hero_target" if rule.get("attacks_hero_target") else
+                        "hero_target" if rule.get("attacks_hero_target") or rule.get("otherwise_attacks_hero_target")
+                        else
                         "heal_hero" if rule.get("heals_own_hero") else
                         "near" if "targets_within_tiles_of_hero" in rule else None)
                 if "pet_radius" in s:
@@ -1041,6 +1055,17 @@ def compare_troops(docs: dict, rep: Report) -> list[str]:
                 if "triggers_traps" in s:
                     rep.add("troop", name, "triggers_traps", s["triggers_traps"],
                             r.get("abilities", {}).get("triggers_traps"))
+                # Town hall 15 pets (MISC-18).
+                if "fights_units" in s:
+                    rep.add("troop", name, "fights_units", s["fights_units"],
+                            rule.get("prefers_heroes_and_troops_in_range_of_hero"))
+                if "burrows" in s:
+                    rep.add("troop", name, "burrows", s["burrows"], r.get("abilities", {}).get("burrows"))
+                for i, lv in enumerate(s.get("levels", []), start=1):
+                    rl = r["levels"][i - 1] if i <= len(r["levels"]) else {}
+                    for key, ref_key in (("stun_time", "stun_duration"), ("revive_time", "revive_duration")):
+                        if key in lv:
+                            rep.add("troop", name, f"L{i} {key}", lv[key], rl.get(ref_key))
                 for i, lv in enumerate(s.get("levels", []), start=1):
                     rl = r["levels"][i - 1] if i <= len(r["levels"]) else {}
                     rep.add("troop", name, f"L{i} th", lv.get("th"), rl.get("town_hall_required"))
@@ -1066,10 +1091,12 @@ def compare_troops(docs: dict, rep: Report) -> list[str]:
             # A miner passes under walls: the reference says so under its burrow ability.
             ab = r.get("abilities", {})
             rep.add("troop", name, "jumps_walls", s["jumps_walls"],
-                    ab.get("jumps_walls", ab.get("burrow", {}).get("bypasses_walls")))
+                    ab.get("jumps_walls", ab.get("burrow", {}).get("bypasses_walls",
+                                                                   True if ab.get("burrows") else None)))
         if "burrows" in s:
+            ab = r.get("abilities", {})
             rep.add("troop", name, "burrows", s["burrows"],
-                    r.get("abilities", {}).get("burrow", {}).get("untargetable_while_moving"))
+                    ab.get("burrow", {}).get("untargetable_while_moving", ab.get("burrows")))
         if "resource_damage_mult" in s:
             rep.add("troop", name, "resource_damage_mult", s["resource_damage_mult"], r.get("resource_damage_mult"))
         if "triggers_traps" in s and "summoned_by" in r and r["summoned_by"].endswith("_spell"):
@@ -1131,6 +1158,15 @@ def compare_troops(docs: dict, rep: Report) -> list[str]:
         if "burst" in s:
             rep.add("troop", name, "time between bursts", s.get("attack_speed"), r.get("time_between_bursts"),
                     "sim: attack_speed")
+        # Town hall 15: the root rider's way with walls (MISC-15), the furnace
+        # (MISC-16) and its firemites, the battle drill (MISC-17).
+        if "wall_speed" in s:
+            rep.add("troop", name, "wall_speed", s["wall_speed"], r.get("attack_speed_vs_walls"))
+        if "lifetime" in s and not s.get("siege"):
+            rep.add("troop", name, "lifetime", s["lifetime"], r.get("lifetime"))
+            rep.add("troop", name, "spawns", list(s.get("spawns", [])), [r["spawns"]] if "spawns" in r else None)
+        if "fire_time" in s and "flame_duration" in r:
+            rep.add("troop", name, "fire_time", s["fire_time"], r["flame_duration"])
         if "tantrum_radius" in s:   # a baby dragon
             rep.add("troop", name, "tantrum_radius", s["tantrum_radius"],
                     r.get("abilities", {}).get("tantrum", {}).get("no_friendly_air_within_tiles"))
@@ -1171,7 +1207,9 @@ def compare_troops(docs: dict, rep: Report) -> list[str]:
                                   ("aura_hp", ("aura_hp_increase_percent",)),
                                   ("point_blank", ("point_blank_damage",)),
                                   ("aura_damage", ("aura_damage_per_hit",)),
-                                  ("damage_per_hit", ("damage_per_hit",)), ("fire_dps", ("flame_max_dps",))):
+                                  ("damage_per_hit", ("damage_per_hit",)),
+                                  ("fire_dps", ("flame_max_dps", "flame_max_dps_offense")),
+                                  ("wall_hit", ("damage_vs_walls",))):
                 if key in lv:
                     rep.add("troop", name, f"L{i} {key}", lv[key],
                             None if rl is None else next((rl[k] for k in ref_keys if k in rl), None))

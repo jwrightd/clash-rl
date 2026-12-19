@@ -338,3 +338,37 @@ levels = [
   { reduction = 88, duration = 7, lab = 12 },
   { reduction = 90, duration = 7, lab = 13 },
 ]
+
+# Town hall 15 (spell factory 8, wiki Revive_Spell, revision 626425,
+# SPELL-17). Brings back the knocked-out hero (of this attack, not recalled)
+# who fell nearest to where it lands, if he fell within `radius` tiles, with
+# `hero_percent` percent of his hit points, where he fell; nothing happens if
+# none did. He keeps his ability as it was (used or not) and is not a new
+# hero for the eagle artillery. Another revive spell can bring him back again.
+[revive_spell]
+housing = 2
+spell_factory = 8
+effect = "revive"
+radius = 8.0
+levels = [
+  { hero_percent = 60, lab = 0 },
+  { hero_percent = 65, lab = 13 },
+]
+
+# Town hall 15 (dark spell factory 8, wiki Angry_Spell, revision 626757,
+# SPELL-18). For `duration` seconds every unit of the attacker inside its
+# `radius` (center inside, ground and air) that does not already go for
+# defenses goes for defenses for `anger_time` seconds from the last pulse it
+# was in, and looks for a target at once (ASSUMPTION: pulses every 0.3 s, as
+# the rage spell's; healers, pets, siege machines and wall breakers are left
+# alone).
+[angry_spell]
+housing = 1
+dark_spell_factory = 8
+effect = "angry"
+radius = 6.0
+pulse_interval = 0.3
+levels = [
+  { anger_time = 7, duration = 5, lab = 0 },
+]
+

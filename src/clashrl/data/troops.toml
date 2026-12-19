@@ -1072,6 +1072,94 @@ levels = [
   { hp = 2100, dps = 170 },
 ]
 
+# Town hall 15 (barracks 17, wiki Root_Rider, revision 627175, MISC-15).
+# Goes for defenses, ground only. Walls in her way do not hold her up: she
+# hits a wall piece every `wall_speed` seconds for `wall_hit` (her normal hits
+# are 2.2 s apart), and her path search counts walls cheaper
+# (mechanics.toml [wall_cost_mult]).
+[root_rider]
+housing = 20
+barracks = 17
+speed = 12
+speed_internal = 150
+flying = false
+range = 1.0
+attack_speed = 2.2
+hits_air = false
+targets = "defenses"
+favorite_damage_mult = 1.0
+splash_radius = 0.0
+suicide = false
+death_radius = 0.0
+wall_speed = 0.4
+levels = [
+  { hp = 6200, dps = 95, wall_hit = 4000, lab = 0 },
+  { hp = 6350, dps = 105, wall_hit = 4000, lab = 13 },
+]
+
+# Town hall 15 (dark barracks 12, wiki Furnace, revision 626674, MISC-16).
+# Lands where it is dropped and never moves or attacks. It lets out
+# `spawned` firemites of its own level, the first at once and the rest evenly
+# over its `lifetime` (ASSUMPTION: the wiki says only "at a fixed interval"),
+# and loses its hit points evenly over that time, so damage shortens its life
+# and costs firemites (as the siege barracks, MISC-7). Healers and the unicorn
+# do not heal it.
+[furnace]
+housing = 18
+dark_barracks = 12
+speed = 0
+speed_internal = 0
+flying = false
+range = 0.0
+attack_speed = 1.0
+hits_air = false
+targets = "none"
+favorite_damage_mult = 1.0
+splash_radius = 0.0
+suicide = false
+death_radius = 0.0
+lifetime = 60.0
+spawns = ["firemite"]
+levels = [
+  { hp = 1530, dps = 0, spawned = [19], lab = 0 },
+  { hp = 1620, dps = 0, spawned = [20], lab = 13 },
+]
+
+# What a furnace lets out (wiki Furnace/Firemite, revision 625356, MISC-16):
+# goes for the nearest building, any kind, over walls; from `range` tiles off
+# it jumps in (after a 0.5 s pause, UNVERIFIED) and is used up: `dps` to every
+# building within `splash_radius` of where it lands, and a fire there for
+# `fire_time` seconds that hurts buildings and the base's ground units
+# `fire_dps` a second (the flame flinger's fire, MISC-14; its radius is the
+# splash radius, UNVERIFIED). Speed: the wiki's 32 shown is 4 tiles a second
+# on the usual scale (speed_internal 400, derived: the wiki has no internal
+# speed for it). The damage against units and air is left out (it hits
+# buildings, as every suicide troop here does).
+[firemite]
+summoned_only = true
+summoned_by = "furnace"
+housing = 1
+speed = 32
+speed_internal = 400
+flying = false
+range = 2.5
+attack_speed = 1.0
+hits_air = true
+targets = "any"
+favorite_damage_mult = 1.0
+splash_radius = 0.8
+suicide = true
+death_radius = 0.0
+jumps_walls = true
+fire_radius = 0.8
+fire_time = 10.0
+levels = [
+  { hp = 250, dps = 50, fire_dps = 100 },
+  { hp = 275, dps = 60, fire_dps = 120 },
+  { hp = 300, dps = 70, fire_dps = 135 },
+  { hp = 325, dps = 80, fire_dps = 150 },
+]
+
 # Siege machines (town hall 12, workshop; wiki Siege_Machines, revision
 # 623486). Made in the workshop, not trained: they take no army camp space and
 # an attacker brings at most as many as the clan castle has siege slots (one).
@@ -1298,6 +1386,43 @@ levels = [
   { hp = 2000, dps = 168, damage_per_hit = 300, fire_dps = 120, lab = 11 },
 ]
 
+
+
+# Battle drill (town hall 15, workshop 7, wiki Battle_Drill, revision 626726,
+# MISC-17): burrows like a miner (no damage, no traps, no one targets it,
+# under walls) to the nearest defense and comes up next to it. Coming up it
+# stuns the defenses within `stun_radius` tiles for `stun_time` seconds and
+# breaks the wall pieces within `wall_break_radius` tiles (the wiki has no
+# numbers: 2.0 s, 2.5 tiles and 1.5 tiles are ASSUMPTIONS). After each kill
+# it burrows on to the next defense; it lets the clan castle troops out when
+# it is destroyed.
+[battle_drill]
+siege = true
+workshop = 7
+housing = 1
+trap_housing = 30
+speed = 24
+speed_internal = 300
+flying = false
+range = 1.0
+attack_speed = 1.7
+hits_air = false
+targets = "defenses"
+favorite_damage_mult = 1.0
+splash_radius = 0.0
+suicide = false
+death_radius = 0.0
+jumps_walls = true
+burrows = true
+stun_time = 2.0
+stun_radius = 2.5
+wall_break_radius = 1.5
+levels = [
+  { hp = 4800, dps = 430, lab = 0 },
+  { hp = 5100, dps = 470, lab = 13 },
+  { hp = 5400, dps = 510, lab = 13 },
+  { hp = 5800, dps = 550, lab = 13 },
+]
 
 # Super troops (from town hall 11, wiki Super_Troops): a boosted version of a
 # base troop, at the base troop's level, once that has reached `first_level`.
@@ -1894,6 +2019,51 @@ levels = [
   { hp = 3910, dps = 530, recovery = 1200, th = 15 },
 ]
 
+# Dragon Duke (town hall 15, hero hall 9, wiki Dragon_Duke, revision 626495,
+# HERO-8). Flies, hits one target, ground or air, at melee range, any
+# building (no favourite). Royal rampage (passive, on attack only): with no
+# other air unit of his side within `rampage_radius` tiles (his own pet
+# excepted) his hits do twice the damage and come 1.5 times as often (the
+# baby dragon's tantrum, AIR-7). The 20 % less trap damage is not modelled.
+# Ability from his default equipment: the fire heart (he heals himself all
+# the time; a blast where he is knocked out) and the flame blower (a cone of
+# fire ahead of him), HERO-8. Defends from his banner like the others,
+# without the rampage or equipment.
+[dragon_duke]
+hero = true
+housing = 0
+trap_housing = 25
+hero_hall = 9
+speed = 20
+speed_internal = 250
+flying = true
+range = 0.3
+attack_speed = 1.2
+hits_air = true
+targets = "any"
+favorite_damage_mult = 1.0
+splash_radius = 0.0
+suicide = false
+death_radius = 0.0
+search_radius = 10.0
+defends_from_th = 15
+rampage_radius = 6.0
+rampage_damage = 100
+rampage_speed = 50
+equipment = ["fire_heart", "flame_blower"]
+levels = [
+  { hp = 9100, dps = 304, recovery = 3500, th = 15 },
+  { hp = 9175, dps = 308, recovery = 3500, th = 15 },
+  { hp = 9250, dps = 312, recovery = 3500, th = 15 },
+  { hp = 9325, dps = 316, recovery = 3500, th = 15 },
+  { hp = 9400, dps = 320, recovery = 3750, th = 15 },
+  { hp = 9475, dps = 324, recovery = 3750, th = 15 },
+  { hp = 9550, dps = 328, recovery = 3750, th = 15 },
+  { hp = 9625, dps = 332, recovery = 3750, th = 15 },
+  { hp = 9700, dps = 336, recovery = 3750, th = 15 },
+  { hp = 9775, dps = 340, recovery = 4000, th = 15 },
+]
+
 # Pets (town hall 14, wiki Pet_House, revision 626628, and each pet's page,
 # MISC-11). A pet is paired with a hero before the attack (World's `pets`) and
 # comes down with him, at the same spot. Not trained, not counted for the
@@ -2063,4 +2233,154 @@ levels = [
   { hp = 1800, dps = 0, heal = 66, th = 14 },
   { hp = 1875, dps = 0, heal = 68, th = 14 },
   { hp = 1950, dps = 0, heal = 70, th = 14 },
+]
+
+# Town hall 15 pets (pet house 5 to 8, wiki pages in SOURCES.md, MISC-18).
+# Frosty (`Frosty` 626769): "near" its hero (targets within 4.5 tiles of him),
+# ground and air. Its frostmites and the slow of its hits are not modelled
+# (the wiki has no frostmite numbers).
+[frosty]
+summoned_only = true
+pet = true
+pet_house = 5
+pet_rule = "near"
+pet_radius = 4.5
+housing = 0
+trap_housing = 20
+speed = 24
+speed_internal = 300
+flying = false
+range = 3.5
+attack_speed = 1.2
+hits_air = true
+targets = "any"
+favorite_damage_mult = 1.0
+splash_radius = 0.0
+suicide = false
+death_radius = 0.0
+levels = [
+  { hp = 2350, dps = 94, th = 15 },
+  { hp = 2450, dps = 98, th = 15 },
+  { hp = 2550, dps = 102, th = 15 },
+  { hp = 2650, dps = 106, th = 15 },
+  { hp = 2800, dps = 110, th = 15 },
+  { hp = 2900, dps = 114, th = 15 },
+  { hp = 3000, dps = 118, th = 15 },
+  { hp = 3100, dps = 122, th = 15 },
+  { hp = 3200, dps = 126, th = 15 },
+  { hp = 3300, dps = 130, th = 15 },
+]
+
+# Diggy (`Diggy` 625907): burrows to its hero's target (no damage, no traps,
+# under walls, like a miner) and when it comes up at a defense stuns that
+# defense for `stun_time` seconds (only defenses: the page's summary; its
+# history says all targets since 2025-10-06, not followed). Ground only.
+[diggy]
+summoned_only = true
+pet = true
+pet_house = 6
+pet_rule = "hero_target"
+housing = 0
+trap_housing = 20
+speed = 32
+speed_internal = 400
+flying = false
+range = 0.8
+attack_speed = 1.1
+hits_air = false
+targets = "any"
+favorite_damage_mult = 1.0
+splash_radius = 0.0
+suicide = false
+death_radius = 0.0
+jumps_walls = true
+burrows = true
+levels = [
+  { hp = 3650, dps = 105, stun_time = 2, th = 15 },
+  { hp = 3800, dps = 110, stun_time = 2, th = 15 },
+  { hp = 3950, dps = 115, stun_time = 2, th = 15 },
+  { hp = 4100, dps = 120, stun_time = 2, th = 15 },
+  { hp = 4250, dps = 125, stun_time = 2.5, th = 15 },
+  { hp = 4400, dps = 130, stun_time = 2.5, th = 15 },
+  { hp = 4550, dps = 135, stun_time = 2.5, th = 15 },
+  { hp = 4700, dps = 140, stun_time = 2.5, th = 15 },
+  { hp = 4850, dps = 145, stun_time = 2.5, th = 15 },
+  { hp = 5000, dps = 150, stun_time = 3, th = 15 },
+]
+
+# Poison lizard (`Poison_Lizard` 627038): spits at the base's units (heroes,
+# clan castle troops, skeletons) near its hero first, else at its hero's
+# target (TGT-12's rule, as the royal champion). Its spit poisons a unit:
+# `poison_dps` a second, `poison_slow` slower, `poison_attack` fewer hits,
+# for `poison_time` seconds after the last spit (the headhunter's poison;
+# the 1 s is an ASSUMPTION); buildings take only the hit.
+[poison_lizard]
+summoned_only = true
+pet = true
+pet_house = 7
+pet_rule = "hero_target"
+housing = 0
+trap_housing = 20
+speed = 36
+speed_internal = 450
+flying = false
+range = 4.5
+attack_speed = 0.35
+hits_air = true
+targets = "any"
+fights_units = true
+favorite_damage_mult = 1.0
+splash_radius = 0.0
+suicide = false
+death_radius = 0.0
+poison_time = 1.0
+levels = [
+  { hp = 1400, dps = 181, poison_dps = 80, poison_slow = 26, poison_attack = 35, th = 15 },
+  { hp = 1450, dps = 192, poison_dps = 80, poison_slow = 26, poison_attack = 35, th = 15 },
+  { hp = 1500, dps = 203, poison_dps = 80, poison_slow = 26, poison_attack = 35, th = 15 },
+  { hp = 1550, dps = 214, poison_dps = 80, poison_slow = 26, poison_attack = 35, th = 15 },
+  { hp = 1600, dps = 225, poison_dps = 100, poison_slow = 34, poison_attack = 45, th = 15 },
+  { hp = 1650, dps = 236, poison_dps = 100, poison_slow = 34, poison_attack = 45, th = 15 },
+  { hp = 1700, dps = 247, poison_dps = 100, poison_slow = 34, poison_attack = 45, th = 15 },
+  { hp = 1800, dps = 258, poison_dps = 100, poison_slow = 34, poison_attack = 45, th = 15 },
+  { hp = 1900, dps = 269, poison_dps = 100, poison_slow = 34, poison_attack = 45, th = 15 },
+  { hp = 2050, dps = 280, poison_dps = 120, poison_slow = 38, poison_attack = 50, th = 15 },
+]
+
+# Phoenix (`Phoenix` 626784): an egg that follows its hero and that nothing
+# can target or hurt. When the hero is first knocked out it hatches: the
+# hero is back with all his hit points and neither takes damage for
+# `revive_time` seconds, then he is out for good and the phoenix flies to
+# his target and fights (splash, ground and air; the 1.0 tile splash is an
+# ASSUMPTION, the wiki gives none). The history's 2026-11-16 change ("without
+# having to be knocked out first") is not followed.
+[phoenix]
+summoned_only = true
+pet = true
+pet_house = 8
+pet_rule = "hero_target"
+housing = 0
+trap_housing = 20
+speed = 16
+speed_internal = 200
+flying = true
+range = 2.5
+attack_speed = 1.0
+hits_air = true
+targets = "any"
+favorite_damage_mult = 1.0
+splash_radius = 1.0
+suicide = false
+death_radius = 0.0
+levels = [
+  { hp = 3120, dps = 178, revive_time = 6.5, th = 15 },
+  { hp = 3240, dps = 186, revive_time = 6.5, th = 15 },
+  { hp = 3360, dps = 194, revive_time = 6.5, th = 15 },
+  { hp = 3480, dps = 202, revive_time = 6.5, th = 15 },
+  { hp = 3600, dps = 210, revive_time = 7.5, th = 15 },
+  { hp = 3720, dps = 218, revive_time = 7.5, th = 15 },
+  { hp = 3840, dps = 226, revive_time = 7.5, th = 15 },
+  { hp = 3960, dps = 234, revive_time = 7.5, th = 15 },
+  { hp = 4080, dps = 242, revive_time = 7.5, th = 15 },
+  { hp = 4200, dps = 250, revive_time = 8.5, th = 15 },
 ]
