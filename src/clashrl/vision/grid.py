@@ -19,7 +19,18 @@ base). It works from the tile grid itself, in four steps:
    lines where the strips turn bright and turn dark again. If both ends are
    in view they must be 44 tiles apart, which also double-checks the tile
    size. One visible end per axis is enough for the offset.
-4. The corners are tiles (0,0), (44,0), (44,44), (0,44) under that grid.
+4. The smooth field (`_smooth_field`). The buildable field is smooth ground
+   (the lawn's checker, the war base's sand); around it lie rough grass,
+   rock and forest. Where a clear outline of smooth pixels is in view, the
+   grid's field is fitted to it in whole-tile steps; if no position frames
+   it, a grid at the outline's size (the tile pattern's estimate nearest
+   it, else the sharpest fold of the tile lines near it, else the outline's
+   own size and phase) is tried instead, and kept if it frames it.
+   Brightness alone takes the wrong edge in the classic scenery, where a
+   band of rough grass a few tiles wide, as bright as the lawn, lies
+   between the field and the forest. A grid that leaves the smooth outline
+   in view unframed is not `confident`.
+5. The corners are tiles (0,0), (44,0), (44,44), (0,44) under that grid.
 
 Zoomed-out pictures (the Town Hall 6 and 7 screenshots show the whole field)
 hold small sprites and a lot of straight scenery edges (paths, tree lines),
@@ -28,15 +39,21 @@ the whole field is also fitted directly as a bright diamond (`_whole_field`:
 tile size and position that give the largest brightness step across all
 four field edges at once). When that fit is clean and disagrees with steps
 1-2 on the tile size, its size and phase are used, with the whole-tile
-offset still read by step 3 nearby.
+offset still read by step 3 nearby. A fit a little less even is still used
+when the tile pattern is unclear and the lattice below folds clearly
+sharper at the fit's size than at the pattern's.
 
-In some Town Hall 7 pictures the bright ground runs a few tiles beyond the
-44x44 field on some sides, so the diamond fit comes out about 11% too big.
-The whole-field size is therefore checked against the picture's own lattice
-(`_lattice_fold`): the strongest 5% of edge pixels, folded by one tile along
-both tile directions, pile up sharpest at the true tile size. When that size
-differs from the diamond's by more than 3% and folds clearly sharper, it wins,
-and the field is centred on the diamond at that size with the fold's phase.
+In the classic scenery the bright ground runs a few tiles beyond the 44x44
+field (the rough grass band), so the bright diamond can come out up to 14%
+too big. The whole-field size is therefore checked against the picture's own
+lattice (`_lattice_fold`): the strongest 5% of edge pixels, folded by one tile
+along both tile directions, pile up sharpest at the true tile size. When that
+size differs from the diamond's by more than 3% and folds clearly sharper, it
+wins. Step 4 then places the field on the smooth ground. (Up to round 5 the
+field was centred in the bright diamond instead, and five labels, three
+Town Hall 7 ones among them, were made on grids 2-4 tiles off the smooth
+field; they were moved onto it.) When the bright outline and the tile
+pattern agree on the size to 3%, the lattice picks the finer of the two.
 
 What this assumes about a screenshot (all true for the game's village and
 war-base views, and for the synthetic renderer):
@@ -64,6 +81,7 @@ from .geometry import TILE_CORNERS
 
 N = MAP_SIZE
 WORK_WIDTH = 1280
+MIN_TILES_ACROSS = 24    # a picture is at least this many tile widths wide
 MIN_EDGE_STEP = 12.0     # colour step (0..255 units) that counts as a field edge
 SCALE_FACTORS = (1.0, 3 / 4, 4 / 3, 2 / 3, 3 / 2, 1 / 2, 2.0, 3 / 5, 5 / 3)
 
@@ -80,6 +98,9 @@ class GridEstimate:
 
     @property
     def confident(self) -> bool:
+        checked = self.info.get("smooth", {}).get("fits")
+        if checked is not None:
+            return bool(checked)              # the whole smooth field is in view: does the grid frame it?
         if self.info.get("whole_field", {}).get("trusted"):
             return True                       # the whole field's outline was found and fits
         return self.periodicity > 0.03 and self.sharpness > 0.05 and all(self.anchored)
@@ -122,7 +143,11 @@ def _tile_edge_length(gray: Image.Image, aspect: float) -> tuple[float, float, d
             total += ray(k * length) - 0.5 * (ray((k - 0.5) * length) + ray((k + 0.5) * length))
         return total / (2 * harmonics)
 
-    lo, hi = w / 90 * norm / 2, w / 12 * norm / 2        # tile widths from w/90 to w/12
+    # Tile widths from w/90 to w/24: a layout screenshot shows the whole base,
+    # so a tile is never wider than that (the most zoomed-in pictures, at Town
+    # Hall 3, have tiles of w/32). Allowed wider, the comb locked on to the
+    # wall compartments, four tiles across, in some Town Hall 9-10 pictures.
+    lo, hi = w / 90 * norm / 2, w / MIN_TILES_ACROSS * norm / 2
     lengths = np.arange(lo, hi, 0.1)
     c = comb(lengths)
     # A tooth of the comb is a peak. At the ends of the range the score can
@@ -210,6 +235,24 @@ def _refine_scale(edges, a0: float, aspect: float, span: float = 0.05) -> tuple[
     return a, zx, zy
 
 
+def _scan_scale(edges, a0: float, aspect: float, reach: float) -> tuple[float, complex, complex]:
+    """Sharpest fold of the tile-line edges for half tile widths within
+    +-reach of a0, in fine steps (no simple fraction of the tile lies that
+    close, so the fold cannot alias)."""
+    sharp = lambda z: min(abs(z[0]), abs(z[1]))
+    best = None
+    for k in np.arange(1 - reach, 1 + reach + 1e-9, 0.004):
+        z = _fold(edges, a0 * k, a0 * k * aspect)
+        if best is None or sharp(z) > sharp(best[1]):
+            best = (k, z)
+    k0 = best[0]
+    for k in np.arange(k0 - 0.004, k0 + 0.0041, 0.0005):
+        z = _fold(edges, a0 * k, a0 * k * aspect)
+        if sharp(z) > sharp(best[1]):
+            best = (k, z)
+    return a0 * best[0], best[1][0], best[1][1]
+
+
 def _pick_octave(edges, a0: float, aspect: float) -> tuple[float, complex, complex]:
     """The autocorrelation can lock on to twice the tile when a base has few
     walls (the checker's squares are two tiles wide). Edges on tile lines fold
@@ -295,15 +338,16 @@ def _field_span(lo: int, med: np.ndarray, valid: np.ndarray, near: int | None = 
 
 FIELD_BAND = 2           # tiles on each side of a field edge whose brightness is compared
 FIELD_CONTRAST = 17.0    # mean brightness step (0..255) every field edge must show to trust the fit
+FIELD_EVEN_LOOSE = 0.7   # ... or this share, when the lattice of strong edges also prefers the outline's size
 FIELD_EVEN = 0.8         # ... and the weakest edge must reach this share of the mean
-FIELD_AGREE = 0.03       # relative tile size within which the edge-based estimate is kept anyway
+FIELD_AGREE = 0.03      # relative tile size within which the outline and the tile pattern agree
 FIELD_PATTERN = 0.5      # ... and beyond it, how well a clear tile pattern must line up at the outline's size
 FIELD_PATTERN_CLEAR = 0.2   # fold strength (see `_fold`) from which the tile pattern counts as clear
 
 
 def _diamond_fit(lum: np.ndarray, xx: np.ndarray, yy: np.ndarray, a: float, aspect: float,
                  sub: int, step: int, near: tuple[float, float] | None = None,
-                 phase: tuple[float, float] = (0.0, 0.0)) -> tuple[float, float, float, float]:
+                 phase: tuple[float, float] = (0.0, 0.0), reach: int | None = None) -> tuple[float, float, float, float]:
     """The 44 x 44 field as a bright diamond, at half tile width `a` (work
     pixels): over all field positions (in steps of 1/`sub` tile), the mean
     brightness step across the four field edges (`lum` sampled every `step`
@@ -313,7 +357,8 @@ def _diamond_fit(lum: np.ndarray, xx: np.ndarray, yy: np.ndarray, a: float, aspe
     the field's tile (0, 0) lies at (u, v) in the picture's own tile
     coordinates, u = (x / a + y / b) / 2 and v = (-x / a + y / b) / 2.
     `near` (u, v) limits the search to field positions within a tile of it;
-    `phase` (u, v) moves the positions tried off whole multiples of 1/sub."""
+    `phase` (u, v) moves the positions tried off whole multiples of 1/sub;
+    `reach` (cells, default `sub`: one tile) is how far from `near` to look."""
     b = a * aspect
     iu = np.floor(((xx / a + yy / b) / 2 - phase[0]) * sub).astype(np.int64)
     iv = np.floor(((-xx / a + yy / b) / 2 - phase[1]) * sub).astype(np.int64)
@@ -336,8 +381,9 @@ def _diamond_fit(lum: np.ndarray, xx: np.ndarray, yy: np.ndarray, a: float, aspe
     if near is not None:
         cu = int(round((near[0] - phase[0]) * sub)) - u0 + pad
         cv = int(round((near[1] - phase[1]) * sub)) - v0 + pad
-        lo_u, hi_u = max(lo_u, cu - sub), min(hi_u, cu + sub + 1)
-        lo_v, hi_v = max(lo_v, cv - sub), min(hi_v, cv + sub + 1)
+        r = sub if reach is None else reach
+        lo_u, hi_u = max(lo_u, cu - r), min(hi_u, cu + r + 1)
+        lo_v, hi_v = max(lo_v, cv - r), min(hi_v, cv + r + 1)
         if lo_u >= hi_u or lo_v >= hi_v:
             return -1.0, -1.0, 0.0, 0.0
     ou, ov = np.meshgrid(np.arange(lo_u, hi_u), np.arange(lo_v, hi_v), indexing="ij")
@@ -367,10 +413,12 @@ def _diamond_fit(lum: np.ndarray, xx: np.ndarray, yy: np.ndarray, a: float, aspe
 
 
 def _samples(rgb: np.ndarray, step: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Brightness, x and y of every `step`-th pixel in both directions."""
+    """Brightness (or the value of a one-channel map), x and y of every
+    `step`-th pixel in both directions."""
     hh, ww = rgb.shape[:2]
     yy, xx = np.mgrid[0:hh:step, 0:ww:step]
-    return (rgb[::step, ::step].mean(axis=2).ravel().astype(np.float64),
+    part = rgb[::step, ::step]
+    return ((part if part.ndim == 2 else part.mean(axis=2)).ravel().astype(np.float64),
             xx.ravel().astype(np.float64), yy.ravel().astype(np.float64))
 
 
@@ -397,12 +445,110 @@ def _whole_field(rgb: np.ndarray, aspect: float) -> tuple[float, float, float, f
     return tw / 2, u, v, score, weakest
 
 
+# ------------------------------------------------------------ smooth field
+
+SMOOTH_TEX = 4.5         # fine texture (grey levels) below which a pixel counts as smooth ground
+SMOOTH_CONTRAST = 25.0   # mean step in smooth share (percent) every outline edge must show ...
+SMOOTH_EVEN = 0.5       # ... with the weakest edge at least this share of the mean
+SMOOTH_RATIO = 1.015     # tile size / the smooth outline's (the outline comes out a little small: 1.004-1.044 on the labels)
+SMOOTH_TOL = 0.04        # ... and how far from that a tile size may be
+FOLD_CLEAR = 0.05        # fold strength from which the tile lines set the size and phase
+SMOOTH_SHARE = 0.6       # ... and at the grid's own size, this share of the outline's own step
+
+
+def _smoothness(work: Image.Image) -> np.ndarray:
+    """100 where the picture is smooth (fine texture: the grey level's
+    distance from a 2-pixel blur of itself, smoothed, below `SMOOTH_TEX`)."""
+    gray = work.convert("L")
+    fine = np.asarray(gray, dtype=np.float32) - np.asarray(gray.filter(ImageFilter.GaussianBlur(2.0)), dtype=np.float32)
+    scaled = Image.fromarray(np.clip(np.abs(fine) * 4.0, 0, 255).astype(np.uint8))      # quarter grey levels
+    tex = np.asarray(scaled.filter(ImageFilter.GaussianBlur(1.5)), dtype=np.float32) / 4.0
+    return np.where(tex < SMOOTH_TEX, 100.0, 0.0)
+
+
+def _smooth_field(work: Image.Image, aspect: float, a: float, ux: float, uy: float, pattern, edges, sc: float):
+    """Check and correct a grid (half tile width `a`, tile 0 at picture tile
+    coordinates (ux, uy)) against the outline of the smooth field. Returns
+    (a, ux, uy, info); info["fits"] is True when the grid frames the whole
+    smooth field, False when the whole field is in view and it does not,
+    and None when there is nothing to check against (no clear smooth
+    outline, or the field the grid puts there is not wholly in view).
+
+    The grid's field is fitted to the smooth map at the grid's size and
+    phase, in whole-tile steps. When no position frames it, and the tile
+    size disagrees with the outline's, the size is replaced by the tile
+    pattern's estimate (any of the simple fractions tried) closest to the
+    outline's, else the sharpest fold of the tile lines near it, else the
+    outline's own size and phase; the new grid is kept if it frames the
+    field."""
+    smooth = _smoothness(work)
+    info: dict = {"fits": None}
+    sa, su, sv, sscore, sweak = _whole_field(smooth, aspect)
+    outline = sscore >= SMOOTH_CONTRAST and sweak >= SMOOTH_EVEN * sscore
+    info["outline"] = {"tile_w": 2 * sa / sc, "step": sscore, "weakest": sweak, "clear": bool(outline)}
+    if not outline:
+        return a, ux, uy, info                      # no smooth field stands out: nothing to check against
+    lum, xx, yy = _samples(smooth, 2)
+
+    def fit(a: float, ux: float, uy: float):
+        phase = (ux % 1.0, uy % 1.0)
+        here = _diamond_fit(lum, xx, yy, a, aspect, 1, 2, near=(ux, uy), phase=phase, reach=0)
+        best = _diamond_fit(lum, xx, yy, a, aspect, 1, 2, phase=phase)
+        return here, best
+
+    def good(f) -> bool:
+        return f[0] >= SMOOTH_CONTRAST and f[1] >= SMOOTH_EVEN * f[0] and f[0] >= SMOOTH_SHARE * sscore
+
+    here, best = fit(a, ux, uy)
+    target = SMOOTH_RATIO * sa
+    if not (best[0] >= 0 and good(best)):
+        near = [c for c in pattern if abs(c[0] / target - 1.0) <= SMOOTH_TOL and abs(c[0] / a - 1.0) > 0.005]
+        if near:
+            a2, zx, zy = min(near, key=lambda c: abs(c[0] / target - 1.0))
+        else:
+            a2, zx, zy = _scan_scale(edges, target, aspect, SMOOTH_TOL)
+        if min(abs(zx), abs(zy)) >= FOLD_CLEAR:
+            pu, pv = np.angle(zx) / (2 * np.pi), np.angle(zy) / (2 * np.pi)
+        else:
+            a2, pu, pv = target, su % 1.0, sv % 1.0
+        # tile 0 where the outline's centre puts it, on the phase found
+        sb, b2 = sa * aspect, a2 * aspect
+        org = np.array([sa * (su - sv), sb * (su + sv) + N * sb]) - np.array([0.0, N * b2])
+        u0, v0 = (org[0] / a2 + org[1] / b2) / 2, (-org[0] / a2 + org[1] / b2) / 2
+        ux2, uy2 = round(u0 - pu) + pu, round(v0 - pv) + pv
+        here2, best2 = fit(a2, ux2, uy2)
+        if best2[0] >= 0 and good(best2):
+            info["rescaled"] = (2 * a / sc, 2 * a2 / sc)
+            a, ux, uy, here, best = a2, ux2, uy2, here2, best2
+    info["fit"] = {"here": here[:2], "best": best[:2]}
+    if best[0] >= 0 and good(best):
+        info["fits"] = True
+        info["moved"] = (int(round(best[2] - ux)), int(round(best[3] - uy)))
+        ux, uy = best[2], best[3]
+    elif here[0] >= 0:
+        info["fits"] = good(here)       # the grid's field is in view, and it does not frame the smooth ground
+    return a, ux, uy, info
+
+
 # --------------------------------------------------------------- top level
 
 LATTICE_RANGE = (0.84, 1.04)   # tile size relative to the outline's, searched by `_lattice_fold`
 LATTICE_MIN = 0.06       # fold strength the lattice needs at another size to override the outline
 LATTICE_GAIN = 2.5       # ... and how much sharper than at the outline's size it must fold there
+LATTICE_VOTE = 1.3       # how much sharper the lattice must fold at the outline's size to prefer it to the pattern's
 LATTICE_DIFF = 0.03      # relative size difference below which the outline's size is kept
+
+
+def _lattice_strength(gray: np.ndarray, centre: np.ndarray, a: float, aspect: float) -> float:
+    """How sharply the strongest 5% of edges fold onto the tile lattice of
+    half tile width `a` (the weaker of the two tile directions)."""
+    gy, gx = np.gradient(gray)
+    mag = np.hypot(gx, gy)
+    ys, xs = np.nonzero(mag > np.quantile(mag, 0.95))
+    w = mag[ys, xs] / mag[ys, xs].sum()
+    px, py = xs - centre[0], ys - centre[1]
+    u, v = (px / a + py / (a * aspect)) / 2, (-px / a + py / (a * aspect)) / 2
+    return float(min(abs((w * np.exp(2j * np.pi * u)).sum()), abs((w * np.exp(2j * np.pi * v)).sum())))
 
 
 def _lattice_fold(gray: np.ndarray, centre: np.ndarray, a: float, aspect: float):
@@ -467,8 +613,10 @@ def detect_grid(image: Image.Image, aspect: float = 0.75) -> GridEstimate:
     # simple fraction of the tile (2/3 is common, 4/3, 3/5 and 2 occur); try those too and keep
     # the scale whose field edges fit best, preferring the first estimate.
     best = None
+    pattern = []
     for factor in SCALE_FACTORS:
         cand = (a, zx, zy) if factor == 1.0 else _refine_scale(edges, a * factor, aspect, span=0.03)
+        pattern.append(cand)
         cx, cy, sx, sy = strips(*cand)
         fx, fy = _field_span(*sx), _field_span(*sy)
         fit = sum(f[1] for f in (fx, fy) if f[2] == "both") * (1.0 if factor == 1.0 else 0.6)
@@ -493,8 +641,28 @@ def detect_grid(image: Image.Image, aspect: float = 0.75) -> GridEstimate:
         _, ux_, uy_ = _refine_scale(edges, wa, aspect, span=0.01)
         info["whole_field"]["pattern"] = (float(min(abs(ux_), abs(uy_))), float(own))
         whole = own < FIELD_PATTERN_CLEAR or min(abs(ux_), abs(uy_)) >= FIELD_PATTERN * own
+    gray = np.asarray(work.convert("L").filter(ImageFilter.GaussianBlur(1.0)), dtype=np.float32)
+    wb = wa * aspect
+    centre = np.array([wa * (wu - wv), wb * (wu + wv) + N * wb])
+    if (not whole and wscore >= FIELD_CONTRAST and weakest >= FIELD_EVEN_LOOSE * wscore
+            and abs(wa / a - 1.0) > FIELD_AGREE and min(abs(zx), abs(zy)) < FIELD_PATTERN_CLEAR):
+        # A fairly even outline at another size than an unclear tile
+        # pattern's: the lattice of the picture's strong edges decides.
+        own, out = _lattice_strength(gray, centre, a, aspect), _lattice_strength(gray, centre, wa, aspect)
+        info["whole_field"]["lattice_rescue"] = (own, out)
+        whole = out > LATTICE_VOTE * own
     info["whole_field"]["trusted"] = whole
-    if whole and abs(wa / a - 1.0) > FIELD_AGREE:
+    if whole and abs(wa / a - 1.0) <= FIELD_AGREE and wa != a:
+        # The two agree to within a few percent, which at the field's corners
+        # can still be half a tile. The lattice of the picture's strong edges
+        # (walls above all) decides: the outline's size when the lattice
+        # folds clearly sharper there, else the pattern's.
+        own, out = _lattice_strength(gray, centre, a, aspect), _lattice_strength(gray, centre, wa, aspect)
+        info["whole_field"]["lattice_vote"] = (own, out)
+        outline_wins = out > LATTICE_VOTE * own
+    else:
+        outline_wins = False
+    if whole and (abs(wa / a - 1.0) > FIELD_AGREE or outline_wins):
         # The outline's size and phase; the whole-tile offset as the strips
         # read it at that size (their convention for where tile 0 starts is
         # the one the labels use: in the war scenery the brightest sand runs
@@ -513,9 +681,6 @@ def detect_grid(image: Image.Image, aspect: float = 0.75) -> GridEstimate:
         # lattice of all the base's edges (walls above all) then folds much
         # more sharply at a smaller size. The field is taken as centred in the
         # outline and the fold's phase puts the tile lines in place.
-        wb = wa * aspect
-        centre = np.array([wa * (wu - wv), wb * (wu + wv) + N * wb])
-        gray = np.asarray(work.convert("L").filter(ImageFilter.GaussianBlur(1.0)), dtype=np.float32)
         k, sharp_k, sharp_1, (pu, pv) = _lattice_fold(gray, centre, wa, aspect)
         info["whole_field"]["lattice"] = (k, sharp_k, sharp_1)
         if abs(k - 1.0) > LATTICE_DIFF and sharp_k >= LATTICE_MIN and sharp_k >= LATTICE_GAIN * sharp_1:
@@ -527,6 +692,20 @@ def detect_grid(image: Image.Image, aspect: float = 0.75) -> GridEstimate:
             zx = zy = complex(sharp_k)
             info["whole_field"]["lattice_used"] = True
     b = a * aspect
+    anchored = (score_x > MIN_EDGE_STEP, score_y > MIN_EDGE_STEP)
+
+    # 5. The smooth field. The buildable field is smooth ground (lawn, sand);
+    # around it lie rough grass, rock and forest. Where the whole field is in
+    # view its outline is found in a map of smooth pixels; the tile size must
+    # agree with it, and at the tile size found the outline gives the
+    # whole-tile offset (brightness alone can take the edge of the forest,
+    # or of a band of rough grass as bright as the lawn, for the field's).
+    a, ux, uy, smooth_info = _smooth_field(work, aspect, a, ux, uy, pattern, edges, sc)
+    info["smooth"] = smooth_info
+    b = a * aspect
+    if smooth_info.get("fits"):
+        anchored = (True, True)
+        zx = zy = complex(max(abs(zx), abs(zy), 1.0))
 
     # Tile (x, y) -> work pixel: p = origin + x*(a, b) + y*(-a, b).
     origin = np.array([a * (ux - uy), b * (ux + uy)])
@@ -536,4 +715,4 @@ def detect_grid(image: Image.Image, aspect: float = 0.75) -> GridEstimate:
                  "phase_strength": (float(abs(zx)), float(abs(zy)))})
     return GridEstimate(corners=corners, tile_w=2 * a / sc, tile_h=2 * b / sc,
                         periodicity=periodicity, sharpness=float(min(abs(zx), abs(zy))),
-                        anchored=(score_x > MIN_EDGE_STEP, score_y > MIN_EDGE_STEP), info=info)
+                        anchored=anchored, info=info)

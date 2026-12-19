@@ -3,6 +3,7 @@ import dataclasses
 the exemplar matcher, the detector's decoding and training, and the metrics."""
 
 import json
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -125,19 +126,54 @@ def test_catalog_comes_from_stats_and_knows_real_extras():
 
 # ----------------------------------------------------------- grid detection
 
-# These seeds include small-tile views, where the comb used to
-# be read at the end of its range instead of at a peak.
-# Seed 5 is read about 10 tiles off since the pet house joined the catalog (it
-# changes the random scene); of seeds 1-24, 5 and 12 fail. Grid detection is
-# also what fails on real classic-scenery screenshots, so it is the next thing to fix.
-@pytest.mark.parametrize("seed", [1, 2, 4, pytest.param(5, marks=pytest.mark.xfail(
-    reason="grid read about 10 tiles off on this scene; see the note above", strict=False))])
+# These seeds include small-tile views, where the comb used to be read at
+# the end of its range instead of at a peak. Seed 5 has an unclear tile
+# pattern and a field outline a little uneven; the lattice of strong edges
+# settles it. All of seeds 1-24 pass.
+@pytest.mark.parametrize("seed", [1, 2, 4, 5, 12, 17, 24])
 def test_grid_detection_on_game_like_view(seed):
     ex = synth.make_example([5, seed], size=(1600, 900), game_view=True)
     assert min(ex.corners[0, 1], ex.corners[3, 0]) < 0          # corners really are off screen
     grid = detect_grid(ex.image)
     assert corner_error_tiles(grid.corners, ex.corners) < 0.25
     assert all(grid.anchored)
+
+
+# Real screenshots the grid used to misread (the pictures are not in the
+# repository: these run only where data/screenshots holds them). Labelled
+# ones are checked against their label; the others against corners checked
+# by eye on an overlay.
+SCREENSHOTS = Path(__file__).resolve().parents[1] / "data" / "screenshots"
+LABEL_DIR = Path(__file__).resolve().parents[1] / "data" / "labels"
+GRID_CHECKED = {
+    "th10_defence_221": [[1280, -177], [2257, 555], [1280, 1288], [303, 555]],
+    "th10_defence_275": [[1309, -224], [2342, 550], [1309, 1325], [276, 550]],
+    "th10_defence_281": [[1274, -283], [2505, 640], [1274, 1564], [42, 640]],
+    "th10_defence_283": [[1307, -125], [2366, 669], [1307, 1463], [248, 669]],
+    "th10_farm_230": [[1304, -138], [2308, 615], [1304, 1367], [300, 615]],
+    "th10_farm_231": [[1354, -170], [2397, 612], [1354, 1395], [310, 612]],
+    "th10_war_205": [[1303, -226], [2380, 582], [1303, 1389], [227, 582]],
+    "th9_defence_257": [[1323, -221], [2339, 541], [1323, 1304], [306, 541]],
+    "th9_farm_197": [[1258, -284], [2236, 450], [1258, 1183], [280, 450]],
+}
+
+
+@pytest.mark.parametrize("name", ["th9_defence_258", "th10_defence_282", "th8_defence_286", "th7_defence_248",
+                                  "th7_farm_284", *GRID_CHECKED])
+def test_grid_detection_on_screenshots_it_used_to_misread(name):
+    from PIL import Image
+    path = SCREENSHOTS / f"{name}.jpg"
+    if not path.exists():
+        pytest.skip("screenshot not available")
+    grid = detect_grid(Image.open(path))
+    if name in GRID_CHECKED:
+        truth = np.array(GRID_CHECKED[name], dtype=float)
+        limit = 0.25
+    else:
+        truth = load_label(LABEL_DIR / f"{name}.json").corners
+        limit = 0.75                                     # th10_defence_282 is read 0.6 tiles off at the far corner
+    assert grid.confident
+    assert corner_error_tiles(grid.corners, truth) < limit
 
 
 # --------------------------------------------------------- exemplar matcher
