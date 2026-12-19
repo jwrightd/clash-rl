@@ -178,6 +178,16 @@ monolith = { speed = 18.0, homing = true }
 # archer tower's.
 ricochet_cannon = { speed = 12.0, homing = true }
 multi_archer_tower = { speed = 18.0, homing = true }
+# DEF-33, DEF-34 [sim] UNVERIFIED: no speeds in the reference; the inferno
+# artillery's fireballs (the town hall's shots: the Giga Tesla and Giga
+# Inferno have none) fly like the eagle artillery's shells but home; the
+# multi-gear tower's balls like a cannon's in both modes. The firespitter's
+# fireballs land at once.
+town_hall = { speed = 10.0, homing = true }
+multi_gear_tower = { speed = 12.0, homing = true }
+# DEF-41 [sim] UNVERIFIED: the firecracker tower's rocket. The reference has
+# no speed; the scattershot's rock's is used (it is half a scattershot).
+firecracker_tower = { speed = 5.0, homing = true }
 
 [clan_castle]
 # CC-1 [unsure]: the troops inside come out when an attacking unit is within the

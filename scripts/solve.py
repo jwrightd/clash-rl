@@ -16,9 +16,11 @@ riders, miners and so on; from town hall 10 also lava-loon, queen charge and
 bowler-witch, from town hall 11 electro dragons, at town hall 12 yeti smash
 and a siege machine with every army: a battle blimp, stone slammer or wall
 wrecker; from town hall 13 dragon riders, at town hall 14 electro titans with
-druids and the flame flinger, and the ice block spell with the big armies)
-and keeps the one whose plan holds up best; --army pins one. From town hall
-14 the heroes bring their pets (the plan names them). Troop
+druids and the flame flinger, and the ice block spell with the big armies;
+from town hall 15 root riders with druids and hog riders, the revive spell
+with the queen charge; at town hall 16 a second siege machine and the totem
+spell) and keeps the one whose plan holds up best; --army pins one. From town
+hall 14 the heroes bring their pets (the plan names them). Troop
 levels default to the env's for the town hall. The Grand Warden flies with an
 army of fliers. From town hall 10 on the army brings clan castle troops that
 suit it (--castle-troops), carried by the siege machine where there is one.

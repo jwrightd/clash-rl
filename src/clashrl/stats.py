@@ -155,6 +155,36 @@ class TroopStats:
     invisible: float = 0.0        # spirit fox (MISC-22): seconds it hides itself and its hero ...
     invisible_every: float = 0.0  # ... every this many seconds
     brainwash: float = 0.0        # angry jelly (MISC-23): seconds its hero goes for defenses
+    # Town hall 17.
+    hurls: str = ""               # meteor golem (MISC-24): what each attack throws (and it comes apart into) ...
+    rejoin_radius: float = 0.0    # ... the two halves join again this near each other ...
+    rejoin_shield: float = 0.0    # ... and the golem takes no damage for this long
+    wagon: tuple = ()             # sky wagon (MISC-25): (troop, how many, level) in each barrel ...
+    throws: int = 0               # ... barrels before it breaks apart
+    boogers: str = ""             # sneezy (MISC-26): what she sneezes ...
+    booger_every: float = 0.0     # ... every this many seconds ...
+    booger_max: int = 0           # ... at most this many alive ...
+    keep_away: float = 0.0        # ... and she keeps this far from her hero while he is up
+    # Town hall 18. Guardians (DEF-36): the base's unit at the town hall (the
+    # guardian shrine from town hall 19); it goes for attacking units this
+    # near its post; this share of a poison's damage hurts it; a splash that
+    # reaches both layers (the smasher); a death blast that reaches air units
+    # (the longshot); the smasher's rage when the town hall falls (shown
+    # speed in tiles a second, damage multiplier) and the rage spell he
+    # leaves (radius, seconds, boost as a fraction); the logger's knockback
+    # and how far its log rolls on.
+    guardian: bool = False
+    patrol_radius: float = 0.0
+    poison_share: float = 1.0
+    splash_both: bool = False
+    death_air: bool = False
+    hall_rage_speed: float = 0.0
+    hall_rage_mult: float = 1.0
+    death_rage_radius: float = 0.0
+    death_rage_time: float = 0.0
+    death_rage_boost: float = 0.0
+    pushback: float = 0.0
+    log_roll: float = 0.0
 
     @property
     def is_spell(self) -> bool:
@@ -238,6 +268,7 @@ class SpellStats:
     anger_time: float = 0.0      # angry (SPELL-18): seconds a unit goes for defenses
     landing_stun: float = 0.0    # totem (SPELL-19): seconds it stuns what is inside as it lands ...
     eagle_weight: int = 0        # ... and what it counts toward waking the eagle artillery (0: 5 x housing)
+    hero_time: float = 0.0       # heroic (SPELL-20): seconds its speed, damage cut and wall walk last
 
     @property
     def is_spell(self) -> bool:
@@ -372,6 +403,49 @@ class BuildingStats:
     chain_distance: float = 0.0
     chain_decay: float = 0.0
     archers: int = 0
+    # Town hall 17. Inferno artillery (DEF-33): a town hall weapon that is a
+    # defense from the start and fires volleys of `max_targets` fireballs,
+    # each leaving a fire pool (`fire_radius` tiles, `fire_time` seconds, up
+    # to `fire_dps`, reached after `fire_ramp` seconds in fire). Bursts
+    # (DEF-34 multi-gear tower in fast mode, DEF-35 firespitter):
+    # `burst_shots` shots `attack_speed` apart, then `burst_pause` seconds.
+    # Firespitter: each shot hits the first `line_targets` units on its line
+    # (`line_width` either side), and it turns only `arc` degrees. Giga bomb
+    # (TRAP-9): set off by `group_housing` housing space in its trigger
+    # radius, `visible` to the attacker, knocks units back `knockback` tiles.
+    artillery: bool = False
+    fire_dps: float = 0.0
+    fire_time: float = 0.0
+    fire_radius: float = 0.0
+    fire_ramp: float = 0.0
+    burst_shots: int = 0
+    burst_pause: float = 0.0
+    line_targets: int = 0
+    line_width: float = 0.0
+    arc: float = 0.0
+    group_housing: int = 0
+    visible: bool = False
+    knockback: float = 0.0
+    # Town hall 18. The guardians that may defend a town hall from level
+    # `guardian_from` (DEF-36; names in troops.toml, the first the default).
+    # Revenge tower (DEF-37): buildings destroyed for each of its stages
+    # (it does nothing before the first). Super wizard tower (DEF-38): its
+    # bolt chains to `chain_targets` - 1 more units near its target, each
+    # taking the same share (`chain_flat`).
+    guardians: tuple = ()
+    guardian_from: int = 0
+    stage_at: tuple = ()
+    chain_flat: bool = False
+    # Town hall 19. Spiky tower (DEF-40): it answers each hit with this share
+    # of the hitter's full hit points, `spin_up` seconds after it wakes.
+    # Firecracker tower (DEF-41): its cone reaches both layers. Town hall
+    # troops (DEF-39): option name -> (count, group, min_level), the default
+    # option (trigger_radius: how near an attacker brings them out).
+    retaliate: float = 0.0
+    spin_up: float = 0.0
+    scatter_both: bool = False
+    hall_troops: tuple = ()
+    hall_default: str = ""
 
     @property
     def is_defense(self) -> bool:
@@ -932,6 +1006,27 @@ def troop(name: str, level: int = 1) -> TroopStats:
         invisible=float(lv.get("invisible", 0.0)),
         invisible_every=float(raw.get("invisible_every", 0.0)),
         brainwash=float(lv.get("brainwash", 0.0)),
+        hurls=str(raw.get("hurls", "")),
+        rejoin_radius=float(raw.get("rejoin_radius", 0.0)),
+        rejoin_shield=float(raw.get("rejoin_shield", 0.0)),
+        wagon=tuple(zip(raw.get("wagon", ()), lv.get("wagon", ()), lv.get("wagon_levels", ()))) if raw.get("wagon") else (),
+        throws=int(lv.get("throws", 0)),
+        boogers=str(raw.get("boogers", "")),
+        booger_every=float(raw.get("booger_every", 0.0)),
+        booger_max=int(raw.get("booger_max", 0)),
+        keep_away=float(raw.get("keep_away", 0.0)),
+        guardian=bool(raw.get("guardian", False)),
+        patrol_radius=float(raw.get("patrol_radius", raw.get("search_radius", 0.0))) if raw.get("guardian") else 0.0,
+        poison_share=float(raw.get("poison_share", 100.0)) / 100.0,
+        splash_both=bool(raw.get("splash_both", False)),
+        death_air=bool(raw.get("death_air", False)),
+        hall_rage_speed=float(raw.get("hall_rage_speed", 0.0)) * SHOWN_SPEED_TO_TILES,
+        hall_rage_mult=1.0 + float(raw.get("hall_rage_damage", 0.0)) / 100.0,
+        death_rage_radius=float(raw.get("death_rage_radius", 0.0)),
+        death_rage_time=float(raw.get("death_rage_time", 0.0)),
+        death_rage_boost=float(raw.get("death_rage_boost", 0.0)) / 100.0,
+        pushback=float(raw.get("pushback", 0.0)),
+        log_roll=float(lv.get("log_roll", 0.0)),
     )
 
 
@@ -997,6 +1092,7 @@ def spell(name: str, level: int = 1) -> SpellStats:
         anger_time=float(lv.get("anger_time", 0.0)),
         landing_stun=float(raw.get("landing_stun", 0.0)),
         eagle_weight=int(raw.get("eagle_weight", 0)),
+        hero_time=float(lv.get("duration", 0.0)) if raw["effect"] == "heroic" else 0.0,
     )
 
 
@@ -1010,7 +1106,13 @@ def building(name: str, level: int = 1, mode: str | None = None) -> BuildingStat
     one it is set to (None: its default)."""
     raw = _load("buildings.toml")[name]
     modes = raw.get("modes", {})
-    if modes:
+    stages = raw.get("stages", {})
+    if stages and mode is not None:
+        # DEF-37: a revenge tower's stage (not a mode the defender sets).
+        if mode not in stages:
+            raise ValueError(f"a {name}'s stage is one of {sorted(stages)}, not {mode!r}")
+        raw = {**raw, **stages[mode]}
+    elif modes:
         mode = mode or raw["default_mode"]
         if mode not in modes:
             raise ValueError(f"a {name}'s mode is one of {sorted(modes)}, not {mode!r}")
@@ -1022,12 +1124,21 @@ def building(name: str, level: int = 1, mode: str | None = None) -> BuildingStat
         raise ValueError(f"a {name} has no mode")
     level = max(1, min(level, len(raw["levels"])))
     lv = raw["levels"][level - 1]
+    if mode and isinstance(lv.get(mode), dict):
+        lv = {**lv, **lv[mode]}       # DEF-34: what a level does in this mode
     weapon = raw.get("weapon")
-    if weapon is not None and level >= weapon["from_level"]:
+    if weapon is not None and weapon["from_level"] <= level <= weapon.get("to_level", level):
         # The town hall's weapon (DEF-22: the Giga Tesla), with what its level
         # changes (DEF-23: the Giga Inferno of level 13); a builder's hut's
         # crossbow (DEF-25), which makes it a defense.
         raw = {**raw, **weapon, **lv.get("weapon", {})}
+    hall = raw.get("hall_troops")
+    if hall is not None and level >= hall["from_level"]:
+        # DEF-39: a town hall that holds defending troops brings them out
+        # when an attacker comes this near.
+        raw = {**raw, "trigger_radius": hall["trigger_radius"]}
+    else:
+        hall = None
     dps = float(lv.get("dps", 0.0))
     attack_speed = float(raw.get("attack_speed", 0.0))
     shot_speed, shot_homing = mechanics().projectile(name)
@@ -1085,7 +1196,7 @@ def building(name: str, level: int = 1, mode: str | None = None) -> BuildingStat
         dps3=float(lv.get("dps3", 0.0)),
         ramp_times=tuple(float(v) for v in raw.get("ramp_times", ())) if raw.get("ramp") else (),
         multi=bool(raw.get("multi", False)),
-        max_targets=int(lv.get("max_targets", 0)) if raw.get("multi") else 0,
+        max_targets=int(lv.get("max_targets", 0)) if raw.get("multi") or raw.get("artillery") else 0,
         activation=int(raw.get("activation", 0)),
         burst=int(raw.get("burst", 0)),
         burst_interval=float(raw.get("burst_interval", 0.0)),
@@ -1120,6 +1231,30 @@ def building(name: str, level: int = 1, mode: str | None = None) -> BuildingStat
         chain_distance=float(raw.get("chain_distance", 0.0)),
         chain_decay=float(raw.get("chain_decay", 0.0)) / 100.0,
         archers=int(raw.get("archers", 0)),
+        artillery=bool(raw.get("artillery", False)),
+        fire_dps=float(raw.get("fire_dps", 0.0)),
+        fire_time=float(raw.get("fire_time", 0.0)),
+        fire_radius=float(raw.get("fire_radius", 0.0)),
+        fire_ramp=float(raw.get("fire_ramp", 0.0)),
+        burst_shots=int(raw.get("burst_shots", 0)),
+        burst_pause=float(raw.get("burst_pause", 0.0)),
+        line_targets=int(raw.get("line_targets", 0)),
+        line_width=float(raw.get("line_width", 0.0)),
+        arc=float(raw.get("arc", 0.0)),
+        group_housing=int(raw.get("group_housing", 0)),
+        visible=bool(raw.get("visible", False)),
+        knockback=float(raw.get("knockback", 0.0)),
+        guardians=tuple(raw.get("guardians", ()))
+        if raw.get("guardian_from", 1) <= level <= raw.get("guardian_to", level) else (),
+        guardian_from=int(raw.get("guardian_from", 0)),
+        stage_at=tuple(int(v) for v in raw.get("stage_at", ())),
+        chain_flat=bool(raw.get("chain_flat", False)),
+        retaliate=float(lv.get("retaliate", 0.0)) / 100.0,
+        spin_up=float(raw.get("spin_up", 0.0)),
+        scatter_both=bool(raw.get("scatter_both", False)),
+        hall_troops=tuple((k, int(o["count"]), int(o.get("group", 1)), int(o.get("min_level", 1)))
+                          for k, o in hall["options"].items()) if hall else (),
+        hall_default=hall["default"] if hall else "",
     )
 
 
@@ -1188,6 +1323,20 @@ def troop_level_at_th(name: str, th: int) -> int:
         return 0
     lab = building_level_at_th("laboratory", th)
     return sum(1 for lv in raw["levels"] if lv.get("lab", 0) <= lab)
+
+
+@cache
+def guardian_level_at_th(name: str, th: int) -> int:
+    """Highest level of a guardian (DEF-36) at a town hall (0: none there)."""
+    raw = _load("troops.toml")[name]
+    if not raw.get("guardian") or th < _load("buildings.toml")["town_hall"].get("guardian_from", 1 << 30):
+        return 0
+    return sum(1 for lv in raw["levels"] if lv.get("th", 1) <= th)
+
+
+def guardian_names() -> list[str]:
+    """The guardians a town hall can have (DEF-36), the default first."""
+    return list(_load("buildings.toml")["town_hall"].get("guardians", ()))
 
 
 def hero_slots(th: int) -> int:

@@ -2728,3 +2728,407 @@ args = { distance = 4.6 }
 expect = 0.0
 tolerance = 0.0
 status = "check"
+
+[[fact]]
+id = "inferno_artillery_one_unit_takes_the_volley"
+th = 17
+claim = "With one unit in range all four fireballs of the Inferno Artillery's volley go to it: 4 x 210 = 840."
+source = "reference buildings.json town_hall.weapon.inferno_artillery (max_targets 4, damage_per_hit 210, notes: 1 unit: all four); wiki Town_Hall/Inferno_Artillery"
+scenario = "artillery_volley"
+args = { units = 1 }
+expect = 840.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "inferno_artillery_three_units_nearest_takes_two"
+th = 17
+claim = "With three units in range the nearest takes two of the four fireballs: 420."
+source = "reference buildings.json town_hall.weapon.inferno_artillery notes (3: two at the nearest)"
+scenario = "artillery_volley"
+args = { units = 3 }
+expect = 420.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "inferno_artillery_four_units_one_each"
+th = 17
+claim = "With four or more units in range each takes one fireball: 210."
+source = "reference buildings.json town_hall.weapon.inferno_artillery notes (4+ units: one each)"
+scenario = "artillery_volley"
+args = { units = 5 }
+expect = 210.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "multi_gear_tower_fast_burst"
+th = 17
+claim = "In fast attack mode a level 1 multi-gear tower fires a burst of four 156-damage shots 0.192 s apart, then pauses 0.383 s: 624 in the first second."
+source = "reference defenses.json multi_gear_tower.modes.fast_attack (attack_speed 0.192, shots_per_burst 4, time_between_bursts 0.383, levels[0].damage_per_hit 156); wiki Multi-Gear_Tower"
+scenario = "multi_gear_burst"
+args = { mode = "fast_attack" }
+expect = 624.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "multi_gear_tower_long_range_shot"
+th = 17
+claim = "In long range mode a level 1 multi-gear tower hits once a second for 350."
+source = "reference defenses.json multi_gear_tower.modes.long_range (attack_speed 1, levels[0].damage_per_hit 350)"
+scenario = "multi_gear_burst"
+args = { mode = "long_range" }
+expect = 350.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "firespitter_hits_two_on_its_line"
+th = 17
+claim = "A firespitter fireball hits at most two units."
+source = "reference defenses.json firespitter.max_targets_per_shot 2; wiki Firespitter"
+scenario = "firespitter_line"
+args = { units = 3 }
+expect = 2.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "giga_bomb_needs_18_housing"
+th = 17
+claim = "Two valkyries (16 housing space) do not set off a giga bomb; it needs 18."
+source = "reference traps.json giga_bomb.trigger_housing_space 18; wiki Giga_Bomb"
+scenario = "giga_bomb_set_off"
+args = { valkyries = 2 }
+expect = 0.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "giga_bomb_set_off_by_24_housing"
+th = 17
+claim = "Three valkyries (24 housing space) within 3.5 tiles set off a giga bomb."
+source = "reference traps.json giga_bomb (trigger_radius 3.5, trigger_housing_space 18)"
+scenario = "giga_bomb_set_off"
+args = { valkyries = 3 }
+expect = 1.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "giga_bomb_blast_hits_air"
+th = 17
+claim = "A level 1 giga bomb does 1100 to an air unit 4.4 tiles from its center."
+source = "reference traps.json giga_bomb (damage_radius 4.5, hits_air, levels[0].damage 1100)"
+scenario = "giga_bomb_blast"
+args = { distance = 4.4 }
+expect = 1100.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "giga_bomb_blast_radius"
+th = 17
+claim = "Outside 4.5 tiles a giga bomb does no damage."
+source = "reference traps.json giga_bomb.damage_radius 4.5"
+scenario = "giga_bomb_blast"
+args = { distance = 4.6 }
+expect = 0.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "meteor_golem_halves"
+th = 17
+claim = "A full level 2 meteor golem (16900 hit points) comes apart into two meteormites with half its hit points each."
+source = "reference troops.json meteor_golem.levels[1].hp 16900, notes (each half half its current hit points); wiki Meteor_Golem"
+scenario = "meteor_halves"
+args = { level = 2 }
+expect = 8450.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "sky_wagon_barrel_units"
+th = 17
+claim = "A level 1 sky wagon's barrel lets out 2 minions, a balloon and a baby dragon."
+source = "reference siege_machines.json sky_wagon.levels[0] (barrel_minions 2, barrel_balloons 1, barrel_baby_dragons 1); wiki Sky_Wagon"
+scenario = "wagon_barrel"
+args = { level = 1 }
+expect = 4.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "sneezy_booger_every_10_s"
+th = 17
+claim = "Sneezy sneezes a booger every 10 s: two in her first 25 s."
+source = "reference pets.json sneezy.booger.spawn_interval 10; wiki Sneezy"
+scenario = "sneezy_boogers"
+args = { seconds = 25.0 }
+expect = 2.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "sneezy_at_most_two_boogers"
+th = 17
+claim = "At most two of Sneezy's boogers are alive: none dies here, so still two after 35 s (the third would be due at 30 s)."
+source = "reference pets.json sneezy.booger.max_alive 2"
+scenario = "sneezy_boogers"
+args = { seconds = 35.0 }
+expect = 2.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "heroic_spell_damage_cut"
+th = 17
+claim = "A level 1 heroic spell cuts the damage a unit takes by 34 %."
+source = "reference spells.json heroic_spell.levels[0].damage_reduction_percent 34; wiki Heroic_Spell"
+scenario = "heroic"
+args = { what = "cut" }
+expect = 66.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "heroic_spell_speed"
+th = 17
+claim = "A level 1 heroic spell makes a unit with no favourite target 5 faster on the game's scale: 0.625 tiles a second."
+source = "reference spells.json heroic_spell.levels[0].speed_increase 5; a shown speed of 16 is 2 tiles a second (wiki Troop_Movement_Speed: internal speed / 100 tiles a second, shown = internal / 12.5)"
+scenario = "heroic"
+args = { what = "speed" }
+expect = 0.625
+tolerance = 0.001
+status = "check"
+
+[[fact]]
+id = "heroic_spell_hero_speed"
+th = 17
+claim = "A hero gets half the heroic spell's speed: 0.3125 tiles a second at level 1."
+source = "reference spells.json heroic_spell notes (halved for heroes)"
+scenario = "heroic"
+args = { what = "hero_speed" }
+expect = 0.3125
+tolerance = 0.001
+status = "check"
+
+[[fact]]
+id = "revenge_tower_waits_for_five"
+th = 18
+claim = "A revenge tower does nothing until five buildings are destroyed: with four down a pekka in its range takes nothing."
+source = "reference defenses.json revenge_tower.stage_thresholds_buildings_destroyed [5, 25, 50]; wiki Revenge_Tower"
+scenario = "revenge_damage"
+args = { destroyed = 4, seconds = 5.0 }
+expect = 0.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "revenge_tower_stage_1_shot"
+th = 18
+claim = "With five buildings down a level 1 revenge tower shoots: 450 a shot, one every 1.2 s; three shots in 3.9 s (the first one wind-up after it wakes)."
+source = "reference defenses.json revenge_tower.modes.stage_1 (attack_speed 1.2, damage_per_hit 450); reference/mechanics.md DEF-3 (wind-up)"
+scenario = "revenge_damage"
+args = { destroyed = 5, seconds = 4.1 }
+expect = 1350.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "revenge_tower_stage_2_bounce"
+th = 18
+claim = "In its second stage a level 1 revenge tower's shot (225) bounces to one more unit within 2 tiles for 40 % less: 135."
+source = "reference defenses.json revenge_tower.modes.stage_2.levels[0].chain_damage 135"
+scenario = "revenge_bounce"
+args = { stage = 2, nth = 1 }
+expect = 135.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "revenge_tower_stage_2_one_bounce"
+th = 18
+claim = "In its second stage the shot bounces only once: the third unit in the row takes nothing."
+source = "reference defenses.json revenge_tower.modes.stage_2.chain.max_targets 2"
+scenario = "revenge_bounce"
+args = { stage = 2, nth = 2 }
+expect = 0.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "revenge_tower_stage_3_second_bounce"
+th = 18
+claim = "In its third stage the shot bounces twice, 40 % less each time: the second bounce does 81 at level 1."
+source = "reference defenses.json revenge_tower.modes.stage_3.levels[0].chain_damage_2 81"
+scenario = "revenge_bounce"
+args = { stage = 3, nth = 2 }
+expect = 81.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "super_wizard_tower_chains_to_15_more"
+th = 18
+claim = "A super wizard tower's bolt hits its target and up to 15 more units within 4 tiles of it: 16 of 20 packed pekkas."
+source = "reference defenses.json super_wizard_tower.chain.max_targets 16, chain_distance 4; wiki Super_Wizard_Tower/Home_Village"
+scenario = "wizard_bolt"
+args = { what = "hit", units = 20 }
+expect = 16.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "super_wizard_tower_chain_damage"
+th = 18
+claim = "Every unit the bolt chains to takes 60 % less than the target: 150.8 at level 1."
+source = "reference defenses.json super_wizard_tower.levels[0].chain_damage 150.8"
+scenario = "wizard_bolt"
+args = { what = "chain", units = 20 }
+expect = 150.8
+tolerance = 0.001
+status = "check"
+
+[[fact]]
+id = "longshot_death_blast_hits_air"
+th = 18
+claim = "When the longshot falls she blows up for 1000 to attacking units within 3.5 tiles, air units too."
+source = "reference buildings.json town_hall.guardians.longshot (death_damage 1000, death_damage_radius 3.5, notes: ground and air); wiki Longshot"
+scenario = "longshot_blast"
+expect = 1000.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "smasher_hit"
+th = 18
+claim = "A level 5 smasher hits for 1260."
+source = "reference buildings.json town_hall.guardians.smasher.levels[4].damage_per_hit 1260"
+scenario = "smasher_hit"
+args = { hall_down = false }
+expect = 1260.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "smasher_enraged_when_town_hall_falls"
+th = 18
+claim = "Once the town hall is destroyed the smasher does 60 % more damage: 2016 a hit at level 5."
+source = "reference buildings.json town_hall.guardians.smasher.rage_when_town_hall_destroyed.damage_increase_percent 60; wiki Smasher"
+scenario = "smasher_hit"
+args = { hall_down = true }
+expect = 2016.0
+tolerance = 0.001
+status = "check"
+
+[[fact]]
+id = "logger_knockback"
+th = 18
+claim = "The logger's log knocks the units it hits back 1 tile."
+source = "reference buildings.json town_hall.guardians.logger.pushback 1 (wiki Logger history, 2026-12-08)"
+scenario = "logger_push"
+expect = 1.0
+tolerance = 0.001
+status = "check"
+
+[[fact]]
+id = "greedy_raven_resource_damage"
+th = 18
+claim = "A level 10 greedy raven does five times its damage to resource buildings: 5 x 155 x 0.42 = 325.5 a hit."
+source = "reference pets.json greedy_raven (levels[9].dps 155, attack_speed 0.42, favorite_target_damage_mult 5); wiki Greedy_Raven"
+scenario = "raven_hit"
+expect = 325.5
+tolerance = 0.001
+status = "check"
+
+[[fact]]
+id = "spiky_tower_spike_9_percent"
+th = 19
+claim = "A level 2 spiky tower answers a pekka's hit with 9 % of the pekka's full hit points (a level 14 pekka: 10000, so 900)."
+source = "reference defenses.json spiky_tower.levels[1].damage_percent_of_attacker_max_hp 9; troops.json pekka.levels[13].hp; wiki Spiky_Tower"
+scenario = "spike"
+args = { level = 2, troop = "pekka" }
+expect = 900.0
+tolerance = 0.001
+status = "check"
+
+[[fact]]
+id = "spiky_tower_spike_6_percent"
+th = 19
+claim = "A level 1 spiky tower's spike is 6 % of the hitter's full hit points: a level 14 barbarian (330), 19.8."
+source = "reference defenses.json spiky_tower.levels[0].damage_percent_of_attacker_max_hp 6; troops.json barbarian.levels[13].hp"
+scenario = "spike"
+args = { level = 1, troop = "barbarian" }
+expect = 19.8
+tolerance = 0.001
+status = "check"
+
+[[fact]]
+id = "spiky_tower_spin_up"
+th = 19
+claim = "A spiky tower needs a 1 second spin-up after an attacker comes within 11 tiles: a hit 0.9 s after is not answered."
+source = "reference defenses.json spiky_tower.activation_delay 1 (Version_History/2026, Town Hall 19 patch notes)"
+scenario = "spiky_wake"
+args = { seconds = 0.9 }
+expect = 0.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "spiky_tower_awake"
+th = 19
+claim = "A hit 1.2 s after an attacker came within 11 tiles is answered."
+source = "reference defenses.json spiky_tower.activation_delay 1"
+scenario = "spiky_wake"
+args = { seconds = 1.2 }
+expect = 1.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "firecracker_splashes_air_behind_ground"
+th = 19
+claim = "A firecracker tower's rocket on a ground unit splashes an air unit 2.5 tiles behind it: the outer hitbox falls from 365 at 1 tile to 190 at 5 tiles, 299.375 there."
+source = "reference defenses.json firecracker_tower (damages_one_layer_per_shot false; levels[0] outer_splash_damage_max 365, outer_splash_damage_min 190; splash_shape inner 1, outer 5); the straight-line fall-off is the simulator's DEF-24 reading"
+scenario = "firecracker_splash"
+args = { behind = 2.5, air = true }
+expect = 299.375
+tolerance = 0.001
+status = "check"
+
+[[fact]]
+id = "firecracker_splashes_ground_behind_air"
+th = 19
+claim = "And the other way round: a ground unit 4 tiles behind an air target takes 365 - 175 x 3/4 = 233.75."
+source = "reference defenses.json firecracker_tower (damages_one_layer_per_shot false; levels[0])"
+scenario = "firecracker_splash"
+args = { behind = 4.0, air = false }
+expect = 233.75
+tolerance = 0.001
+status = "check"
+
+[[fact]]
+id = "town_hall_barbarians_in_threes"
+th = 19
+claim = "A level 19 town hall's barbarians come out three at a time once an attacker is within 13 tiles."
+source = "reference buildings.json town_hall.town_hall_troops (trigger_radius 13; barbarian count 15, group_size 3); wiki Town_Hall"
+scenario = "hall_troops_out"
+args = { seconds = 0.1 }
+expect = 3.0
+tolerance = 0.0
+status = "check"
+
+[[fact]]
+id = "town_hall_archers_in_fours"
+th = 19
+claim = "Its archers come out four at a time."
+source = "reference buildings.json town_hall.town_hall_troops.options.archer.group_size 4"
+scenario = "hall_troops_out"
+args = { seconds = 0.1, troops = "archer" }
+expect = 4.0
+tolerance = 0.0
+status = "check"

@@ -157,7 +157,7 @@ def real_sizes() -> dict[str, int]:
 def _plain_layout(layout) -> list[dict]:
     """Layout entries (Placement objects or dicts) as plain dicts. The
     optional keys are kept when they are set, the way clashrl.layouts.to_json
-    writes them: "facing" (air sweeper), "troops" (clan castle, hero hall)
+    writes them: "facing" (air sweeper, firespitter), "troops" (clan castle, hero hall)
     and "mode" (X-Bow, skeleton trap).
     An empty troops list is kept too: on a hero hall it means "no defending
     heroes", which is not the same as leaving it out."""
@@ -182,8 +182,11 @@ def _plain_layout(layout) -> list[dict]:
 def placement_options() -> dict:
     """What the editor needs to edit and check the optional placement keys:
 
-        sweepers   {building: {"range", "min_range", "cone"}}: buildings whose
-                   "facing" matters, and the cone to draw for them
+        sweepers   {building: {"range", "min_range", "cone"[, "step", "fire"]}}:
+                   buildings whose "facing" matters, and the cone to draw for
+                   them; "step" (in 45 degree steps) when it turns in bigger
+                   steps (a firespitter: 2, 90 degrees), "fire" for one whose
+                   cone is the arc it spits fire over
         holders    {building: "troops" | "heroes"}: buildings whose "troops"
                    matter (a clan castle holds troops, a hero hall its heroes)
         capacity   {building: [housing space at level 1, 2, ...]}
@@ -211,6 +214,11 @@ def placement_options() -> dict:
             sweepers[name] = {"range": float(getattr(st, "range", 0.0) or 0.0),
                               "min_range": float(getattr(st, "min_range", 0.0) or 0.0),
                               "cone": float(getattr(st, "cone", 0.0) or 0.0)}
+        elif float(getattr(st, "arc", 0.0) or 0.0) > 0.0:
+            # A firespitter: fires over an arc round where it faces, turns in steps of 90 degrees.
+            sweepers[name] = {"range": float(getattr(st, "range", 0.0) or 0.0),
+                              "min_range": float(getattr(st, "min_range", 0.0) or 0.0),
+                              "cone": float(st.arc), "step": 2, "fire": True}
     # The simulator ties these two options to the buildings by name.
     for name, what in (("clan_castle", "troops"), ("hero_hall", "heroes")):
         if name not in _building_names():
