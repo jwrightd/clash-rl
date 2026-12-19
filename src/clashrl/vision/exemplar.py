@@ -64,7 +64,8 @@ NEIGHBOURS = ((1, 0), (0, 1), (-1, 0), (0, -1))
 class ExemplarKey:
     name: str
     level: int
-    variant: int = 0      # for one-tile pieces: bitmask of same-name neighbours
+    variant: int = 0      # for one-tile pieces: bitmask of same-name neighbours; for buildings
+                          # with modes (MODES): 1 + the mode's index, 0 = mode not known
 
 
 def headroom_tiles(size: int) -> float:
@@ -332,9 +333,24 @@ def build_template(key: ExemplarKey, crops: torch.Tensor, maps: torch.Tensor, un
     return Template(key, pixels, colour[:, pixels].contiguous(), weight[pixels].contiguous(), m, support)
 
 
-def _variant(name: str, x: int, y: int, size: int, by_tile: dict) -> int:
+# Buildings whose sprite shows a setting the simulator models (`Placement.mode`):
+# each mode gets its own templates (variant 1 + index), and the mode of a parsed
+# one is read by comparing them (`ExemplarLibrary.read_modes`).
+MODES: dict[str, tuple[str, ...]] = {
+    "x_bow": ("ground", "ground_and_air"),
+    "inferno_tower": ("single", "multi"),
+}
+MODE_MARGIN = 0.03       # a mode is read when its best template beats the other modes' by this much
+
+
+def mode_variant(name: str, mode: str | None) -> int:
+    modes = MODES.get(name, ())
+    return modes.index(mode) + 1 if mode in modes else 0
+
+
+def _variant(name: str, x: int, y: int, size: int, by_tile: dict, mode: str | None = None) -> int:
     if size != 1:
-        return 0
+        return mode_variant(name, mode)
     bits = 0
     for k, (dx, dy) in enumerate(NEIGHBOURS):
         if by_tile.get((x + dx, y + dy)) == name:
@@ -399,7 +415,7 @@ class ExemplarLibrary:
             seen: dict[ExemplarKey, int] = {}
             keep = []
             for i, p in enumerate(items):
-                key = ExemplarKey(p.name, int(p.level), _variant(p.name, p.x, p.y, size, by_tile))
+                key = ExemplarKey(p.name, int(p.level), _variant(p.name, p.x, p.y, size, by_tile, p.mode))
                 if seen.get(key, 0) >= PER_SOURCE:
                     continue
                 seen[key] = seen.get(key, 0) + 1
@@ -567,7 +583,7 @@ class ExemplarLibrary:
 
     def templates(self, size: int) -> list[Template]:
         """The templates of one footprint size: one per (name, level,
-        variant), plus for one-tile pieces one per (name, level) merged from
+        variant: wall joins, or a building's mode), plus for one-tile pieces one per (name, level) merged from
         all its variants (variant -1: what every wall piece of a level has in
         common, whatever it joins). A template with hardly any pixels to
         compare is left out when its (name, level) has a better one."""
@@ -580,7 +596,7 @@ class ExemplarLibrary:
             built = [build_template(key, self.crops[size][idx], self.maps[size][idx], self.unhidden[size][idx],
                                     self.clear[size][idx])
                      for key, idx in sorted(groups.items(), key=lambda t: (t[0].name, t[0].level, t[0].variant))]
-            ok = lambda t: (t.support >= MIN_SUPPORT if t.key.variant <= 0 else
+            ok = lambda t: (t.support >= MIN_SUPPORT if t.key.variant <= 0 or size > 1 else
                             t.support >= VARIANT_SUPPORT and t.sightings >= MANY)
             solid = {(t.key.name, t.key.level) for t in built if ok(t)}
             self._templates[size] = [t for t in built if ok(t) or (t.key.name, t.key.level) not in solid]
@@ -685,6 +701,41 @@ class ExemplarLibrary:
             score_map = np.full((N, N, len(groups)), -1.0, dtype=np.float32)
             score_map[xs, ys] = best.numpy()
             out.groups[size], out.scores[size] = groups, score_map
+        out.frame_img = img
+        return out
+
+    def read_modes(self, maps: "MatchMaps", layout: list[Placement]) -> dict[int, tuple[str | None, str]]:
+        """The mode of every placed building that has modes (MODES), read by
+        comparing the templates of each mode at its anchor (the picture's
+        offset applied). Index in `layout` -> (mode or None, why). None: the
+        library has no template for a mode, or the modes score within
+        MODE_MARGIN of each other."""
+        out = {}
+        img = maps.frame_img
+        if img is None:
+            return out
+        for i, p in enumerate(layout):
+            modes = MODES.get(p.name)
+            size = self.sizes.get(p.name)
+            if not modes or size is None or size not in self.keys:
+                continue
+            per = {}
+            crops = extract(img, self.frame, size, [p.x], [p.y], maps.shift)
+            for t in self.templates(size):
+                if t.key.name == p.name and t.key.level == p.level and t.key.variant > 0:
+                    per[modes[t.key.variant - 1]] = max(per.get(modes[t.key.variant - 1], -1.0), float(t.score(crops)[0]))
+            if not per:
+                out[i] = (None, "the library has no sprite of its modes at this level")
+                continue
+            ranked = sorted(per, key=per.get, reverse=True)
+            if len(ranked) == 1:
+                out[i] = (None, f"the library knows only its {ranked[0]} mode at this level")
+                continue
+            lead = per[ranked[0]] - per[ranked[1]]
+            if lead < MODE_MARGIN:
+                out[i] = (None, f"{ranked[0]} and {ranked[1]} look alike here (scores within {lead:.2f})")
+            else:
+                out[i] = (ranked[0], f"{ranked[0]} ({per[ranked[0]]:.2f} against {per[ranked[1]]:.2f})")
         return out
 
     def candidates(self, image, corners, floor: float = 0.3) -> list[Candidate]:
@@ -712,6 +763,7 @@ class MatchMaps:
     groups: dict[int, list[tuple[str, int]]] = field(default_factory=dict)
     scores: dict[int, np.ndarray] = field(default_factory=dict)     # (44, 44, groups) indexed [x, y, g]; -1 = not scored
     shift: tuple[int, int] = (0, 0)                                  # offset of the picture found by matching, frame pixels
+    frame_img: torch.Tensor | None = field(default=None, repr=False)  # the picture in the library's frame (smoothed)
 
     def levels(self, name: str) -> list[int]:
         return sorted({lv for groups in self.groups.values() for n, lv in groups if n == name})

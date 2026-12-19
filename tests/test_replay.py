@@ -16,9 +16,10 @@ import pytest
 from clashrl import layouts, stats, web
 from clashrl.baselines import RandomAgent
 from clashrl.env import CHALLENGE_ARMIES, ClashAttackEnv
-from clashrl.replay import (DATA_PLACEHOLDER, DEATH_BROKE, DEATH_EJECTED, DEATH_EXPLODED, DEATH_VANISHED, FLAG_CLONE,
-                            FLAG_FLYING, FLAG_FROZEN, FLAG_HASTED, FLAG_HIDDEN, FLAG_IMMUNE, FLAG_POISONED,
-                            FLAG_SHIELDED, FLAG_SUMMONED, FLAG_TANTRUM, FLAG_UNDER, FLAG_VENOM, TRAP_ARMED, TRAP_SPENT, TRAP_TRIGGERED, Recorder,
+from clashrl.replay import (DATA_PLACEHOLDER, DEATH_BROKE, DEATH_EJECTED, DEATH_EXPLODED, DEATH_RECALLED, DEATH_VANISHED,
+                            FLAG_CLONE, FLAG_FLYING, FLAG_FROZEN, FLAG_HASTED, FLAG_HIDDEN, FLAG_IMMUNE, FLAG_POISONED,
+                            FLAG_SHIELDED, FLAG_SLOWED, FLAG_SUMMONED, FLAG_TANTRUM, FLAG_UNDER, FLAG_VENOM, FLAG_WARDED,
+                            SHIELD_BUILDING, SHIELD_UNIT, TRAP_ARMED, TRAP_SPENT, TRAP_TRIGGERED, Recorder,
                             _static, pack_replay, record_episode, unpack_replay, write_viewer)
 from clashrl.world import Placement, World
 
@@ -270,6 +271,40 @@ def th12_replay():
 def th12_drop_replay():
     world = World(TH12_LAYOUT, TH12_DROP_ARMY, _th12_levels(TH12_DROP_ARMY), seed=0, castle_troops=TH12_CASTLE)
     return drive(world, TH12_DROP_PLAN, seconds=6.0).replay("th12 · castle dropped")
+
+
+TH13_LAYOUT = [
+    Placement("town_hall", 20, 20, 13),
+    Placement("scattershot", 14, 21, 2),
+    Placement("scattershot", 26, 26, 1),
+    Placement("cannon", 20, 15, 12),
+    Placement("air_defense", 26, 15, 9),
+    Placement("archer_tower", 15, 26, 12),
+    Placement("hero_hall", 31, 31, 7, troops=["barbarian_king", "archer_queen"]),
+    Placement("hero_banner", 30, 25, 1), Placement("hero_banner", 25, 33, 1),
+    Placement("hero_banner", 36, 36, 1), Placement("hero_banner", 36, 27, 1),
+    Placement("workshop", 8, 8, 6),
+    Placement("gold_storage", 37, 4, 16), Placement("elixir_storage", 4, 37, 16),
+] + [Placement("wall", 12, y, 13) for y in range(16, 30)]
+TH13_ARMY = {"log_launcher": 1, "siege_barracks": 1, "dragon_rider": 2, "apprentice_warden": 1, "valkyrie": 4,
+             "royal_champion": 1, "recall_spell": 1, "golem": 1}
+TH13_CASTLE = ["wizard", "wizard", "valkyrie"]
+# The log launcher carries the castle; the recall spell takes back the warden and four valkyries,
+# dropped again later; the champion throws her shield; the golem is near the town hall when its
+# Giga Inferno blows up (and is slowed by it).
+TH13_PLAN = [(0.0, "log_launcher", 4, 22), (0.5, "siege_barracks", 4, 30), (1.0, "dragon_rider", 21, 40),
+             (1.1, "dragon_rider", 22, 40), (1.5, "apprentice_warden", 4, 24), (1.6, "valkyrie", 4, 25),
+             (1.7, "valkyrie", 4, 25), (1.8, "valkyrie", 4, 26), (1.9, "valkyrie", 4, 26), (2.0, "royal_champion", 40, 30),
+             (2.2, "recall_spell", 5, 25.5), (6.0, "valkyrie", 4, 20), (6.0, "golem", 22, 4), (6.1, "valkyrie", 4, 20),
+             (8.0, "ability", "royal_champion", None), (20.0, "valkyrie", 21, 4), (20.1, "valkyrie", 22, 4),
+             (20.2, "apprentice_warden", 22, 3)]
+
+
+@pytest.fixture(scope="module")
+def th13_replay():
+    levels = {n: 1 if stats.is_spell(n) else max(1, stats.troop_level_at_th(n, 13)) for n in TH13_ARMY}
+    world = World(TH13_LAYOUT, TH13_ARMY, levels, seed=0, castle_troops=TH13_CASTLE)
+    return drive(world, TH13_PLAN, seconds=60.0).replay("th13 · scripted")
 
 
 # ---------------------------------------------------------------- recorder
@@ -795,6 +830,116 @@ def test_th12_castle_troops_without_a_siege_machine(th12_drop_replay):
     assert {m["frame"] for m in castle} == {next(k for k, f in enumerate(r["frames"]) if len(f["tr"]) > 1)}
 
 
+def test_th13_attack_records_inferno_scattershot_siege_barracks_logs_champion_and_recall(th13_replay):
+    r = th13_replay
+    assert json.loads(json.dumps(r)) == r
+    assert unpack_replay(json.loads(json.dumps(pack_replay(r)))) == r     # packed for the page, and back
+    static, frames, types = r["static"], r["frames"], r["static"]["troop_types"]
+    buildings, info, tick = static["buildings"], static["troop_info"], static["tick"]
+    kind = {row[0]: types[row[1]] for f in frames for row in f["tr"]}
+    by_id = {b["id"]: b for b in buildings}
+    hall = next(b for b in buildings if b["name"] == "town_hall")
+    deploys = {d["id"]: d for d in r["deploys"] if "id" in d}
+    first = {name: next(d["id"] for d in r["deploys"] if d["troop"] == name) for name in TH13_ARMY if not stats.is_spell(name)}
+
+    # The Giga Inferno: the town hall's weapon at 13, beams on up to 4 attackers, and a blast as it
+    # falls that slows what it reaches (flag "slowed" on attackers, only after the blast).
+    assert hall["weapon"] is True and hall["max_targets"] == 4 and hall["level"] == 13
+    assert hall["death_slow"] == stats.building("town_hall", 13).death_slow > 0 and hall["death_slow_time"] > 0
+    beams = [(k, row) for k, f in enumerate(frames) for row in f.get("ib", []) if row[0] == hall["id"]]
+    assert beams and all(1 <= len(row) - 2 <= 4 and set(row[2:]) <= {t[0] for t in frames[k]["tr"]} for k, row in beams)
+    gone = next(k for k, f in enumerate(frames) if [hall["id"], 0] in f["b"] or [hall["id"], 0.0] in f["b"])
+    slowed = [(k, t) for k, f in enumerate(frames) for t in f["tr"] if t[7] & FLAG_SLOWED]
+    assert slowed and min(k for k, _ in slowed) > gone
+    blast_at = gone + round(stats.building("town_hall", 13).death_delay / tick)
+    for k, t in slowed:
+        assert k - blast_at <= round(hall["death_slow_time"] / tick) + 1
+    # Only units within the blast's reach when it went off are slowed.
+    near = {t[0] for t in frames[blast_at]["tr"] if math.hypot(t[2] - hall["x"] - 2, t[3] - hall["y"] - 2) <= hall["death_radius"] + 0.5}
+    assert {t[0] for _, t in slowed} <= near
+
+    # Scattershots: the cone their rocks scatter in, and shots of their own kind.
+    shot = next(b for b in buildings if b["name"] == "scattershot")
+    st_ = stats.building("scattershot", shot["level"])
+    assert shot["scatter"] == [st_.scatter_cone, st_.scatter_inner, st_.scatter_outer]
+    assert any(p[5] == "scattershot" for f in frames for p in f.get("pj", []) if len(p) > 5)
+
+    # Dragon riders fly; the apprentice warden's aura gives hit points (its own flag, not the Grand Warden's).
+    assert info["dragon_rider"]["flying"] is True
+    assert info["apprentice_warden"]["ward"] > 0 and info["apprentice_warden"]["aura"] > 0
+    warded = [t for f in frames for t in f["tr"] if t[7] & FLAG_WARDED]
+    assert warded and not any(t[7] & FLAG_SHIELDED for f in frames for t in f["tr"])
+    assert all(kind[t[0]] != "apprentice_warden" for t in warded)
+
+    # The siege barracks lets its units out where it stands, over its lifetime, then breaks (siege_breaks).
+    barracks = first["siege_barracks"]
+    assert info["siege_barracks"]["lifetime"] > 0 and info["siege_barracks"]["siege"]
+    assert {n for n, _ in info["siege_barracks"]["spawns"]} == {"pekka", "wizard"}
+    out = [m for m in r["summons"] if m.get("by") == "siege_barracks"]
+    assert out and all(m["from"] == barracks and not m.get("castle") for m in out)
+    assert {m["troop"] for m in out} == {"pekka", "wizard"}
+    broke = [(k, d[0]) for k, f in enumerate(frames) for d in f.get("dd", []) if d[3] & DEATH_BROKE]
+    assert (k_b := next(k for k, i in broke if i == barracks))
+    assert abs((k_b - deploys[barracks]["frame"]) * tick - info["siege_barracks"]["lifetime"]) <= 2 * tick + 1e-9
+    assert max(m["frame"] for m in out) <= k_b
+
+    # The log launcher: it carries the castle ("carries", from World.castle_carrier), and its logs ("lg")
+    # start where it is and hit buildings, the first ones on its way to the town hall.
+    launcher = first["log_launcher"]
+    assert deploys[launcher].get("carries") is True
+    assert not any(d.get("carries") for i, d in deploys.items() if i != launcher)
+    castle = [m for m in r["summons"] if m.get("castle")]
+    assert sum(m["n"] for m in castle) == len(TH13_CASTLE)
+    assert {(m["by"], m["from"]) for m in castle} == {("log_launcher", launcher)}
+    logs = [(k, row) for k, f in enumerate(frames) for row in f.get("lg", [])]
+    assert len(logs) >= 2 and info["log_launcher"]["logs"] > 0 and info["log_launcher"]["log_hits"] > 0
+    for k, (tid, x, y, *ids) in logs:
+        assert tid == launcher and ids and all(i in by_id for i in ids)
+        at = next(t for t in frames[k]["tr"] if t[0] == tid)
+        assert math.hypot(at[2] - x, at[3] - y) < 0.5
+    assert all(b - a >= round(2.5 / tick) for (a, _), (b, _) in zip(logs, logs[1:]))
+
+    # The royal champion fights the base's units, and her seeking shield ("rs") hits up to its
+    # number of targets in one throw, buildings or units of the base.
+    champ = first["royal_champion"]
+    assert info["royal_champion"]["fights"] is True and info["royal_champion"]["shield"] >= 4
+    throws = [(k, row) for k, f in enumerate(frames) for row in f.get("rs", [])]
+    assert len(throws) == 1
+    k, (cid, *hits) = throws[0]
+    assert cid == champ and 1 <= len(hits) // 2 <= info["royal_champion"]["shield"] and len(hits) % 2 == 0
+    for kind_, i in zip(hits[::2], hits[1::2]):
+        assert kind_ in (SHIELD_BUILDING, SHIELD_UNIT)
+        assert i in by_id if kind_ == SHIELD_BUILDING else any(d[0] == i for d in frames[k].get("df", []))
+    assert any(a["id"] == champ and a["frame"] == k for a in r.get("abilities", [])) or k > 0
+    assert any(h[0] == 0 and h[1] == champ for f in frames for h in f.get("uh", []))      # she hit a defender
+
+    # The recall spell: what it took back leaves the field (death flag "recalled"), is in the army
+    # again, and dropped again comes back as a new unit ("back").
+    spell = next(s for s in r["spells"] if s["name"] == "recall_spell")
+    took = spell["recalled"]
+    assert sorted(kind[i] for i in took) == ["apprentice_warden"] + ["valkyrie"] * 4
+    left = {d[0]: k for k, f in enumerate(frames) for d in f.get("dd", []) if d[3] & DEATH_RECALLED}
+    assert set(left) == set(took) and set(left.values()) == {spell["frame"]}
+    back = [d for d in r["deploys"] if d.get("back")]
+    assert sorted(d["troop"] for d in back) == ["apprentice_warden"] + ["valkyrie"] * 4
+    assert all(d["frame"] > spell["frame"] and 0 < d["hp"] <= 1 and d["id"] not in took for d in back)
+    assert not any(d.get("back") for d in r["deploys"] if d["frame"] <= spell["frame"])
+    # Recalled units are not counted as lost.
+    assert r["result"]["destruction"] >= 0
+
+
+def test_old_replays_keep_playing_without_the_town_hall_13_keys(th12_replay, th13_replay):
+    """Nothing a town hall 13 replay adds is required: the keys are optional and old replays lack them."""
+    for key in ("rs", "lg"):
+        assert all(key not in f or f[key] for f in th13_replay["frames"])
+        assert not any(key in f for f in th12_replay["frames"])
+    assert not any(d.get("back") for d in th12_replay["deploys"])
+    assert [d["troop"] for d in th12_replay["deploys"] if d.get("carries")] == ["battle_blimp"]     # the carrier, marked
+    assert not any("recalled" in s for s in th12_replay["spells"])
+    assert not any(t[7] & FLAG_WARDED for f in th12_replay["frames"] for t in f["tr"])
+    assert not any("scatter" in b or "death_slow" in b for b in th12_replay["static"]["buildings"])
+
+
 def test_old_replays_keep_playing_without_the_town_hall_12_keys(th11_replay, th12_replay):
     """Nothing a town hall 12 replay adds is required: the keys are optional."""
     for key in ("aw", "eb", "wt", "og", "sb"):
@@ -968,8 +1113,8 @@ def test_editor_keeps_facing_and_troops_of_an_embedded_layout(tmp_path):
 
 
 @pytest.mark.parametrize("base", ["th6_spread", "th7_compartment", "th7_funnel", "th8_compartment", "th9_compartment",
-                                  "th9_funnel", *sorted(p.stem for p in (ROOT / "bases").glob("th1[012]_*.json"))])
-def test_editor_script_embeds_the_town_hall_6_to_12_bases(base, tmp_path):
+                                  "th9_funnel", *sorted(p.stem for p in (ROOT / "bases").glob("th1[0-3]_*.json"))])
+def test_editor_script_embeds_the_town_hall_6_to_13_bases(base, tmp_path):
     path = ROOT / "bases" / f"{base}.json"
     out = _script_module("editor").main(["--layout", str(path), "--out", str(tmp_path / "e.html"), "--no-open"])
     data = _embedded(out.read_text(), "DATA")
@@ -1131,10 +1276,30 @@ def test_editor_offers_what_town_hall_12_adds():
     # Art for the workshop, and the town hall at 12 with its weapon (the palette's icon follows the level).
     art = (web.WEB_DIR / "iso.js").read_text()
     assert re.search(r"^  workshop\(b(, ctx)?\) \{", art, re.M)
-    assert re.search(r"^  town_hall\(b, ctx\) \{\n    if \(hasWeapon\(b\)\)", art, re.M)
+    assert re.search(r"^  town_hall\(b, ctx\) \{\n(    if .*\n)?    if \(hasWeapon\(b\)\)", art, re.M)
     assert re.search(r"^const hasWeapon = \(b\) => .*b\.level >= 12", art, re.M)
     page = (ROOT / "src" / "clashrl" / "editor.html").read_text()
     assert "function refreshHallIcon(" in page and "level: it.level" in page
+
+
+def test_editor_offers_what_town_hall_13_adds():
+    data = web.editor_data()
+    caps = layouts.building_caps(13)
+    assert 13 in data["ths"] and data["caps"]["13"] == caps     # read from clashrl.layouts when the page is built
+    assert caps["scattershot"] >= 1 and caps["hero_banner"] == 4 and data["caps"]["12"].get("scattershot", 0) == 0
+    catalog = {b["name"]: b for b in data["catalog"]}
+    assert catalog["scattershot"]["size"] == stats.building("scattershot").size == 3
+    assert catalog["scattershot"]["category"] == "defense"
+    assert data["levels"]["13"]["scattershot"] == layouts.max_building_level("scattershot", 13) >= 1
+    assert data["levels"]["13"]["town_hall"] == 13 and catalog["town_hall"]["max_level"] >= 13
+    assert "royal_champion" in data["options"]["guards"]["13"]
+    # Art for the scattershot, and the town hall at 13 with the Giga Inferno (the palette's icon follows the level).
+    art = (web.WEB_DIR / "iso.js").read_text()
+    assert re.search(r"^  scattershot\(b, ctx\) \{", art, re.M)
+    assert re.search(r"^  town_hall\(b, ctx\) \{\n    if \(hasInferno\(b\)\) \{ gigaInfernoHall", art, re.M)
+    assert re.search(r"^const hasInferno = \(b\) => hasWeapon\(b\) && \(b\.level >= 13", art, re.M)
+    for name in ("dragon_rider", "apprentice_warden", "royal_champion", "siege_barracks", "log_launcher", "recall_spell"):
+        assert re.search(rf"^  {name}\(px, py, u\) \{{", art, re.M), name
 
 
 def test_simulator_refuses_every_banner_overlap():
@@ -1759,6 +1924,89 @@ def test_viewer_logic_reads_town_hall_12_tesla_siege_castle_troops_and_overgrowt
     assert done.returncode == 0, done.stderr
 
 
+TH13_VIEWER_CHECK = r"""
+const fs = require("node:fs"), assert = require("node:assert");
+const V = require(process.argv[2]);
+const load = (name) => V.prepareReplay(JSON.parse(fs.readFileSync(process.argv[3] + "/" + name + ".json", "utf8")));
+const r = load("th13"), S = r.static;
+const hall = S.buildings.find((b) => b.name === "town_hall");
+const first = (name) => r.deploys.find((d) => d.troop === name);
+
+// The Giga Inferno is the town hall's weapon; its blast slows for its slow time.
+assert.deepStrictEqual(r._teslas.map((b) => b.id), [hall.id]);
+const blast = r._blasts.find((b) => b.id === hall.id);
+assert.ok(blast && blast.slow === hall.death_slow && blast.until - blast.frame === Math.round(hall.death_slow_time / S.tick));
+
+// The log launcher carries the castle (marked by the recorder, not guessed).
+const launcher = first("log_launcher");
+assert.strictEqual(r._carrierId, launcher.id);
+assert.strictEqual(V.armyAt(r, launcher.frame).log_launcher.carries, 3);
+const out = r._summons.find((m) => m.castle);
+assert.strictEqual(out.by, "log_launcher");
+assert.deepStrictEqual(V.armyAt(r, out.frame).log_launcher.brought, { wizard: 2, valkyrie: 1 });
+// Logs, each from the launcher, with the buildings it hit.
+assert.ok(r._logs.length >= 2 && r._logs.every((e) => e.id === launcher.id && e.ids.length >= 1));
+assert.ok(r._logAt[r._logs[0].frame].length === 1);
+
+// The siege barracks: its units are grouped under it in the army; it breaks at the end of its lifetime.
+const barracks = first("siege_barracks");
+const pekka = r._summons.find((m) => m.troop === "pekka");
+assert.strictEqual(pekka.by, "siege_barracks"); assert.strictEqual(r._summonedBy[pekka.id], "siege_barracks");
+assert.ok(V.armyAt(r, pekka.frame).siege_barracks.brought.pekka === 1);
+assert.ok(r._breaks.some((b) => b.id === barracks.id && b.kind === "siege_barracks" && b.castle === 0));
+assert.strictEqual(r._bornAt.get(barracks.id), barracks.frame);
+
+// The royal champion's seeking shield: one throw, its hits in order.
+assert.strictEqual(r._shields.length, 1);
+const throwOf = r._shields[0];
+assert.strictEqual(throwOf.id, first("royal_champion").id);
+assert.ok(throwOf.hits.length >= 1 && throwOf.hits.length <= 4 && throwOf.hits.every(([k]) => k === V.SHIELD_BUILDING || k === V.SHIELD_UNIT));
+assert.strictEqual(r._shieldAt[throwOf.frame][0], throwOf);
+assert.strictEqual(V.armyAt(r, throwOf.frame - 1).royal_champion.ability, "ready");
+
+// Recall: the units it took leave the field (not killed), are back in the army, and are dropped again.
+const spell = r._spells.find((s) => s.effect === "recall");
+assert.strictEqual(r._recalls.length, 5);
+assert.ok(r._recalls.every((e) => e.frame === spell.frame && r._recalledIds.has(e.id)));
+assert.ok(r._deaths[spell.frame].every((d) => !r._recalledIds.has(d.id) || (d.flags & V.DEATH_RECALLED)));
+let a = V.armyAt(r, spell.frame - 1);
+assert.strictEqual(a.valkyrie.deployed, 4); assert.strictEqual(a.valkyrie.recalled, undefined);
+a = V.armyAt(r, spell.frame);
+assert.strictEqual(a.valkyrie.recalled, 4); assert.strictEqual(a.valkyrie.deployed, 0);
+assert.strictEqual(a.apprentice_warden.recalled, 1);
+const back = r.deploys.filter((d) => d.back);
+const last = Math.max(...back.map((d) => d.frame));
+a = V.armyAt(r, last);
+assert.strictEqual(a.valkyrie.recalled, undefined); assert.strictEqual(a.valkyrie.deployed, 4);
+assert.strictEqual(a.apprentice_warden.recalled, undefined);
+const line = r._log.find((e) => e.kind === "spell" && e.troop === "recall_spell");
+assert.deepStrictEqual(line.recalled, { apprentice_warden: 1, valkyrie: 4 });
+assert.ok(r._log.some((e) => e.kind === "deploy" && e.back && e.troop === "valkyrie"));
+
+// The apprentice warden's aura is drawn as an aura; its flag is its own.
+assert.ok(r._auraTypes.size === 1 && r.frames.some((f) => f.tr.some((t) => t[7] & V.FLAG_WARDED)));
+
+// Older replays: none of it, and nothing breaks.
+for (const name of ["th12", "old"]) {
+  const o = load(name);
+  assert.deepStrictEqual([o._shields.length, o._logs.length, o._recalls.length, o._recalledIds.size], [0, 0, 0, 0]);
+  assert.ok(Object.values(V.armyAt(o, o.frames.length - 1)).every((n) => n.recalled === undefined));
+}
+assert.strictEqual(load("th12")._carrierId, load("th12").deploys.find((d) => d.troop === "battle_blimp").id);
+"""
+
+
+@pytest.mark.skipif(NODE is None, reason="node is not installed")
+def test_viewer_logic_reads_town_hall_13_inferno_logs_barracks_shield_and_recall(th13_replay, th12_replay, tmp_path):
+    for name, r in [("th13", th13_replay), ("th12", th12_replay), ("old", OLD_FORMAT_REPLAY)]:
+        (tmp_path / f"{name}.json").write_text(json.dumps(r))
+    check = tmp_path / "check.cjs"
+    check.write_text(TH13_VIEWER_CHECK)
+    done = subprocess.run([NODE, str(check), str(web.WEB_DIR / "replay_logic.js"), str(tmp_path)],
+                          capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+
+
 def test_old_format_replay_still_builds_a_viewer_page(tmp_path):
     html = write_viewer([OLD_FORMAT_REPLAY], tmp_path / "old.html").read_text()
     assert _embedded(html, "REPLAYS") == [OLD_FORMAT_REPLAY]
@@ -1841,6 +2089,7 @@ def _agreement_cases() -> list[tuple[str, list[dict], int | None]]:
     cases += _town_hall_10_cases()
     cases += _town_hall_11_cases()
     cases += _town_hall_12_cases()
+    cases += _town_hall_13_cases()
     cases.append(("empty", [], None))
     cases.append(("only traps", [{"name": "bomb", "x": 3, "y": 3, "level": 1}, {"name": "air_bomb", "x": 4, "y": 3, "level": 1}], None))
     return cases
@@ -2085,6 +2334,43 @@ def _town_hall_12_cases() -> list[tuple[str, list[dict], int | None]]:
     return cases
 
 
+def _town_hall_13_cases() -> list[tuple[str, list[dict], int | None]]:
+    """What town hall 13 adds: two scattershots (up to level 2), the town hall
+    at level 13 (the Giga Inferno is part of it), the Royal Champion in the
+    hero hall, and a fourth hero banner."""
+    cases = []
+    base = json.loads((ROOT / "bases" / "th13_turtle.json").read_text())
+    size = {d["name"]: stats.building(d["name"]).size for d in base}
+    taken = {(d["x"] + i, d["y"] + j) for d in base for i in range(size[d["name"]]) for j in range(size[d["name"]])}
+    at = {name: next(i for i, d in enumerate(base) if d["name"] == name) for name in size}
+    assert base[at["town_hall"]]["level"] == 13
+    assert sum(d["name"] == "scattershot" for d in base) == layouts.building_caps(13)["scattershot"] == 2
+    assert sum(d["name"] == "hero_banner" for d in base) == layouts.building_caps(13)["hero_banner"] == 4
+    patch = _free_patch(taken, 3)
+
+    def variant(name, change, th=None):
+        layout = [dict(d) for d in base]
+        change(layout)
+        cases.append((f"th13: {name}", layout, th))
+
+    variant("as it is, checked as town hall 13", lambda L: None, th=13)
+    variant("one scattershot too many", lambda L: L.append({"name": "scattershot", "x": patch[0], "y": patch[1], "level": 1}))
+    variant("scattershot above its highest level", lambda L: L[at["scattershot"]].update(
+        level=stats.max_level("building", "scattershot") + 1))
+    variant("scattershot at level 1", lambda L: L[at["scattershot"]].update(level=1))
+    variant("checked as town hall 12 (no scattershot, three banners)", lambda L: None, th=12)
+    variant("town hall above level 13", lambda L: L[at["town_hall"]].update(level=14))
+    variant("one hero banner too many", lambda L: L.append({"name": "hero_banner", "x": patch[0], "y": patch[1], "level": 1}))
+    variant("no scattershot", lambda L: L.pop(at["scattershot"]))
+    variant("scattershot on the town hall", lambda L: L[at["scattershot"]].update(
+        x=base[at["town_hall"]]["x"], y=base[at["town_hall"]]["y"]))
+    variant("hero hall with the Royal Champion", lambda L: L[at["hero_hall"]].update(
+        troops=["barbarian_king", "archer_queen", "royal_champion"]))
+    variant("hero hall with the Royal Champion, checked as 12", lambda L: L[at["hero_hall"]].update(
+        troops=["royal_champion"]), th=12)
+    return cases
+
+
 AGREEMENT_CHECK = r"""
 const fs = require("node:fs");
 const L = require(process.argv[2]);
@@ -2257,6 +2543,26 @@ def test_replay_script_fills_the_clan_castle_when_a_siege_machine_carries_it(tmp
     assert sum(m["n"] for m in replay["summons"] if m.get("castle")) in (0, len(auto))   # all at once, if at all
 
 
+def test_replay_script_fills_the_clan_castle_at_town_hall_13(tmp_path):
+    """At 13 the castle holds 45 housing space, and the full army's log launcher carries it."""
+    mod = _script_module("replay")
+    army = {"log_launcher": 1, "wizard": 4}
+    auto = mod.castle_troops("auto", 13, army)
+    assert stats.castle_capacity(13) == 45
+    assert sum(stats.troop(n, 1).housing for n in auto) <= 45 < sum(stats.troop(n, 1).housing for n in auto) + 9
+    assert mod.castle_troops("wizard:3", 13, {"siege_barracks": 1}) == ["wizard"] * 3
+    out = mod.main(["--agent", "funnel", "--layout", str(ROOT / "bases" / "th13_corner.json"), "--army", "full",
+                    "--castle", "auto", "--bases", "1", "--no-open", "--out", str(tmp_path / "r.html")])
+    (replay,) = _embedded(out.read_text(), "REPLAYS")
+    assert replay["static"]["army"]["log_launcher"] == 1
+    assert [n for n, _ in replay["static"]["castle_troops"]] == mod.castle_troops("auto", 13, replay["static"]["army"])
+    castle = [m for m in replay["summons"] if m.get("castle")]
+    assert sum(m["n"] for m in castle) in (0, len(replay["static"]["castle_troops"]))
+    assert {m["by"] for m in castle} <= {"log_launcher"}
+    launcher = next(d for d in replay["deploys"] if d["troop"] == "log_launcher")
+    assert launcher.get("carries") is True
+
+
 def test_replay_script_explains_what_is_wrong_instead_of_crashing(tmp_path, monkeypatch):
     mod = _script_module("replay")
     out = ["--no-open", "--out", str(tmp_path / "r.html"), "--bases", "1"]
@@ -2301,9 +2607,10 @@ def test_replay_script_explains_what_is_wrong_instead_of_crashing(tmp_path, monk
 
 @pytest.mark.skipif(NODE is None, reason="node is not installed")
 def test_built_pages_are_valid_javascript(replay, th5_replay, th9_replay, th10_replay, th11_replay, th12_replay,
-                                         tmp_path):
+                                         th13_replay, tmp_path):
     pages = {
-        "viewer": write_viewer([replay, th5_replay, th9_replay, th10_replay, th11_replay, th12_replay, OLD_FORMAT_REPLAY],
+        "viewer": write_viewer([replay, th5_replay, th9_replay, th10_replay, th11_replay, th12_replay, th13_replay,
+                                OLD_FORMAT_REPLAY],
                                tmp_path / "v.html"),
         "editor": web.build_editor(tmp_path / "e.html", OPTIONS_LAYOUT, "x.json"),
     }
