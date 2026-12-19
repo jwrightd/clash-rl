@@ -523,3 +523,22 @@ def test_each_base_draws_a_trap_style():
     finally:
         L.TRAP_TIGHTNESS = keep
     assert got[8] < got[1] - 0.1
+
+
+def test_sample_traps_draws_the_traps_the_generators_would():
+    # The generator's own rule, read from a finished layout: every trap the
+    # town hall has, next to buildings, legal, the same draw for the same
+    # generator state; and better at explaining the fixtures' real traps
+    # than a draw that ignores where the base was built around.
+    for th, style in ((5, "funnel"), (10, "turtle"), (14, "corner")):
+        layout = load_layout(L.BASES_DIR / f"th{th}_{style}.json")
+        real = [p for p in layout if L._is_trap(p.name)]
+        drawn = L.sample_traps(layout, th, np.random.default_rng(1))
+        traps = [p for p in drawn if L._is_trap(p.name)]
+        assert sorted(p.name for p in traps) == sorted(p.name for p in real)
+        assert L.validate_layout(drawn, th) == []
+        assert drawn == L.sample_traps(layout, th, np.random.default_rng(1))
+        assert [p for p in drawn if not L._is_trap(p.name)] == [p for p in layout if not L._is_trap(p.name)]
+    # Without traps to place it gives the layout back without traps.
+    th1 = load_layout(L.BASES_DIR / "th1_spread.json")
+    assert all(not L._is_trap(p.name) for p in L.sample_traps(th1, 1, np.random.default_rng(0)))
