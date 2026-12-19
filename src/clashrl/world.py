@@ -5952,13 +5952,11 @@ class World:
     def _hurl(self, t: Troop, victim: Building) -> None:
         """MISC-24: a meteor golem has thrown a meteormite at what it hit: it
         comes apart, at the end of the tick, into two meteormites with half
-        its hit points each, one where the throw landed and one where it
-        stood."""
+        the hit points it has then, one where the throw landed and one where
+        it stood."""
         px, py = victim.nearest_point(t.x, t.y)
-        hp = t.hp
         self.hurls.append((self._tick, t.id, px, py))
-        self._kill_troop(t, death_damage=False, effects=False, lost=False)
-        self._meteors.append(("split", t, px, py, hp))
+        self._meteors.append(("split", t, px, py))
 
     def _walk_back(self, t: Troop) -> None:
         """MISC-24: the meteormite left behind walks straight to the other
@@ -5992,7 +5990,11 @@ class World:
         waiting, self._meteors = self._meteors, []
         for item in waiting:
             if item[0] == "split":
-                _, g, px, py, hp = item
+                _, g, px, py = item
+                if g.hp <= 0:
+                    continue                    # it fell before it came apart
+                hp = g.hp
+                self._kill_troop(g, death_damage=False, effects=False, lost=False)
                 st = stats.troop(g.stats.hurls, g.stats.level)
                 if not self._open_cell(px, py):
                     # It lands on the near side of what it hit.
@@ -6011,6 +6013,7 @@ class World:
                     m.summoned = True
                 thrown.partner, stay.partner = stay, thrown
                 stay.rejoin = True
+                self._hand_over((g,), stay)
             else:
                 _, a, b = item
                 if a.hp <= 0 or b.hp <= 0:
@@ -6022,9 +6025,26 @@ class World:
                 g.hp = min(a.hp + b.hp, st.hp)
                 g.summoned = True
                 g.immune = self._tick + 1 + int(round(st.rejoin_shield / TICK))
+                self._hand_over((a, b), g)
                 for m in (a, b):
-                    self._let_go(m)
                     self._kill_troop(m, death_damage=False, effects=False, lost=False)
+
+    def _hand_over(self, old: tuple, new: Troop) -> None:
+        """MISC-24: a golem that came apart, or meteormites that joined, are
+        the same body to what was after them: defenses (single and multi
+        targets), shots in flight and the base's units go on with the
+        meteormite that stayed, or with the golem they became (ASSUMPTION)."""
+        for b in self._defenses:
+            if b.target in old:
+                b.target = new
+            if b.beams and any(u in old for u in b.beams):
+                b.beams = tuple(dict.fromkeys(new if u in old else u for u in b.beams))
+        for p in self.projectiles:
+            if p.target in old:
+                p.target = new
+        for d in self._out:
+            if d.foe in old:
+                d.foe = new
 
     def _wagon_barrel(self, t: Troop, victim: Building) -> None:
         """MISC-25: a sky wagon throws a barrel at its target: the hit, then

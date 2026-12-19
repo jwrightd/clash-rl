@@ -5506,7 +5506,7 @@ def test_meteor_golem_throws_comes_apart_and_joins_again():
     # Joined where the thrown one was, hit points added up, and no damage for 1 s.
     assert thrown.hp == 0 and stay.hp == 0 and w.troops_lost == 0
     assert again.hp == g.stats.hp - 1000.0 and (again.x, again.y) == (thrown.x, thrown.y)
-    assert again.immune == w._tick + 10
+    assert again.immune == w._tick + 5
     w._damage_troop(again, 500.0)
     assert again.hp == g.stats.hp - 1000.0
     # Next to its target it throws again one wind-up (1 s) later; the halves
@@ -5516,6 +5516,20 @@ def test_meteor_golem_throws_comes_apart_and_joins_again():
     assert len(w.hurls) == before + 1 and w.troops[-1].stats.name == "meteormite"
     w.step()
     assert w.troops[-1].stats.name == "meteor_golem"
+
+
+def test_defenses_keep_the_meteor_golem_as_it_comes_apart_and_joins():
+    w = th17_world([Placement("gold_storage", 20, 20, 18), Placement("cannon", 30, 18, 21)],
+                   {"meteor_golem": 1}, {"meteor_golem": 2})
+    g = spawn(w, "meteor_golem", 27.0, 21.5)
+    cannon = next(b for b in w.buildings if b.stats.name == "cannon")
+    while not w.hurls:
+        w.step()
+    thrown, stay = w.troops[-2:]
+    assert cannon.target is stay and g.hp == 0
+    while w.troops[-1].stats.name != "meteor_golem":
+        w.step()
+    assert cannon.target is w.troops[-1]
 
 
 def test_meteormite_whose_partner_fell_fights_on():

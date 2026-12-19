@@ -1325,9 +1325,11 @@ levels = [
 # meteor golem again (hit points added up) where the thrown one is, that
 # takes no damage for `rejoin_shield` seconds and throws again. A meteormite
 # whose partner fell pairs up with another lone meteormite, or fights on its
-# own. ASSUMPTIONS (the wiki gives none): the splash radius, the rejoin
-# distance and shield, the straight walk (through buildings too), and that a
-# throw lands at once.
+# own. What was after the golem goes on with the meteormite that stayed, and
+# what was after either meteormite with the golem they became. ASSUMPTIONS
+# (the wiki gives none): the splash radius, the rejoin distance and shield
+# ("briefly"), the straight walk (through buildings too), that a throw lands
+# at once, and that defenses keep the body as their target.
 [meteor_golem]
 housing = 40
 barracks = 19
@@ -1345,7 +1347,7 @@ suicide = false
 death_radius = 0.0
 hurls = "meteormite"
 rejoin_radius = 1.0
-rejoin_shield = 1.0
+rejoin_shield = 0.5
 levels = [
   { hp = 15300, dps = 480, damage_per_hit = 480, lab = 0 },
   { hp = 16900, dps = 530, damage_per_hit = 530, lab = 15 },

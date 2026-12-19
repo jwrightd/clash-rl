@@ -1531,8 +1531,11 @@ Rules followed:
   amount) where the thrown one was, which then attacks again. A meteormite
   whose partner fell pairs with the nearest other lone meteormite, or fights
   on (melee, ground only, jumps walls). Coming apart or together loses no
-  troop; a meteormite that falls is one troop lost. `World.hurls` lists every
-  throw (tick, golem, x, y).
+  troop; a meteormite that falls is one troop lost. Defenses, shots in flight
+  and the base's units that were after the golem go on with the meteormite
+  that stayed; those after either meteormite go on with the golem they
+  become (no new wind-up). `World.hurls` lists every throw (tick, golem, x,
+  y).
 - **Sky wagon** (MISC-25): a flying siege machine (2 tiles a second) that
   goes for defenses, range 5.5. Every 8 s it throws a barrel at its target: 8
   damage (level 1), and out come 2 minions (level 10), a balloon (9) and a
@@ -1575,9 +1578,12 @@ Simplified or assumed (UNVERIFIED unless a source is named):
 - Giga bomb: the knockback distance (1 tile) is made up; a pushed ground unit
   stays put if the spot is not open ground; "about a second" is 1 s.
 - Meteor golem: the splash radius (1 tile, the wiki gives none), the throw
-  landing at once, the rejoin distance (1 tile), the 1 s without damage after
-  joining, and the straight walk back (over walls and through buildings) are
-  made up. Against the base's units it fights like a troop and does not come
+  landing at once, the rejoin distance (1 tile), the 0.5 s without damage
+  after joining ("briefly"), the straight walk back (over walls and through
+  buildings) and that what was after it keeps the body as its target are
+  made up. Next to its target the halves join again the tick after a throw,
+  so it throws every 1.1 s there (one wind-up after joining), and is without
+  damage for 0.5 s of each 1.1 s. Against the base's units it fights like a troop and does not come
   apart. A rage or other boost on the golem is not passed on to its halves.
 - Sky wagon: barrels land at once at the near point of the target, and hit
   only the target (the reference's assumption); the units come out on a
