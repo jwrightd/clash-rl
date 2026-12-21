@@ -307,6 +307,123 @@ def _maps(walls=(), others=(), halls=()):
 THR = {1: 0.5, 2: 0.5, 3: 0.45, 4: 0.45}
 
 
+@pytest.mark.parametrize("off", [(0.5, 0.5), (-0.5, -0.5), (0.5, 0.0), (0.3, 0.4)])
+def test_a_grid_half_a_tile_off_is_moved_onto_the_sprites_and_the_field(off):
+    from PIL import Image, ImageDraw
+    from clashrl.basegen import generate_base
+    from clashrl.vision.rules import parse_with_rules
+    catalog = building_catalog()
+    layout = generate_base(3, np.random.default_rng(4))
+    rng = np.random.default_rng(1)
+    corners = np.array([[640.0, 20.0], [1080.0, 350.0], [640.0, 680.0], [200.0, 350.0]])       # the whole field in view
+    picture = synth.render(layout, corners, (1280, 720), rng, catalog, game_ground=True).convert("RGB")
+    lawn = Image.new("L", picture.size)                       # rough scenery around it, so that the field has an edge
+    ImageDraw.Draw(lawn).polygon([tuple(c) for c in corners], fill=255)
+    picture = Image.composite(picture, Image.fromarray(rng.integers(40, 200, (720, 1280, 3), dtype=np.uint8)), lawn)
+    lib = ExemplarLibrary(frame=IsoFrame(tile_w=16, tile_h=12))
+    lib.add(picture, corners, layout, catalog, source="seen.png")
+    field = np.array([[0, 0], [N, 0], [N, N], [0, N]], dtype=float)
+    moved = MapGeometry(corners).tile_to_pixel(field + np.array(off))
+    dec = parse_with_rules(lib, picture, moved, th=3)
+    assert corner_error_tiles(refine_corners(moved, dec.shift, lib.frame), corners) < 0.2
+    assert score_layout(dec.layout, layout).building.recall > 0.9
+
+
+def test_whole_tiles_are_read_from_the_smooth_field():
+    from PIL import Image, ImageDraw
+    from clashrl.vision.grid import whole_tiles
+    rough = np.random.default_rng(0).integers(40, 200, (720, 1280, 3), dtype=np.uint8)          # scenery
+    image = Image.fromarray(rough)
+    corners = np.array([[640.0, 20.0], [1080.0, 350.0], [640.0, 680.0], [200.0, 350.0]])
+    ImageDraw.Draw(image).polygon([tuple(c) for c in corners], fill=(120, 170, 60))              # smooth lawn
+    field = np.array([[0, 0], [N, 0], [N, N], [0, N]], dtype=float)
+    assert whole_tiles(image, corners) == (0, 0)
+    for step in ((1, 1), (-1, 0), (0, -1)):
+        moved = MapGeometry(corners).tile_to_pixel(field - np.array(step))
+        assert whole_tiles(image, moved) == step
+    assert whole_tiles(Image.fromarray(rough), corners) == (0, 0)                                # no field: no move
+
+
+def test_what_always_stands_around_a_building_is_not_part_of_its_template():
+    from clashrl.vision.exemplar import ExemplarKey, build_template
+    colours = torch.full((6, 3, 40), 0.8)                  # pixels 0-19: the building; 20-39: a wall beside it
+    colours[:, :, :20] = 0.3
+    colours[4:, :, 20:] = 0.1                              # ... which two of the six do not have
+    seen = torch.ones(6, 40)
+    clear = torch.ones(6, 40)
+    clear[:4, 20:] = 0.0                                   # nothing else reaches those pixels there
+    template = build_template(ExemplarKey("x_bow", 6, 0), colours, torch.ones(6, 40), seen, clear)
+    assert template.pixels.tolist() == list(range(20))
+
+
+def test_a_second_look_never_displaces_the_main_template(monkeypatch):
+    import clashrl.vision.exemplar as exemplar
+    lib = ExemplarLibrary()
+    lib.keys[3] = [exemplar.ExemplarKey("cannon", 17, 0)] * 8
+    lib.crops[3] = torch.zeros(8, 3, 40)
+    lib.crops[3][6:] = 1.0                                 # two of the eight look different
+    for store in (lib.maps, lib.unhidden, lib.clear):
+        store[3] = torch.ones(8, 40)
+
+    def built(key, crops, *_):
+        few = len(crops) == 2                              # the main template is weak, the second look is not
+        return exemplar.Template(key, torch.arange(40), torch.full((3, 40), float(few)), torch.ones(40), len(crops),
+                                 0.2 if few else exemplar.MIN_SUPPORT / 2)
+    monkeypatch.setattr(exemplar, "build_template", built)
+    assert [t.sightings for t in lib.templates(3)] == [8, 2]
+
+
+def test_the_grid_the_buildings_stand_on_is_chosen(monkeypatch):
+    from PIL import Image, ImageDraw
+    from clashrl.basegen import generate_base
+    from clashrl.vision import rules as rules_module
+    from clashrl.vision.grid import lawn_grids
+    from clashrl.vision.rules import settle_grid
+    catalog = building_catalog()
+    layout = generate_base(5, np.random.default_rng(4))
+    rng = np.random.default_rng(1)
+    corners = np.array([[640.0, 20.0], [1080.0, 350.0], [640.0, 680.0], [200.0, 350.0]])
+    picture = synth.render(layout, corners, (1280, 720), rng, catalog, game_ground=True).convert("RGB")
+    lawn = Image.new("L", picture.size)
+    ImageDraw.Draw(lawn).polygon([tuple(c) for c in corners], fill=255)
+    picture = Image.composite(picture, Image.fromarray(rng.integers(40, 200, (720, 1280, 3), dtype=np.uint8)), lawn)
+    lib = ExemplarLibrary(frame=IsoFrame(tile_w=16, tile_h=12))
+    lib.add(picture, corners, layout, catalog, source="seen.png")
+    centre = corners.mean(axis=0)
+    readings = lawn_grids(picture)                         # the lawn's outline: the right place, the size roughly
+    assert readings and np.abs(readings[0].mean(axis=0) - centre).max() < 5
+    assert abs(np.ptp(readings[0][:, 0]) / 880 - 1) < 0.05
+    assert lawn_grids(Image.fromarray(rng.integers(40, 200, (720, 1280, 3), dtype=np.uint8))) == []
+    wrong = centre + (corners - centre) * 1.3
+    monkeypatch.setattr(rules_module, "lawn_grids", lambda image: [corners + 2.0])
+    settled, note = settle_grid(lib, picture, wrong)
+    assert note and corner_error_tiles(settled, corners) < 0.2
+    monkeypatch.setattr(rules_module, "lawn_grids", lambda image: [wrong])
+    kept, note = settle_grid(lib, picture, corners)
+    assert note is None and np.array_equal(kept, corners)
+
+
+def test_only_a_good_match_stands_on_the_outermost_ring():
+    rules = TownHallRules.for_level(9)
+    base = [Candidate(0.9, "town_hall", 9, 20, 20, 4)]
+    ring = [Candidate(0.8, "gold_mine", 12, 0, 10, 3), Candidate(0.5, "gold_mine", 12, 0, 20, 3),
+            Candidate(0.9, "wall", 9, 0, 30, 1), Candidate(0.5, "gold_mine", 12, 1, 25, 3)]
+    dec = decode_with_rules(base + ring, rules, THR)
+    assert sorted((p.x, p.y) for p in dec.layout if p.name != "town_hall") == [(0, 10), (1, 25)]
+
+
+def test_levels_unlike_the_rest_of_the_picture_cost_a_little():
+    from clashrl.vision.rules import LOW_LEVEL_MOST, WALL_OTHER, unlikely_levels
+    walls = [(x, y, 13, 0.9) for x in range(4, 40) for y in (6, 12, 18, 24, 30)] + [(2, 2, 9, 0.6), (3, 9, 12, 0.6)]
+    maps, rules = _maps(walls, []), TownHallRules.for_level(12)
+    cost = unlikely_levels(maps, rules)
+    assert (cost("wall", 13), cost("wall", 12), cost("wall", 9)) == (0.0, 0.0, WALL_OTHER)
+    assert cost("cannon", 17) == cost("cannon", 15) == 0.0 < cost("cannon", 14) < cost("cannon", 4) == LOW_LEVEL_MOST
+    assert cost("town_hall", 12) == 0.0
+    score = {(c.name, c.level): c.score for c in maps.candidates(0.3, rules.allows, cost)}
+    assert score[("wall", 13)] == pytest.approx(0.9) and score[("wall", 9)] == pytest.approx(0.6 - WALL_OTHER)
+
+
 def test_decode_keeps_counts_and_levels_within_the_town_hall_limits():
     rules = TownHallRules.for_level(4)
     assert (rules.cap("mortar"), rules.cap("wall"), rules.max_level("wall"), rules.cap("wizard_tower")) == (1, 75, 4, 0)
@@ -629,17 +746,17 @@ def test_town_hall_guess_stays_within_the_library_and_says_when_the_base_looks_h
     result = ParseResult([Placement("cannon", 10, 12, 6)], [0.8], CORNERS, None, th=guess.level, th_guess=guess)
     assert result.above_library == 5 and result.warnings()[0].startswith("TOWN HALL ABOVE WHAT THE PARSER KNOWS")
     assert json.loads(json.dumps(result.report()))["above_library"] == 5
-    # the same base read by a library that knows TH5 to TH7: no flag, and the guess is TH5
-    known = guess_town_hall(_maps(walls, others), THR, library_top=7, known=[3, 4, 5, 6, 7])
+    # the same base read by a library that knows TH5 to TH8: no flag, and the guess is TH5
+    known = guess_town_hall(_maps(walls, others), THR, library_top=8, known=[3, 4, 5, 6, 7, 8])
     assert known.level == 5 and known.above is None
-    # ... and by one whose highest level is TH5 or TH6: TH5, but it may be higher (nothing above is recognised)
+    # ... and by one whose highest level is TH5 to TH7: TH5, but it may be higher (nothing above is recognised)
     top = guess_town_hall(_maps(walls, others), THR, library_top=5, known=[3, 4, 5])
     assert top.level == 5 and top.above == 6 and "TH6 or higher" in top.text()
-    near = guess_town_hall(_maps(walls, others), THR, library_top=6, known=[3, 4, 5, 6])
-    assert near.level == 5 and near.above == 7
-    # a TH4 base read by a library that knows TH3 to TH6 is not flagged
+    near = guess_town_hall(_maps(walls, others), THR, library_top=7, known=[3, 4, 5, 6, 7])
+    assert near.level == 5 and near.above == 8
+    # a TH4 base read by a library that knows TH3 to TH7 is not flagged
     walls4 = [(x, y, 4, 0.9) for x in range(8, 33) for y in (10, 17, 30)]
-    low = guess_town_hall(_maps(walls4, others[:2]), THR, library_top=6, known=[3, 4, 5, 6])
+    low = guess_town_hall(_maps(walls4, others[:2]), THR, library_top=7, known=[3, 4, 5, 6, 7])
     assert low.level == 4 and low.above is None
     # a town hall sprite is seen by its best match, or by how far that rises above its own background
     assert town_hall_seen({9: (0.65, 0.1)}) and town_hall_seen({8: (0.45, 0.3)})

@@ -46,6 +46,7 @@ carries that sighting's background.
 from __future__ import annotations
 
 import functools
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -259,9 +260,14 @@ AGREE_SIGMA = 0.10       # ... and the same between sightings, when building a t
 WHITE_MAX = 0.45         # strongest blend towards white a pixel may have (watermark, snow)
 WHITE_COST = 0.35        # share of a pixel's score lost at the strongest blend
 MIN_WEIGHT = 0.03        # template pixels below this weight are not compared
+UNSEEN_ALONE = 0.25      # share of its weight left to a template pixel that other sprites reach in every sighting
 MANY = 5                 # sightings from which a template is built by agreement alone
 MIN_SUPPORT = 0.04       # a template whose weights add up to less than this share of its crop is "weak"
 VARIANT_SUPPORT = 0.10   # ... and of a wall template for one way of joining its neighbours (few pixels: it fits tiles beside a wall too)
+LOOK_ODD = 0.45          # sightings that match their own template worse than this may be another look of the building ...
+LOOK_SAME = 0.6          # ... which is one when they match a template of their own this well
+STAND_IN = 0.2           # good wall templates replace the weak ones of their level when they hold this share of its pieces
+                         # (level 9: 21% held, and the parse is 1-5 points better without the weak; level 10: 3%, 30 worse)
 PER_SOURCE = 8           # sightings kept per (name, level, variant) and picture
 SIZE_BONUS = 0.04        # decoding head start per tile of footprint side
 RESCORE_FLOOR = 0.3      # anchors scoring at least this are re-scored at small shifts
@@ -277,7 +283,11 @@ SHIFT_REACH = 6          # largest offset tried, frame pixels (a fifth of a tile
 SHIFTS = tuple((dx, dy) for dx in (-2, 0, 2) for dy in (-2, 0, 2) if (dx, dy) != (0, 0))
 PHASE_STRIDE = 8         # the grid's phase is probed on every 8th template pixel
 PHASE_FLOOR = 0.5        # ... by how far the anchors' best matches rise above this
-PHASE_GAIN = 1.5         # ... and another phase is taken when that adds up to this much more
+STAND_FLOOR = 0.6        # ... and above this when two grids of different size are compared
+PHASE_GAIN = 1.2         # ... and another phase is taken when that adds up to this much more
+PHASE_CLEAR = 1.5        # when no probe stands this far above the middle one, the whole tile is scanned ...
+SCAN_STEP = (4, 3)       # ... in these steps (frame pixels): sprites match only within 2 px of their place
+SCAN_STRIDE = 16         # ... on every 16th template pixel of the 3x3 buildings, at every other anchor
 
 
 @dataclass
@@ -352,6 +362,14 @@ def build_template(key: ExemplarKey, crops: torch.Tensor, maps: torch.Tensor, un
     agree = (torch.exp(-dev2 / (2 * AGREE_SIGMA ** 2)) * use).sum(0) / use.sum(0)
     sprite = _masked_median(maps[:, None, :], use)[0] if m > 2 else (maps * use).sum(0) / use.sum(0)
     trust = torch.where(n >= min(m, 2), 1.0, torch.where(n >= 1, 0.5, 0.0))
+    if m >= MANY and key.name != "wall":          # (walls do not count as in each other's way: `clear_maps`)
+        # What stands around a building is not always random: X-Bows are nearly always walled in, and the ring of walls
+        # agreed better than the bow. So the sightings where no other sprite reaches a pixel must show the same there.
+        n_clear = clear.sum(0)
+        alone = (torch.exp(-dev2 / (2 * AGREE_SIGMA ** 2)) * clear).sum(0) / n_clear.clamp_min(1.0)
+        same = (alone / agree.clamp_min(1e-6)).clamp_max(1.0) ** 2
+        veto = torch.where(n_clear >= 2, same, torch.where(n_clear >= 1, (UNSEEN_ALONE + same) / 2, UNSEEN_ALONE))
+        trust = torch.where(n_clear < m / 2, trust * veto, trust)          # mostly alone: agreement says enough
     weight = sprite ** 2 * agree ** 2 * trust
     pixels = torch.nonzero(weight >= MIN_WEIGHT)[:, 0]
     support = float(weight[pixels].sum()) / d
@@ -643,6 +661,18 @@ class ExemplarLibrary:
             built = [build_template(key, self.crops[size][idx], self.maps[size][idx], self.unhidden[size][idx],
                                     self.clear[size][idx])
                      for key, idx in sorted(groups.items(), key=lambda t: (t[0].name, t[0].level, t[0].variant))]
+            looks = []           # beside the main template, never in its place
+            if size > 1:         # a second look (a geared-up tower, an X-Bow facing the other way) gets its own template
+                for t in built:
+                    idx = groups[t.key]
+                    if t.sightings < MANY:
+                        continue
+                    odd = [i for i, v in zip(idx, t.score(self.crops[size][idx])) if v < LOOK_ODD]
+                    if len(odd) >= 2:
+                        look = build_template(t.key, self.crops[size][odd], self.maps[size][odd],
+                                              self.unhidden[size][odd], self.clear[size][odd])
+                        if look.support >= MIN_SUPPORT and float(look.score(self.crops[size][odd]).mean()) >= LOOK_SAME:
+                            looks.append(look)
             # Ways of joining are held to VARIANT_SUPPORT, or to half the best one's support where a level has none
             # much above it. A fixed cut-off alone is a cliff: level 9 and 10 walls have 0.01 to 0.13, so one variant
             # at 0.101 used to displace sixteen at 0.03 to 0.099, and at 0.099 all seventeen stayed.
@@ -653,8 +683,17 @@ class ExemplarLibrary:
             ok = lambda t: (t.support >= MIN_SUPPORT if t.key.variant <= 0 or size > 1 else
                             t.support >= min(VARIANT_SUPPORT, best.get((t.key.name, t.key.level), 0.0) / 2)
                             and t.sightings >= MANY)
-            solid = {(t.key.name, t.key.level) for t in built if ok(t)}
-            self._templates[size] = [t for t in built if ok(t) or (t.key.name, t.key.level) not in solid]
+            # Good templates stand in for the weak ones of their level only when they cover it: the merged one does,
+            # and so do ways of joining that hold most of the level's pieces. A crossing is no stand-in for a run.
+            total, held = Counter(), Counter()
+            for t in built:
+                g = (t.key.name, t.key.level)
+                if t.key.variant >= 0:
+                    total[g] += t.sightings
+                if ok(t):
+                    held[g] += len(self.keys[size]) if t.key.variant < 0 else t.sightings
+            solid = {g for g in held if size > 1 or held[g] >= STAND_IN * total[g]}
+            self._templates[size] = [t for t in built if ok(t) or (t.key.name, t.key.level) not in solid] + looks
         return self._templates[size]
 
     def match_groups(self, image, corners, align: bool = True, allowed=None) -> "MatchMaps":
@@ -759,48 +798,101 @@ class ExemplarLibrary:
         out.frame_img = img
         return out
 
-    def grid_phase(self, image, corners, allowed=None) -> tuple[tuple[int, int], list[float]]:
-        """The half-tile phase of a picture's grid: the frame shift, among no
-        shift and a quarter tile each way along x and y, at which the
-        best matches of every footprint size add up highest (on a sparse
-        sample of template pixels). A detected grid can be right in size and
-        whole tiles and still a third or half a tile off; every sprite then
-        falls between two anchors, out of reach of `match_groups`' offset
-        search. Returns the shift (frame pixels; (0, 0) unless another phase
-        wins by `PHASE_GAIN`) and the totals."""
+    def _prober(self, image, corners, allowed=None):
+        """A function (footprint size, frame shifts, pixel stride, every how
+        many anchors) -> per shift, how well the picture answers there."""
         src = to_tensor(image)
         src = torch.cat([src, torch.ones_like(src[:1])])
         img = to_iso_frame(src, MapGeometry(corners), self.frame)
         img, inside = img[:3], img[3:]
         img = torch.nn.functional.avg_pool2d(img[None], 3, stride=1, padding=1)[0]
-        # Only a quarter tile each way: `match_groups` searches SHIFT_REACH px around the grid it is given,
-        # so any offset up to half a tile is in its reach from one of these, and none of them can overshoot.
-        # Probes at half a tile did: on a grid a fifth of a tile off (th8_farm_311) the wrong half tile
-        # scored as high as the right quarter, and the parse went from 98% to 10%.
-        qx, qy = self.frame.tile_w // 8, self.frame.tile_h // 8
-        phases = [(0, 0), (qx, qy), (-qx, qy), (qx, -qy), (-qx, -qy)]
-        totals = [0.0] * len(phases)
-        for size in self.keys:
-            templates = [t.sampled(PHASE_STRIDE) for t in self.templates(size)
+
+        def probe(size: int, shifts, stride: int, every: int = 1, floor: float = PHASE_FLOOR) -> np.ndarray:
+            """How far the best matches rise above `floor`, summed over the anchors, per shift."""
+            sums = np.zeros(len(shifts))
+            templates = [t.sampled(stride) for t in self.templates(size)
                          if allowed is None or allowed(t.key.name, t.key.level)]
-            if not templates:
-                continue
             n = N - size + 1
             gx, gy = np.meshgrid(np.arange(n), np.arange(n), indexing="ij")
             xs, ys = gx.ravel(), gy.ravel()
             whole = extract(inside, self.frame, size, xs, ys)[:, 0].min(dim=1).values.numpy() > 0.995
-            xs, ys = xs[whole], ys[whole]
-            if not len(xs):
-                continue
-            for k, shift in enumerate(phases):
+            xs, ys = xs[whole][::every], ys[whole][::every]
+            if not templates or not len(xs):
+                return sums
+            for k, shift in enumerate(shifts):
                 best = torch.full((len(xs),), -1.0)
                 for start in range(0, len(xs), 512):
                     crops = extract(img, self.frame, size, xs[start:start + 512], ys[start:start + 512], shift)
                     for t in templates:
                         best[start:start + 512] = torch.maximum(best[start:start + 512], t.score(crops))
-                totals[k] += float((best - PHASE_FLOOR).clamp_min(0).sum()) * (1 if size == 1 else 3)
+                sums[k] = float((best - floor).clamp_min(0).sum())
+            return sums
+
+        return probe
+
+    def stand(self, image, corners) -> tuple[tuple[int, int], float]:
+        """The phase (frame shift) at which the 3x3 buildings of the picture
+        stand best on a grid's tiles, and how well: the best matches above
+        `STAND_FLOOR`, summed (chance matches on a wrong grid are many, but
+        few reach it). That falls off within 1% of the right tile size, so it
+        tells a good grid from a bad one (`rules.settle_grid`); much quicker
+        than `grid_phase`, which weighs every footprint size."""
+        if 3 not in self.keys:
+            return (0, 0), 0.0
+        probe = self._prober(image, corners)
+        hw, hh = self.frame.tile_w // 2, self.frame.tile_h // 4
+        shifts = [(dx, dy) for dy in range(-hh, hh, SCAN_STEP[1]) for dx in range(-hw, hw, SCAN_STEP[0])]
+        phase = shifts[int(np.argmax(probe(3, shifts, SCAN_STRIDE, every=2)))]
+        for step in (2, 1):
+            around = [(phase[0] + dx, phase[1] + dy) for dx in (0, -step, step) for dy in (0, -step, step)]
+            phase = around[int(np.argmax(probe(3, around, SCAN_STRIDE, every=2)))]
+        return phase, float(probe(3, [phase], SCAN_STRIDE, floor=STAND_FLOOR)[0])
+
+    def grid_phase(self, image, corners, allowed=None) -> tuple[tuple[int, int], list[float]]:
+        """The phase of a picture's grid within one tile: the frame shift,
+        among no shift, a quarter tile each way along x and y, and half a
+        tile along both, at which the best matches of every footprint size
+        add up highest (on a sparse sample of template pixels). A detected
+        grid can be right in size and still a third or half a tile off (from
+        town hall 12 on, the bright line along the middle of the walls draws
+        it half a tile up or down); every sprite then falls between two
+        anchors, out of reach of `match_groups`' offset search. Returns the
+        shift (frame pixels; (0, 0) unless another phase wins by
+        `PHASE_GAIN`) and the totals. When none of these stands out the
+        whole tile is scanned in small steps; then the best phase is closed
+        in on to a pixel or two. Half a tile down is the same phase as
+        half a tile up, so after a move the whole tiles have to be read again
+        (`grid.whole_tiles`)."""
+        probe = self._prober(image, corners, allowed)
+        # `match_groups` searches SHIFT_REACH px around the grid it is given: from these, any offset
+        # is in its reach. Half a tile along one axis only is not probed: a quarter reaches it, and
+        # on a grid a fifth of a tile off (th8_farm_311) the wrong half tile scored as high as the
+        # right quarter, and the parse went from 98% to 10%.
+        qx, qy = self.frame.tile_w // 8, self.frame.tile_h // 8
+        phases = [(0, 0), (qx, qy), (-qx, qy), (qx, -qy), (-qx, -qy), (0, self.frame.tile_h // 2)]
+
+        totals = sum((probe(size, phases, PHASE_STRIDE) * (1 if size == 1 else 3) for size in self.keys),
+                     np.zeros(len(phases)))
         k = int(np.argmax(totals))
-        return (phases[k] if totals[k] > totals[0] * PHASE_GAIN else (0, 0)), totals
+        phase = phases[k] if totals[k] > totals[0] * PHASE_GAIN else (0, 0)
+        if 3 not in self.keys:
+            return phase, totals.tolist()
+        if totals[k] <= PHASE_CLEAR * np.median(totals):
+            # No probe stands out: the grid's lines may lie where none of them reaches. Scan the whole tile
+            # (one tile along x is (tile_w / 2, tile_h / 2) in the frame, so half its height is enough).
+            hw, hh = self.frame.tile_w // 2, self.frame.tile_h // 4
+            scan = [phase] + [(dx, dy) for dy in range(-hh, hh, SCAN_STEP[1]) for dx in range(-hw, hw, SCAN_STEP[0])]
+            found = probe(3, scan, SCAN_STRIDE, every=2)
+            j = int(np.argmax(found))
+            if found[j] > max(PHASE_CLEAR * float(np.median(found)), PHASE_GAIN * float(found[0])):
+                phase = scan[j]
+        # Close in on the sprites: `match_groups` lets what matches in place vote on the rest of the offset, so from
+        # a few pixels off it tends to stay there (th9_defence_258: 4 px, a third of the buildings lost).
+        for step in (3, 2, 1):
+            around = [(phase[0] + dx, phase[1] + dy) for dx in (0, -step, step) for dy in (0, -step, step)]
+            found = probe(3, around, SCAN_STRIDE)
+            phase = around[int(np.argmax(found))]
+        return phase, totals.tolist()
 
     def read_modes(self, maps: "MatchMaps", layout: list[Placement]) -> dict[int, tuple[str | None, str]]:
         """The mode of every placed building that has modes (MODES), read by
@@ -866,10 +958,11 @@ class MatchMaps:
     def levels(self, name: str) -> list[int]:
         return sorted({lv for groups in self.groups.values() for n, lv in groups if n == name})
 
-    def candidates(self, floor: float = 0.3, allowed=None) -> list[Candidate]:
+    def candidates(self, floor: float = 0.3, allowed=None, discount=None) -> list[Candidate]:
         """One candidate per anchor and building name: its best-scoring level.
         `allowed(name, level)` restricts which templates may be used (the
-        levels a town hall permits)."""
+        levels a town hall permits); `discount(name, level)` is taken off
+        their scores (levels that are unlikely in this picture)."""
         cands = []
         for size, groups in self.groups.items():
             score = self.scores[size]
@@ -879,6 +972,8 @@ class MatchMaps:
                     by_name.setdefault(name, []).append(g)
             for name, gs in by_name.items():
                 sub = score[:, :, gs]
+                if discount is not None:
+                    sub = sub - np.array([discount(name, groups[g][1]) for g in gs], dtype=sub.dtype)
                 best, arg = sub.max(axis=2), sub.argmax(axis=2)
                 for x, y in zip(*np.nonzero(best >= floor)):
                     cands.append(Candidate(float(best[x, y]), name, groups[gs[int(arg[x, y])]][1], int(x), int(y), size))

@@ -28,7 +28,8 @@ from .exemplar import ExemplarLibrary
 from .geometry import MapGeometry, shift_corners
 from .grid import GridEstimate, detect_grid
 from .labels import load_labels
-from .rules import TownHallGuess, check_layout, parse_with_rules, simulated, to_simulator_footprints
+from .rules import (TownHallGuess, check_layout, parse_with_rules, settle_grid, simulated,
+                    to_simulator_footprints)
 
 DEFAULT_LABELS = "data/labels"
 DEFAULT_EXEMPLARS = "models/exemplars.pt"
@@ -172,10 +173,15 @@ def parse_image(image: Image.Image, parser, corners=None, th: int | None = None)
         corners = grid.corners
     corners = np.asarray(corners, dtype=np.float64)
     if isinstance(parser, ExemplarLibrary):
+        settled = None
+        if grid is not None:                      # a grid that was given is not second-guessed
+            corners, settled = settle_grid(parser, image, corners)
         dec = parse_with_rules(parser, image, corners, th=th)
         if tuple(dec.shift) != (0, 0):
             dec.notes.append(f"grid moved by {dec.shift[0]:+d}, {dec.shift[1]:+d} px of the {parser.frame.tile_w} x "
                              f"{parser.frame.tile_h} px tile frame to where the sprites match best")
+        if settled:
+            dec.notes.append(settled)
         layout, notes = to_simulator_footprints(dec.layout)
         return ParseResult(layout, dec.scores, refine_corners(corners, dec.shift, parser.frame), grid,
                            th=dec.rules.th, notes=dec.notes + notes, shortfalls=dec.shortfalls, assumed=dec.assumed,

@@ -39,11 +39,13 @@ from dataclasses import dataclass, field
 
 import numpy as np
 import torch
+from PIL import Image
 
 from .. import layouts
 from ..world import MAP_SIZE, Placement
 from .catalog import building_catalog
-from .geometry import shift_corners
+from .geometry import MapGeometry, shift_corners
+from .grid import lawn_grids, whole_tiles
 from .exemplar import (SIZE_BONUS, Candidate, ExemplarLibrary, MatchMaps, colour_signature, extract, ground_colours,
                        sprite_map)
 
@@ -65,10 +67,21 @@ REACH_OUT = 3            # a weak match, and any wall piece, is only believed th
 RUN_GAP = 2              # longest hidden gap in a straight wall run that is closed
 HALF_HIDDEN = 0.3        # wall score that closes a gap whose piece is hidden only at the foot
 TALL = frozenset({"air_bomb"})   # one-tile pieces that hide what stands behind them (balloons)
-EDGE = 1                 # tiles along the map's border where nothing is placed. 25 labelled pieces do stand
-                         # on the outermost ring (now that labels frame the smooth field), but there trees,
-                         # stumps and the war base's edge decorations look like huts, mortars and walls:
-                         # allowing the ring cost more than it gained (war bases 206/207 lost 28 pieces)
+EDGE = 1                 # tiles along the map's border where one-tile pieces are not placed. Labelled buildings do
+                         # stand on the outermost ring, but there trees, stumps and the war base's edge
+                         # decorations look like huts, mortars and walls: allowing the ring outright cost more
+                         # than it gained ...
+EDGE_SCORE = 0.6         # ... so a building stands there only when it matches this well
+WALL_SAMPLE = 0.6        # share of the wall cap: how many of the best wall matches tell the picture's wall levels
+WALL_LEVEL_SHARE = 0.15  # ... a level is one of them when it leads at this share of those
+WALL_OTHER = 0.05        # taken off the score of walls of other levels, neighbouring ones excepted
+LOW_LEVEL = 0.02         # taken off a building's score per level below the town hall's highest ...
+LOW_LEVEL_FREE = 2       # ... beyond the first two
+LOW_LEVEL_MOST = 0.1     # ... at most
+REREAD = 0.3             # a grid moved by more than this share of a tile has its whole tiles read again
+GRID_GAIN = 1.4          # a second reading of the grid is taken when the buildings answer this much better on it
+GRID_CLEAR = 2.0         # ... at once when they answer this much better
+GRID_SIZE = 0.005        # ... and none is looked at when the likeliest agrees in size this closely and in place to half a tile
 LEVEL_MARGIN = 0.05      # a level is "read" when it beats every other allowed level by this much
 TH_SPREAD = 0.2          # town hall levels whose sprite matches within this of the best one stay in question
 TH_SEEN = 0.6            # a town hall sprite is seen when its best match reaches this ...
@@ -77,7 +90,8 @@ TH_CONTRAST = 0.24       # ... or rises this far above the same template's 99th 
                          # level, stays below 0.23; a town hall the library knows is above 0.25 where seen)
 TH_WEAK, TH_WEAK_CONTRAST = 0.5, 0.15   # a faint sprite of the level the rest of the base points to is taken
 ABOVE_MARGIN = 1.0       # a level above every one the library knows "fits better" by at least this
-ABOVE_NEAR = 1           # ... or, with no town hall in view, the guess is this close to the library's top
+ABOVE_NEAR = 2           # ... or, with no town hall in view, the guess is this close to the library's top (TH13-14
+                         # screenshots read as TH10 to 12 with a library up to TH12)
 
 
 # Caps for the vision catalog's own buildings, for names the simulator's
@@ -206,6 +220,36 @@ def _free(occ: np.ndarray, c: Candidate) -> bool:
             and not occ[c.x:c.x + c.size, c.y:c.y + c.size].any())
 
 
+def unlikely_levels(maps: MatchMaps, rules: TownHallRules):
+    """`discount(name, level)` for `MatchMaps.candidates`: what to take off
+    the score of levels this base is unlikely to have.
+
+    Walls: a village's walls are of one level or two. Those that lead at the
+    best-matching anchors (as many as `WALL_SAMPLE` of the wall cap) are the
+    picture's (with their neighbours, which can look the same); templates of
+    the others match the foot of a storage or a cannon as often as a wall.
+
+    Everything else: a little per level below what the town hall allows, for
+    the same reason (a level 2 bomb's few pixels fit many tiles)."""
+    walls: set[int] = set()
+    groups = maps.groups.get(1, [])
+    index = [g for g, (name, level) in enumerate(groups) if name == "wall" and rules.allows(name, level)]
+    if index and rules.th is not None:
+        sub = maps.scores[1][:, :, index].reshape(-1, len(index))
+        top = np.argsort(-sub.max(axis=1), kind="stable")[:max(int(rules.cap("wall") * WALL_SAMPLE), 1)]
+        lead = np.bincount(sub[top].argmax(axis=1), minlength=len(index))
+        walls = {groups[g][1] for g, n in zip(index, lead) if n >= WALL_LEVEL_SHARE * len(top)}
+
+    def discount(name: str, level: int) -> float:
+        if name == "wall":
+            return WALL_OTHER if walls and min(abs(level - lv) for lv in walls) > 1 else 0.0
+        if name == "town_hall" or rules.th is None or name not in rules.max_levels:
+            return 0.0
+        return min(LOW_LEVEL_MOST, LOW_LEVEL * max(0, rules.max_levels[name] - level - LOW_LEVEL_FREE))
+
+    return discount
+
+
 def decode_with_rules(cands: list[Candidate], rules: TownHallRules, thresholds: dict[int, float],
                       size_bonus: float = SIZE_BONUS, second_pass: float = SECOND_PASS) -> Decoded:
     """Greedy decode under a town hall's caps.
@@ -225,7 +269,8 @@ def decode_with_rules(cands: list[Candidate], rules: TownHallRules, thresholds: 
         out.scores.append(c.score)
 
     order = sorted((c for c in cands if rules.allows(c.name, c.level)
-                    and min(c.x, c.y, N - c.x - c.size, N - c.y - c.size) >= EDGE),
+                    and (min(c.x, c.y, N - c.x - c.size, N - c.y - c.size) >= EDGE
+                         or (c.size >= 2 and c.score >= EDGE_SCORE))),
                    key=lambda c: -(c.score + size_bonus * c.size))
     if rules.th is not None:                 # a village has exactly one town hall: place the best first
         halls = [c for c in order if c.name == "town_hall"]
@@ -349,7 +394,7 @@ def choose_town_hall(maps: MatchMaps, thresholds: dict[int, float], levels: list
     report = {}
     for th in levels:
         rules = TownHallRules.for_level(th)
-        cands = maps.candidates(floor, rules.allows)
+        cands = maps.candidates(floor, rules.allows, unlikely_levels(maps, rules))
         dec = decode_with_rules(cands, rules, thresholds, second_pass=1.0)
         sprite = max((c.score for c in cands if c.name == "town_hall"), default=0.0)
         kept = {(p.name, p.x, p.y) for p in dec.layout}
@@ -543,6 +588,51 @@ def allowed_at(levels: list[int] | None):
     return lambda name, level: any(r.allows(name, level) for r in rules)
 
 
+def settle_phase(library: ExemplarLibrary, image, corners) -> tuple[tuple[int, int], list[float]]:
+    """`ExemplarLibrary.grid_phase`, with the whole tiles read again when the
+    grid moves far. Returns the move (frame pixels) and the totals."""
+    phase, totals = library.grid_phase(image, corners)
+    along = phase[0] / library.frame.tile_w, phase[1] / library.frame.tile_h
+    if abs(along[0]) + abs(along[1]) > REREAD and isinstance(image, Image.Image):
+        # the grid's whole tiles were read at quite another phase: read them again
+        du, dv = whole_tiles(image, shift_corners(corners, phase, library.frame))
+        hw, hh = library.frame.tile_w // 2, library.frame.tile_h // 2
+        phase = (phase[0] + hw * (du - dv), phase[1] + hh * (du + dv))
+    return phase, totals
+
+
+def settle_grid(library: ExemplarLibrary, image: Image.Image, corners) -> tuple[np.ndarray, str | None]:
+    """The best of several readings of a picture's grid: `corners`
+    (`grid.detect_grid`'s) and `grid.lawn_grids`', by how well the buildings
+    stand on their tiles once each is in phase. Another reading is taken
+    when it wins by `GRID_GAIN`. Returns the corners and a note (None when
+    nothing changed)."""
+    corners = np.asarray(corners, dtype=np.float64)
+    others = lawn_grids(image)
+    wide, tile = np.ptp(corners[:, 0]), np.ptp(corners[:, 1]) / N
+    if not others or any(abs(np.ptp(c[:, 0]) / wide - 1) < GRID_SIZE
+                         and np.abs(c.mean(0) - corners.mean(0)).max() < tile / 2 for c in others[:1]):
+        return corners, None                      # one grid only; its phase is settled later
+    _, first = library.stand(image, corners)
+    found = []
+    for c in others:
+        phase, answer = library.stand(image, c)
+        c = shift_corners(c, phase, library.frame)
+        found.append((answer, c))
+        if answer >= GRID_CLEAR * first:
+            break
+    second, best = max(found, key=lambda f: f[0])
+    if second <= GRID_GAIN * first:
+        return corners, None
+    move = whole_tiles(image, best)
+    geometry = MapGeometry(best)
+    field = np.array([[0, 0], [N, 0], [N, N], [0, N]], dtype=np.float64)
+    best = geometry.tile_to_pixel(field + np.array(move))
+    return best, (f"grid read again from the lawn's outline and the lattice of strong edges: tiles "
+                  f"{np.ptp(best[:, 0]) / N:.1f} px wide instead of {wide / N:.1f}; the buildings fit it better "
+                  f"({second:.1f} against {first:.1f})")
+
+
 def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = None,
                      thresholds: dict[int, float] | None = None, find_phase: bool = True) -> Decoded:
     """Screenshot + map corners -> layout that respects the town hall's caps.
@@ -554,14 +644,15 @@ def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = 
     saves time (a Town Hall 4 picture is not searched for Town Hall 10
     sprites) and keeps sprites of higher levels from claiming look-alikes.
 
-    First the grid's half-tile phase is checked (`ExemplarLibrary.grid_phase`,
+    First the grid's phase within a tile is checked (`ExemplarLibrary.grid_phase`,
     unless `find_phase` is off): a grid half a tile off is moved before
-    anything is matched. `Decoded.shift` includes that move."""
+    anything is matched, to the whole tile at which it frames the smooth
+    field (`grid.whole_tiles`). `Decoded.shift` includes that move."""
     thr = library.all_thresholds(thresholds)
     given = th is not None
     phase = (0, 0)
     if find_phase:
-        phase, totals = library.grid_phase(image, corners)
+        phase, totals = settle_phase(library, image, corners)
         corners = shift_corners(corners, phase, library.frame)
     sprites = {} if given else town_hall_sprites(library, image, corners)
     levels = [th] if given else town_hall_levels(library, image, corners, sprites=sprites)
@@ -572,7 +663,7 @@ def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = 
         th, report = choose_town_hall(maps, thr, levels)
     if given or levels is not None:
         rules = TownHallRules.for_level(th)
-        dec = decode_with_rules(maps.candidates(floor, rules.allows), rules, thr)
+        dec = decode_with_rules(maps.candidates(floor, rules.allows, unlikely_levels(maps, rules)), rules, thr)
     if not given and (levels is None or not dec.count("town_hall")):
         # The town hall sprite is not one the parser knows (a level it has not
         # seen, or out of view): say so, and judge the rest against the level
@@ -587,12 +678,13 @@ def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = 
         weak = sprites.get(guess.level) if guess.level is not None and guess.above is None else None
         if weak is not None and weak[0] >= TH_WEAK and weak[1] >= TH_WEAK_CONTRAST:
             # the rest of the base points to a level whose town hall sprite is there, if faintly: take it
-            dec = decode_with_rules(maps.candidates(floor, rules.allows), rules, thr)
+            dec = decode_with_rules(maps.candidates(floor, rules.allows, unlikely_levels(maps, rules)), rules, thr)
             dec.notes.insert(0, f"town hall: its sprite is faint (TH{guess.level} matches {weak[0]:.2f}, "
                                 f"{weak[1]:.2f} above its background); TH{guess.level} because the rest of the "
                                 f"base points there too: {guess.text()}")
         else:
-            dec = decode_with_rules([c for c in maps.candidates(floor, rules.allows) if c.name != "town_hall"],
+            dec = decode_with_rules([c for c in maps.candidates(floor, rules.allows, unlikely_levels(maps, rules))
+                                     if c.name != "town_hall"],
                                     rules, thr)
             dec.th_guess = guess
             dec.shortfalls.pop("town_hall", None)
@@ -602,7 +694,7 @@ def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = 
     if phase != (0, 0):
         dec.notes.insert(0, f"grid moved ({phase[0]:+d}, {phase[1]:+d} px of the frame) before matching: "
                             f"the sprites match far better there ({', '.join(f'{t:.0f}' for t in totals)} "
-                            f"for no move and a quarter tile each way)")
+                            f"for no move, a quarter tile each way and half a tile down)")
     judge_levels(dec, maps, library.sizes, library=library)
     read_modes(dec, library, maps)
     if report:

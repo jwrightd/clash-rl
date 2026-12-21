@@ -117,18 +117,6 @@
   },
   {
    "name": "army_camp",
-   "x": 0,
-   "y": 23,
-   "level": 7
-  },
-  {
-   "name": "army_camp",
-   "x": 16,
-   "y": 1,
-   "level": 7
-  },
-  {
-   "name": "army_camp",
    "x": 25,
    "y": 40,
    "level": 7
@@ -315,12 +303,6 @@
   },
   {
    "name": "elixir_collector",
-   "x": 19,
-   "y": 41,
-   "level": 12
-  },
-  {
-   "name": "elixir_collector",
    "x": 27,
    "y": 0,
    "level": 12
@@ -399,12 +381,6 @@
   },
   {
    "name": "gold_mine",
-   "x": 35,
-   "y": 37,
-   "level": 12
-  },
-  {
-   "name": "gold_mine",
    "x": 41,
    "y": 25,
    "level": 12
@@ -455,12 +431,6 @@
    "name": "hidden_tesla",
    "x": 18,
    "y": 22,
-   "level": 7
-  },
-  {
-   "name": "hidden_tesla",
-   "x": 22,
-   "y": 30,
    "level": 7
   },
   {
@@ -2066,6 +2036,30 @@
    "x": 38,
    "y": 29,
    "level": 9
+  },
+  {
+   "name": "army_camp",
+   "x": 0,
+   "y": 24,
+   "level": 7
+  },
+  {
+   "name": "army_camp",
+   "x": 16,
+   "y": 0,
+   "level": 7
+  },
+  {
+   "name": "elixir_collector",
+   "x": 20,
+   "y": 41,
+   "level": 12
+  },
+  {
+   "name": "gold_mine",
+   "x": 36,
+   "y": 37,
+   "level": 12
   }
  ]
 }

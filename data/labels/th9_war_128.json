@@ -147,12 +147,6 @@
   },
   {
    "name": "bomb",
-   "x": 9,
-   "y": 26,
-   "level": 2
-  },
-  {
-   "name": "bomb",
    "x": 12,
    "y": 30,
    "level": 6
@@ -450,12 +444,6 @@
    "x": 36,
    "y": 19,
    "level": 3
-  },
-  {
-   "name": "hidden_tesla",
-   "x": 14,
-   "y": 9,
-   "level": 7
   },
   {
    "name": "hidden_tesla",

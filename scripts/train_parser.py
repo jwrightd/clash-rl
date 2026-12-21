@@ -36,7 +36,7 @@ from clashrl.vision.metrics import LayoutScore, score_layout
 from clashrl.vision.model import Detector, DetectorConfig, train
 from clashrl.vision.pipeline import corner_error_tiles, grid_checkpoint_errors
 from clashrl.world import Placement
-from clashrl.vision.rules import LEVEL_MARGIN, check_layout, level_scores, parse_with_rules
+from clashrl.vision.rules import LEVEL_MARGIN, check_layout, level_scores, parse_with_rules, settle_grid
 
 
 _LOO: dict = {}
@@ -55,7 +55,10 @@ def _loo_one(name: str) -> dict:
     start = time.time()
     image = label.load_image()
     grid = detect_grid(image)
-    dec = parse_with_rules(library, image, grid.corners)
+    corners, settled = settle_grid(library, image, grid.corners)
+    dec = parse_with_rules(library, image, corners)
+    if settled:
+        dec.notes.append(settled)
     score = score_layout(dec.layout, label.layout)
     truth = {(p.name, p.x, p.y): p.level for p in label.layout}
     levels = []                      # (name, true level, level the sprite alone says, its margin over the next)
@@ -68,7 +71,7 @@ def _loo_one(name: str) -> dict:
     placed = {(p.name, p.x, p.y): p.level for p in dec.layout}
     return {
         "name": name, "th": dec.rules.th, "th_true": next((p.level for p in label.layout if p.name == "town_hall"), None),
-        "grid_error": corner_error_tiles(grid.corners, label.corners), "score": score,
+        "grid_error": corner_error_tiles(corners, label.corners), "score": score,
         "problems": check_layout(dec.layout), "shortfalls": dec.shortfalls,
         "assumed": len(dec.assumed), "assumed_right": sum(("wall", p.x, p.y) in truth for p in dec.assumed),
         "levels": levels, "flagged": len(flagged), "flagged_right": sum(placed[k] == truth[k] for k in flagged),

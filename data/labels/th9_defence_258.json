@@ -117,18 +117,6 @@
   },
   {
    "name": "army_camp",
-   "x": 27,
-   "y": 38,
-   "level": 7
-  },
-  {
-   "name": "army_camp",
-   "x": 32,
-   "y": 38,
-   "level": 7
-  },
-  {
-   "name": "army_camp",
    "x": 38,
    "y": 28,
    "level": 7
@@ -180,12 +168,6 @@
    "x": 28,
    "y": 28,
    "level": 3
-  },
-  {
-   "name": "builder_hut",
-   "x": 25,
-   "y": 20,
-   "level": 1
   },
   {
    "name": "builder_hut",
@@ -453,20 +435,8 @@
   },
   {
    "name": "hidden_tesla",
-   "x": 18,
-   "y": 37,
-   "level": 7
-  },
-  {
-   "name": "hidden_tesla",
    "x": 25,
    "y": 18,
-   "level": 7
-  },
-  {
-   "name": "hidden_tesla",
-   "x": 30,
-   "y": 36,
    "level": 7
   },
   {
@@ -522,18 +492,6 @@
    "x": 27,
    "y": 28,
    "level": 1
-  },
-  {
-   "name": "skeleton_trap",
-   "x": 21,
-   "y": 25,
-   "level": 3
-  },
-  {
-   "name": "skeleton_trap",
-   "x": 39,
-   "y": 8,
-   "level": 3
   },
   {
    "name": "spell_factory",
@@ -1198,18 +1156,6 @@
   {
    "name": "wall",
    "x": 21,
-   "y": 24,
-   "level": 9
-  },
-  {
-   "name": "wall",
-   "x": 21,
-   "y": 26,
-   "level": 9
-  },
-  {
-   "name": "wall",
-   "x": 21,
    "y": 27,
    "level": 9
   },
@@ -1241,12 +1187,6 @@
    "name": "wall",
    "x": 22,
    "y": 18,
-   "level": 9
-  },
-  {
-   "name": "wall",
-   "x": 22,
-   "y": 26,
    "level": 9
   },
   {
@@ -1378,18 +1318,6 @@
   {
    "name": "wall",
    "x": 24,
-   "y": 21,
-   "level": 9
-  },
-  {
-   "name": "wall",
-   "x": 24,
-   "y": 22,
-   "level": 9
-  },
-  {
-   "name": "wall",
-   "x": 24,
    "y": 27,
    "level": 9
   },
@@ -1439,12 +1367,6 @@
    "name": "wall",
    "x": 25,
    "y": 17,
-   "level": 9
-  },
-  {
-   "name": "wall",
-   "x": 25,
-   "y": 22,
    "level": 9
   },
   {
@@ -2016,6 +1938,30 @@
    "x": 36,
    "y": 24,
    "level": 9
+  },
+  {
+   "name": "army_camp",
+   "x": 28,
+   "y": 38,
+   "level": 7
+  },
+  {
+   "name": "army_camp",
+   "x": 33,
+   "y": 38,
+   "level": 7
+  },
+  {
+   "name": "x_bow",
+   "x": 20,
+   "y": 24,
+   "level": 3
+  },
+  {
+   "name": "x_bow",
+   "x": 24,
+   "y": 20,
+   "level": 3
   }
  ]
 }
