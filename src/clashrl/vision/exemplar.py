@@ -752,20 +752,25 @@ class ExemplarLibrary:
 
     def grid_phase(self, image, corners, allowed=None) -> tuple[tuple[int, int], list[float]]:
         """The half-tile phase of a picture's grid: the frame shift, among no
-        shift and half a tile along x, along y and along both, at which the
+        shift, half a tile along x and along y, and a quarter tile each way, at which the
         best matches of every footprint size add up highest (on a sparse
         sample of template pixels). A detected grid can be right in size and
         whole tiles and still a third or half a tile off; every sprite then
         falls between two anchors, out of reach of `match_groups`' offset
         search. Returns the shift (frame pixels; (0, 0) unless another phase
-        wins by `PHASE_GAIN`) and the four totals."""
+        wins by `PHASE_GAIN`) and the totals."""
         src = to_tensor(image)
         src = torch.cat([src, torch.ones_like(src[:1])])
         img = to_iso_frame(src, MapGeometry(corners), self.frame)
         img, inside = img[:3], img[3:]
         img = torch.nn.functional.avg_pool2d(img[None], 3, stride=1, padding=1)[0]
         hx, hy = self.frame.tile_w // 4, self.frame.tile_h // 4          # half a tile along x is (w/4, h/4)
-        phases = [(0, 0), (hx, hy), (-hx, hy), (0, 2 * hy)]
+        # Half a tile along both x and y is left out: there a 3x3 sprite sits where a 2x2 or 4x4 one
+        # would, so the even sizes' templates rise on it and the probe was fooled. Quarter tiles are
+        # probed too: a grid a fifth of a tile off (th8_farm_311) scored better half a tile away than
+        # where it was, and was moved off by a third of a tile the wrong way (98% to 10%).
+        qx, qy = self.frame.tile_w // 8, self.frame.tile_h // 8
+        phases = [(0, 0), (hx, hy), (-hx, hy), (qx, qy), (-qx, qy), (qx, -qy), (-qx, -qy)]
         totals = [0.0] * len(phases)
         for size in self.keys:
             templates = [t.sampled(PHASE_STRIDE) for t in self.templates(size)
