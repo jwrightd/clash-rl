@@ -3573,7 +3573,9 @@ class _Race:
     KIDS = 24
     STEPS = ((24, 5), (8, 10), (3, 20))    # (plans still in, scenarios more for each)
     KID_PRIOR = 40                         # runs a changed copy's prior counts as
-    ELITE, ENOUGH = 3, 200                 # the best plans run along, up to this many runs
+    # The best plans run along with the copies, up to this many runs: a leader
+    # soon has a long record, and a copy with a lucky short one does not pass it.
+    ELITE, ENOUGH = 4, 200
     KEEP = 10                              # plans a family keeps
     FAMILIES = ((0.2, 4), (0.45, 3), (0.75, 2), (1.0, 1))   # until this share of the time: so many families
     ARMY_SHARE = 0.12                      # of the copies that change the army too
@@ -3583,6 +3585,7 @@ class _Race:
         self.ev, self.scenario, self.tiles_of, self.rng, self.vary = ev, scenario, tiles_of, rng, vary
         self.next = first                  # the next scenario nobody has run in
         self.families: dict[int, list[_Plan]] = {}
+        self.dropped: list[_Plan] = []     # the best plan of each family that is out
         self.seen: set = set()
         self.evals = 0
 
@@ -3663,6 +3666,7 @@ class _Race:
             left = next(n for share, n in self.FAMILIES if spent() < share)
             alive = sorted((f for f in self.families if self.ranked(f)),
                            key=lambda f: self.ranked(f)[0].rate, reverse=True)[:left]
+            self.dropped += [self.ranked(f)[0] for f in self.families if f not in alive and self.ranked(f)]
             self.families = {f: self.families[f] for f in alive}
             kids: list[_Plan] = []
             for i in range(4 * self.KIDS):
@@ -3683,7 +3687,7 @@ class _Race:
                          for p in sorted((k for k in still if k.family == f), key=lambda p: p.rate,
                                          reverse=True)[:each]]
                 along = [p for f in alive for p in self.ranked(f)[:math.ceil(self.ELITE / len(alive))]
-                         if len(p.outs) < self.ENOUGH] if step == 1 else []
+                         if len(p.outs) < self.ENOUGH] if step else []
                 self.play(still + along, self.block(more), deadline, max_evals)
             for f in alive:
                 self.families[f] += [k for k in kids if k.family == f and len(k.outs) > self.STEPS[0][1]]
@@ -4006,7 +4010,11 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
             stage_done("refine")
         pick = None
         if tr.found_at is not None and tune and top is not None:
-            t_pick, cands = _now(), race.ranked()[:max(pick_plans, 1)]
+            # The best plans, and the best of the families that dropped out if
+            # it did about as well: some of those had a short run of bad luck.
+            back = [p for p in race.dropped if p.rate > top.rate - 0.1]
+            back = sorted(back, key=lambda p: p.rate, reverse=True)[:max(pick_plans, 1) // 3]
+            t_pick, cands = _now(), race.ranked()[:max(pick_plans, 1) - len(back)] + back
             sure = not (hidden_traps or hide or fills)
             if sure:
                 # The base is known as it is: only plans that work there.
