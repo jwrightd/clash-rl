@@ -317,7 +317,7 @@
  {"name": "squad_barracks", "x": 32, "y": 5, "level": 2},
  {"name": "blacksmith", "x": 30, "y": 38, "level": 2},
  {"name": "helper_hut", "x": 4, "y": 36, "level": 1},
- {"name": "hero_hall", "x": 34, "y": 35, "level": 3},
+ {"name": "hero_hall", "x": 33, "y": 35, "level": 3},
  {"name": "army_camp", "x": 36, "y": 4, "level": 7},
  {"name": "army_camp", "x": 37, "y": 30, "level": 7},
  {"name": "army_camp", "x": 3, "y": 3, "level": 7},

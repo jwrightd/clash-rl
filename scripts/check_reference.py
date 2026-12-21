@@ -505,14 +505,8 @@ def validate() -> tuple[Checker, dict]:
         source_ids: set[str] = set()
         if c.ok(isinstance(sources, list) and len(sources) > 0, f"{fn}: needs a non-empty 'sources' list"):
             for s in sources:
-                # A source is a web page (https url) or project evidence kept in
-                # the repository (paths of the files, for example labelled
-                # screenshots).
-                good = isinstance(s, dict) and isinstance(s.get("id"), str) and (
-                    str(s.get("url", "")).startswith("https://")
-                    or (isinstance(s.get("paths"), list) and len(s["paths"]) > 0
-                        and all(isinstance(x, str) for x in s["paths"])))
-                c.ok(good, f"{fn}: every source needs an id and an https url (or a list of repository paths)")
+                good = isinstance(s, dict) and isinstance(s.get("id"), str) and str(s.get("url", "")).startswith("https://")
+                c.ok(good, f"{fn}: every source needs an id and an https url")
                 if good:
                     source_ids.add(s["id"])
         if not c.ok(isinstance(doc.get("entries"), dict) and len(doc["entries"]) > 0, f"{fn}: needs non-empty 'entries'"):

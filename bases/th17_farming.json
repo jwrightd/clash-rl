@@ -405,9 +405,9 @@
  {"name": "squad_barracks", "x": 22, "y": 35, "level": 10},
  {"name": "blacksmith", "x": 25, "y": 8, "level": 10},
  {"name": "helper_hut", "x": 9, "y": 24, "level": 1},
- {"name": "hero_hall", "x": 19, "y": 8, "level": 11},
+ {"name": "hero_hall", "x": 22, "y": 4, "level": 11},
  {"name": "pet_house", "x": 22, "y": 8, "level": 11},
- {"name": "army_camp", "x": 22, "y": 4, "level": 13},
+ {"name": "army_camp", "x": 23, "y": 0, "level": 13},
  {"name": "workshop", "x": 39, "y": 36, "level": 9},
  {"name": "army_camp", "x": 39, "y": 18, "level": 13},
  {"name": "army_camp", "x": 19, "y": 38, "level": 13},
@@ -468,5 +468,5 @@
  {"name": "hero_banner", "x": 19, "y": 3, "level": 1},
  {"name": "hero_banner", "x": 21, "y": 2, "level": 1},
  {"name": "hero_banner", "x": 17, "y": 2, "level": 1},
- {"name": "hero_banner", "x": 23, "y": 2, "level": 1}
+ {"name": "hero_banner", "x": 19, "y": 8, "level": 1}
 ]

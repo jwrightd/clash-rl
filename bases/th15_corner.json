@@ -444,7 +444,7 @@
  {"name": "skeleton_trap", "x": 4, "y": 14, "level": 4, "mode": "ground"},
  {"name": "bomb", "x": 14, "y": 40, "level": 11},
  {"name": "spring_trap", "x": 28, "y": 26, "level": 10},
- {"name": "giant_bomb", "x": 17, "y": 39, "level": 9},
+ {"name": "giant_bomb", "x": 15, "y": 42, "level": 9},
  {"name": "seeking_air_mine", "x": 24, "y": 31, "level": 5},
  {"name": "air_bomb", "x": 27, "y": 37, "level": 10},
  {"name": "skeleton_trap", "x": 17, "y": 32, "level": 4, "mode": "air"},
@@ -467,7 +467,7 @@
  {"name": "spring_trap", "x": 33, "y": 19, "level": 10},
  {"name": "seeking_air_mine", "x": 3, "y": 38, "level": 5},
  {"name": "spring_trap", "x": 40, "y": 14, "level": 10},
- {"name": "hero_banner", "x": 19, "y": 39, "level": 1},
+ {"name": "hero_banner", "x": 19, "y": 40, "level": 1},
  {"name": "hero_banner", "x": 15, "y": 40, "level": 1},
  {"name": "hero_banner", "x": 21, "y": 40, "level": 1},
  {"name": "hero_banner", "x": 17, "y": 41, "level": 1}

@@ -992,16 +992,12 @@ revisions back the corrections to `reference/mechanics.md` made that day
 | `Rage_Spell/Home_Village` | 626432 |
 | `Healing_Spell/Home_Village` | 626762 |
 
-## Hero Hall footprint, 2026-12-18
+## Hero Hall footprint, 2026-12-21
 
-`hero_hall.size` is 3, not the 4 of the wiki infobox (`Hero_Hall` revision
-626892) and the game-file extract (2025-12-01). Field source
-`screenshots:th7_labels`: three labelled real Town Hall 7 screenshots
-(`data/labels/th7_defence_247.json`, `th7_defence_250.json`,
-`th7_farm_284.json`) put the hall in a gap exactly three tiles wide, bounded
-by walls and buildings whose labelled footprints sit on their sprites when
-drawn over the screenshot; no 4x4 placement covering the hall's sprite is free
-in any of them. The extract predates the 2026-05-26 rework of the hall (moved
-to Town Hall 4, lower hit points). Only hall level 1 was seen; the other levels
-are assumed to keep the same footprint. Details in `src/clashrl/data/SOURCES.md`
-("Hero Hall size").
+`hero_hall.size` is 4, as in the wiki infobox (`Hero_Hall` revision 626892:
+BuildingSize 4x4) and in the game-file extract (2025-12-01, width 4). From
+2026-12-18 to 2026-12-21 this reference said 3, against both. That was a
+mistake: three Town Hall 7 screenshots do show a building in a gap exactly
+three tiles wide, but that building is the Dark Barracks, not the Hero Hall.
+The labels had the two names swapped. How it was found, and what each building
+looks like, is in `src/clashrl/data/SOURCES.md` ("Hero Hall size").

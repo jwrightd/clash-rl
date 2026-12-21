@@ -421,6 +421,6 @@
  {"name": "bomb", "x": 33, "y": 32, "level": 8},
  {"name": "spring_trap", "x": 25, "y": 3, "level": 6},
  {"name": "hero_banner", "x": 33, "y": 36, "level": 1},
- {"name": "hero_banner", "x": 33, "y": 41, "level": 1},
- {"name": "hero_banner", "x": 36, "y": 38, "level": 1}
+ {"name": "hero_banner", "x": 33, "y": 42, "level": 1},
+ {"name": "hero_banner", "x": 37, "y": 38, "level": 1}
 ]
