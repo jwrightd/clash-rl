@@ -46,6 +46,7 @@ carries that sighting's background.
 from __future__ import annotations
 
 import functools
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -264,6 +265,8 @@ MIN_SUPPORT = 0.04       # a template whose weights add up to less than this sha
 VARIANT_SUPPORT = 0.10   # ... and of a wall template for one way of joining its neighbours (few pixels: it fits tiles beside a wall too)
 LOOK_ODD = 0.45          # sightings that match their own template worse than this may be another look of the building ...
 LOOK_SAME = 0.6          # ... which is one when they match a template of their own this well
+STAND_IN = 0.2           # good wall templates replace the weak ones of their level when they hold this share of its pieces
+                         # (level 9: 21% held, and the parse is 1-5 points better without the weak; level 10: 3%, 30 worse)
 PER_SOURCE = 8           # sightings kept per (name, level, variant) and picture
 SIZE_BONUS = 0.04        # decoding head start per tile of footprint side
 RESCORE_FLOOR = 0.3      # anchors scoring at least this are re-scored at small shifts
@@ -670,7 +673,16 @@ class ExemplarLibrary:
             ok = lambda t: (t.support >= MIN_SUPPORT if t.key.variant <= 0 or size > 1 else
                             t.support >= min(VARIANT_SUPPORT, best.get((t.key.name, t.key.level), 0.0) / 2)
                             and t.sightings >= MANY)
-            solid = {(t.key.name, t.key.level) for t in built if ok(t)}
+            # Good templates stand in for the weak ones of their level only when they cover it: the merged one does,
+            # and so do ways of joining that hold most of the level's pieces. A crossing is no stand-in for a run.
+            total, held = Counter(), Counter()
+            for t in built:
+                g = (t.key.name, t.key.level)
+                if t.key.variant >= 0:
+                    total[g] += t.sightings
+                if ok(t):
+                    held[g] += len(self.keys[size]) if t.key.variant < 0 else t.sightings
+            solid = {g for g in held if size > 1 or held[g] >= STAND_IN * total[g]}
             self._templates[size] = [t for t in built if ok(t) or (t.key.name, t.key.level) not in solid]
         return self._templates[size]
 
@@ -776,32 +788,14 @@ class ExemplarLibrary:
         out.frame_img = img
         return out
 
-    def grid_phase(self, image, corners, allowed=None) -> tuple[tuple[int, int], list[float]]:
-        """The phase of a picture's grid within one tile: the frame shift,
-        among no shift, a quarter tile each way along x and y, and half a
-        tile along both, at which the best matches of every footprint size
-        add up highest (on a sparse sample of template pixels). A detected
-        grid can be right in size and still a third or half a tile off (from
-        town hall 12 on, the bright line along the middle of the walls draws
-        it half a tile up or down); every sprite then falls between two
-        anchors, out of reach of `match_groups`' offset search. Returns the
-        shift (frame pixels; (0, 0) unless another phase wins by
-        `PHASE_GAIN`) and the totals. When none of these stands out the
-        whole tile is scanned in small steps; then the best phase is closed
-        in on to a pixel or two. Half a tile down is the same phase as
-        half a tile up, so after a move the whole tiles have to be read again
-        (`grid.whole_tiles`)."""
+    def _prober(self, image, corners, allowed=None):
+        """A function (footprint size, frame shifts, pixel stride, every how
+        many anchors) -> per shift, how well the picture answers there."""
         src = to_tensor(image)
         src = torch.cat([src, torch.ones_like(src[:1])])
         img = to_iso_frame(src, MapGeometry(corners), self.frame)
         img, inside = img[:3], img[3:]
         img = torch.nn.functional.avg_pool2d(img[None], 3, stride=1, padding=1)[0]
-        # `match_groups` searches SHIFT_REACH px around the grid it is given: from these, any offset
-        # is in its reach. Half a tile along one axis only is not probed: a quarter reaches it, and
-        # on a grid a fifth of a tile off (th8_farm_311) the wrong half tile scored as high as the
-        # right quarter, and the parse went from 98% to 10%.
-        qx, qy = self.frame.tile_w // 8, self.frame.tile_h // 8
-        phases = [(0, 0), (qx, qy), (-qx, qy), (qx, -qy), (-qx, -qy), (0, self.frame.tile_h // 2)]
 
         def probe(size: int, shifts, stride: int, every: int = 1) -> np.ndarray:
             """How far the best matches rise above `PHASE_FLOOR`, summed over the anchors, per shift."""
@@ -823,6 +817,49 @@ class ExemplarLibrary:
                         best[start:start + 512] = torch.maximum(best[start:start + 512], t.score(crops))
                 sums[k] = float((best - PHASE_FLOOR).clamp_min(0).sum())
             return sums
+
+        return probe
+
+    def stand(self, image, corners) -> tuple[tuple[int, int], float]:
+        """The phase (frame shift) at which the 3x3 buildings of the picture
+        stand best on a grid's tiles, and how well: the best matches above
+        `PHASE_FLOOR`, summed. That falls off within 1% of the right tile
+        size, so it tells a good grid from a bad one (`rules.settle_grid`);
+        much quicker than `grid_phase`, which weighs every footprint size."""
+        if 3 not in self.keys:
+            return (0, 0), 0.0
+        probe = self._prober(image, corners)
+        hw, hh = self.frame.tile_w // 2, self.frame.tile_h // 4
+        shifts = [(dx, dy) for dy in range(-hh, hh, SCAN_STEP[1]) for dx in range(-hw, hw, SCAN_STEP[0])]
+        phase = shifts[int(np.argmax(probe(3, shifts, SCAN_STRIDE, every=2)))]
+        for step in (2, 1):
+            around = [(phase[0] + dx, phase[1] + dy) for dx in (0, -step, step) for dy in (0, -step, step)]
+            found = probe(3, around, SCAN_STRIDE, every=2)
+            phase = around[int(np.argmax(found))]
+        return phase, float(found.max())
+
+    def grid_phase(self, image, corners, allowed=None) -> tuple[tuple[int, int], list[float]]:
+        """The phase of a picture's grid within one tile: the frame shift,
+        among no shift, a quarter tile each way along x and y, and half a
+        tile along both, at which the best matches of every footprint size
+        add up highest (on a sparse sample of template pixels). A detected
+        grid can be right in size and still a third or half a tile off (from
+        town hall 12 on, the bright line along the middle of the walls draws
+        it half a tile up or down); every sprite then falls between two
+        anchors, out of reach of `match_groups`' offset search. Returns the
+        shift (frame pixels; (0, 0) unless another phase wins by
+        `PHASE_GAIN`) and the totals. When none of these stands out the
+        whole tile is scanned in small steps; then the best phase is closed
+        in on to a pixel or two. Half a tile down is the same phase as
+        half a tile up, so after a move the whole tiles have to be read again
+        (`grid.whole_tiles`)."""
+        probe = self._prober(image, corners, allowed)
+        # `match_groups` searches SHIFT_REACH px around the grid it is given: from these, any offset
+        # is in its reach. Half a tile along one axis only is not probed: a quarter reaches it, and
+        # on a grid a fifth of a tile off (th8_farm_311) the wrong half tile scored as high as the
+        # right quarter, and the parse went from 98% to 10%.
+        qx, qy = self.frame.tile_w // 8, self.frame.tile_h // 8
+        phases = [(0, 0), (qx, qy), (-qx, qy), (qx, -qy), (-qx, -qy), (0, self.frame.tile_h // 2)]
 
         totals = sum((probe(size, phases, PHASE_STRIDE) * (1 if size == 1 else 3) for size in self.keys),
                      np.zeros(len(phases)))

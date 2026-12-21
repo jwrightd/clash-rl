@@ -532,21 +532,77 @@ def _smooth_field(work: Image.Image, aspect: float, a: float, ux: float, uy: flo
 
 def whole_tiles(image: Image.Image, corners: np.ndarray, reach: int = 1) -> tuple[int, int]:
     """How many whole tiles (along x, along y) a grid of the right tile size
-    and phase has to move to frame the smooth field: the best position within
-    `reach` tiles, or (0, 0) when no clear outline is in view. For a grid
-    whose phase was corrected after `detect_grid` (which read the whole tiles
-    at the wrong phase)."""
-    img = image.convert("RGB")
-    sc = WORK_WIDTH / img.width
-    work = img.resize((WORK_WIDTH, max(int(round(img.height * sc)), 8)), Image.BILINEAR)
+    and phase has to move to frame the field: the best position within
+    `reach` tiles, by the outline of the smooth ground, or by that of the
+    lawn's colour where that one is clearer; (0, 0) when neither is in view.
+    For a grid whose phase was corrected after `detect_grid` (which read the
+    whole tiles at the wrong phase)."""
+    work, sc = _work(image)
     c = np.asarray(corners, dtype=np.float64) * sc
     a, b = float(np.ptp(c[:, 0])) / (2 * N), float(np.ptp(c[:, 1])) / (2 * N)
     ux, uy = (c[0, 0] / a + c[0, 1] / b) / 2, (-c[0, 0] / a + c[0, 1] / b) / 2
-    mean, weakest, u, v = _diamond_fit(*_samples(_smoothness(work), 2), a, b / a, 1, 2, near=(ux, uy),
-                                       phase=(ux % 1.0, uy % 1.0), reach=reach)
-    if mean < SMOOTH_CONTRAST or weakest < SMOOTH_EVEN * mean:
-        return 0, 0
-    return int(round(u - ux)), int(round(v - uy))
+    found = []
+    for field, contrast in ((_smoothness(work), SMOOTH_CONTRAST), (_lawn(work), LAWN_CONTRAST)):
+        mean, weakest, u, v = _diamond_fit(*_samples(field, 2), a, b / a, 1, 2, near=(ux, uy),
+                                           phase=(ux % 1.0, uy % 1.0), reach=reach)
+        if mean >= contrast and weakest >= SMOOTH_EVEN * mean:
+            found.append((mean, int(round(u - ux)), int(round(v - uy))))
+    return max(found)[1:] if found else (0, 0)
+
+
+# ------------------------------------------------------------ the lawn's colour
+
+LAWN_TOL = 20.0          # a pixel is lawn when every channel is this close to the ground's commonest colour
+LAWN_CONTRAST = 14.0     # mean step in lawn share (percent) an outline must show
+LAWN_RATIO = (0.985, 1.075)   # tile size / the lawn outline's (0-3% on the labels; more under a crowded base)
+LAWN_FOLD = 1.5          # how much sharper than at the usual size the strong edges must fold at a size worth trying
+LAWN_SIZES = 2           # sizes offered at most, the sharpest first ...
+LAWN_APART = 0.015       # ... at least this far apart
+
+
+def _work(image: Image.Image) -> tuple[Image.Image, float]:
+    img = image.convert("RGB")
+    sc = WORK_WIDTH / img.width
+    return img.resize((WORK_WIDTH, max(int(round(img.height * sc)), 8)), Image.BILINEAR), sc
+
+
+def _lawn(work: Image.Image) -> np.ndarray:
+    """100 where the picture has the colour of the field's ground: the
+    commonest colour of its middle part."""
+    rgb = np.asarray(work.filter(ImageFilter.GaussianBlur(1.0)), dtype=np.float32)
+    hh, ww = rgb.shape[:2]
+    middle = rgb[int(hh * 0.15):int(hh * 0.85), ww // 4:3 * ww // 4].reshape(-1, 3)
+    q = (middle // 12).astype(np.int64) @ np.array([10000, 100, 1])
+    values, counts = np.unique(q, return_counts=True)
+    colour = middle[q == values[np.argmax(counts)]].mean(axis=0)
+    return np.where(np.abs(rgb - colour).max(axis=2) < LAWN_TOL, 100.0, 0.0)
+
+
+def lawn_grids(image: Image.Image, aspect: float = 0.75) -> list[np.ndarray]:
+    """Other readings of the grid, independent of `detect_grid`'s: the
+    field's place from the outline of the lawn's colour, the tile size from
+    the sharpest folds of the picture's strong edges near the outline's size.
+    Buildings all over the field leave little smooth ground, and
+    `detect_grid` can then settle on a wrong size (town hall 11 and up in the
+    home scenery); the lawn's colour still shows between them. Corners in
+    picture pixels; none where no outline or no clear fold is found. The
+    phase within a tile is as rough as the outline's; the sprites settle it
+    (`rules.settle_grid`)."""
+    work, sc = _work(image)
+    a, u, v, step, weakest = _whole_field(_lawn(work), aspect)
+    if step < LAWN_CONTRAST or weakest < SMOOTH_EVEN * step:
+        return []
+    centre = np.array([a * (u - v), a * aspect * (u + v + N)])
+    gray = np.asarray(work.convert("L").filter(ImageFilter.GaussianBlur(1.0)), dtype=np.float32)
+    sizes = a * np.arange(LAWN_RATIO[0], LAWN_RATIO[1], 0.0025)
+    folds = np.array([_lattice_strength(gray, centre, size, aspect) for size in sizes])
+    out = []
+    for k in np.argsort(-folds):
+        if folds[k] < LAWN_FOLD * float(np.median(folds)) or len(out) == LAWN_SIZES:
+            break
+        if all(abs(sizes[k] / size - 1.0) >= LAWN_APART for size in out):
+            out.append(sizes[k])
+    return [(centre + N * size * np.array([[0, -aspect], [1, 0], [0, aspect], [-1, 0]])) / sc for size in out]
 
 
 # --------------------------------------------------------------- top level

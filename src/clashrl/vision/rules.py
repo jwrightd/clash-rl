@@ -44,8 +44,8 @@ from PIL import Image
 from .. import layouts
 from ..world import MAP_SIZE, Placement
 from .catalog import building_catalog
-from .geometry import shift_corners
-from .grid import whole_tiles
+from .geometry import MapGeometry, shift_corners
+from .grid import lawn_grids, whole_tiles
 from .exemplar import (SIZE_BONUS, Candidate, ExemplarLibrary, MatchMaps, colour_signature, extract, ground_colours,
                        sprite_map)
 
@@ -79,6 +79,9 @@ LOW_LEVEL = 0.02         # taken off a building's score per level below the town
 LOW_LEVEL_FREE = 2       # ... beyond the first two
 LOW_LEVEL_MOST = 0.1     # ... at most
 REREAD = 0.3             # a grid moved by more than this share of a tile has its whole tiles read again
+GRID_GAIN = 1.2          # a second reading of the grid is taken when the buildings answer this much better on it
+GRID_CLEAR = 2.0         # ... at once when they answer this much better
+GRID_SIZE = 0.005        # ... and none is looked at when the likeliest agrees in size this closely and in place to half a tile
 LEVEL_MARGIN = 0.05      # a level is "read" when it beats every other allowed level by this much
 TH_SPREAD = 0.2          # town hall levels whose sprite matches within this of the best one stay in question
 TH_SEEN = 0.6            # a town hall sprite is seen when its best match reaches this ...
@@ -585,6 +588,51 @@ def allowed_at(levels: list[int] | None):
     return lambda name, level: any(r.allows(name, level) for r in rules)
 
 
+def settle_phase(library: ExemplarLibrary, image, corners) -> tuple[tuple[int, int], list[float]]:
+    """`ExemplarLibrary.grid_phase`, with the whole tiles read again when the
+    grid moves far. Returns the move (frame pixels) and the totals."""
+    phase, totals = library.grid_phase(image, corners)
+    along = phase[0] / library.frame.tile_w, phase[1] / library.frame.tile_h
+    if abs(along[0]) + abs(along[1]) > REREAD and isinstance(image, Image.Image):
+        # the grid's whole tiles were read at quite another phase: read them again
+        du, dv = whole_tiles(image, shift_corners(corners, phase, library.frame))
+        hw, hh = library.frame.tile_w // 2, library.frame.tile_h // 2
+        phase = (phase[0] + hw * (du - dv), phase[1] + hh * (du + dv))
+    return phase, totals
+
+
+def settle_grid(library: ExemplarLibrary, image: Image.Image, corners) -> tuple[np.ndarray, str | None]:
+    """The best of several readings of a picture's grid: `corners`
+    (`grid.detect_grid`'s) and `grid.lawn_grids`', by how well the buildings
+    stand on their tiles once each is in phase. Another reading is taken
+    when it wins by `GRID_GAIN`. Returns the corners and a note (None when
+    nothing changed)."""
+    corners = np.asarray(corners, dtype=np.float64)
+    others = lawn_grids(image)
+    wide, tile = np.ptp(corners[:, 0]), np.ptp(corners[:, 1]) / N
+    if not others or any(abs(np.ptp(c[:, 0]) / wide - 1) < GRID_SIZE
+                         and np.abs(c.mean(0) - corners.mean(0)).max() < tile / 2 for c in others[:1]):
+        return corners, None                      # one grid only; its phase is settled later
+    _, first = library.stand(image, corners)
+    found = []
+    for c in others:
+        phase, answer = library.stand(image, c)
+        c = shift_corners(c, phase, library.frame)
+        found.append((answer, c))
+        if answer >= GRID_CLEAR * first:
+            break
+    second, best = max(found, key=lambda f: f[0])
+    if second <= GRID_GAIN * first:
+        return corners, None
+    move = whole_tiles(image, best)
+    geometry = MapGeometry(best)
+    field = np.array([[0, 0], [N, 0], [N, N], [0, N]], dtype=np.float64)
+    best = geometry.tile_to_pixel(field + np.array(move))
+    return best, (f"grid read again from the lawn's outline and the lattice of strong edges: tiles "
+                  f"{np.ptp(best[:, 0]) / N:.1f} px wide instead of {wide / N:.1f}; the buildings fit it better "
+                  f"({second:.0f} against {first:.0f})")
+
+
 def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = None,
                      thresholds: dict[int, float] | None = None, find_phase: bool = True) -> Decoded:
     """Screenshot + map corners -> layout that respects the town hall's caps.
@@ -604,13 +652,7 @@ def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = 
     given = th is not None
     phase = (0, 0)
     if find_phase:
-        phase, totals = library.grid_phase(image, corners)
-        along = phase[0] / library.frame.tile_w, phase[1] / library.frame.tile_h
-        if abs(along[0]) + abs(along[1]) > REREAD and isinstance(image, Image.Image):
-            # the grid's whole tiles were read at quite another phase: read them again
-            du, dv = whole_tiles(image, shift_corners(corners, phase, library.frame))
-            hw, hh = library.frame.tile_w // 2, library.frame.tile_h // 2
-            phase = (phase[0] + hw * (du - dv), phase[1] + hh * (du + dv))
+        phase, totals = settle_phase(library, image, corners)
         corners = shift_corners(corners, phase, library.frame)
     sprites = {} if given else town_hall_sprites(library, image, corners)
     levels = [th] if given else town_hall_levels(library, image, corners, sprites=sprites)
