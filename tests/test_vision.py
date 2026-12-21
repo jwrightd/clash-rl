@@ -344,6 +344,48 @@ def test_whole_tiles_are_read_from_the_smooth_field():
     assert whole_tiles(Image.fromarray(rough), corners) == (0, 0)                                # no field: no move
 
 
+def test_what_always_stands_around_a_building_is_not_part_of_its_template():
+    from clashrl.vision.exemplar import ExemplarKey, build_template
+    colours = torch.full((6, 3, 40), 0.8)                  # pixels 0-19: the building; 20-39: a wall beside it
+    colours[:, :, :20] = 0.3
+    colours[4:, :, 20:] = 0.1                              # ... which two of the six do not have
+    seen = torch.ones(6, 40)
+    clear = torch.ones(6, 40)
+    clear[:4, 20:] = 0.0                                   # nothing else reaches those pixels there
+    template = build_template(ExemplarKey("x_bow", 6, 0), colours, torch.ones(6, 40), seen, clear)
+    assert template.pixels.tolist() == list(range(20))
+
+
+def test_the_grid_the_buildings_stand_on_is_chosen(monkeypatch):
+    from PIL import Image, ImageDraw
+    from clashrl.basegen import generate_base
+    from clashrl.vision import rules as rules_module
+    from clashrl.vision.grid import lawn_grids
+    from clashrl.vision.rules import settle_grid
+    catalog = building_catalog()
+    layout = generate_base(5, np.random.default_rng(4))
+    rng = np.random.default_rng(1)
+    corners = np.array([[640.0, 20.0], [1080.0, 350.0], [640.0, 680.0], [200.0, 350.0]])
+    picture = synth.render(layout, corners, (1280, 720), rng, catalog, game_ground=True).convert("RGB")
+    lawn = Image.new("L", picture.size)
+    ImageDraw.Draw(lawn).polygon([tuple(c) for c in corners], fill=255)
+    picture = Image.composite(picture, Image.fromarray(rng.integers(40, 200, (720, 1280, 3), dtype=np.uint8)), lawn)
+    lib = ExemplarLibrary(frame=IsoFrame(tile_w=16, tile_h=12))
+    lib.add(picture, corners, layout, catalog, source="seen.png")
+    centre = corners.mean(axis=0)
+    readings = lawn_grids(picture)                         # the lawn's outline: the right place, the size roughly
+    assert readings and np.abs(readings[0].mean(axis=0) - centre).max() < 5
+    assert abs(np.ptp(readings[0][:, 0]) / 880 - 1) < 0.05
+    assert lawn_grids(Image.fromarray(rng.integers(40, 200, (720, 1280, 3), dtype=np.uint8))) == []
+    wrong = centre + (corners - centre) * 1.3
+    monkeypatch.setattr(rules_module, "lawn_grids", lambda image: [corners + 2.0])
+    settled, note = settle_grid(lib, picture, wrong)
+    assert note and corner_error_tiles(settled, corners) < 0.2
+    monkeypatch.setattr(rules_module, "lawn_grids", lambda image: [wrong])
+    kept, note = settle_grid(lib, picture, corners)
+    assert note is None and np.array_equal(kept, corners)
+
+
 def test_only_a_good_match_stands_on_the_outermost_ring():
     rules = TownHallRules.for_level(9)
     base = [Candidate(0.9, "town_hall", 9, 20, 20, 4)]
