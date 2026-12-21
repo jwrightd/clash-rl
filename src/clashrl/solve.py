@@ -3463,7 +3463,7 @@ BUDGET_S, ARMY_S, REFINE_S, CHECK_SEEDS, WORKERS = 120.0, 60.0, 90.0, 40, 4
 # From this town hall on refining gets longer by default (`refine_time`): the
 # bases are harder and attacks take about three times as long to simulate. A
 # solve then takes 5 to 6 minutes instead of about 3.
-REFINE_LONG_FROM, REFINE_LONG_S = 17, 240.0
+REFINE_LONG_FROM, REFINE_LONG_S = 16, 240.0
 
 
 def refine_time(th_level: int | None) -> float:
@@ -3723,7 +3723,7 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
              out is dropped, not waited for. The "solver" entry says where
              the time went ("stages") and how long the machine slept.
     refine_s once a 3-star plan exists, spend up to this long (default: 90 s,
-             from town hall 17 on 240 s, `refine_time`) making it hold
+             from town hall 16 on 240 s, `refine_time`) making it hold
              up whatever the dice (`_Race`): its plans and changed copies of
              them are tried in a few new scenarios each (see `Scenario`: other
              sim seeds and whatever the flags below make uncertain), the
