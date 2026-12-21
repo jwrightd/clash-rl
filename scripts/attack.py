@@ -17,7 +17,10 @@ What it does:
      castle, and a person's taps are never exact. So the search runs on
      random plausible trap and tesla placements, against an empty castle and
      a few likely sets of defenders, with taps that are a little off; never
-     on traps, teslas or castle troops written in the layout
+     on traps, teslas or castle troops written in the layout. The parser
+     misses a few buildings in most pictures, so from a screenshot it also
+     runs on versions of the base with what the town hall allows beyond what
+     was found put back at random (--missing)
   4. replays the plan under other sim seeds, with the layout as it is and
      with each of those things varied, and reports how often it still 3-stars
 
@@ -271,6 +274,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--castle-known", action="store_true",
                    help="plan against the clan castle as the layout has it (empty unless it "
                         "lists troops) instead of several possible sets of defenders")
+    p.add_argument("--missing", default="auto", choices=["auto", "on", "off"],
+                   help="tune against versions of the base with what the parse may have missed "
+                        "(the town hall allows more of a kind than were found) put back at "
+                        "random; auto (the default): on for a screenshot, off for --layout")
     p.add_argument("--exact-taps", action="store_true",
                    help="do not tune the plan against taps that are a little off")
     p.add_argument("--method", default="search", choices=["search", "ppo", "auto"],
@@ -412,6 +419,12 @@ def main(argv: list[str] | None = None) -> int:
     if guess_castle:
         print("the clan castle may hold defenders: planning against "
               + "; ".join(S.castle_text(fill) for fill in fills))
+    missing = args.missing == "on" or (args.missing == "auto" and args.image is not None)
+    lacks = S.missing_caps(layout, th) if missing else {}
+    if lacks:
+        print(f"the parse may have missed buildings: planning against versions with some of these "
+              f"put back at random ({S.MISSING_SHARE:.0%} each): "
+              + ", ".join(f"{n} {name}" for name, (n, _) in lacks.items()))
     if not args.exact_taps:
         print(f"taps are not exact: tuning against drops up to {S.TAP_TILES:g} tile and "
               f"{S.TAP_SECONDS:g}s off")
@@ -421,7 +434,7 @@ def main(argv: list[str] | None = None) -> int:
                    hidden_traps=hide_traps, hidden_teslas=hide_teslas,
                    unknown_castle=guess_castle, tap_error=not args.exact_taps,
                    choose_army=army is None, army_s=args.army_seconds,
-                   castle_troops=cli.parse_castle(args.castle_troops),
+                   castle_troops=cli.parse_castle(args.castle_troops), missing_pieces=bool(lacks),
                    log=print if args.verbose else None)
 
     # 4. The report.

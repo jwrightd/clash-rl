@@ -1640,3 +1640,66 @@ def test_big_ground_armies_bring_an_apprentice_warden():
 def test_refining_gets_longer_from_town_hall_16():
     assert [S.refine_time(th) for th in (None, 9, 15)] == [S.REFINE_S] * 3
     assert S.refine_time(16) == S.refine_time(19) == S.REFINE_LONG_S > S.REFINE_S
+
+
+def test_what_a_parse_missed_is_put_back_within_the_caps():
+    from clashrl.layouts import building_caps, validate_layout
+    full = fixture("th13_corner")
+    assert S.missing_caps(full, 13) == {} or all(
+        sum(p.name == name for p in full) < building_caps(13)[name] for name in S.missing_caps(full, 13))
+    gone = {i for i, p in enumerate(full) if p.name in ("cannon", "army_camp", "x_bow")}
+    parse = [p for i, p in enumerate(full) if i not in gone]
+    lacks = S.missing_caps(parse, 13)
+    for name in ("cannon", "army_camp", "x_bow"):
+        assert lacks[name][0] >= sum(p.name == name for p in full)
+    assert "wall" not in lacks and "hidden_tesla" not in lacks and "giant_bomb" not in lacks
+    # Found ones say the level.
+    assert lacks["army_camp"][1] == max(p.level for p in full if p.name == "army_camp")
+    counts = []
+    for seed in range(12):
+        got = S.sample_missing(parse, seed, 13)
+        assert got == S.sample_missing(parse, seed, 13)
+        assert validate_layout(got, 13) == []
+        added = [p for p in got if p not in parse]
+        assert {p.name for p in added} <= set(lacks)
+        # What the parse has is all still there, but for walls, traps and
+        # hidden buildings where a piece went.
+        def solid(layout):
+            return [p for p in layout if p.name != "wall" and not stats.building(p.name, p.level).is_trap
+                    and not stats.building(p.name, p.level).hidden]
+        assert solid(parse) == [p for p in solid(got) if p not in added]
+        counts.append(len(added))
+    expected = S.MISSING_SHARE * sum(n for n, _ in lacks.values())
+    assert 0.6 * expected < sum(counts) / len(counts) < 1.4 * expected
+    assert S.sample_missing(full, 1, 13, share=0.0) == full
+
+
+def test_solve_tunes_against_missed_buildings_only_when_asked():
+    layout = [p for p in fixture("th5_turtle") if p.name != "cannon"]
+    plan = S.solve(layout, S.full_army(5), budget_s=2, refine_s=2, check_seeds=2, workers=1,
+                   max_evals=30, missing_pieces=True)
+    info = plan["solver"]
+    assert info["missing_pieces"] and info["robustness_missing"]["missing"] == "random"
+    assert info["robustness_everything"]["missing"] == "random"
+    assert info["refine"] is None or info["refine"]["missing_seeds"] is not None
+    plain = S.solve(layout, S.full_army(5), budget_s=2, refine_s=0, check_seeds=2, workers=1, max_evals=30)
+    assert not plain["solver"]["missing_pieces"] and plain["solver"]["robustness_missing"] is None
+    # A replay with missing pieces is one on the base with them put back.
+    r = S.robustness(layout, plan, 2, missing=True, first_seed=5)
+    want = [S.replay_plan(S.sample_missing(layout, s), plan, sim_seed=s, strict=False).stars for s in (5, 6)]
+    assert r["stars"] == want
+
+
+def test_attack_script_tunes_against_missed_buildings_from_a_screenshot_only(tmp_path, capsys):
+    attack = load_script("attack")
+    layout = [p for p in fixture("th5_turtle") if p.name != "cannon"]
+    from clashrl.basegen import save_layout
+    save_layout(layout, tmp_path / "parse.json")
+    args = ["--layout", str(tmp_path / "parse.json"), "--army", "full", "--budget-minutes", "0.05",
+            "--refine-seconds", "1", "--check-seeds", "2", "--workers", "1"]
+    assert attack.main(args + ["--out", str(tmp_path / "a")]) == 0
+    assert "may have missed" not in capsys.readouterr().out
+    assert attack.main(args + ["--out", str(tmp_path / "b"), "--missing", "on"]) == 0
+    out = capsys.readouterr().out
+    assert "the parse may have missed buildings" in out and "cannon" in out
+    assert "buildings the parse may have missed put back at random" in out
