@@ -283,6 +283,7 @@ SHIFT_REACH = 6          # largest offset tried, frame pixels (a fifth of a tile
 SHIFTS = tuple((dx, dy) for dx in (-2, 0, 2) for dy in (-2, 0, 2) if (dx, dy) != (0, 0))
 PHASE_STRIDE = 8         # the grid's phase is probed on every 8th template pixel
 PHASE_FLOOR = 0.5        # ... by how far the anchors' best matches rise above this
+STAND_FLOOR = 0.6        # ... and above this when two grids of different size are compared
 PHASE_GAIN = 1.2         # ... and another phase is taken when that adds up to this much more
 PHASE_CLEAR = 1.5        # when no probe stands this far above the middle one, the whole tile is scanned ...
 SCAN_STEP = (4, 3)       # ... in these steps (frame pixels): sprites match only within 2 px of their place
@@ -806,8 +807,8 @@ class ExemplarLibrary:
         img, inside = img[:3], img[3:]
         img = torch.nn.functional.avg_pool2d(img[None], 3, stride=1, padding=1)[0]
 
-        def probe(size: int, shifts, stride: int, every: int = 1) -> np.ndarray:
-            """How far the best matches rise above `PHASE_FLOOR`, summed over the anchors, per shift."""
+        def probe(size: int, shifts, stride: int, every: int = 1, floor: float = PHASE_FLOOR) -> np.ndarray:
+            """How far the best matches rise above `floor`, summed over the anchors, per shift."""
             sums = np.zeros(len(shifts))
             templates = [t.sampled(stride) for t in self.templates(size)
                          if allowed is None or allowed(t.key.name, t.key.level)]
@@ -824,7 +825,7 @@ class ExemplarLibrary:
                     crops = extract(img, self.frame, size, xs[start:start + 512], ys[start:start + 512], shift)
                     for t in templates:
                         best[start:start + 512] = torch.maximum(best[start:start + 512], t.score(crops))
-                sums[k] = float((best - PHASE_FLOOR).clamp_min(0).sum())
+                sums[k] = float((best - floor).clamp_min(0).sum())
             return sums
 
         return probe
@@ -832,9 +833,10 @@ class ExemplarLibrary:
     def stand(self, image, corners) -> tuple[tuple[int, int], float]:
         """The phase (frame shift) at which the 3x3 buildings of the picture
         stand best on a grid's tiles, and how well: the best matches above
-        `PHASE_FLOOR`, summed. That falls off within 1% of the right tile
-        size, so it tells a good grid from a bad one (`rules.settle_grid`);
-        much quicker than `grid_phase`, which weighs every footprint size."""
+        `STAND_FLOOR`, summed (chance matches on a wrong grid are many, but
+        few reach it). That falls off within 1% of the right tile size, so it
+        tells a good grid from a bad one (`rules.settle_grid`); much quicker
+        than `grid_phase`, which weighs every footprint size."""
         if 3 not in self.keys:
             return (0, 0), 0.0
         probe = self._prober(image, corners)
@@ -843,9 +845,8 @@ class ExemplarLibrary:
         phase = shifts[int(np.argmax(probe(3, shifts, SCAN_STRIDE, every=2)))]
         for step in (2, 1):
             around = [(phase[0] + dx, phase[1] + dy) for dx in (0, -step, step) for dy in (0, -step, step)]
-            found = probe(3, around, SCAN_STRIDE, every=2)
-            phase = around[int(np.argmax(found))]
-        return phase, float(found.max())
+            phase = around[int(np.argmax(probe(3, around, SCAN_STRIDE, every=2)))]
+        return phase, float(probe(3, [phase], SCAN_STRIDE, floor=STAND_FLOOR)[0])
 
     def grid_phase(self, image, corners, allowed=None) -> tuple[tuple[int, int], list[float]]:
         """The phase of a picture's grid within one tile: the frame shift,

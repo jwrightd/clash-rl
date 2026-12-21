@@ -79,7 +79,7 @@ LOW_LEVEL = 0.02         # taken off a building's score per level below the town
 LOW_LEVEL_FREE = 2       # ... beyond the first two
 LOW_LEVEL_MOST = 0.1     # ... at most
 REREAD = 0.3             # a grid moved by more than this share of a tile has its whole tiles read again
-GRID_GAIN = 1.2          # a second reading of the grid is taken when the buildings answer this much better on it
+GRID_GAIN = 1.4          # a second reading of the grid is taken when the buildings answer this much better on it
 GRID_CLEAR = 2.0         # ... at once when they answer this much better
 GRID_SIZE = 0.005        # ... and none is looked at when the likeliest agrees in size this closely and in place to half a tile
 LEVEL_MARGIN = 0.05      # a level is "read" when it beats every other allowed level by this much
@@ -630,7 +630,7 @@ def settle_grid(library: ExemplarLibrary, image: Image.Image, corners) -> tuple[
     best = geometry.tile_to_pixel(field + np.array(move))
     return best, (f"grid read again from the lawn's outline and the lattice of strong edges: tiles "
                   f"{np.ptp(best[:, 0]) / N:.1f} px wide instead of {wide / N:.1f}; the buildings fit it better "
-                  f"({second:.0f} against {first:.0f})")
+                  f"({second:.1f} against {first:.1f})")
 
 
 def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = None,
