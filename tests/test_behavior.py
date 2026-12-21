@@ -1510,6 +1510,176 @@ def heroic(what="cut", level=1):
     return t.speed - t.stats.speed
 
 
+# ---------------------------------------------------------------- town hall 18
+
+def th18(buildings, army, levels=None, pets=None, hall=(36, 2), guardian=None, keep_guardian=False):
+    """A town hall 18 world (the attacker of town hall 18) with a builder hut
+    out of the way (so the battle goes on when the town hall falls), no pets
+    unless asked; its guardian (the longshot unless `guardian` names another) is put
+    out of the way unless `keep_guardian`."""
+    w = World([Placement("town_hall", hall[0], hall[1], 18, mode=guardian), Placement("builder_hut", 40, 40),
+               *buildings], army, levels or {},
+              seed=0, attacker_th=18, pets=pets or {})
+    if not keep_guardian:
+        w.defenders[0].x = 99.0
+    return w
+
+
+@scenario
+def revenge_damage(destroyed=0, seconds=5.0):
+    """What a pekka 7 tiles from a level 1 revenge tower takes in `seconds`
+    once `destroyed` buildings (gold mines) are down."""
+    mines = [Placement("gold_mine", 2 + 4 * (k % 10), 30 + 4 * (k // 10), 18) for k in range(destroyed)]
+    w = th18([Placement("revenge_tower", 20, 20, 1), *mines], {"pekka": 1, "goblin": 1}, {"pekka": 13})
+    for b in [b for b in w.buildings if b.stats.name == "gold_mine"]:
+        w._damage_building(b, 1e9)
+    p = put(w, "pekka", 21.5, 28.5)
+    w.run(seconds)
+    return p.stats.hp - p.hp
+
+
+@scenario
+def revenge_bounce(stage=3, nth=2):
+    """In a level 1 revenge tower's stage `stage`, what the `nth` of three
+    pekkas in a row 0.8 tiles apart takes from its first shot (0: its target)."""
+    w = th18([Placement("revenge_tower", 20, 20, 1)], {"pekka": 3, "goblin": 1}, {"pekka": 13})
+    rt = first(w, "revenge_tower")
+    w.destroyed_scored = (0, 5, 25, 50)[stage]
+    w._revenge_stage()
+    ps = [put(w, "pekka", 21.5 + 0.8 * k, 28.0) for k in range(3)]
+    while all(p.hp == p.stats.hp for p in ps):
+        w.step()
+    w.step()
+    assert rt.stage == stage
+    return ps[nth].stats.hp - ps[nth].hp
+
+
+@scenario
+def wizard_bolt(what="hit", units=20):
+    """A level 1 super wizard tower's first bolt among `units` pekkas packed
+    near one another: how many it hits ("hit"), or what one that is not its
+    target takes ("chain")."""
+    w = th18([Placement("super_wizard_tower", 20, 20, 1)], {"pekka": units, "goblin": 1}, {"pekka": 13})
+    ps = [put(w, "pekka", 21.0 + (k % 5) * 0.7, 26.5 + (k // 5) * 0.7) for k in range(units)]
+    while not w.zaps:
+        w.step()
+    _, _, hit = w.zaps[0]
+    if what == "hit":
+        return sum(p.hp < p.stats.hp for p in ps)
+    other = next(p for p in ps if p.id in hit[1:])
+    return other.stats.hp - other.hp
+
+
+@scenario
+def longshot_blast():
+    """What a dragon 2 tiles from a longshot takes when she falls."""
+    w = th18([], {"dragon": 1, "goblin": 1}, {"dragon": 13}, keep_guardian=True)
+    g = w.defenders[0]
+    d = put(w, "dragon", 20.0, 20.0)
+    g.x, g.y = 20.0, 22.0
+    w._hurt(g, 1e9)
+    return d.stats.hp - d.hp
+
+
+@scenario
+def smasher_hit(hall_down=False):
+    """One hit of a level 5 smasher on a pekka next to him, with the town hall
+    still up or destroyed."""
+    w = th18([], {"pekka": 1, "goblin": 1}, {"pekka": 13}, hall=(20, 20), guardian="smasher", keep_guardian=True)
+    if hall_down:
+        w._damage_building(w._hall, 1e9)
+    p = put(w, "pekka", 22.0, 24.5)
+    while p.hp == p.stats.hp:
+        w.step()
+    return p.stats.hp - p.hp
+
+
+@scenario
+def logger_push():
+    """Tiles a pekka is knocked back by a logger's log."""
+    w = th18([], {"pekka": 1, "goblin": 1}, {"pekka": 13}, hall=(20, 20), guardian="logger", keep_guardian=True)
+    p = put(w, "pekka", 22.0, 30.0)
+    while not w.guardian_logs:
+        w.step()
+    return abs(p.y - 30.0) + abs(p.x - 22.0)
+
+
+@scenario
+def raven_hit():
+    """One hit of a level 10 greedy raven on a gold storage near its king."""
+    w = th18([Placement("mortar", 20, 20, 18), Placement("gold_storage", 26, 20, 19)],
+             {"barbarian_king": 1, "goblin": 1}, {"greedy_raven": 10}, pets={"barbarian_king": "greedy_raven"})
+    assert w.deploy("barbarian_king", 21.5, 27.0)
+    store = first(w, "gold_storage")
+    while store.hp == store.stats.hp:
+        w.step()
+    return store.stats.hp - store.hp
+
+
+# ---------------------------------------------------------------- town hall 19
+
+def th19(buildings, army, levels=None, hall=(36, 2), troops=None):
+    """A town hall 19 world (the attacker of town hall 19) with a builder hut
+    out of the way and no guardian shrine (so no guardian), no pets."""
+    return World([Placement("town_hall", hall[0], hall[1], 19, mode=troops), Placement("builder_hut", 40, 40),
+                  *buildings], army, levels or {}, seed=0, attacker_th=19, pets={})
+
+
+@scenario
+def spike(level=2, troop="pekka"):
+    """What one spike of a spiky tower does to the unit (at its town hall 19
+    level) whose hit it answers."""
+    w = th19([Placement("spiky_tower", 20, 20, level)], {troop: 1, "goblin": 1},
+             {troop: stats.troop_level_at_th(troop, 19)})
+    free = np.argwhere(w.deploy_mask())[0]
+    assert w.deploy(troop, int(free[0]), int(free[1]))
+    t = w.troops[-1]
+    t.x, t.y = 21.5, 25.0
+    for _ in range(600):
+        w.step()
+        if w.spikes:
+            return w.spikes[0][3]
+    return 0.0
+
+
+@scenario
+def spiky_wake(seconds=0.9):
+    """1 if a spiky tower answers a hit `seconds` after a pekka comes within
+    its 11 tiles (the hit is forced at that moment), else 0."""
+    w = th19([Placement("spiky_tower", 20, 20, 1)], {"pekka": 1, "goblin": 1}, {"pekka": 14})
+    b = first(w, "spiky_tower")
+    p = put(w, "pekka", 21.5, 31.0)                # 9.5 tiles from its center
+    w.run(seconds)
+    w._hitter = p
+    w._damage_building(b, 1.0)
+    w._hitter = None
+    return 1.0 if w._spiked else 0.0
+
+
+@scenario
+def firecracker_splash(behind=2.5, air=True):
+    """What a dragon (or a pekka) `behind` tiles behind a level 1 firecracker
+    tower's pekka (or dragon) target takes from its first rocket."""
+    w = th19([Placement("firecracker_tower", 20, 20, 1)], {"pekka": 1, "dragon": 1, "goblin": 1},
+             {"pekka": 14, "dragon": 14})
+    first_name, second = ("pekka", "dragon") if air else ("dragon", "pekka")
+    a = put(w, first_name, 21.5, 28.0)
+    b = put(w, second, 21.5, 28.0 + behind)
+    while a.hp == a.stats.hp:
+        w.step()
+    return b.stats.hp - b.hp
+
+
+@scenario
+def hall_troops_out(seconds=0.1, troops=None):
+    """Defending troops out of a level 19 town hall `seconds` after a pekka
+    comes within its 13 tiles."""
+    w = th19([], {"pekka": 1, "goblin": 1}, {"pekka": 14}, hall=(20, 20), troops=troops)
+    put(w, "pekka", 22.0, 34.5)
+    w.run(seconds)
+    return len(w.defenders)
+
+
 def _params():
     out = []
     for fact in FACTS:
@@ -1531,7 +1701,7 @@ def test_the_facts_file_is_well_formed():
     assert len(ids) == len(set(ids)) and len(ids) >= 40
     for f in FACTS:
         assert set(f) <= {"id", "th", "claim", "source", "scenario", "args", "expect", "tolerance", "status", "note"}
-        assert f["scenario"] in SCENARIOS and f["claim"] and f["source"] and 1 <= f["th"] <= 17
+        assert f["scenario"] in SCENARIOS and f["claim"] and f["source"] and 1 <= f["th"] <= max(stats.th_levels())
         assert f.get("status", "check") in ("check", "info")
         assert f.get("status", "check") == "check" or f.get("note"), "an informational fact says why"
     assert {f["th"] for f in FACTS} >= set(range(1, 8))

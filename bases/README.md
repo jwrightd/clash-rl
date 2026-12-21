@@ -68,6 +68,24 @@ shoots from the start (the Inferno Artillery: volleys of four fireballs that
 leave fire pools), so there is no eagle artillery; with the last merges there
 are no cannons, 2 archer towers, 3 ricochet cannons and 3 multi-archer towers.
 
+Town hall 18 adds the revenge tower (3x3, ground and air: it does nothing until
+5 buildings are down and gets stronger at 25 and 50) and two super wizard
+towers (3x3, a bolt that chains to up to 15 more units near its target), each
+merged from two level 17 wizard towers, so 2 wizard towers are left. The town
+hall has no weapon any more: a guardian stands at it and comes out for
+attackers nearby. Its `"mode"` names the guardian: `"longshot"` (the
+default, which the bases here use), `"smasher"` or `"logger"`.
+
+Town hall 19 adds two spiky towers (3x3: they never shoot, but answer every hit
+a unit lands on them with a share of that unit's hit points), two firecracker
+towers (3x3, a scattershot without its blind spot whose cone reaches ground and
+air), each merged from a level 21 archer tower and a level 7 scattershot (so no
+archer towers or scattershots are left), and the guardian shrine (3x3): the
+guardian stands there now, and its `"mode"` names it. The town hall holds
+defending troops that come out like clan castle troops; its `"mode"` names
+them: `"barbarian"` (the default, which the bases here use), `"archer"` or
+`"wizard"`.
+
 Traps sit next to buildings, in front of doors and deeper in the base than
 not; how deep is the base's trap style, an exponent drawn from 1, 2, 4 or 8
 (column Traps: 1 spreads them over the base, 8 keeps them tight in the core).
@@ -174,6 +192,18 @@ not; how deep is the base's trap style, an exponent drawn from 1, 2, 4 or 8
 | `th17_funnel.json` | 17 | funnel | 145 | 325 | 1 | One ring with deliberate doors that lead troops into lanes between the defenses; the town hall sits in the middle (in its own keep when walls allow). |
 | `th17_spread.json` | 17 | spread | 145 | 325 | 4 | Anti-3-star: every defense on its own walled island, the rest two tiles apart so the base is as wide as it can be, builder huts in the map corners to run out the clock. |
 | `th17_corner.json` | 17 | corner | 145 | 325 | 2 | The whole base pushed into one corner of the map with the town hall deepest, so it can only be approached from two sides. |
+| `th18_turtle.json` | 18 | turtle | 146 | 325 | 2 | Town hall in the walled core next to the splash defense, other defenses in rooms around it, storages and the rest packed outside as a shield. |
+| `th18_compartment.json` | 18 | compartment | 146 | 325 | 2 | Every defense in its own small room, rooms sharing walls, so one breach opens only one building. |
+| `th18_farming.json` | 18 | farming | 146 | 325 | 2 | Storages and the splash defense in the core, town hall left outside far from the base: gives up a star to keep the loot. |
+| `th18_funnel.json` | 18 | funnel | 146 | 325 | 1 | One ring with deliberate doors that lead troops into lanes between the defenses; the town hall sits in the middle (in its own keep when walls allow). |
+| `th18_spread.json` | 18 | spread | 146 | 325 | 1 | Anti-3-star: every defense on its own walled island, the rest two tiles apart so the base is as wide as it can be, builder huts in the map corners to run out the clock. |
+| `th18_corner.json` | 18 | corner | 146 | 325 | 1 | The whole base pushed into one corner of the map with the town hall deepest, so it can only be approached from two sides. |
+| `th19_turtle.json` | 19 | turtle | 149 | 350 | 8 | Town hall in the walled core next to the splash defense, other defenses in rooms around it, storages and the rest packed outside as a shield. |
+| `th19_compartment.json` | 19 | compartment | 149 | 350 | 1 | Every defense in its own small room, rooms sharing walls, so one breach opens only one building. |
+| `th19_farming.json` | 19 | farming | 149 | 350 | 4 | Storages and the splash defense in the core, town hall left outside far from the base: gives up a star to keep the loot. |
+| `th19_funnel.json` | 19 | funnel | 149 | 350 | 4 | One ring with deliberate doors that lead troops into lanes between the defenses; the town hall sits in the middle (in its own keep when walls allow). |
+| `th19_spread.json` | 19 | spread | 149 | 350 | 1 | Anti-3-star: every defense on its own walled island, the rest two tiles apart so the base is as wide as it can be, builder huts in the map corners to run out the clock. |
+| `th19_corner.json` | 19 | corner | 149 | 350 | 4 | The whole base pushed into one corner of the map with the town hall deepest, so it can only be approached from two sides. |
 
 Town hall 1 has no walls, so the two styles that are only about walls
 (compartment, funnel) start at town hall 2.
