@@ -171,12 +171,6 @@
   },
   {
    "name": "builder_hut",
-   "x": 25,
-   "y": 20,
-   "level": 1
-  },
-  {
-   "name": "builder_hut",
    "x": 26,
    "y": 35,
    "level": 1
@@ -1162,18 +1156,6 @@
   {
    "name": "wall",
    "x": 21,
-   "y": 24,
-   "level": 9
-  },
-  {
-   "name": "wall",
-   "x": 21,
-   "y": 26,
-   "level": 9
-  },
-  {
-   "name": "wall",
-   "x": 21,
    "y": 27,
    "level": 9
   },
@@ -1205,12 +1187,6 @@
    "name": "wall",
    "x": 22,
    "y": 18,
-   "level": 9
-  },
-  {
-   "name": "wall",
-   "x": 22,
-   "y": 26,
    "level": 9
   },
   {
@@ -1342,18 +1318,6 @@
   {
    "name": "wall",
    "x": 24,
-   "y": 21,
-   "level": 9
-  },
-  {
-   "name": "wall",
-   "x": 24,
-   "y": 22,
-   "level": 9
-  },
-  {
-   "name": "wall",
-   "x": 24,
    "y": 27,
    "level": 9
   },
@@ -1403,12 +1367,6 @@
    "name": "wall",
    "x": 25,
    "y": 17,
-   "level": 9
-  },
-  {
-   "name": "wall",
-   "x": 25,
-   "y": 22,
    "level": 9
   },
   {
