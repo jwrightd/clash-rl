@@ -527,7 +527,7 @@ def test_levels_unlike_the_rest_of_the_picture_cost_a_little():
     walls = [(x, y, 13, 0.9) for x in range(4, 40) for y in (6, 12, 18, 24, 30)] + [(2, 2, 9, 0.6), (3, 9, 12, 0.6)]
     maps, rules = _maps(walls, []), TownHallRules.for_level(12)
     cost = unlikely_levels(maps, rules)
-    assert (cost("wall", 13), cost("wall", 12), cost("wall", 9)) == (0.0, 0.0, WALL_OTHER)
+    assert (cost("wall", 13), cost("wall", 12), cost("wall", 9)) == (0.0, WALL_OTHER, WALL_OTHER)
     assert cost("cannon", 17) == cost("cannon", 15) == 0.0 < cost("cannon", 14) < cost("cannon", 4) == LOW_LEVEL_MOST
     assert cost("town_hall", 12) == 0.0
     score = {(c.name, c.level): c.score for c in maps.candidates(0.3, rules.allows, cost)}
