@@ -57,22 +57,22 @@ N = MAP_SIZE
 # shared layout, and the hero hall only exists in recent game versions.
 OPTIONAL = frozenset({"builder_hut", "bob_hut", "hero_hall", "helper_hut", "blacksmith", "hero_banner",
                       "bomb", "spring_trap", "air_bomb", "giant_bomb", "seeking_air_mine", "skeleton_trap"})
-SECOND_PASS = 0.7        # threshold factor for a type that is short of its cap
+SECOND_PASS = 0.9        # threshold factor for a type that is short of its cap
 STRONG = 0.10            # margin above the threshold that makes a candidate "strong" evidence
 TH_WEIGHT = 3.0          # weight of the town hall sprite's score when choosing the level
 MISSING_BUILDING = 0.25  # cost of one expected building a level would leave missing
 MISSING_WALL = 0.02      # ... and of one wall piece
 WALL_OVER_CAP = 0.25     # weight of a strong wall candidate that only the count cap rejects
-WALL_SPREAD = 0.25       # a wall piece may score this much below the picture's typical wall piece
+WALL_SPREAD = 0.3        # a wall piece may score this much below the picture's typical wall piece
 REACH_OUT = 3            # a weak match, and any wall piece, is only believed this close (tiles) to the buildings found
 RUN_GAP = 2              # longest hidden gap in a straight wall run that is closed
 HALF_HIDDEN = 0.3        # wall score that closes a gap whose piece is hidden only at the foot
 TALL = frozenset({"air_bomb"})   # one-tile pieces that hide what stands behind them (balloons)
-EDGE = 1                 # tiles along the map's border where one-tile pieces are not placed. Labelled buildings do
-                         # stand on the outermost ring, but there trees, stumps and the war base's edge
+EDGE = 1                 # tiles along the map's border where a piece must match well to be placed. Buildings, traps and
+                         # walls do stand on the outermost ring, but there trees, stumps and the war base's edge
                          # decorations look like huts, mortars and walls: allowing the ring outright cost more
                          # than it gained ...
-EDGE_SCORE = 0.6         # ... so a building stands there only when it matches this well
+EDGE_SCORE = 0.6         # ... so a piece stands there only when it matches this well
 WALL_SAMPLE = 0.6        # share of the wall cap: how many of the best wall matches tell the picture's wall levels
 WALL_LEVEL_SHARE = 0.15  # ... a level is one of them when it leads at this share of those
 WALL_OTHER = 0.05        # taken off the score of walls of other levels, neighbouring ones excepted
@@ -286,7 +286,7 @@ def decode_with_rules(cands: list[Candidate], rules: TownHallRules, thresholds: 
 
     order = sorted((c for c in cands if rules.allows(c.name, c.level)
                     and (min(c.x, c.y, N - c.x - c.size, N - c.y - c.size) >= EDGE
-                         or (c.size >= 2 and c.score >= EDGE_SCORE))),
+                         or c.score >= EDGE_SCORE)),
                    key=lambda c: -(c.score + size_bonus * c.size))
     if rules.th is not None:                 # a village has exactly one town hall: place the best first
         halls = [c for c in order if c.name == "town_hall"]
