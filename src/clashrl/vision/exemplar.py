@@ -284,7 +284,6 @@ SHIFTS = tuple((dx, dy) for dx in (-2, 0, 2) for dy in (-2, 0, 2) if (dx, dy) !=
 PHASE_STRIDE = 8         # the grid's phase is probed on every 8th template pixel
 PHASE_FLOOR = 0.5        # ... by how far the anchors' best matches rise above this
 PHASE_GAIN = 1.2         # ... and another phase is taken when that adds up to this much more
-PHASE_CLOSER = 1.1       # ... and a step of a few pixels from it when that adds up to this much more
 PHASE_CLEAR = 1.5        # when no probe stands this far above the middle one, the whole tile is scanned ...
 SCAN_STEP = (4, 3)       # ... in these steps (frame pixels): sprites match only within 2 px of their place
 SCAN_STRIDE = 16         # ... on every 16th template pixel of the 3x3 buildings, at every other anchor
@@ -362,7 +361,7 @@ def build_template(key: ExemplarKey, crops: torch.Tensor, maps: torch.Tensor, un
     agree = (torch.exp(-dev2 / (2 * AGREE_SIGMA ** 2)) * use).sum(0) / use.sum(0)
     sprite = _masked_median(maps[:, None, :], use)[0] if m > 2 else (maps * use).sum(0) / use.sum(0)
     trust = torch.where(n >= min(m, 2), 1.0, torch.where(n >= 1, 0.5, 0.0))
-    if m >= MANY:
+    if m >= MANY and key.name != "wall":          # (walls do not count as in each other's way: `clear_maps`)
         # What stands around a building is not always random: X-Bows are nearly always walled in, and the ring of walls
         # agreed better than the bow. So the sightings where no other sprite reaches a pixel must show the same there.
         n_clear = clear.sum(0)
@@ -886,13 +885,12 @@ class ExemplarLibrary:
             j = int(np.argmax(found))
             if found[j] > max(PHASE_CLEAR * float(np.median(found)), PHASE_GAIN * float(found[0])):
                 phase = scan[j]
-        # Close in on the sprites: `match_groups` starts from what matches in place, and little does 4 px off.
-        for step in (3, 1):
+        # Close in on the sprites: `match_groups` lets what matches in place vote on the rest of the offset, so from
+        # a few pixels off it tends to stay there (th9_defence_258: 4 px, a third of the buildings lost).
+        for step in (3, 2, 1):
             around = [(phase[0] + dx, phase[1] + dy) for dx in (0, -step, step) for dy in (0, -step, step)]
             found = probe(3, around, SCAN_STRIDE)
-            j = int(np.argmax(found))
-            if found[j] > PHASE_CLOSER * found[0]:
-                phase = around[j]
+            phase = around[int(np.argmax(found))]
         return phase, totals.tolist()
 
     def read_modes(self, maps: "MatchMaps", layout: list[Placement]) -> dict[int, tuple[str | None, str]]:
