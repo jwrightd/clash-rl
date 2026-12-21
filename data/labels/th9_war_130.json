@@ -207,12 +207,6 @@
   },
   {
    "name": "cannon",
-   "x": 8,
-   "y": 17,
-   "level": 10
-  },
-  {
-   "name": "cannon",
    "x": 9,
    "y": 9,
    "level": 11

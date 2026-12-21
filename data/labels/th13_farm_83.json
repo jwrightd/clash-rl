@@ -842,12 +842,6 @@
    "level": 6
   },
   {
-   "name": "gold_mine",
-   "x": 39,
-   "y": 39,
-   "level": 15
-  },
-  {
    "name": "wall",
    "x": 5,
    "y": 5,
