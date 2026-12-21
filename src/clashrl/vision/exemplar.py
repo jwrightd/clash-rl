@@ -643,12 +643,17 @@ class ExemplarLibrary:
             built = [build_template(key, self.crops[size][idx], self.maps[size][idx], self.unhidden[size][idx],
                                     self.clear[size][idx])
                      for key, idx in sorted(groups.items(), key=lambda t: (t[0].name, t[0].level, t[0].variant))]
+            # Ways of joining are held to VARIANT_SUPPORT, or to half the best one's support where a level has none
+            # much above it. A fixed cut-off alone is a cliff: level 9 and 10 walls have 0.01 to 0.13, so one variant
+            # at 0.101 used to displace sixteen at 0.03 to 0.099, and at 0.099 all seventeen stayed.
+            best: dict[tuple[str, int], float] = {}
+            for t in built:
+                if t.key.variant > 0 and t.sightings >= MANY:
+                    best[(t.key.name, t.key.level)] = max(best.get((t.key.name, t.key.level), 0.0), t.support)
             ok = lambda t: (t.support >= MIN_SUPPORT if t.key.variant <= 0 or size > 1 else
-                            t.support >= VARIANT_SUPPORT and t.sightings >= MANY)
-            # Only a sound general template (variant -1) may stand in for the weak ones. A single way of joining
-            # that scrapes past VARIANT_SUPPORT must not: it fits one shape of corner, and with the rest gone the
-            # picture's other walls are lost (level 10 walls: 0.03 to 0.10 each, so 17 templates or 1 by a hair).
-            solid = {(t.key.name, t.key.level) for t in built if ok(t) and (size > 1 or t.key.variant == -1)}
+                            t.support >= min(VARIANT_SUPPORT, best.get((t.key.name, t.key.level), 0.0) / 2)
+                            and t.sightings >= MANY)
+            solid = {(t.key.name, t.key.level) for t in built if ok(t)}
             self._templates[size] = [t for t in built if ok(t) or (t.key.name, t.key.level) not in solid]
         return self._templates[size]
 

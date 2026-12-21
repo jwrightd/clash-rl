@@ -281,11 +281,10 @@ def test_one_sound_way_of_joining_does_not_displace_the_other_wall_templates(mon
             key, torch.arange(8), torch.zeros(3, 8), torch.ones(8), sightings, supports[key.variant]))
         return {t.key.variant for t in lib.templates(1)}
 
-    weak = {-1: 0.017, 0: 0.01, 5: 0.07, 6: 0.099, 9: 0.07}
-    assert kept(weak) == set(weak)                                       # none is sound: use what there is
-    assert kept({**weak, 6: 0.101}) == set(weak)                         # one scraping past changes nothing
-    assert kept({**weak, 0: 0.05}) == set(weak)                          # nor does a lone post
-    assert kept({**weak, -1: 0.05, 6: 0.101}) == {-1, 6}                 # a sound general template does stand in
+    weak = {-1: 0.017, 0: 0.01, 3: 0.03, 5: 0.07, 6: 0.099, 9: 0.08}
+    assert kept(weak) == {5, 6, 9}                                       # held to half the best one's support
+    assert kept({**weak, 6: 0.101}) == {5, 6, 9}                         # no jump where the best passes the cut-off
+    assert kept({-1: 0.13, 0: 0.05, 5: 0.09, 6: 0.3}) == {-1, 0, 6}      # clear sprites: the cut-off itself
 
 
 # ------------------------------------------------------- the game's rules
