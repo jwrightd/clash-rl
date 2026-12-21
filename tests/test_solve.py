@@ -771,6 +771,21 @@ def test_solve_never_looks_at_hidden_teslas_or_the_castle():
     assert S.solve(moved, army, **kwargs)["deploys"] == plan["deploys"]
 
 
+def test_random_versions_of_a_base_do_not_give_away_its_traps():
+    """Sampled hidden teslas used to keep off the tiles of the layout's own traps."""
+    layout = base(9)
+    moved = S.sample_traps(layout, 99)
+    assert S.strip_traps(moved) == S.strip_traps(layout) and moved != layout
+    a, b = S._Sim(layout), S._Sim(moved)
+    for i in range(1, 9):
+        sc = S.Scenario(traps=i, sim_seed=i, hidden=i, castle=0)
+        assert a.layout_for(sc) == b.layout_for(sc)
+    # With the traps known, the teslas do keep off them.
+    known = a.layout_for(S.Scenario(traps=None, sim_seed=1, hidden=1))
+    assert [p for p in known if S.stats.building(p.name, p.level).is_trap] \
+        == [p for p in layout if S.stats.building(p.name, p.level).is_trap]
+
+
 def test_solve_chooses_among_armies():
     layout = base(3, seed=1)
     plan = S.solve(layout, method="search", max_evals=4, workers=1, refine_s=5, refine_seeds=2,
@@ -1513,8 +1528,9 @@ def test_generated_scenarios_place_traps_and_teslas_like_the_generators():
     sim = S._Sim(layout)
     for seed in (picks.index(False), 7):
         got = sim.layout_for(S.Scenario(seed, 0, seed, None, None, 1))
-        want = S.sample_traps(L.sample_hidden(S.strip_hidden(layout), 13, np.random.default_rng([seed, 7933])),
-                              seed, 13, generated=True)
+        seen = S.strip_hidden(S.strip_traps(layout))
+        want = S.sample_traps(L.sample_hidden(seen, 13, np.random.default_rng([seed, 7933])), seed, 13,
+                              generated=True)
         assert got == want
         assert L.validate_layout(got, 13) == []
     plan = random_plan(fixture("th7_turtle"), seed=2)

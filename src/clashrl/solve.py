@@ -1384,6 +1384,10 @@ class _Sim:
         key = (sc.traps, sc.hidden, sc.castle, sc.generated)
         if key not in self._layouts:
             out = self.layout
+            if sc.traps is not None:
+                # First: hidden buildings kept off the layout's own traps
+                # would give away where those are.
+                out = strip_traps(out)
             if sc.hidden is not None:
                 out = sample_hidden(out, sc.hidden, generated=bool(sc.generated))
             if sc.traps is not None:
