@@ -1188,11 +1188,11 @@ levels = [
 # Moved from town hall 7 to town hall 4 in the May 26, 2026 update.
 # slots: how many heroes the attacker may bring, and how many defend (one
 # Hero Banner each), at this level (wiki Hero_Hall, revision 626892).
-# Size 3x3: real Town Hall 7 screenshots (see SOURCES.md, "Hero Hall size");
-# the wiki infobox and the 2025 game-file extract say 4x4.
+# Size 4x4: wiki infobox and the 2025 game-file extract (see SOURCES.md,
+# "Hero Hall size", for why it was 3x3 here for three days).
 [hero_hall]
 category = "other"
-size = 3
+size = 4
 levels = [
   { hp = 800, slots = 1, th = 4 },
   { hp = 1600, slots = 1, th = 8 },

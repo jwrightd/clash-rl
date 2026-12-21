@@ -251,7 +251,7 @@ _REAL_SIZES: dict[str, int] = {
     "gold_mine": 3, "elixir_collector": 3, "dark_elixir_drill": 3,
     "gold_storage": 3, "elixir_storage": 3, "dark_elixir_storage": 3,
     "clan_castle": 3, "army_camp": 4, "barracks": 3, "laboratory": 3,
-    "spell_factory": 3, "hero_hall": 3, "dark_barracks": 3,
+    "spell_factory": 3, "hero_hall": 4, "dark_barracks": 3,
     "dark_spell_factory": 3, "squad_barracks": 3, "blacksmith": 3,
     "helper_hut": 3, "builder_hut": 2, "bob_hut": 2, "hero_banner": 2,
     "eagle_artillery": 4, "crafting_station": 3, "tornado_trap": 1, "workshop": 4,
@@ -1742,7 +1742,7 @@ def _add_banners(layout: list[Placement], th: int) -> list[Placement]:
     for p in layout:
         size = _sim_size(p.name) or _REAL_SIZES.get(p.name, 1)
         taken[max(p.x, 0):p.x + size, max(p.y, 0):p.y + size] = True
-    hs = _sim_size("hero_hall") or 3
+    hs = _sim_size("hero_hall") or 4
     bs = _sim_size("hero_banner") or 2
     hx, hy = hall.x + hs / 2, hall.y + hs / 2
     spots = []
@@ -1779,7 +1779,9 @@ def fixture_plan(ths: Iterable[int] = FIXTURE_THS) -> list[tuple[int, str]]:
 
 
 def fixture_base(th: int, style: str, info: dict | None = None) -> list[Placement]:
-    """The base stored in bases/th{th}_{style}.json (`info` as in make_base)."""
+    """The base `export` writes to bases/th{th}_{style}.json (`info` as in
+    make_base). The files stored now differ from it from town hall 4 on: they
+    were kept when the hero hall went back to 4x4 (see bases/README.md)."""
     seed = [th, list(STYLES).index(style)]
     return make_base(th, style, np.random.default_rng(seed), info)
 

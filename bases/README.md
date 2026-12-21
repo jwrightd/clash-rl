@@ -4,9 +4,17 @@ Hand-style bases to benchmark the solver on, one file per town hall level and
 design style. They are generated (deterministically) by `clashrl.layouts`, with
 the real building counts for each town hall level and every wall piece used:
 
-    uv run python -m clashrl.layouts export            # rewrite these files
+    uv run python -m clashrl.layouts export            # rewrite these files (all of them: see below)
     uv run python -m clashrl.layouts check bases/*.json
     uv run python -m clashrl.layouts render bases/*.json   # PNGs in renders/
+
+From town hall 4 on, `export` no longer gives exactly the files stored here.
+They were drawn while the simulator had the hero hall at 3x3 by mistake
+(2026-12-18 to 2026-12-21, see `src/clashrl/data/SOURCES.md`). When it went back
+to 4x4, 33 of the 96 bases with a hero hall had room for it as they stood; in
+the other 63 the hall and what stood in its way moved by as little as possible
+(219 pieces in all, 94 of them hero banners; walls in two bases). Drawing them
+all again would have moved 20 to 60 pieces in most bases from town hall 8 on.
 
 Format: a JSON list of `{"name", "x", "y", "level"}`; `x, y` is the top-left tile
 of the footprint on the 44x44 map (see PLAN.md). Load one with
