@@ -3460,6 +3460,15 @@ def mutate_army(army: dict[str, int], th_level: int, rng: np.random.Generator) -
 # trying armies, seconds to refine, sim seeds per final check, and worker
 # processes (the machine is often shared: a few, not every core).
 BUDGET_S, ARMY_S, REFINE_S, CHECK_SEEDS, WORKERS = 120.0, 60.0, 90.0, 40, 4
+# From this town hall on refining gets longer by default (`refine_time`): the
+# bases are harder and attacks take about three times as long to simulate. A
+# solve then takes 5 to 6 minutes instead of about 3.
+REFINE_LONG_FROM, REFINE_LONG_S = 17, 240.0
+
+
+def refine_time(th_level: int | None) -> float:
+    """Seconds of refining by default at a town hall."""
+    return REFINE_LONG_S if th_level is not None and th_level >= REFINE_LONG_FROM else REFINE_S
 
 
 # Attacks every army gets in its first look (`solve`), as many for a slow one
@@ -3480,7 +3489,7 @@ CASTLE_TROOPS_FROM = 10
 # race from `RACE_FROM`.
 PICK_FROM, PICK_MORE, RACE_FROM = 2000, 3000, 10000
 # The best few of the pick get this many runs more.
-LAST = (3, 60)
+LAST = (3, 40)
 
 
 @dataclass
@@ -3556,8 +3565,8 @@ class _Race:
     those in more again (`STEPS`); the best plans so far run along. So a
     lucky plan is found out and few attacks go to bad ones.
 
-    Several armies can race: each family (an army and the changes to it) gets
-    as many attacks as the others, however slow it is to simulate, and the
+    Several families race side by side (an army with some of its plans, and the
+    changes to both): each gets as many attacks as the others, however slow it is to simulate, and the
     weakest drop out as the time goes (`FAMILIES`).
     """
 
@@ -3566,7 +3575,7 @@ class _Race:
     KID_PRIOR = 40                         # runs a changed copy's prior counts as
     ELITE, ENOUGH = 3, 200                 # the best plans run along, up to this many runs
     KEEP = 10                              # plans a family keeps
-    FAMILIES = ((0.25, 3), (0.7, 2), (1.0, 1))   # until this share of the time: so many families
+    FAMILIES = ((0.2, 4), (0.45, 3), (0.75, 2), (1.0, 1))   # until this share of the time: so many families
     ARMY_SHARE = 0.12                      # of the copies that change the army too
 
     def __init__(self, ev: _Evaluator, scenario: Callable[[int], Scenario], tiles_of: Callable,
@@ -3685,11 +3694,11 @@ class _Race:
 def solve(layout: list[Placement], army: dict[str, int] | None = None,
           troop_level: Levels | None = None, method: str = "search", budget_s: float = BUDGET_S, *,
           sim_seed: int = 0, workers: int = WORKERS, seed: int = 0, init: str | None = None,
-          device: str = "auto", refine_s: float = REFINE_S, refine_seeds: int = 6,
+          device: str = "auto", refine_s: float | None = None, refine_seeds: int = 6,
           check_seeds: int = CHECK_SEEDS, hidden_traps: bool = False, hidden_teslas: bool = False,
           unknown_castle: bool = False, tap_error: bool = False, choose_army: bool = False,
           army_s: float = ARMY_S, max_evals: int | None = None,
-          castle_troops: list | str | None = "auto", pick_plans: int = 8, pick_seeds: int = 40,
+          castle_troops: list | str | None = "auto", pick_plans: int = 6, pick_seeds: int = 30,
           log: Callable[[str], None] | None = None) -> dict:
     """Find a plan that 3-stars `layout`. Returns a plan dict.
 
@@ -3709,14 +3718,16 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
              each search keeps to its own: work still queued when one runs
              out is dropped, not waited for. The "solver" entry says where
              the time went ("stages") and how long the machine slept.
-    refine_s once a 3-star plan exists, spend up to this long making it hold
+    refine_s once a 3-star plan exists, spend up to this long (default: 90 s,
+             from town hall 17 on 240 s, `refine_time`) making it hold
              up whatever the dice (`_Race`): its plans and changed copies of
              them are tried in a few new scenarios each (see `Scenario`: other
              sim seeds and whatever the flags below make uncertain), the
              better ones in more, and each goes by all the runs it has had.
              Refining ends early when the best plan wins nearly every one of
-             a hundred or more. With `choose_army` the best three armies
-             race, then two, then one, and small changes to them join in. Army
+             a hundred or more. With `choose_army` four families of plans of
+             the best armies race, then three, two and one, and small changes
+             to the armies join in. Army
              time (`army_s`) the choice of army did not use is added. 0 to
              skip.
     refine_seeds  scenarios each plan at hand is tried in first when there is
@@ -3767,6 +3778,8 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
     if method not in ("auto", "search", "ppo"):
         raise ValueError(f"unknown method {method!r}")
     th = th_level_of(layout)
+    if refine_s is None:
+        refine_s = refine_time(th)
     if army is not None:
         candidates = [("given", {k: int(v) for k, v in army.items() if v > 0})]
     elif th is None:
@@ -3935,6 +3948,15 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
                         say(f"  army {p.tr.label}: its best plan 3 stars in {p.wins}/{len(p.outs)} scenarios")
                     if ranks:
                         best = race.ranked(ranks[0])[0].tr
+                        # Two searches with the same army end up far apart (one
+                        # edrag plan for th19_farming held up in 45% of runs,
+                        # another in 97%), so the best two armies race as two
+                        # families each, from different plans.
+                        for k in ranks[:2]:
+                            plans = race.ranked(k)
+                            if len(plans) > 3:
+                                race.families[k] = plans[::2]
+                                race.families[k + len(tries)] = plans[1::2]
 
             stage_done("armies" if many else "search")
 

@@ -1248,7 +1248,7 @@ def test_scripts_share_the_solver_defaults():
         finally:
             argparse.ArgumentParser.parse_args = real
         assert seen["budget_minutes"] * 60 == S.BUDGET_S
-        assert seen["refine_seconds"] == S.REFINE_S
+        assert seen["refine_seconds"] is None       # the solver's own, by town hall
         assert seen["army_seconds"] == S.ARMY_S
         assert seen["check_seeds"] == S.CHECK_SEEDS
         assert seen["workers"] == S.WORKERS
@@ -1609,3 +1609,8 @@ def test_big_ground_armies_bring_an_apprentice_warden():
                 assert stats.army_problems(cands[label], th) == []
         assert "apprentice_warden" not in cands["edrag"]
     assert dict(S.army_candidates(19))["meteor"]["apprentice_warden"] == 3
+
+
+def test_refining_gets_longer_from_town_hall_17():
+    assert [S.refine_time(th) for th in (None, 9, 16)] == [S.REFINE_S] * 3
+    assert S.refine_time(17) == S.refine_time(19) == S.REFINE_LONG_S > S.REFINE_S

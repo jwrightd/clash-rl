@@ -33,7 +33,8 @@ little off. The report at the end checks all of these either way.
 
 From a screenshot instead of a layout file: scripts/attack.py. Both take
 their defaults from the solver (clashrl.solve: BUDGET_S, ARMY_S, REFINE_S,
-CHECK_SEEDS, WORKERS). Every budget counts time the machine is awake: if a
+CHECK_SEEDS, WORKERS). A solve takes about 3 minutes, from town hall 17 on
+5 to 6 (REFINE_LONG_S: harder bases, slower to simulate). Every budget counts time the machine is awake: if a
 laptop sleeps in the middle, the report says how long, apart.
 
 Writes, into --out (default renders/solve_NAME):
@@ -336,7 +337,7 @@ def run_benchmark(args) -> None:
         raise SystemExit("give --bench-layouts and/or --bench-seeds")
     flags = unknowns(args)
     print(f"cap {cap:g}s to find a 3-star, up to {args.army_seconds:g}s to choose an army, up to "
-          f"{args.refine_seconds:g}s to refine, {args.workers} workers, army: {args.army or 'auto'}"
+          f"{'its default' if args.refine_seconds is None else f'{args.refine_seconds:g}s'} to refine, {args.workers} workers, army: {args.army or 'auto'}"
           + unknowns_text(flags))
     titles = " ".join(f"{title:>6s}" for _, _, title in CHECKS)
     print(f"{'base':16s} {'method':7s} {'army':10s} {'first 3-star':>12s}  {'result':>10s}  "
@@ -439,8 +440,10 @@ def main(argv: list[str] | None = None) -> None:
                         "(with one army only)")
     p.add_argument("--budget-minutes", type=float, default=S.BUDGET_S / 60,
                    help="time limit for finding a 3-star plan")
-    p.add_argument("--refine-seconds", type=float, default=S.REFINE_S,
-                   help="after a 3-star is found, spend up to this long making the plan "
+    p.add_argument("--refine-seconds", type=float, default=None,
+                   help=f"after a 3-star is found, spend up to this long (default {S.REFINE_S:g}, "
+                        f"from town hall {S.REFINE_LONG_FROM} on {S.REFINE_LONG_S:g}: a solve then takes 5 to 6 "
+                        "minutes instead of about 3) making the plan "
                         "more reliable and faster (0 = keep the first 3-star); it stops "
                         "early when the plan holds up in every scenario it is tried in")
     p.add_argument("--check-seeds", type=int, default=S.CHECK_SEEDS,
