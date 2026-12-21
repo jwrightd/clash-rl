@@ -2502,6 +2502,54 @@
    "x": 37,
    "y": 37,
    "level": 11
+  },
+  {
+   "name": "wall",
+   "x": 17,
+   "y": 19,
+   "level": 11
+  },
+  {
+   "name": "wall",
+   "x": 17,
+   "y": 20,
+   "level": 11
+  },
+  {
+   "name": "wall",
+   "x": 18,
+   "y": 22,
+   "level": 11
+  },
+  {
+   "name": "wall",
+   "x": 18,
+   "y": 23,
+   "level": 11
+  },
+  {
+   "name": "wall",
+   "x": 19,
+   "y": 17,
+   "level": 11
+  },
+  {
+   "name": "wall",
+   "x": 20,
+   "y": 17,
+   "level": 11
+  },
+  {
+   "name": "wall",
+   "x": 22,
+   "y": 18,
+   "level": 11
+  },
+  {
+   "name": "wall",
+   "x": 23,
+   "y": 18,
+   "level": 11
   }
  ]
 }
