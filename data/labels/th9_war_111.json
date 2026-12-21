@@ -1506,12 +1506,6 @@
   {
    "name": "wall",
    "x": 23,
-   "y": 18,
-   "level": 9
-  },
-  {
-   "name": "wall",
-   "x": 23,
    "y": 23,
    "level": 9
   },
@@ -2113,6 +2107,36 @@
    "name": "wall",
    "x": 36,
    "y": 31,
+   "level": 9
+  },
+  {
+   "name": "wall",
+   "x": 10,
+   "y": 24,
+   "level": 9
+  },
+  {
+   "name": "wall",
+   "x": 28,
+   "y": 8,
+   "level": 9
+  },
+  {
+   "name": "wall",
+   "x": 28,
+   "y": 24,
+   "level": 9
+  },
+  {
+   "name": "wall",
+   "x": 28,
+   "y": 25,
+   "level": 9
+  },
+  {
+   "name": "wall",
+   "x": 28,
+   "y": 26,
    "level": 9
   }
  ]

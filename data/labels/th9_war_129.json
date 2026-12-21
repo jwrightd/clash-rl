@@ -599,12 +599,6 @@
   },
   {
    "name": "wall",
-   "x": 4,
-   "y": 8,
-   "level": 9
-  },
-  {
-   "name": "wall",
    "x": 6,
    "y": 15,
    "level": 9
@@ -684,12 +678,6 @@
   {
    "name": "wall",
    "x": 7,
-   "y": 5,
-   "level": 9
-  },
-  {
-   "name": "wall",
-   "x": 7,
    "y": 13,
    "level": 9
   },
@@ -697,12 +685,6 @@
    "name": "wall",
    "x": 7,
    "y": 21,
-   "level": 9
-  },
-  {
-   "name": "wall",
-   "x": 7,
-   "y": 22,
    "level": 9
   },
   {
@@ -743,12 +725,6 @@
   },
   {
    "name": "wall",
-   "x": 9,
-   "y": 30,
-   "level": 9
-  },
-  {
-   "name": "wall",
    "x": 10,
    "y": 13,
    "level": 9
@@ -763,24 +739,12 @@
    "name": "wall",
    "x": 10,
    "y": 29,
-   "level": 9
-  },
-  {
-   "name": "wall",
-   "x": 10,
-   "y": 30,
    "level": 9
   },
   {
    "name": "wall",
    "x": 11,
    "y": 13,
-   "level": 9
-  },
-  {
-   "name": "wall",
-   "x": 11,
-   "y": 14,
    "level": 9
   },
   {
@@ -1020,12 +984,6 @@
   {
    "name": "wall",
    "x": 15,
-   "y": 30,
-   "level": 9
-  },
-  {
-   "name": "wall",
-   "x": 15,
    "y": 37,
    "level": 9
   },
@@ -1092,12 +1050,6 @@
   {
    "name": "wall",
    "x": 18,
-   "y": 6,
-   "level": 9
-  },
-  {
-   "name": "wall",
-   "x": 18,
    "y": 13,
    "level": 9
   },
@@ -1123,12 +1075,6 @@
    "name": "wall",
    "x": 19,
    "y": 5,
-   "level": 9
-  },
-  {
-   "name": "wall",
-   "x": 19,
-   "y": 6,
    "level": 9
   },
   {
@@ -1164,19 +1110,7 @@
   {
    "name": "wall",
    "x": 20,
-   "y": 6,
-   "level": 9
-  },
-  {
-   "name": "wall",
-   "x": 20,
    "y": 13,
-   "level": 9
-  },
-  {
-   "name": "wall",
-   "x": 20,
-   "y": 14,
    "level": 9
   },
   {
@@ -1212,12 +1146,6 @@
   {
    "name": "wall",
    "x": 21,
-   "y": 6,
-   "level": 9
-  },
-  {
-   "name": "wall",
-   "x": 21,
    "y": 13,
    "level": 9
   },
@@ -1225,12 +1153,6 @@
    "name": "wall",
    "x": 21,
    "y": 23,
-   "level": 9
-  },
-  {
-   "name": "wall",
-   "x": 21,
-   "y": 26,
    "level": 9
   },
   {
@@ -1404,12 +1326,6 @@
   {
    "name": "wall",
    "x": 23,
-   "y": 14,
-   "level": 9
-  },
-  {
-   "name": "wall",
-   "x": 23,
    "y": 19,
    "level": 9
   },
@@ -1440,19 +1356,7 @@
   {
    "name": "wall",
    "x": 24,
-   "y": 6,
-   "level": 9
-  },
-  {
-   "name": "wall",
-   "x": 24,
    "y": 13,
-   "level": 9
-  },
-  {
-   "name": "wall",
-   "x": 24,
-   "y": 14,
    "level": 9
   },
   {
@@ -1500,12 +1404,6 @@
   {
    "name": "wall",
    "x": 25,
-   "y": 6,
-   "level": 9
-  },
-  {
-   "name": "wall",
-   "x": 25,
    "y": 13,
    "level": 9
   },
@@ -1531,12 +1429,6 @@
    "name": "wall",
    "x": 26,
    "y": 5,
-   "level": 9
-  },
-  {
-   "name": "wall",
-   "x": 26,
-   "y": 6,
    "level": 9
   },
   {
@@ -1806,19 +1698,7 @@
   {
    "name": "wall",
    "x": 31,
-   "y": 22,
-   "level": 9
-  },
-  {
-   "name": "wall",
-   "x": 31,
    "y": 29,
-   "level": 9
-  },
-  {
-   "name": "wall",
-   "x": 31,
-   "y": 30,
    "level": 9
   },
   {
@@ -1871,12 +1751,6 @@
   },
   {
    "name": "wall",
-   "x": 34,
-   "y": 30,
-   "level": 9
-  },
-  {
-   "name": "wall",
    "x": 35,
    "y": 21,
    "level": 9
@@ -1885,12 +1759,6 @@
    "name": "wall",
    "x": 35,
    "y": 29,
-   "level": 9
-  },
-  {
-   "name": "wall",
-   "x": 35,
-   "y": 30,
    "level": 9
   },
   {
@@ -1909,12 +1777,6 @@
    "name": "wall",
    "x": 36,
    "y": 29,
-   "level": 9
-  },
-  {
-   "name": "wall",
-   "x": 36,
-   "y": 30,
    "level": 9
   },
   {
@@ -2060,6 +1922,222 @@
    "x": 36,
    "y": 37,
    "level": 12
+  },
+  {
+   "name": "hidden_tesla",
+   "x": 23,
+   "y": 11,
+   "level": 7
+  },
+  {
+   "name": "hero_banner",
+   "x": 27,
+   "y": 19,
+   "level": 1
+  },
+  {
+   "name": "bomb",
+   "x": 24,
+   "y": 14,
+   "level": 6
+  },
+  {
+   "name": "wall",
+   "x": 4,
+   "y": 7,
+   "level": 9
+  },
+  {
+   "name": "wall",
+   "x": 6,
+   "y": 13,
+   "level": 9
+  },
+  {
+   "name": "wall",
+   "x": 6,
+   "y": 14,
+   "level": 9
+  },
+  {
+   "name": "wall",
+   "x": 6,
+   "y": 18,
+   "level": 9
+  },
+  {
+   "name": "wall",
+   "x": 6,
+   "y": 26,
+   "level": 9
+  },
+  {
+   "name": "wall",
+   "x": 9,
+   "y": 13,
+   "level": 9
+  },
+  {
+   "name": "wall",
+   "x": 14,
+   "y": 5,
+   "level": 9
+  },
+  {
+   "name": "wall",
+   "x": 14,
+   "y": 6,
+   "level": 9
+  },
+  {
+   "name": "wall",
+   "x": 14,
+   "y": 10,
+   "level": 9
+  },
+  {
+   "name": "wall",
+   "x": 14,
+   "y": 11,
+   "level": 9
+  },
+  {
+   "name": "wall",
+   "x": 14,
+   "y": 24,
+   "level": 9
+  },
+  {
+   "name": "wall",
+   "x": 15,
+   "y": 5,
+   "level": 9
+  },
+  {
+   "name": "wall",
+   "x": 17,
+   "y": 21,
+   "level": 9
+  },
+  {
+   "name": "wall",
+   "x": 20,
+   "y": 23,
+   "level": 9
+  },
+  {
+   "name": "wall",
+   "x": 22,
+   "y": 10,
+   "level": 9
+  },
+  {
+   "name": "wall",
+   "x": 22,
+   "y": 11,
+   "level": 9
+  },
+  {
+   "name": "wall",
+   "x": 22,
+   "y": 15,
+   "level": 9
+  },
+  {
+   "name": "wall",
+   "x": 22,
+   "y": 30,
+   "level": 9
+  },
+  {
+   "name": "wall",
+   "x": 22,
+   "y": 31,
+   "level": 9
+  },
+  {
+   "name": "wall",
+   "x": 22,
+   "y": 32,
+   "level": 9
+  },
+  {
+   "name": "wall",
+   "x": 24,
+   "y": 22,
+   "level": 9
+  },
+  {
+   "name": "wall",
+   "x": 26,
+   "y": 13,
+   "level": 9
+  },
+  {
+   "name": "wall",
+   "x": 27,
+   "y": 29,
+   "level": 9
+  },
+  {
+   "name": "wall",
+   "x": 30,
+   "y": 14,
+   "level": 9
+  },
+  {
+   "name": "wall",
+   "x": 30,
+   "y": 15,
+   "level": 9
+  },
+  {
+   "name": "wall",
+   "x": 30,
+   "y": 23,
+   "level": 9
+  },
+  {
+   "name": "wall",
+   "x": 30,
+   "y": 24,
+   "level": 9
+  },
+  {
+   "name": "wall",
+   "x": 30,
+   "y": 25,
+   "level": 9
+  },
+  {
+   "name": "wall",
+   "x": 30,
+   "y": 36,
+   "level": 9
+  },
+  {
+   "name": "wall",
+   "x": 30,
+   "y": 37,
+   "level": 9
+  },
+  {
+   "name": "wall",
+   "x": 31,
+   "y": 13,
+   "level": 9
+  },
+  {
+   "name": "wall",
+   "x": 34,
+   "y": 13,
+   "level": 9
+  },
+  {
+   "name": "wall",
+   "x": 35,
+   "y": 13,
+   "level": 9
   }
  ]
 }

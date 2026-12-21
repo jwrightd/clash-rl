@@ -903,12 +903,6 @@
   },
   {
    "name": "wall",
-   "x": 11,
-   "y": 37,
-   "level": 10
-  },
-  {
-   "name": "wall",
    "x": 12,
    "y": 5,
    "level": 10
@@ -1384,12 +1378,6 @@
   {
    "name": "wall",
    "x": 20,
-   "y": 27,
-   "level": 10
-  },
-  {
-   "name": "wall",
-   "x": 20,
    "y": 36,
    "level": 10
   },
@@ -1426,24 +1414,6 @@
   {
    "name": "wall",
    "x": 22,
-   "y": 22,
-   "level": 10
-  },
-  {
-   "name": "wall",
-   "x": 22,
-   "y": 23,
-   "level": 10
-  },
-  {
-   "name": "wall",
-   "x": 22,
-   "y": 24,
-   "level": 10
-  },
-  {
-   "name": "wall",
-   "x": 22,
    "y": 26,
    "level": 10
   },
@@ -1468,12 +1438,6 @@
   {
    "name": "wall",
    "x": 23,
-   "y": 22,
-   "level": 10
-  },
-  {
-   "name": "wall",
-   "x": 23,
    "y": 26,
    "level": 10
   },
@@ -1493,12 +1457,6 @@
    "name": "wall",
    "x": 24,
    "y": 12,
-   "level": 10
-  },
-  {
-   "name": "wall",
-   "x": 24,
-   "y": 22,
    "level": 10
   },
   {
@@ -1535,12 +1493,6 @@
    "name": "wall",
    "x": 25,
    "y": 26,
-   "level": 10
-  },
-  {
-   "name": "wall",
-   "x": 25,
-   "y": 32,
    "level": 10
   },
   {
@@ -1649,12 +1601,6 @@
    "name": "wall",
    "x": 27,
    "y": 16,
-   "level": 10
-  },
-  {
-   "name": "wall",
-   "x": 27,
-   "y": 20,
    "level": 10
   },
   {
@@ -1834,12 +1780,6 @@
   {
    "name": "wall",
    "x": 29,
-   "y": 15,
-   "level": 10
-  },
-  {
-   "name": "wall",
-   "x": 29,
    "y": 16,
    "level": 10
   },
@@ -1925,12 +1865,6 @@
    "name": "wall",
    "x": 32,
    "y": 15,
-   "level": 10
-  },
-  {
-   "name": "wall",
-   "x": 32,
-   "y": 25,
    "level": 10
   },
   {
@@ -2220,6 +2154,204 @@
    "x": 24,
    "y": 9,
    "level": 5
+  },
+  {
+   "name": "spring_trap",
+   "x": 31,
+   "y": 20,
+   "level": 5
+  },
+  {
+   "name": "spring_trap",
+   "x": 20,
+   "y": 31,
+   "level": 5
+  },
+  {
+   "name": "hero_banner",
+   "x": 14,
+   "y": 21,
+   "level": 1
+  },
+  {
+   "name": "skeleton_trap",
+   "x": 22,
+   "y": 13,
+   "level": 4
+  },
+  {
+   "name": "skeleton_trap",
+   "x": 13,
+   "y": 22,
+   "level": 4
+  },
+  {
+   "name": "bomb",
+   "x": 19,
+   "y": 22,
+   "level": 7
+  },
+  {
+   "name": "bomb",
+   "x": 20,
+   "y": 22,
+   "level": 7
+  },
+  {
+   "name": "bomb",
+   "x": 19,
+   "y": 23,
+   "level": 7
+  },
+  {
+   "name": "wall",
+   "x": 6,
+   "y": 28,
+   "level": 10
+  },
+  {
+   "name": "wall",
+   "x": 7,
+   "y": 36,
+   "level": 10
+  },
+  {
+   "name": "wall",
+   "x": 9,
+   "y": 36,
+   "level": 10
+  },
+  {
+   "name": "wall",
+   "x": 10,
+   "y": 36,
+   "level": 10
+  },
+  {
+   "name": "wall",
+   "x": 12,
+   "y": 22,
+   "level": 10
+  },
+  {
+   "name": "wall",
+   "x": 12,
+   "y": 23,
+   "level": 10
+  },
+  {
+   "name": "wall",
+   "x": 14,
+   "y": 19,
+   "level": 10
+  },
+  {
+   "name": "wall",
+   "x": 16,
+   "y": 21,
+   "level": 10
+  },
+  {
+   "name": "wall",
+   "x": 16,
+   "y": 22,
+   "level": 10
+  },
+  {
+   "name": "wall",
+   "x": 16,
+   "y": 23,
+   "level": 10
+  },
+  {
+   "name": "wall",
+   "x": 16,
+   "y": 24,
+   "level": 10
+  },
+  {
+   "name": "wall",
+   "x": 19,
+   "y": 14,
+   "level": 10
+  },
+  {
+   "name": "wall",
+   "x": 21,
+   "y": 16,
+   "level": 10
+  },
+  {
+   "name": "wall",
+   "x": 22,
+   "y": 12,
+   "level": 10
+  },
+  {
+   "name": "wall",
+   "x": 22,
+   "y": 16,
+   "level": 10
+  },
+  {
+   "name": "wall",
+   "x": 23,
+   "y": 16,
+   "level": 10
+  },
+  {
+   "name": "wall",
+   "x": 24,
+   "y": 16,
+   "level": 10
+  },
+  {
+   "name": "wall",
+   "x": 26,
+   "y": 21,
+   "level": 10
+  },
+  {
+   "name": "wall",
+   "x": 32,
+   "y": 36,
+   "level": 10
+  },
+  {
+   "name": "wall",
+   "x": 33,
+   "y": 36,
+   "level": 10
+  },
+  {
+   "name": "wall",
+   "x": 34,
+   "y": 36,
+   "level": 10
+  },
+  {
+   "name": "wall",
+   "x": 35,
+   "y": 36,
+   "level": 10
+  },
+  {
+   "name": "wall",
+   "x": 36,
+   "y": 33,
+   "level": 10
+  },
+  {
+   "name": "wall",
+   "x": 36,
+   "y": 34,
+   "level": 10
+  },
+  {
+   "name": "wall",
+   "x": 36,
+   "y": 35,
+   "level": 10
   }
  ]
 }

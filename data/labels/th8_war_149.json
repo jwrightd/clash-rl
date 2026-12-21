@@ -1836,6 +1836,66 @@
    "x": 34,
    "y": 34,
    "level": 8
+  },
+  {
+   "name": "wall",
+   "x": 11,
+   "y": 22,
+   "level": 8
+  },
+  {
+   "name": "wall",
+   "x": 11,
+   "y": 26,
+   "level": 8
+  },
+  {
+   "name": "wall",
+   "x": 12,
+   "y": 21,
+   "level": 8
+  },
+  {
+   "name": "wall",
+   "x": 12,
+   "y": 25,
+   "level": 8
+  },
+  {
+   "name": "wall",
+   "x": 16,
+   "y": 17,
+   "level": 8
+  },
+  {
+   "name": "wall",
+   "x": 17,
+   "y": 16,
+   "level": 8
+  },
+  {
+   "name": "wall",
+   "x": 19,
+   "y": 25,
+   "level": 8
+  },
+  {
+   "name": "wall",
+   "x": 25,
+   "y": 12,
+   "level": 8
+  },
+  {
+   "name": "wall",
+   "x": 25,
+   "y": 19,
+   "level": 8
+  },
+  {
+   "name": "wall",
+   "x": 26,
+   "y": 11,
+   "level": 8
   }
  ]
 }
