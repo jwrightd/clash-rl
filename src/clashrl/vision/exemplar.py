@@ -889,10 +889,11 @@ class MatchMaps:
     def levels(self, name: str) -> list[int]:
         return sorted({lv for groups in self.groups.values() for n, lv in groups if n == name})
 
-    def candidates(self, floor: float = 0.3, allowed=None) -> list[Candidate]:
+    def candidates(self, floor: float = 0.3, allowed=None, discount=None) -> list[Candidate]:
         """One candidate per anchor and building name: its best-scoring level.
         `allowed(name, level)` restricts which templates may be used (the
-        levels a town hall permits)."""
+        levels a town hall permits); `discount(name, level)` is taken off
+        their scores (levels that are unlikely in this picture)."""
         cands = []
         for size, groups in self.groups.items():
             score = self.scores[size]
@@ -902,6 +903,8 @@ class MatchMaps:
                     by_name.setdefault(name, []).append(g)
             for name, gs in by_name.items():
                 sub = score[:, :, gs]
+                if discount is not None:
+                    sub = sub - np.array([discount(name, groups[g][1]) for g in gs], dtype=sub.dtype)
                 best, arg = sub.max(axis=2), sub.argmax(axis=2)
                 for x, y in zip(*np.nonzero(best >= floor)):
                     cands.append(Candidate(float(best[x, y]), name, groups[gs[int(arg[x, y])]][1], int(x), int(y), size))

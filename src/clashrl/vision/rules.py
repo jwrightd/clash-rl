@@ -67,10 +67,17 @@ REACH_OUT = 3            # a weak match, and any wall piece, is only believed th
 RUN_GAP = 2              # longest hidden gap in a straight wall run that is closed
 HALF_HIDDEN = 0.3        # wall score that closes a gap whose piece is hidden only at the foot
 TALL = frozenset({"air_bomb"})   # one-tile pieces that hide what stands behind them (balloons)
-EDGE = 1                 # tiles along the map's border where nothing is placed. 25 labelled pieces do stand
-                         # on the outermost ring (now that labels frame the smooth field), but there trees,
-                         # stumps and the war base's edge decorations look like huts, mortars and walls:
-                         # allowing the ring cost more than it gained (war bases 206/207 lost 28 pieces)
+EDGE = 1                 # tiles along the map's border where one-tile pieces are not placed. Labelled buildings do
+                         # stand on the outermost ring, but there trees, stumps and the war base's edge
+                         # decorations look like huts, mortars and walls: allowing the ring outright cost more
+                         # than it gained ...
+EDGE_SCORE = 0.55        # ... so a building stands there only when it matches this well
+WALL_SAMPLE = 0.6        # share of the wall cap: how many of the best wall matches tell the picture's wall levels
+WALL_LEVEL_SHARE = 0.15  # ... a level is one of them when it leads at this share of those
+WALL_OTHER = 0.05        # taken off the score of walls of other levels
+LOW_LEVEL = 0.02         # taken off a building's score per level below the town hall's highest ...
+LOW_LEVEL_FREE = 2       # ... beyond the first two
+LOW_LEVEL_MOST = 0.1     # ... at most
 LEVEL_MARGIN = 0.05      # a level is "read" when it beats every other allowed level by this much
 TH_SPREAD = 0.2          # town hall levels whose sprite matches within this of the best one stay in question
 TH_SEEN = 0.6            # a town hall sprite is seen when its best match reaches this ...
@@ -208,6 +215,36 @@ def _free(occ: np.ndarray, c: Candidate) -> bool:
             and not occ[c.x:c.x + c.size, c.y:c.y + c.size].any())
 
 
+def unlikely_levels(maps: MatchMaps, rules: TownHallRules):
+    """`discount(name, level)` for `MatchMaps.candidates`: what to take off
+    the score of levels this base is unlikely to have.
+
+    Walls: a village's walls are of one level or two. Those that lead at the
+    best-matching anchors (as many as `WALL_SAMPLE` of the wall cap) are the
+    picture's; the templates of the others are kept for what they are but
+    matched against the foot of a storage or a cannon they are look-alikes.
+
+    Everything else: a little per level below what the town hall allows, for
+    the same reason (a level 2 bomb's few pixels fit many tiles)."""
+    walls: set[int] = set()
+    groups = maps.groups.get(1, [])
+    index = [g for g, (name, level) in enumerate(groups) if name == "wall" and rules.allows(name, level)]
+    if index and rules.th is not None:
+        sub = maps.scores[1][:, :, index].reshape(-1, len(index))
+        top = np.argsort(-sub.max(axis=1), kind="stable")[:max(int(rules.cap("wall") * WALL_SAMPLE), 1)]
+        lead = np.bincount(sub[top].argmax(axis=1), minlength=len(index))
+        walls = {groups[g][1] for g, n in zip(index, lead) if n >= WALL_LEVEL_SHARE * len(top)}
+
+    def discount(name: str, level: int) -> float:
+        if name == "wall":
+            return WALL_OTHER if walls and level not in walls else 0.0
+        if name == "town_hall" or rules.th is None or name not in rules.max_levels:
+            return 0.0
+        return min(LOW_LEVEL_MOST, LOW_LEVEL * max(0, rules.max_levels[name] - level - LOW_LEVEL_FREE))
+
+    return discount
+
+
 def decode_with_rules(cands: list[Candidate], rules: TownHallRules, thresholds: dict[int, float],
                       size_bonus: float = SIZE_BONUS, second_pass: float = SECOND_PASS) -> Decoded:
     """Greedy decode under a town hall's caps.
@@ -227,7 +264,8 @@ def decode_with_rules(cands: list[Candidate], rules: TownHallRules, thresholds: 
         out.scores.append(c.score)
 
     order = sorted((c for c in cands if rules.allows(c.name, c.level)
-                    and min(c.x, c.y, N - c.x - c.size, N - c.y - c.size) >= EDGE),
+                    and (min(c.x, c.y, N - c.x - c.size, N - c.y - c.size) >= EDGE
+                         or (c.size >= 2 and c.score >= EDGE_SCORE))),
                    key=lambda c: -(c.score + size_bonus * c.size))
     if rules.th is not None:                 # a village has exactly one town hall: place the best first
         halls = [c for c in order if c.name == "town_hall"]
@@ -351,7 +389,7 @@ def choose_town_hall(maps: MatchMaps, thresholds: dict[int, float], levels: list
     report = {}
     for th in levels:
         rules = TownHallRules.for_level(th)
-        cands = maps.candidates(floor, rules.allows)
+        cands = maps.candidates(floor, rules.allows, unlikely_levels(maps, rules))
         dec = decode_with_rules(cands, rules, thresholds, second_pass=1.0)
         sprite = max((c.score for c in cands if c.name == "town_hall"), default=0.0)
         kept = {(p.name, p.x, p.y) for p in dec.layout}
@@ -580,7 +618,7 @@ def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = 
         th, report = choose_town_hall(maps, thr, levels)
     if given or levels is not None:
         rules = TownHallRules.for_level(th)
-        dec = decode_with_rules(maps.candidates(floor, rules.allows), rules, thr)
+        dec = decode_with_rules(maps.candidates(floor, rules.allows, unlikely_levels(maps, rules)), rules, thr)
     if not given and (levels is None or not dec.count("town_hall")):
         # The town hall sprite is not one the parser knows (a level it has not
         # seen, or out of view): say so, and judge the rest against the level
@@ -595,12 +633,13 @@ def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = 
         weak = sprites.get(guess.level) if guess.level is not None and guess.above is None else None
         if weak is not None and weak[0] >= TH_WEAK and weak[1] >= TH_WEAK_CONTRAST:
             # the rest of the base points to a level whose town hall sprite is there, if faintly: take it
-            dec = decode_with_rules(maps.candidates(floor, rules.allows), rules, thr)
+            dec = decode_with_rules(maps.candidates(floor, rules.allows, unlikely_levels(maps, rules)), rules, thr)
             dec.notes.insert(0, f"town hall: its sprite is faint (TH{guess.level} matches {weak[0]:.2f}, "
                                 f"{weak[1]:.2f} above its background); TH{guess.level} because the rest of the "
                                 f"base points there too: {guess.text()}")
         else:
-            dec = decode_with_rules([c for c in maps.candidates(floor, rules.allows) if c.name != "town_hall"],
+            dec = decode_with_rules([c for c in maps.candidates(floor, rules.allows, unlikely_levels(maps, rules))
+                                     if c.name != "town_hall"],
                                     rules, thr)
             dec.th_guess = guess
             dec.shortfalls.pop("town_hall", None)
