@@ -277,8 +277,10 @@ def main(argv: list[str] | None = None) -> int:
                    help="how to look for the attack (see scripts/solve.py)")
     p.add_argument("--budget-minutes", type=float, default=S.BUDGET_S / 60,
                    help="time limit for finding a 3-star plan")
-    p.add_argument("--refine-seconds", type=float, default=S.REFINE_S,
-                   help="then spend up to this long making the plan more reliable")
+    p.add_argument("--refine-seconds", type=float, default=None,
+                   help=f"then spend up to this long making the plan more reliable (default {S.REFINE_S:g}, "
+                        f"from town hall {S.REFINE_LONG_FROM} on {S.REFINE_LONG_S:g}: a solve then takes 5 to 6 "
+                        "minutes instead of about 3)")
     p.add_argument("--check-seeds", type=int, default=S.CHECK_SEEDS,
                    help="replay the plan under this many other sim seeds and report the rate "
                         "(and a 90%% interval for it)")

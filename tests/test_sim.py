@@ -6014,3 +6014,19 @@ if __name__ == "__main__":
     if "--record" in sys.argv:
         for key in RECORDED_ATTACKS:
             print(f'    "{key}": {recorded_attack(key)!r},')
+
+
+def test_every_summoned_unit_has_a_row_for_every_level_it_is_summoned_at():
+    """`stats.troop` takes the last row for a level past it, so a missing row
+    would go unnoticed (henchmen stopped at level 5 of 7)."""
+    troops, spells, gear = (stats._load(f"{f}.toml") for f in ("troops", "spells", "equipment"))
+    for source in (troops, spells, gear):
+        for name, raw in source.items():
+            unit = raw.get("summons")
+            asked = [row["summon_level"] for row in raw.get("levels", []) if "summon_level" in row]
+            if isinstance(unit, str) and asked:
+                assert max(asked) <= len(troops[unit]["levels"]), (name, unit)
+    rows = [(stats.troop("henchman", lv).hp, stats.troop("henchman", lv).dps) for lv in range(1, 8)]
+    assert rows == [(1600, 102), (1700, 110), (1750, 118), (1800, 126), (1950, 134), (2100, 142), (2500, 150)]
+    assert [stats.troop("totem", lv).hp for lv in range(1, 6)] == \
+        [row["totem_hp"] for row in spells["totem_spell"]["levels"]]
