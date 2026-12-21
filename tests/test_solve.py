@@ -249,9 +249,9 @@ def test_refine_keeps_three_stars_on_the_plan_seed():
     plan = S.solve(layout, strong_army(), method="search", budget_s=15, workers=1,
                    refine_s=1.0, refine_seeds=2, check_seeds=0)
     assert plan["result"]["stars"] == 3
-    # Tuned on 2 sim seeds, then on twice as many each time it held up in all.
+    # Tried in new scenarios all the time, each once, and in its own.
     seeds = plan["solver"]["refine"]["sim_seeds"]
-    assert seeds == list(range(len(seeds))) and len(seeds) in (2, 4, 8, 16, 32)
+    assert len(seeds) == len(set(seeds)) > 2 and 0 in seeds
 
 
 def test_solve_defaults_to_the_full_army():
@@ -377,8 +377,8 @@ def test_solve_with_hidden_traps_never_looks_at_the_layouts_traps():
     assert info["robustness"]["traps"] == "layout"
     assert info["robustness_random_traps"]["traps"] == "random"
     if info["refine"]:
-        assert info["refine"]["trap_seeds"] == [1, 2]
-        assert info["refine"]["sim_seeds"] == [0, 1]
+        r = info["refine"]
+        assert r["trap_seeds"] == [s + 1 for s in r["sim_seeds"]] and len(r["sim_seeds"]) >= 2
     # Moving the layout's own traps changes nothing about the plan.
     moved = S.strip_traps(layout) + S.sample_traps(layout, 99)[len(S.strip_traps(layout)):]
     assert S.solve(moved, **kwargs)["deploys"] == plan["deploys"]
@@ -753,8 +753,8 @@ def test_solve_never_looks_at_hidden_teslas_or_the_castle():
     assert info["refine"], "a 3-star was found in the first scenario"
     if info["refine"]:
         r = info["refine"]
-        assert r["hidden_seeds"] == r["trap_seeds"] == [1, 2] and r["castles"] == [0, 1]
-        assert r["tap_seeds"] == [None, 1]   # the plan's own scenario has exact taps
+        assert r["hidden_seeds"] == r["trap_seeds"] == [s + 1 for s in r["sim_seeds"]]
+        assert r["tap_seeds"] == r["sim_seeds"] and len(set(r["castles"])) > 1
     # Moving the teslas and filling the castle changes nothing about the plan.
     moved = S.fill_castles(S.sample_hidden(layout, 99), 2)
     assert moved != layout
@@ -1530,3 +1530,82 @@ def test_town_hall_17_armies_use_the_meteor_golem_sky_wagon_and_heroic_spell():
     # Nothing of this before town hall 17.
     for label, army in S.army_candidates(16):
         assert not {"meteor_golem", "sky_wagon", "heroic_spell"} & set(army), label
+
+
+def test_a_race_keeps_every_run_and_finds_the_better_plan():
+    layout = fixture("th5_turtle")
+    army = S.full_army(5)
+    tr = S._Try("full", army, S.default_levels(5, army))
+    with S._Evaluator(layout, 1) as ev:
+        tiles = S._Tiles(S.new_world(layout, army, tr.levels, 0), army)
+        race = S._Race(ev, lambda i: S.Scenario(None, i), lambda _: tiles, np.random.default_rng(0),
+                       first=100)
+        w = S.new_world(layout, army, tr.levels, 0)
+        openers = S._openers(army, tr.levels, tiles, w, np.random.default_rng(0))[:4]
+        race.families = {0: race.enter(tr, openers)}
+        assert len(race.families[0]) == 4 and not race.enter(tr, openers)     # each plan once
+        race.play(race.families[0], race.block(3))
+        assert [p.on for p in race.families[0]] == [[100, 101, 102]] * 4 and race.evals == 12
+        assert [p.rate for p in race.ranked()] == sorted((p.rate for p in race.ranked()), reverse=True)
+        start = race.ranked()[0]
+        best = race.run(60.0, max_evals=80)
+        assert race.evals <= 80 and best.rate >= start.rate
+        for p in race.ranked():
+            assert len(p.on) == len(set(p.on)) == len(p.outs) and p.wins <= len(p.outs)
+
+
+def test_a_plans_rate_holds_back_a_lucky_start():
+    win = S.Outcome(3, 1.0, 100.0, 1.0)
+    miss = S.Outcome(2, 0.95, 180.0, 0.95)
+    rout = S.Outcome(1, 0.5, 180.0, 0.5)
+    assert S._worth(win) == 1.0 > S._worth(miss) > S._worth(rout) > 0.0
+    few = S._Plan(None, [], (), 0.5, outs=[win] * 5)
+    many = S._Plan(None, [], (), 0.5, outs=[win] * 57 + [rout] * 3)
+    assert few.wins / 5 > many.wins / 60 and few.rate < many.rate
+
+
+def test_an_army_is_judged_by_attacks_not_by_the_clock():
+    # Every army's first look is as many simulated attacks, slow or fast.
+    layout = fixture("th9_turtle")
+    plan = S.solve(layout, method="search", workers=2, choose_army=True, army_s=30, budget_s=60,
+                   refine_s=2.0, check_seeds=0, pick_seeds=0)
+    looks = {}
+    for a in plan["solver"]["attempts"]:
+        if a["method"] == "search":
+            looks.setdefault(a["army"], a["attacks_simulated"])
+    assert len(looks) > 3 and set(looks.values()) == {S.LOOK_EVALS}
+
+
+def test_two_front_openers_send_the_main_troops_from_another_side():
+    layout = fixture("th13_turtle")
+    army = dict(S.army_candidates(13))["edrag"]
+    levels = S.default_levels(13, army)
+    w = S.new_world(layout, army, levels, 0)
+    tiles = S._Tiles(w, army)
+    cx, cy = tiles.center
+
+    def side(groups, names):
+        """The direction of the drops of `names`, seen from the middle."""
+        at = [(g.ax + g.bx - 2 * cx, g.ay + g.by - 2 * cy) for g in groups
+              if g.troop in names and g.ability is None]
+        return np.arctan2(sum(y for _, y in at), sum(x for x, _ in at))
+
+    apart = []
+    for groups in S._openers(army, levels, tiles, w, np.random.default_rng(0)):
+        d = side(groups, {"electro_dragon"}) - side(groups, {n for n in army if stats.is_hero(n)})
+        apart.append(abs((d + np.pi) % (2 * np.pi) - np.pi))
+    # Most openers keep the army together; sixteen send it from two sides.
+    assert sum(a < 0.4 for a in apart) >= 24
+    assert sum(0.9 < a < 2.2 for a in apart) >= 14
+
+
+def test_big_ground_armies_bring_an_apprentice_warden():
+    assert all("apprentice_warden" not in a for th in (10, 12) for _, a in S.army_candidates(th))
+    for th in (13, 15, 17, 19):
+        cands = dict(S.army_candidates(th))
+        for label in ("ground", "queen", "bowitch", "yeti", "titan", "roots", "meteor"):
+            if label in cands:
+                assert cands[label].get("apprentice_warden", 0) >= 1, (th, label)
+                assert stats.army_problems(cands[label], th) == []
+        assert "apprentice_warden" not in cands["edrag"]
+    assert dict(S.army_candidates(19))["meteor"]["apprentice_warden"] == 3

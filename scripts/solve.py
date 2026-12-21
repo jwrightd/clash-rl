@@ -208,8 +208,7 @@ def print_solver(info: dict) -> None:
     for a in info["attempts"]:
         who = f" [{a['army']}]" if many and a.get("army") else ""
         if a["method"] == "screen":
-            print(f"screen{who}: 3 stars in {a['three_star_on']}/{a['scenarios']} scenarios "
-                  f"after {a['seconds']:.1f}s of tuning")
+            print(f"trial{who}: its best plan 3 stars in {a['three_star_on']}/{a['scenarios']} new scenarios")
             continue
         work = (f"{a['attacks_simulated']} attacks simulated, "
                 f"{a['attacks_simulated'] / max(a['seconds'], 1e-9):.0f} per second"
@@ -231,7 +230,7 @@ def print_solver(info: dict) -> None:
                 if r.get(key)]
         what = ("random " + ", ".join(what) + " and sim seeds") if what else "sim seeds"
         print(f"refined for {r['seconds']:.1f}s: 3 stars in "
-              f"{r['three_star_on']}/{len(r['sim_seeds'])} of the {what} it was tuned on")
+              f"{r['three_star_on']}/{len(r['sim_seeds'])} of the {what} the plan was tried on")
     if info.get("pick"):
         p = info["pick"]
         print(f"picked plan {p['chosen'] + 1} of the best {p['plans']}: 3 stars in "
