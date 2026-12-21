@@ -205,7 +205,8 @@ class Decoded:
     notes: list[str] = field(default_factory=list)          # how each unusual placement was decided
     assumed: list[Placement] = field(default_factory=list)  # pieces placed without having been seen
     level_flags: dict[tuple[str, int, int], str] = field(default_factory=dict)   # (name, x, y) -> why its level is not a reading
-    shift: tuple[int, int] = (0, 0)                         # offset of the picture found by matching, frame pixels
+    shift: tuple[int, int] = (0, 0)                         # how far matching moved the map's centre, frame pixels
+    corners: np.ndarray | None = field(default=None, repr=False)   # the grid the layout stands on, picture pixels
     maps: MatchMaps | None = field(default=None, repr=False)
     th_guess: "TownHallGuess | None" = None                 # set when the town hall was looked for and not recognised
     shortfalls: dict[str, tuple[int, int]] = field(default_factory=dict)   # name -> (found, expected)
@@ -647,13 +648,15 @@ def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = 
     First the grid's phase within a tile is checked (`ExemplarLibrary.grid_phase`,
     unless `find_phase` is off): a grid half a tile off is moved before
     anything is matched, to the whole tile at which it frames the smooth
-    field (`grid.whole_tiles`). `Decoded.shift` includes that move."""
+    field (`grid.whole_tiles`). Then its size and place are fitted to the
+    buildings (`ExemplarLibrary.fit_grid`). `Decoded.corners` is the outcome."""
     thr = library.all_thresholds(thresholds)
     given = th is not None
-    phase = (0, 0)
+    phase, given_corners, fitted = (0, 0), np.asarray(corners, dtype=np.float64), None
     if find_phase:
         phase, totals = settle_phase(library, image, corners)
         corners = shift_corners(corners, phase, library.frame)
+        corners, fitted = library.fit_grid(image, corners)
     sprites = {} if given else town_hall_sprites(library, image, corners)
     levels = [th] if given else town_hall_levels(library, image, corners, sprites=sprites)
     maps = library.match_groups(image, corners, allowed=allowed_at(levels))
@@ -690,7 +693,13 @@ def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = 
             dec.shortfalls.pop("town_hall", None)
             dec.notes.insert(0, "town hall NOT RECOGNISED; best guess from the rest of the base: " + guess.text())
         report = {}
-    dec.maps, dec.shift = maps, (maps.shift[0] + phase[0], maps.shift[1] + phase[1])
+    dec.maps, dec.corners = maps, shift_corners(corners, maps.shift, library.frame)
+    moved = MapGeometry(given_corners).pixel_to_tile(dec.corners.mean(axis=0)) - N / 2      # of the map's centre
+    dec.shift = (int(round((moved[0] - moved[1]) * library.frame.tile_w / 2)),
+                 int(round((moved[0] + moved[1]) * library.frame.tile_h / 2)))
+    if fitted is not None and fitted["after"] > fitted["before"]:
+        dec.notes.insert(0, f"grid fitted to {fitted['buildings']} buildings: tiles {fitted['size'] - 1:+.2%} in size "
+                            f"(their matches rise from {fitted['before']:.1f} to {fitted['after']:.1f})")
     if phase != (0, 0):
         dec.notes.insert(0, f"grid moved ({phase[0]:+d}, {phase[1]:+d} px of the frame) before matching: "
                             f"the sprites match far better there ({', '.join(f'{t:.0f}' for t in totals)} "

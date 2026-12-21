@@ -183,7 +183,7 @@ def parse_image(image: Image.Image, parser, corners=None, th: int | None = None)
         if settled:
             dec.notes.append(settled)
         layout, notes = to_simulator_footprints(dec.layout)
-        return ParseResult(layout, dec.scores, refine_corners(corners, dec.shift, parser.frame), grid,
+        return ParseResult(layout, dec.scores, dec.corners, grid,
                            th=dec.rules.th, notes=dec.notes + notes, shortfalls=dec.shortfalls, assumed=dec.assumed,
                            level_flags=dec.level_flags, problems=check_layout(dec.layout), seen=dec.layout,
                            th_guess=dec.th_guess)
