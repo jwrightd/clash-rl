@@ -25,7 +25,7 @@ from PIL import Image
 
 from ..world import MAP_SIZE, Placement
 from .exemplar import ExemplarLibrary
-from .geometry import MapGeometry
+from .geometry import MapGeometry, shift_corners
 from .grid import GridEstimate, detect_grid
 from .labels import load_labels
 from .rules import TownHallGuess, check_layout, parse_with_rules, simulated, to_simulator_footprints
@@ -54,6 +54,18 @@ class ParseResult:
         return self.th_guess is None
 
     @property
+    def above_library(self) -> int | None:
+        """Set (to the level the counts fit best) when the picture looks higher
+        than every town hall level the parser has sprites of: its layout is
+        then read with look-alikes of lower levels and should not be trusted
+        (scripts/attack.py stops on it)."""
+        return None if self.th_guess is None else self.th_guess.above
+
+    @property
+    def library_top(self) -> int | None:
+        return None if self.th_guess is None else self.th_guess.library_top
+
+    @property
     def sprites(self) -> list[Placement]:
         """The layout as it stands in the picture (the hero hall's sprite on
         3x3 tiles): what an overlay or a label should show."""
@@ -75,6 +87,13 @@ class ParseResult:
 
     def warnings(self) -> list[str]:
         out = []
+        if self.above_library is not None:
+            out.append(f"TOWN HALL ABOVE WHAT THE PARSER KNOWS: no town hall the parser knows is in view and "
+                       f"the rest of the base fits TH{self.library_top}, the highest level it has sprites of, or "
+                       f"higher, so the base may be TH{self.above_library} or above. Buildings of higher levels "
+                       f"are read as lower levels' look-alikes or missed, so the layout is not a reading of "
+                       f"this base; label a picture of its level first, or give --th if you know it is "
+                       f"TH{self.library_top} or below.")
         if self.th_guess is not None:
             g = self.th_guess
             out.append("TOWN HALL NOT RECOGNISED: no town hall sprite in the picture matches one the parser knows "
@@ -101,6 +120,7 @@ class ParseResult:
             "town_hall": self.th,
             "town_hall_recognised": self.town_hall_recognised,
             "town_hall_guess": None if self.th_guess is None else self.th_guess.to_dict(),
+            "above_library": self.above_library,
             "valid": self.valid,
             "problems": list(self.problems),
             "not_simulated": layout_to_json(self.unsimulated),
@@ -137,12 +157,7 @@ def default_parser(labels_dir: str | Path = DEFAULT_LABELS, image_dirs=()):
 
 def refine_corners(corners, shift: tuple[int, int], frame) -> np.ndarray:
     """Map corners moved by the offset the matcher found (frame pixels)."""
-    if tuple(shift) == (0, 0):
-        return np.asarray(corners, dtype=np.float64)
-    dx, dy = shift[0] / frame.tile_w, shift[1] / frame.tile_h
-    delta = np.array([dx + dy, dy - dx])
-    n = MAP_SIZE
-    return MapGeometry(corners).tile_to_pixel(np.array([[0, 0], [n, 0], [n, n], [0, n]], dtype=np.float64) + delta)
+    return shift_corners(corners, shift, frame)
 
 
 def parse_image(image: Image.Image, parser, corners=None, th: int | None = None) -> ParseResult:

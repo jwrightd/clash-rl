@@ -228,6 +228,17 @@ class IsoFrame:
         return MapGeometry(self.project(TILE_CORNERS))
 
 
+def shift_corners(corners, shift: tuple[int, int], frame: IsoFrame) -> np.ndarray:
+    """Map corners moved by `shift` frame pixels of `frame`: the corners at
+    which a picture's sprites stand where they stood `shift` pixels away."""
+    if tuple(shift) == (0, 0):
+        return np.asarray(corners, dtype=np.float64)
+    dx, dy = shift[0] / frame.tile_w, shift[1] / frame.tile_h
+    delta = np.array([dx + dy, dy - dx])
+    n = MAP_SIZE
+    return MapGeometry(corners).tile_to_pixel(np.array([[0, 0], [n, 0], [n, n], [0, n]], dtype=np.float64) + delta)
+
+
 def to_iso_frame(image, geom: MapGeometry, frame: IsoFrame = IsoFrame(), supersample: int | None = None) -> torch.Tensor:
     """Warp a screenshot into the canonical isometric frame: (3, H, W)."""
     frame_to_px = geom.tile_to_px @ np.linalg.inv(frame.tile_to_frame)

@@ -43,6 +43,7 @@ import torch
 from .. import layouts
 from ..world import MAP_SIZE, Placement
 from .catalog import building_catalog
+from .geometry import shift_corners
 from .exemplar import (SIZE_BONUS, Candidate, ExemplarLibrary, MatchMaps, colour_signature, extract, ground_colours,
                        sprite_map)
 
@@ -70,7 +71,13 @@ EDGE = 1                 # tiles along the map's border where nothing is placed.
                          # allowing the ring cost more than it gained (war bases 206/207 lost 28 pieces)
 LEVEL_MARGIN = 0.05      # a level is "read" when it beats every other allowed level by this much
 TH_SPREAD = 0.2          # town hall levels whose sprite matches within this of the best one stay in question
-TH_SEEN = 0.4            # ... when the best one matches at least this well (else every level does)
+TH_SEEN = 0.6            # a town hall sprite is seen when its best match reaches this ...
+TH_CONTRAST = 0.24       # ... or rises this far above the same template's 99th percentile elsewhere in the
+                         # picture (on the 141 screenshots: every TH11-14 picture, with no template of its
+                         # level, stays below 0.23; a town hall the library knows is above 0.25 where seen)
+TH_WEAK, TH_WEAK_CONTRAST = 0.5, 0.15   # a faint sprite of the level the rest of the base points to is taken
+ABOVE_MARGIN = 1.0       # a level above every one the library knows "fits better" by at least this
+ABOVE_NEAR = 1           # ... or, with no town hall in view, the guess is this close to the library's top
 
 
 # Caps for the vision catalog's own buildings, for names the simulator's
@@ -377,19 +384,25 @@ class TownHallGuess:
     evidence: list[str] = field(default_factory=list)
     totals: dict[int, float] = field(default_factory=dict)   # level -> how well its counts fit (higher is better)
     library_top: int | None = None     # highest town hall level the parser has seen
+    above: int | None = None           # set when the base may be above `library_top` (a higher level fits the counts
+                                       # clearly better, or they point to `library_top` itself with no town hall
+                                       # of it in view): the lowest level it may be
 
     def text(self) -> str:
         if self.level is None:
             return "no guess: " + "; ".join(self.evidence)
         out = f"TH{self.level} (confidence {self.confidence:.2f})"
-        if self.library_top is not None and self.level >= self.library_top:
+        if self.above is not None:
+            out += (f"; but the base may well be TH{self.above} or higher, above TH{self.library_top}, the "
+                    f"highest level the parser has sprites of")
+        elif self.library_top is not None and self.level >= self.library_top:
             out += (f"; the parser has seen nothing above TH{self.library_top}, "
                     f"so the base may well be higher")
         return out + ". Evidence: " + "; ".join(self.evidence)
 
     def to_dict(self) -> dict:
         return {"level": self.level, "confidence": round(self.confidence, 3), "at_least": self.at_least,
-                "evidence": list(self.evidence), "library_top": self.library_top,
+                "evidence": list(self.evidence), "library_top": self.library_top, "above": self.above,
                 "totals": {str(k): round(v, 2) for k, v in sorted(self.totals.items())}}
 
 
@@ -401,13 +414,23 @@ def min_town_hall(name: str, level: int) -> int | None:
     return None
 
 
-def guess_town_hall(maps: MatchMaps, thresholds: dict[int, float], library_top: int | None = None) -> TownHallGuess:
+def guess_town_hall(maps: MatchMaps, thresholds: dict[int, float], library_top: int | None = None,
+                    known: list[int] | None = None) -> TownHallGuess:
     """The town hall level of a base whose town hall sprite was not recognised,
     from everything else in the picture: the levels of the walls (their
     colour) and of the other buildings (each sets a lowest town hall level
     that can have it), which buildings are there at all, and how their
     counts fit each level's caps (what `choose_town_hall` weighs, without
-    the town hall sprite; that decides). Only pieces that match strongly count."""
+    the town hall sprite; that decides). Only pieces that match strongly count.
+
+    The guess is one of the `known` levels (those the library has a town
+    hall of; default: the library's highest and below): the parser has no
+    sprites of anything above, so a higher level could only be read from
+    look-alikes. Every level is still weighed, and when one above
+    `library_top` fits the counts better than every known level by
+    `ABOVE_MARGIN`, or the best known level is within `ABOVE_NEAR` of `library_top`, the
+    guess says the base may be higher than anything the parser knows
+    (`TownHallGuess.above`: that level, or `library_top` + 1)."""
     floor = min(thresholds.values(), default=0.3) * SECOND_PASS
     strong = decode_with_rules([c for c in maps.candidates(floor) if c.name != "town_hall"], TownHallRules(None),
                                {s: t + STRONG for s, t in thresholds.items()})
@@ -426,11 +449,27 @@ def guess_town_hall(maps: MatchMaps, thresholds: dict[int, float], library_top: 
     # usable grid, with the town hall sprite ignored: the right level 33
     # times, within one level 42 times; the `at_least` floor got 17 and 26).
     report = choose_town_hall(maps, thresholds, levels)[1]
-    totals = {th: -r["lost"] - r["missing"] for th, r in report.items()}
+    every = {th: -r["lost"] - r["missing"] for th, r in report.items()}
+    if known is None:
+        known = [th for th in levels if library_top is None or th <= library_top]
+    totals = {th: t for th, t in every.items() if th in known}
     if not totals:
         return TownHallGuess(None, 0.0, at_least, ["no town hall level fits what was recognised"],
                              library_top=library_top)
     best = max(totals, key=lambda th: (totals[th], -th))
+    higher = {th: t for th, t in every.items() if library_top is not None and th > library_top}
+    above = None
+    if higher:
+        top_higher = max(higher, key=lambda th: (higher[th], -th))
+        if higher[top_higher] >= totals[best] + ABOVE_MARGIN:
+            above = top_higher
+        elif best >= library_top - ABOVE_NEAR:
+            # What was recognised fits the top of what the parser knows, and no town hall it knows is in
+            # view. Up there the counts cannot tell levels apart (what is new at the higher levels is not
+            # recognised at all: with a library up to TH10 or TH11, every TH11-14 screenshot reads TH10,
+            # and every level from 10 up comes within a point or two), so the base may as well be
+            # higher: say so rather than read it as TH{best}.
+            above = library_top + 1
     top = max(totals.values())
     weights = {th: float(np.exp((t - top) / GUESS_TEMPERATURE)) for th, t in totals.items()}
     confidence = weights[best] / sum(weights.values())
@@ -446,28 +485,53 @@ def guess_town_hall(maps: MatchMaps, thresholds: dict[int, float], library_top: 
         evidence.append("highest buildings (levels read without a town hall's limits, so rough): "
                         + ", ".join(f"{name} level {level} (TH{n}+)" for n, name, level in others[:4]))
     evidence.append(f"{fits[best]:.0%} of the {len(pieces)} pieces recognised can stand in a TH{best} base")
-    ranked = sorted(totals, key=lambda th: -totals[th])
+    ranked = sorted(every, key=lambda th: -every[th])
     if len(ranked) > 1:
         evidence.append("counts against each level's limits: " + ", ".join(
-            f"TH{th} {totals[th]:.1f}" for th in ranked[:3]) + " (higher fits better)")
-    return TownHallGuess(best, confidence, at_least, evidence, totals, library_top)
+            f"TH{th} {every[th]:.1f}" for th in ranked[:3]) + " (higher fits better)")
+    if above is not None and above in every and every[above] >= totals[best] + ABOVE_MARGIN:
+        evidence.append(f"TH{above} fits the counts better than any level the parser has sprites of "
+                        f"({every[above]:.1f} against TH{best}'s {totals[best]:.1f})")
+    return TownHallGuess(best, confidence, at_least, evidence, every, library_top, above=above)
 
 
-def town_hall_levels(library: ExemplarLibrary, image, corners, spread: float = TH_SPREAD) -> list[int] | None:
+def town_hall_sprites(library: ExemplarLibrary, image, corners) -> dict[int, tuple[float, float]]:
+    """Per town hall level the library has a sprite of: its best match in
+    the picture and how far that rises above the same template's 99th
+    percentile at anchors more than 4 tiles away (a template that matches
+    a little everywhere is not seen just because its best is fair)."""
+    maps = library.match_groups(image, corners, allowed=lambda name, level: name == "town_hall")
+    per: dict[int, tuple[float, float]] = {}
+    xx, yy = np.meshgrid(np.arange(N), np.arange(N), indexing="ij")
+    for size, groups in maps.groups.items():
+        for g, (name, level) in enumerate(groups):
+            s = maps.scores[size][:, :, g]
+            bx, by = np.unravel_index(int(s.argmax()), s.shape)
+            rest = s[((np.abs(xx - bx) > 4) | (np.abs(yy - by) > 4)) & (s > -1)]
+            background = float(np.quantile(rest, 0.99)) if rest.size else 0.0
+            best = float(s.max())
+            if best > per.get(level, (-1.0, 0.0))[0]:
+                per[level] = (best, best - background)
+    return per
+
+
+def town_hall_seen(sprites: dict[int, tuple[float, float]]) -> bool:
+    return any(best >= TH_SEEN or contrast >= TH_CONTRAST for best, contrast in sprites.values())
+
+
+def town_hall_levels(library: ExemplarLibrary, image, corners, spread: float = TH_SPREAD,
+                     sprites: dict[int, tuple[float, float]] | None = None) -> list[int] | None:
     """The town hall levels worth considering for a picture: those whose
     town hall sprite matches within `spread` of the best-matching one (the
     sprites of neighbouring levels can look alike, so the final choice is
-    `choose_town_hall`'s). None when no town hall sprite matches well
-    (the town hall is out of view, or the library has none)."""
-    maps = library.match_groups(image, corners, allowed=lambda name, level: name == "town_hall")
-    per = {}
-    for size, groups in maps.groups.items():
-        for g, (name, level) in enumerate(groups):
-            per[level] = max(per.get(level, -1.0), float(maps.scores[size][:, :, g].max()))
-    best = max(per.values(), default=-1.0)
-    if best < TH_SEEN:
+    `choose_town_hall`'s). None when no town hall sprite is seen
+    (`town_hall_seen`: the town hall is out of view, of a level the library
+    has no sprite of, or the library has none)."""
+    sprites = town_hall_sprites(library, image, corners) if sprites is None else sprites
+    if not town_hall_seen(sprites):
         return None
-    return sorted(level for level, score in per.items() if score >= best - spread)
+    best = max(score for score, _ in sprites.values())
+    return sorted(level for level, (score, _) in sprites.items() if score >= best - spread)
 
 
 def allowed_at(levels: list[int] | None):
@@ -480,7 +544,7 @@ def allowed_at(levels: list[int] | None):
 
 
 def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = None,
-                     thresholds: dict[int, float] | None = None) -> Decoded:
+                     thresholds: dict[int, float] | None = None, find_phase: bool = True) -> Decoded:
     """Screenshot + map corners -> layout that respects the town hall's caps.
     `th` fixes the town hall level; by default it is read from the picture.
 
@@ -488,34 +552,57 @@ def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = 
     given, those of that level; otherwise the town hall sprite is matched
     first and the levels it leaves open (`town_hall_levels`) decide. That
     saves time (a Town Hall 4 picture is not searched for Town Hall 10
-    sprites) and keeps sprites of higher levels from claiming look-alikes."""
+    sprites) and keeps sprites of higher levels from claiming look-alikes.
+
+    First the grid's half-tile phase is checked (`ExemplarLibrary.grid_phase`,
+    unless `find_phase` is off): a grid half a tile off is moved before
+    anything is matched. `Decoded.shift` includes that move."""
     thr = library.all_thresholds(thresholds)
     given = th is not None
-    levels = [th] if given else town_hall_levels(library, image, corners)
+    phase = (0, 0)
+    if find_phase:
+        phase, totals = library.grid_phase(image, corners)
+        corners = shift_corners(corners, phase, library.frame)
+    sprites = {} if given else town_hall_sprites(library, image, corners)
+    levels = [th] if given else town_hall_levels(library, image, corners, sprites=sprites)
     maps = library.match_groups(image, corners, allowed=allowed_at(levels))
     report = {}
-    if not given:
-        th, report = choose_town_hall(maps, thr, levels)
-    rules = TownHallRules.for_level(th)
     floor = min(thr.values(), default=0.3) * SECOND_PASS
-    dec = decode_with_rules(maps.candidates(floor, rules.allows), rules, thr)
-    if not given and not dec.count("town_hall"):
+    if not given and levels is not None:
+        th, report = choose_town_hall(maps, thr, levels)
+    if given or levels is not None:
+        rules = TownHallRules.for_level(th)
+        dec = decode_with_rules(maps.candidates(floor, rules.allows), rules, thr)
+    if not given and (levels is None or not dec.count("town_hall")):
         # The town hall sprite is not one the parser knows (a level it has not
         # seen, or out of view): say so, and judge the rest against the level
         # everything else points to rather than against a level the town hall
         # sprite did not really pick.
         if levels is not None:            # look again with every template: the base may be above those levels
             maps = library.match_groups(image, corners)
-        known = [k.level for ks in library.keys.values() for k in ks if k.name == "town_hall"]
-        guess = guess_town_hall(maps, thr, max(known) if known else None)
-        if guess.level is not None:
-            th, rules = guess.level, TownHallRules.for_level(guess.level)
-        dec = decode_with_rules(maps.candidates(floor, rules.allows), rules, thr)
-        dec.th_guess = guess
-        dec.shortfalls.pop("town_hall", None)
+        known = sorted({k.level for ks in library.keys.values() for k in ks if k.name == "town_hall"})
+        guess = guess_town_hall(maps, thr, max(known) if known else None, known=known)
+        rules = TownHallRules.for_level(guess.level)
+        th = guess.level
+        weak = sprites.get(guess.level) if guess.level is not None and guess.above is None else None
+        if weak is not None and weak[0] >= TH_WEAK and weak[1] >= TH_WEAK_CONTRAST:
+            # the rest of the base points to a level whose town hall sprite is there, if faintly: take it
+            dec = decode_with_rules(maps.candidates(floor, rules.allows), rules, thr)
+            dec.notes.insert(0, f"town hall: its sprite is faint (TH{guess.level} matches {weak[0]:.2f}, "
+                                f"{weak[1]:.2f} above its background); TH{guess.level} because the rest of the "
+                                f"base points there too: {guess.text()}")
+        else:
+            dec = decode_with_rules([c for c in maps.candidates(floor, rules.allows) if c.name != "town_hall"],
+                                    rules, thr)
+            dec.th_guess = guess
+            dec.shortfalls.pop("town_hall", None)
+            dec.notes.insert(0, "town hall NOT RECOGNISED; best guess from the rest of the base: " + guess.text())
         report = {}
-        dec.notes.insert(0, "town hall NOT RECOGNISED; best guess from the rest of the base: " + guess.text())
-    dec.maps, dec.shift = maps, maps.shift
+    dec.maps, dec.shift = maps, (maps.shift[0] + phase[0], maps.shift[1] + phase[1])
+    if phase != (0, 0):
+        dec.notes.insert(0, f"grid moved ({phase[0]:+d}, {phase[1]:+d} px of the frame) before matching: "
+                            f"the sprites match far better there ({', '.join(f'{t:.0f}' for t in totals)} "
+                            f"for no move and a quarter tile each way)")
     judge_levels(dec, maps, library.sizes, library=library)
     read_modes(dec, library, maps)
     if report:
