@@ -3113,6 +3113,68 @@ def test_viewer_logic_reads_town_hall_16_ricochets_archers_rubble_barrels_totems
     assert done.returncode == 0, done.stderr
 
 
+TH18_VIEWER_CHECK = r"""
+const fs = require("node:fs"), assert = require("node:assert");
+const V = require(process.argv[2]);
+const load = (name) => V.prepareReplay(JSON.parse(fs.readFileSync(process.argv[3] + "/" + name + ".json", "utf8")));
+// Town hall 18: the logger at the hall, the revenge tower's stages, the super wizard tower's bolts.
+let r = load("th18"), B = r.static.buildings;
+assert.ok(r._hasTh18);
+const hall = B.find((b) => b.category === "town_hall"), rev = B.find((b) => b.stage_at), swt = B.find((b) => b.zap);
+const logger = r._defs.find((d) => d.troop === "logger");
+assert.ok(logger && r._guardianIds.has(logger.id) && r._guardianPost.get(logger.id) === hall.id);
+const stages = r.frames.flatMap((f, i) => (f.rg || []).map(([id, k]) => [i, id, k]));
+assert.ok(stages.length >= 2);
+for (const [i, id, k] of stages) assert.ok(V.stageAt(r, i, id) === k && V.stageAt(r, i - 1, id) === k - 1);
+assert.strictEqual(V.stageAt(r, 0, rev.id), 0);
+assert.strictEqual(V.stageAt(r, 0, swt.id), -1);
+assert.strictEqual(r._log.filter((e) => e.kind === "stage").length, stages.length);
+assert.strictEqual(r._zaps.length, r.frames.reduce((n, f) => n + (f.zp || []).length, 0));
+assert.ok(r._zaps.every((e) => e.id === swt.id && e.ids.length >= 1 && r._zapAt[e.frame].includes(e)));
+assert.strictEqual(r._glogs.length, r.frames.reduce((n, f) => n + (f.gl || []).length, 0));
+assert.ok(r._glogs.every((e) => e.id === logger.id && Math.hypot(e.ex - e.x, e.ey - e.y) > 1));
+const defs = V.defendersAt(r, 0);
+assert.ok(defs.logger.guardian && !defs.logger.hall);
+assert.ok(r._log.some((e) => e.kind === "defender" && e.guardian && e.post === "town_hall"));
+// Town hall 19: its own troops, the smasher on his shrine, the spiky tower's spikes.
+r = load("th19"); B = r.static.buildings;
+assert.ok(r._hasTh19);
+const hall19 = B.find((b) => b.category === "town_hall"), spiky = B.find((b) => b.spikes);
+assert.deepStrictEqual(hall19.hall_troops.slice(0, 2), ["archer", 15]);
+assert.strictEqual(r._hallTroopIds.size, 15);
+const last = r.frames.length - 1, d19 = V.defendersAt(r, last);
+assert.ok(d19["archer@town_hall"].hall && d19["archer@town_hall"].out === 15 && d19["archer@town_hall"].total === 15);
+assert.ok(d19.smasher.guardian);
+assert.strictEqual(r._spikes.length, r.frames.reduce((n, f) => n + (f.sk || []).length, 0));
+const woke = r.frames.findIndex((f) => (f.aw || []).includes(spiky.id));
+assert.ok(woke > 0 && !V.awakeAt(r, woke - 1, spiky.id) && V.awakeAt(r, woke, spiky.id));
+assert.ok(r._spikes.every((e) => e.frame >= woke));
+assert.ok(r._log.some((e) => e.kind === "guard_rage" && e.troop === "smasher"));
+assert.ok(r._log.some((e) => e.kind === "guard_down" && e.troop === "smasher" && e.rage));
+assert.ok(r._guardRages.length === 1 && r._guardRages[0].radius > 0);
+assert.ok(r._log.some((e) => e.kind === "defender" && e.hall && e.troop === "archer"));
+// Replays from before town hall 18: none of it.
+for (const name of ["th17", "old"]) {
+  const o = load(name);
+  assert.ok(!o._hasTh18 && !o._hasTh19 && !o._zaps.length && !o._spikes.length && !o._glogs.length && !o._guardRages.length);
+  assert.ok(!o._log.some((e) => ["stage", "guard_rage", "guard_down"].includes(e.kind)));
+  assert.ok(Object.values(V.defendersAt(o, o.frames.length - 1)).every((n) => !n.hall && !n.guardian));
+}
+"""
+
+
+@pytest.mark.skipif(NODE is None, reason="node is not installed")
+def test_viewer_logic_reads_town_hall_18_and_19_guardians_stages_bolts_spikes_and_hall_troops(th19_replay, th18_replay,
+                                                                                              th17_replay, tmp_path):
+    for name, r in [("th18", th18_replay), ("th19", th19_replay), ("th17", th17_replay), ("old", OLD_FORMAT_REPLAY)]:
+        (tmp_path / f"{name}.json").write_text(json.dumps(r))
+    check = tmp_path / "check.cjs"
+    check.write_text(TH18_VIEWER_CHECK)
+    done = subprocess.run([NODE, str(check), str(web.WEB_DIR / "replay_logic.js"), str(tmp_path)],
+                          capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+
+
 # Runs a built viewer page under node with a DOM and canvas that accept every
 # call and do nothing, and draws every frame of every replay in it: what the
 # page draws is not checked, only that drawing never throws.
@@ -3150,14 +3212,21 @@ for (let i = 0; i < n; i++) {
   vm.runInContext(`load(${i})`, page);
   const nf = vm.runInContext("st.r.frames.length", page);
   for (let f = 0; f < nf; f++) { vm.runInContext(`setFrame(${f})`, page); frames++; }
+  // The town hall 18 and 19 tooltips, for every building and every unit of the base, every tenth frame.
+  vm.runInContext(`for (let f = 0; f < st.r.frames.length; f += 10) {
+    for (const b of st.r._byId) th18BuildingText(st.r, f, b, hpAt(st.r, f, b.id));
+    for (const d of st.r.frames[f].df || []) th18DefenderText(st.r, f, d, st.r._info[typeName(st.r, d)] || {});
+  }`, page);
 }
 process.stdout.write(JSON.stringify({ replays: n, frames }));
 """
 
 
 @pytest.mark.skipif(NODE is None, reason="node is not installed")
-def test_viewer_draws_every_frame_without_an_error(th17_replay, th16_replay, th15_replay, th14_replay, th13_replay, th12_replay, tmp_path):
-    replays = [th17_replay, th16_replay, th15_replay, th14_replay, th13_replay, th12_replay, OLD_FORMAT_REPLAY]
+def test_viewer_draws_every_frame_without_an_error(th19_replay, th18_replay, th17_replay, th16_replay, th15_replay, th14_replay,
+                                                  th13_replay, th12_replay, tmp_path):
+    replays = [th19_replay, th18_replay, th17_replay, th16_replay, th15_replay, th14_replay, th13_replay, th12_replay,
+               OLD_FORMAT_REPLAY]
     page = write_viewer(replays, tmp_path / "v.html")
     (tmp_path / "draw.cjs").write_text(DRAW_EVERY_FRAME)
     done = subprocess.run([NODE, str(tmp_path / "draw.cjs"), str(page)], capture_output=True, text=True)

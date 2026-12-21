@@ -1052,7 +1052,7 @@ function frozenAt(r, f, b) {
 // Is eagle artillery (or Giga Tesla) `id` awake at frame f? (Neither: always.)
 function awakeAt(r, f, id) {
   const b = r._byId[id];
-  if (!b || !(b.activation > 0 || b.weapon)) return true;
+  if (!b || !(b.activation > 0 || b.weapon || b.spikes)) return true;
   const at = r._wakeAt.get(id);
   return at !== undefined && at <= f;
 }
