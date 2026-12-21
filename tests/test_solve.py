@@ -1510,3 +1510,23 @@ def test_generated_scenarios_place_traps_and_teslas_like_the_generators():
     plan = random_plan(fixture("th7_turtle"), seed=2)
     r = S.robustness(fixture("th7_turtle"), plan, 2, random_traps=True, random_hidden=True, generated=True)
     assert (r["traps"], r["hidden"]) == ("generated", "generated")
+
+
+def test_town_hall_17_armies_use_the_meteor_golem_sky_wagon_and_heroic_spell():
+    armies = dict(S.army_candidates(17))
+    for label, army in armies.items():
+        assert stats.army_problems(army, 17) == [], label
+    meteor = armies["meteor"]
+    assert meteor.get("meteor_golem", 0) >= 3 and meteor.get("heroic_spell") == 1
+    assert meteor.get("druid", 0) >= 1 and meteor.get("wall_wrecker") == 1
+    # The bowler-witch army keeps its bowlers.
+    assert armies["bowitch"].get("bowler", 0) > 0 and "meteor_golem" not in armies["bowitch"]
+    for label in ("titan", "roots", "queen"):
+        assert armies[label].get("heroic_spell") == 1, label
+    # The second siege machine of the defenses' kind is the sky wagon; a
+    # first one stays the stone slammer.
+    assert armies["edrag"].get("sky_wagon") == 1 and armies["edrag"].get("battle_blimp") == 1
+    assert armies["edrag_loon"].get("stone_slammer") == 1 and "sky_wagon" not in armies["edrag_loon"]
+    # Nothing of this before town hall 17.
+    for label, army in S.army_candidates(16):
+        assert not {"meteor_golem", "sky_wagon", "heroic_spell"} & set(army), label

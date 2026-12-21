@@ -2946,10 +2946,12 @@ def _siege_kind(u) -> str:
 
 
 def _siege_for(army: dict[str, int], th_level: int, machines: list | None = None,
-               want: str | None = None) -> str:
+               want: str | None = None, carrier: bool = False) -> str:
     """The siege machine to bring with an army: the kind `want`, else a
     flying one to the town hall for an army that is mostly fliers and the
-    wall wrecker for the others."""
+    wall wrecker for the others. Of a kind, the first the town hall has
+    (the wall wrecker, the stone slammer), or with `carrier` one that drops
+    troops as it goes (the sky wagon, town hall 17) where there is one."""
     if machines is None:
         machines = [u for u in _units_at(th_level)[0] if u.siege]
     if want is None:
@@ -2965,6 +2967,10 @@ def _siege_for(army: dict[str, int], th_level: int, machines: list | None = None
     by_kind: dict[str, str] = {}
     for u in machines:
         by_kind.setdefault(_siege_kind(u), u.name)     # the first of a kind (the wall wrecker)
+    if carrier:
+        for u in machines:
+            if getattr(u, "wagon", ()):
+                by_kind[_siege_kind(u)] = u.name
     return by_kind.get(want) or next(iter(by_kind.values()))
 
 
@@ -2985,7 +2991,9 @@ def _sieges_for(army: dict[str, int], th_level: int, machines: list | None = Non
     out = [first]
     if stats.siege_capacity(th_level) >= 2:
         kind = _siege_kind(stats.troop(first))
-        second = _siege_for(army, th_level, machines, _SECOND_SIEGE.get(kind, "wrecker"))
+        # The second one of its kind that drops troops as it goes where the
+        # town hall has one (the sky wagon beside a battle blimp, town hall 17).
+        second = _siege_for(army, th_level, machines, _SECOND_SIEGE.get(kind, "wrecker"), carrier=True)
         if second != first:
             out.append(second)
     return out
@@ -3098,13 +3106,17 @@ def army_candidates(th_level: int) -> list[tuple[str, dict[str, int]]]:
                (town hall 14)
     roots      root riders, who ride through the walls, with druids, hog
                riders and ranged troops (town hall 15)
+    meteor     meteor golems with druids, bowlers and wizards (town hall 17)
 
     The ice block (town hall 14) comes with the big armies, cast like a
     freeze, and so does the totem (town hall 16) where a lone striking spell
     would go; the queen charge takes healers that fly, and from town hall 15
     a revive spell for a hero who falls. From town hall 16, where there is
     room for two siege machines, an army brings one that goes for the town
-    hall and one that goes for the defenses (`_sieges_for`).
+    hall and one that goes for the defenses (`_sieges_for`; the second one
+    is the sky wagon where the town hall has it, 17). At town hall 17 the
+    queen charge, the titans, the root riders and the meteor golems bring
+    the heroic spell for their heroes.
 
     Every army brings as many heroes as the hero hall has slots for; a hero
     who supports the others (the Grand Warden) always comes, flying with an
@@ -3258,11 +3270,12 @@ def army_candidates(th_level: int) -> list[tuple[str, dict[str, int]]]:
             # side, the miners and hog riders follow.
             add("queen", {**pack([(medic, 4 * medic.housing / camp), (burrower, 0.4),
                                   (jumper, 0.25), (shooter, 0.0)]),
-                          **cast([("boost", 1), ("revive", 1), ("heal", None), ("poison", 1)]),
+                          **cast([("boost", 1), ("revive", 1), ("heroic", 1), ("heal", None), ("poison", 1)]),
                           **lords_for(first=(queen,))})
         ranged_ = kinds.get("ranged", [])
         summoner = max((u for u in ranged_ if u.summon), key=worth, default=None)
-        bouncer = max((u for u in ranged_ if u.splash_radius > 0 and not u.summon and u.housing >= 6),
+        # Bowlers: not the meteor golem (town hall 17), which leads an army of its own.
+        bouncer = max((u for u in ranged_ if u.splash_radius > 0 and not u.summon and 6 <= u.housing < 20),
                       key=lambda u: u.hp, default=None)
         big = max(kinds.get("tank", []), key=lambda u: u.hp, default=None)
         if summoner is not None and bouncer is not None and big is not None:
@@ -3312,7 +3325,7 @@ def army_candidates(th_level: int) -> list[tuple[str, dict[str, int]]]:
             walker = max((u for u in kinds.get("healer", []) if not u.flying), key=worth, default=healer)
             add("titan", {**pack([(titan, 0.45), (walker, 2 * walker.housing / camp) if walker else (None, 0.0),
                                   (bouncer or ranged, 0.25), (ranged, 0.1), (breaker, 0.03)]),
-                          **cast([("boost", 2), ("ice_block", 1), ("freeze", 1), ("poison", 1),
+                          **cast([("boost", 2), ("heroic", 1), ("ice_block", 1), ("freeze", 1), ("poison", 1),
                                   ("heal", None)]),
                           **lords}, "flinger")
         roots = max((u for u in kinds.get("tank", []) if getattr(u, "wall_hit", 0) > 0),
@@ -3325,9 +3338,24 @@ def army_candidates(th_level: int) -> list[tuple[str, dict[str, int]]]:
             walker = max((u for u in kinds.get("healer", []) if not u.flying), key=worth, default=healer)
             add("roots", {**pack([(roots, 0.45), (walker, 2 * walker.housing / camp) if walker else (None, 0.0),
                                   (jumper, 0.2), (bouncer or ranged, 0.15)]),
-                          **cast([("boost", 2), ("ice_block", 1), ("freeze", 1), ("totem", 1), ("poison", 1),
-                                  ("heal", None)]),
+                          **cast([("boost", 2), ("heroic", 1), ("ice_block", 1), ("freeze", 1), ("totem", 1),
+                                  ("poison", 1), ("heal", None)]),
                           **lords}, "flinger")
+        meteor = max((u for u in ranged_ if u.splash_radius > 0 and u.housing >= 20), key=lambda u: u.hp,
+                     default=None)
+        if meteor is not None:
+            # Meteor golems (town hall 17): heavy ground troops that hit
+            # anything from afar and throw half of themselves over the walls,
+            # druids healing them, bowlers and wizards behind, wall breakers
+            # and the wall wrecker to the town hall; rage, the heroic spell
+            # (faster, a third less damage, over the walls), a freeze, an ice
+            # block and a poison for the core.
+            walker = max((u for u in kinds.get("healer", []) if not u.flying), key=worth, default=healer)
+            add("meteor", {**pack([(meteor, 0.5), (walker, 2 * walker.housing / camp) if walker else (None, 0.0),
+                                   (bouncer or ranged, 0.25), (ranged, 0.1), (breaker, 0.03)]),
+                           **cast([("boost", 2), ("heroic", 1), ("freeze", 1), ("ice_block", 1), ("poison", 1),
+                                   ("heal", None)]),
+                           **lords}, "wrecker")
     return out
 
 
