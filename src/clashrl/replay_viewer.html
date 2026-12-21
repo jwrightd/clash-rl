@@ -53,7 +53,8 @@ aside { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .troops .sub .uicon { width: 16px; height: 16px; display: inline-block; vertical-align: -3px; margin-right: 4px; }
 .troops .group { grid-column: 1 / -1; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .6px; margin-top: 4px; }
 .troops .ready { color: var(--accent); font-weight: 600; }
-#log li.defender span:nth-child(3), #log li.tower span:nth-child(3) { color: #ff8a7a; }
+#log li.defender span:nth-child(3), #log li.tower span:nth-child(3), #log li.ev-stage span:nth-child(3),
+#log li.guard_rage span:nth-child(3), #log li.guard_down span:nth-child(3) { color: #ff8a7a; }
 #log li.revive span:nth-child(3) { color: #ffd870; }
 #log li.knight, #log li.barrel, #log li.wash { padding-left: 18px; }
 #log li.knight span:nth-child(3) { color: #a8c8ff; }
@@ -3549,7 +3550,7 @@ function buildLog() {
   $("agent").textContent = r.label;
   $("final").textContent = `${(res.destruction * 100).toFixed(0)}% · ${res.stars}★ · TH ${res.th_destroyed ? "taken" : "standing"}`;
   $("log").innerHTML = r._log.map((e) =>
-    `<li data-frame="${e.frame}" class="${e.kind}">${e.kind === "stage" ? buildingIcon(r, e.troop, e.level) : icon(e.troop, e.kind === "spell" || e.kind === "tower")}` +
+    `<li data-frame="${e.frame}" class="${e.kind === "stage" ? "ev-stage" : e.kind}">${e.kind === "stage" ? buildingIcon(r, e.troop, e.level) : icon(e.troop, e.kind === "spell" || e.kind === "tower")}` +
     `<span>${e.t.toFixed(1)}s</span><span>${logLine(e)}</span>` +
     `<span style="margin-left:auto">(${e.x}, ${e.y})</span></li>`).join("") || "<li>Nothing deployed</li>";
   $("defense-card").hidden = !(r._hasDefenders || r._teslas.length || r._hasBuilders);
