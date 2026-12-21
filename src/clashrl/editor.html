@@ -172,7 +172,7 @@ kbd { font: 11px ui-monospace, monospace; background: var(--panel-2); border: 1p
           <span>tile</span><b id="sel-pos"></b>
           <span>level</span><select id="sel-level"></select>
           <span id="sel-facing-label" hidden title="Where it points: an air sweeper blows air troops back inside the cone drawn on the map, a firespitter spits fire over its arc (R turns it)">facing</span><select id="sel-facing" hidden></select>
-          <span id="sel-mode-label" hidden title="An X-Bow shoots ground only (longer range) or ground and air; an inferno tower burns one target ever hotter (single) or several at once (multi, longer range); a spell tower holds rage (from level 1), poison (from level 2) or invisibility (from level 3); a skeleton trap lets out ground or flying skeletons">mode</span><select id="sel-mode" hidden></select>
+          <span id="sel-mode-label" hidden title="An X-Bow shoots ground only (longer range) or ground and air; an inferno tower burns one target ever hotter (single) or several at once (multi, longer range); a spell tower holds rage (from level 1), poison (from level 2) or invisibility (from level 3); a skeleton trap lets out ground or flying skeletons; a town hall 18 or a guardian shrine names its guardian (longshot, smasher or logger) and a town hall 19 the troops it holds (barbarians, archers or wizards)">mode</span><select id="sel-mode" hidden></select>
         </div>
         <div id="sel-troops-box" hidden>
           <label for="sel-troops" id="sel-troops-label"></label>
@@ -296,7 +296,9 @@ const size = (it) => (CATALOG[it.name] ? CATALOG[it.name].size : REAL_SIZES[it.n
 const asBuilding = (it, i) => ({ id: i, name: it.name, category: categoryOf(it.name), x: it.x, y: it.y, size: size(it),
   level: it.level, mode: modeOf(it) });
 // The mode a building or trap is in: its own "mode", else the simulator's default ("" if it has none).
-const modeOf = (it) => (MODES[it.name] ? (typeof it.mode === "string" ? it.mode : MODES[it.name].default) : "");
+// A guardian's post goes by its level: a town hall names its guardian at 18 and its troops at 19, none below.
+const modesFor = (it) => modesAt(MODES[it.name], Number.isFinite(it.level) ? it.level : levelFor(it.name));
+const modeOf = (it) => { const m = modesFor(it); return m ? (typeof it.mode === "string" ? it.mode : m.default) : ""; };
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const stem = (s) => String(s).replace(/\.[^.\/\\]+$/, "") || "layout";
 
@@ -628,7 +630,7 @@ function ghostSweeper(ghost) {
 // The range of a building with modes (an X-Bow, an inferno tower) in the mode it is in, in its
 // mode color; dashed when the mode also hits air.
 function drawModeRange(it) {
-  const info = MODES[it.name], mode = modeOf(it), range = info && info.ranges[mode];
+  const info = modesFor(it), mode = modeOf(it), range = info && info.ranges[mode];
   if (!range) return;
   const s = size(it), cx = it.x + s / 2, cy = it.y + s / 2, pts = [];
   for (let k = 0; k <= 64; k++) { const a = (k / 64) * Math.PI * 2; pts.push(tileToScreen(cx + Math.cos(a) * range, cy + Math.sin(a) * range)); }
@@ -934,8 +936,15 @@ function refreshPanels() {
       FACING_ARROWS.map((a, k) => (k % step ? "" : `<option value="${k}">${a} ${k}</option>`)).join("");
     $("sel-facing").value = Number.isFinite(it.facing) ? String(facingOf(ed.sel)) : "auto";
   }
-  const modes = it ? MODES[it.name] : null;
-  $("sel-mode-label").hidden = $("sel-mode").hidden = !modes;
+  const modes = it ? modesFor(it) : null;
+  // A town hall that took a mode at another level still shows the picker, so the mode can be cleared.
+  const stale = !modes && it && MODES[it.name] && typeof it.mode === "string";
+  $("sel-mode-label").hidden = $("sel-mode").hidden = !modes && !stale;
+  $("sel-mode-label").textContent = modes && modes.what === "guardian" ? "guardian" : modes && modes.what === "troops" ? "troops" : "mode";
+  if (stale) {
+    $("sel-mode").innerHTML = `<option value="default">none (a level ${it.level} ${NICE(it.name)} takes no mode)</option><option value="${it.mode}">${it.mode} (not a mode here)</option>`;
+    $("sel-mode").value = it.mode;
+  }
   if (modes) {
     // A mode the level cannot hold (a spell tower's poison below level 2) is offered greyed out, with the level it needs.
     const needs = (m) => (modes.from && modes.from[m] > it.level ? modes.from[m] : 0);
@@ -1035,7 +1044,8 @@ function updateStatus() {
         const it = ed.items[i];
         text += ` · ${NICE(it.name)} lvl ${it.level}`;
         if (SWEEPERS[it.name]) text += ` · facing ${FACING_ARROWS[facingOf(i)]}${Number.isFinite(it.facing) ? "" : " (auto)"}`;
-        if (MODES[it.name]) text += ` · ${NICE(modeOf(it))} mode${typeof it.mode === "string" ? "" : " (default)"}`;
+        const mi = modesFor(it), what = mi && mi.what ? (mi.what === "guardian" ? "guardian" : "troops") : "mode";
+        if (mi) text += ` · ${mi.what ? `${what}: ${NICE(modeOf(it))}` : `${NICE(modeOf(it))} mode`}${typeof it.mode === "string" ? "" : " (default)"}`;
         if (HOLDERS[it.name] && troopsSet(it)) text += ` · ${HOLDERS[it.name] === "heroes" ? "defended by" : "holds"} ${formatTroops(it.troops)}`;
       }
     }

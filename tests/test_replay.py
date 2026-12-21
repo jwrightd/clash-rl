@@ -488,6 +488,72 @@ def th17_replay():
     return rec.replay("th17 · scripted")
 
 
+# Town hall 18: the logger at the town hall, a revenge tower and a super wizard
+# tower among plenty of huts to knock down; the king brings a greedy raven.
+TH18_LAYOUT = [
+    Placement("town_hall", 20, 20, 18, mode="logger"),
+    Placement("revenge_tower", 14, 20, 1), Placement("super_wizard_tower", 26, 20, 1),
+    Placement("cannon", 20, 14, 12), Placement("archer_tower", 20, 26, 12),
+    Placement("gold_mine", 8, 8, 15), Placement("elixir_collector", 8, 32, 15), Placement("gold_mine", 32, 8, 15),
+] + [Placement("builder_hut", x, y, 1) for x in (4, 7, 10, 13, 16, 19, 22, 25, 28, 31, 34, 37) for y in (2, 39)]
+TH18_ARMY = {"barbarian_king": 1, "giant": 6, "wizard": 10, "archer": 20, "balloon": 4}
+TH18_PETS = {"barbarian_king": "greedy_raven"}
+TH18_PLAN = sorted([(0.1 * i, "archer", 4 + 3 * i, 0) for i in range(10)] + [(0.1 * i, "archer", 4 + 3 * i, 42) for i in range(10)]
+                   + [(6.0 + 0.1 * i, "giant", 3, 19 + i) for i in range(6)] + [(7.0 + 0.1 * i, "wizard", 3, 17 + i) for i in range(10)]
+                   + [(8.0, "barbarian_king", 3, 8)] + [(9.0 + 0.1 * i, "balloon", 40, 20 + i) for i in range(4)])
+TH18_KEYS = ("rg", "zp", "gl")
+# Town hall 19: the town hall holds archers, the smasher stands on the guardian
+# shrine, a spiky tower and a firecracker tower.
+TH19_LAYOUT = [
+    Placement("town_hall", 20, 20, 19, mode="archer"),
+    Placement("guardian_shrine", 30, 30, 1, mode="smasher"),
+    Placement("spiky_tower", 14, 20, 1), Placement("firecracker_tower", 26, 20, 1),
+    Placement("cannon", 20, 14, 12), Placement("air_defense", 20, 26, 9),
+    Placement("gold_mine", 8, 8, 15), Placement("elixir_collector", 8, 32, 15), Placement("gold_mine", 36, 36, 15),
+    Placement("builder_hut", 40, 2, 1), Placement("builder_hut", 2, 40, 1),
+]
+TH19_ARMY = {"giant": 8, "wizard": 12, "balloon": 6, "pekka": 8, "barbarian_king": 1}
+TH19_PLAN = sorted([(0.1 * i, "giant", 4, 18 + i) for i in range(8)] + [(1.0 + 0.1 * i, "wizard", 4, 16 + i) for i in range(12)]
+                   + [(2.0 + 0.1 * i, "balloon", 4, 20 + i) for i in range(6)] + [(16.0 + 0.1 * i, "pekka", 40, 40 - i) for i in range(8)]
+                   + [(21.0, "barbarian_king", 41, 33)])
+TH19_KEYS = ("sk",)
+
+
+def _scripted(layout, army, plan, th, pets=None, until=120.0):
+    levels = {n: 1 if stats.is_spell(n) else max(1, stats.troop_level_at_th(n, th)) for n in army}
+    world = World(layout, army, levels, seed=0, pets=pets or {}, attacker_th=th)
+    rec = Recorder(world)
+    rec(world)
+    todo = list(plan)
+    while not world.done and world.time < until:
+        while todo and todo[0][0] <= world.time + 1e-9:
+            _, name, x, y = todo.pop(0)
+            assert world.deploy(name, x, y), name
+        world.step()
+        rec(world)
+    return rec.replay(f"th{th} · scripted"), world
+
+
+@pytest.fixture(scope="module")
+def th18_run():
+    return _scripted(TH18_LAYOUT, TH18_ARMY, TH18_PLAN, 18, TH18_PETS)
+
+
+@pytest.fixture(scope="module")
+def th18_replay(th18_run):
+    return th18_run[0]
+
+
+@pytest.fixture(scope="module")
+def th19_run():
+    return _scripted(TH19_LAYOUT, TH19_ARMY, TH19_PLAN, 19)
+
+
+@pytest.fixture(scope="module")
+def th19_replay(th19_run):
+    return th19_run[0]
+
+
 # ---------------------------------------------------------------- recorder
 
 def test_replay_is_plain_json_with_the_expected_keys(replay):
@@ -1531,6 +1597,124 @@ def test_th17_attack_records_artillery_gear_tower_firespitter_giga_bomb_golem_wa
     assert not any(t[7] & (FLAG_BURNING | FLAG_HEROIC) for f in th16_replay["frames"] for t in f["tr"])
     assert not any(d[3] & (DEATH_SPLIT | DEATH_JOINED) for f in th16_replay["frames"] for d in f.get("dd", []))
     assert not any("artillery" in b or "bursts" in b for b in th16_replay["static"]["buildings"])
+
+def test_th18_attack_records_the_logger_revenge_tower_super_wizard_tower_and_greedy_raven(th18_run, th17_replay):
+    r, world = th18_run
+    S, frames, info = r["static"], r["frames"], r["static"]["troop_info"]
+    by_name = lambda name: [b for b in S["buildings"] if b["name"] == name]
+    # The town hall is no defense at 18: the logger stands at it from the first frame.
+    hall = by_name("town_hall")[0]
+    assert hall["level"] == 18 and hall["guardian"] == "logger" and "weapon" not in hall and "artillery" not in hall
+    logger = r["defenders"][0]
+    assert logger["troop"] == "logger" and logger["frame"] == 0 and logger["home"] == hall["id"]
+    lg = stats.troop("logger", stats.guardian_level_at_th("logger", 18))
+    assert info["logger"]["guardian"] and info["logger"]["patrol"] == lg.patrol_radius
+    assert info["logger"]["log"] == [lg.log_roll, lg.pushback] and info["logger"]["poison_share"] == 0.3
+    assert not any("guardian" in b for b in S["buildings"] if b["name"] != "town_hall")
+    # Every log the logger threw: where it landed, where it stopped (log_roll on, away from him), who it hit.
+    logs = [(i, row) for i, f in enumerate(frames) for row in f.get("gl", [])]
+    assert len(logs) == len(world.guardian_logs) >= 3
+    for (i, row), item in zip(logs, world.guardian_logs):
+        gid, x, y, ex, ey, *ids = row
+        assert gid == logger["id"] and ids == list(item[2]) and ids
+        assert math.hypot(ex - x, ey - y) == pytest.approx(lg.log_roll, abs=0.02)
+        g = next(d for d in frames[i]["df"] if d[0] == gid)
+        assert math.hypot(ex - g[2], ey - g[3]) > math.hypot(x - g[2], y - g[3])      # it rolls away from him
+    # The revenge tower: no mode, its stages from the data, moves to a stage as buildings fall.
+    rt = by_name("revenge_tower")[0]
+    assert "mode" not in rt and "ricochet" not in rt and rt["stage_at"] == [5, 25, 50]
+    s2 = stats.building("revenge_tower", 1, "stage_2")
+    assert rt["stages"][1] == [s2.range, s2.attack_speed, s2.damage_per_hit, 2, s2.chain_distance, round(s2.chain_decay, 3)]
+    assert rt["range"] == rt["stages"][0][0] > 0 and [s[3] for s in rt["stages"]] == [1, 2, 3]
+    staged = [(i, row) for i, f in enumerate(frames) for row in f.get("rg", [])]
+    assert [row for _, row in staged] == [[rt["id"], 1], [rt["id"], 2]]
+    down, walls = [], {b["id"] for b in S["buildings"] if b["name"] == "wall"}
+    hp = {}
+    for i, f in enumerate(frames):
+        hp.update(dict(f["b"]))
+        down.append(sum(1 for k, h in hp.items() if h <= 0 and k not in walls))
+    for (i, (_, k)) in staged:
+        assert down[i - 1] < rt["stage_at"][k - 1] <= down[i]
+    first = staged[0][0]
+    assert not any(row[0] == rt["id"] for f in frames[:first] for row in f["fd"])        # asleep before its first stage
+    assert any(row[0] == rt["id"] for f in frames[first:] for row in f["fd"])
+    bounces = [(i, row) for i, f in enumerate(frames) for row in f.get("rc", []) if row[0] == rt["id"]]
+    assert bounces and min(i for i, _ in bounces) >= staged[1][0]                          # bounces from stage 2
+    # The super wizard tower: a bolt that chains, its target first, up to 15 more, all recorded.
+    sw = by_name("super_wizard_tower")[0]
+    assert sw["zap"] == [16, 4.0, 0.6] and "ricochet" not in sw
+    zaps = [(i, row) for i, f in enumerate(frames) for row in f.get("zp", [])]
+    assert len(zaps) == len(world.zaps) >= 3 and max(len(row) for _, row in zaps) > 2
+    for (i, row), item in zip(zaps, world.zaps):
+        assert row == [sw["id"], *item[2]] and len(row) <= 17
+        assert all(d[1] == row[1] for d in frames[i]["fd"] if d[0] == sw["id"])               # its target first
+    # The greedy raven: the king's pet; it goes for resource buildings near him.
+    raven = next(m for m in r["summons"] if m["troop"] == "greedy_raven")
+    assert raven["by"] == "barbarian_king" and info["greedy_raven"]["pet"] == "resources_near"
+    assert info["greedy_raven"]["pet_radius"] == 7.0 and info["greedy_raven"]["flying"]
+    for key in TH18_KEYS:
+        assert any(key in f for f in frames) and all(key not in f or f[key] for f in frames)
+    assert unpack_replay(json.loads(json.dumps(pack_replay(r))))["frames"] == frames
+    # A town hall 17 replay has none of it.
+    for key in TH18_KEYS + TH19_KEYS:
+        assert not any(key in f for f in th17_replay["frames"])
+    assert not any(k in b for b in th17_replay["static"]["buildings"]
+                   for k in ("guardian", "stage_at", "zap", "hall_troops", "spikes", "scatter_both"))
+
+
+def test_th19_attack_records_town_hall_troops_the_smasher_on_his_shrine_spikes_and_the_firecracker(th19_run):
+    r, world = th19_run
+    S, frames, info, tick = r["static"], r["frames"], r["static"]["troop_info"], r["static"]["tick"]
+    by_name = lambda name: next(b for b in S["buildings"] if b["name"] == name)
+    hall, shrine = by_name("town_hall"), by_name("guardian_shrine")
+    # The town hall's own troops: archers that come out four at a time, like clan castle troops.
+    assert hall["level"] == 19 and "guardian" not in hall and hall["hall_troops"] == ["archer", 15, 4]
+    assert [g[0] for g in hall["garrison"]] == ["archer"] * 15
+    out = [d for d in r["defenders"] if d["home"] == hall["id"]]
+    assert out and {d["troop"] for d in out} == {"archer"} and all(d["frame"] > 0 for d in out)
+    by_frame = {}
+    for d in out:
+        by_frame[d["frame"]] = by_frame.get(d["frame"], 0) + 1
+    assert max(by_frame.values()) == 4 and len(by_frame) >= 2
+    # The smasher on the guardian shrine: enraged when the town hall falls, his rage left where he falls.
+    assert shrine["guardian"] == "smasher" and shrine["category"] == "other"
+    smasher = next(d for d in r["defenders"] if d["troop"] == "smasher")
+    assert smasher["frame"] == 0 and smasher["home"] == shrine["id"]
+    sm = stats.troop("smasher", stats.guardian_level_at_th("smasher", 19))
+    assert info["smasher"]["both"] and info["smasher"]["hall_rage"] == [round(sm.hall_rage_speed, 3), round(sm.hall_rage_mult, 3)]
+    assert info["smasher"]["death_rage"] == [sm.death_rage_radius, sm.death_rage_time, round(sm.death_rage_boost, 3)]
+    fell = next(i for i, f in enumerate(frames) for b in f["b"] if b[0] == hall["id"] and b[1] == 0)
+    rows = [(i, d) for i, f in enumerate(frames) for d in f.get("df", []) if d[0] == smasher["id"]]
+    assert all(not d[6] & (FLAG_HASTED | 2) for i, d in rows if i < fell)
+    assert all(d[6] & FLAG_HASTED and d[6] & 2 for i, d in rows if i >= fell)
+    died = next(i for i, f in enumerate(frames) for d in f.get("dk", []) if d[0] == smasher["id"])
+    assert died > fell
+    # The spiky tower: never shoots, wakes when an attacker comes in range, answers hits with spikes.
+    spiky = by_name("spiky_tower")
+    st19 = stats.building("spiky_tower", 1)
+    assert spiky["spikes"] == [round(st19.retaliate, 3), st19.spin_up]
+    woke = next(i for i, f in enumerate(frames) if spiky["id"] in f.get("aw", []))
+    spikes = [(i, row) for i, f in enumerate(frames) for row in f.get("sk", [])]
+    assert len(spikes) == len(world.spikes) >= 3 and min(i for i, _ in spikes) >= woke
+    for (i, row), item in zip(spikes, world.spikes):
+        assert row == [spiky["id"], item[2], round(item[3], 1)]
+        hit = [h for h in frames[i]["ft"] if h[0] == row[1]]
+        assert hit and hit[0][1] == spiky["id"]                         # the unit's own hit on the tower
+    assert not any(row[0] == spiky["id"] for f in frames for row in f["fd"])
+    # The firecracker tower: a scattershot cone that reaches both layers.
+    fc = by_name("firecracker_tower")
+    assert fc["scatter"] == [90.0, 1.0, 5.0] and fc["scatter_both"] is True
+    assert any(p[5] == "firecracker_tower" for f in frames for p in f.get("pj", []) if len(p) > 5)
+    for key in TH19_KEYS:
+        assert any(key in f for f in frames) and all(key not in f or f[key] for f in frames)
+    assert unpack_replay(json.loads(json.dumps(pack_replay(r))))["frames"] == frames
+
+
+def test_barrels_name_the_siege_machine_that_threw_them(th17_replay, th16_replay):
+    for replay, siege in ((th17_replay, "sky_wagon"), (th16_replay, "troop_launcher")):
+        rows = [row for f in replay["frames"] for row in f.get("br", [])]
+        assert rows and all(len(row) == 4 and row[3] == siege for row in rows)
+
 
 def test_old_replays_keep_playing_without_the_town_hall_12_keys(th11_replay, th12_replay):
     """Nothing a town hall 12 replay adds is required: the keys are optional."""
@@ -2929,6 +3113,68 @@ def test_viewer_logic_reads_town_hall_16_ricochets_archers_rubble_barrels_totems
     assert done.returncode == 0, done.stderr
 
 
+TH18_VIEWER_CHECK = r"""
+const fs = require("node:fs"), assert = require("node:assert");
+const V = require(process.argv[2]);
+const load = (name) => V.prepareReplay(JSON.parse(fs.readFileSync(process.argv[3] + "/" + name + ".json", "utf8")));
+// Town hall 18: the logger at the hall, the revenge tower's stages, the super wizard tower's bolts.
+let r = load("th18"), B = r.static.buildings;
+assert.ok(r._hasTh18);
+const hall = B.find((b) => b.category === "town_hall"), rev = B.find((b) => b.stage_at), swt = B.find((b) => b.zap);
+const logger = r._defs.find((d) => d.troop === "logger");
+assert.ok(logger && r._guardianIds.has(logger.id) && r._guardianPost.get(logger.id) === hall.id);
+const stages = r.frames.flatMap((f, i) => (f.rg || []).map(([id, k]) => [i, id, k]));
+assert.ok(stages.length >= 2);
+for (const [i, id, k] of stages) assert.ok(V.stageAt(r, i, id) === k && V.stageAt(r, i - 1, id) === k - 1);
+assert.strictEqual(V.stageAt(r, 0, rev.id), 0);
+assert.strictEqual(V.stageAt(r, 0, swt.id), -1);
+assert.strictEqual(r._log.filter((e) => e.kind === "stage").length, stages.length);
+assert.strictEqual(r._zaps.length, r.frames.reduce((n, f) => n + (f.zp || []).length, 0));
+assert.ok(r._zaps.every((e) => e.id === swt.id && e.ids.length >= 1 && r._zapAt[e.frame].includes(e)));
+assert.strictEqual(r._glogs.length, r.frames.reduce((n, f) => n + (f.gl || []).length, 0));
+assert.ok(r._glogs.every((e) => e.id === logger.id && Math.hypot(e.ex - e.x, e.ey - e.y) > 1));
+const defs = V.defendersAt(r, 0);
+assert.ok(defs.logger.guardian && !defs.logger.hall);
+assert.ok(r._log.some((e) => e.kind === "defender" && e.guardian && e.post === "town_hall"));
+// Town hall 19: its own troops, the smasher on his shrine, the spiky tower's spikes.
+r = load("th19"); B = r.static.buildings;
+assert.ok(r._hasTh19);
+const hall19 = B.find((b) => b.category === "town_hall"), spiky = B.find((b) => b.spikes);
+assert.deepStrictEqual(hall19.hall_troops.slice(0, 2), ["archer", 15]);
+assert.strictEqual(r._hallTroopIds.size, 15);
+const last = r.frames.length - 1, d19 = V.defendersAt(r, last);
+assert.ok(d19["archer@town_hall"].hall && d19["archer@town_hall"].out === 15 && d19["archer@town_hall"].total === 15);
+assert.ok(d19.smasher.guardian);
+assert.strictEqual(r._spikes.length, r.frames.reduce((n, f) => n + (f.sk || []).length, 0));
+const woke = r.frames.findIndex((f) => (f.aw || []).includes(spiky.id));
+assert.ok(woke > 0 && !V.awakeAt(r, woke - 1, spiky.id) && V.awakeAt(r, woke, spiky.id));
+assert.ok(r._spikes.every((e) => e.frame >= woke));
+assert.ok(r._log.some((e) => e.kind === "guard_rage" && e.troop === "smasher"));
+assert.ok(r._log.some((e) => e.kind === "guard_down" && e.troop === "smasher" && e.rage));
+assert.ok(r._guardRages.length === 1 && r._guardRages[0].radius > 0);
+assert.ok(r._log.some((e) => e.kind === "defender" && e.hall && e.troop === "archer"));
+// Replays from before town hall 18: none of it.
+for (const name of ["th17", "old"]) {
+  const o = load(name);
+  assert.ok(!o._hasTh18 && !o._hasTh19 && !o._zaps.length && !o._spikes.length && !o._glogs.length && !o._guardRages.length);
+  assert.ok(!o._log.some((e) => ["stage", "guard_rage", "guard_down"].includes(e.kind)));
+  assert.ok(Object.values(V.defendersAt(o, o.frames.length - 1)).every((n) => !n.hall && !n.guardian));
+}
+"""
+
+
+@pytest.mark.skipif(NODE is None, reason="node is not installed")
+def test_viewer_logic_reads_town_hall_18_and_19_guardians_stages_bolts_spikes_and_hall_troops(th19_replay, th18_replay,
+                                                                                              th17_replay, tmp_path):
+    for name, r in [("th18", th18_replay), ("th19", th19_replay), ("th17", th17_replay), ("old", OLD_FORMAT_REPLAY)]:
+        (tmp_path / f"{name}.json").write_text(json.dumps(r))
+    check = tmp_path / "check.cjs"
+    check.write_text(TH18_VIEWER_CHECK)
+    done = subprocess.run([NODE, str(check), str(web.WEB_DIR / "replay_logic.js"), str(tmp_path)],
+                          capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+
+
 # Runs a built viewer page under node with a DOM and canvas that accept every
 # call and do nothing, and draws every frame of every replay in it: what the
 # page draws is not checked, only that drawing never throws.
@@ -2966,14 +3212,21 @@ for (let i = 0; i < n; i++) {
   vm.runInContext(`load(${i})`, page);
   const nf = vm.runInContext("st.r.frames.length", page);
   for (let f = 0; f < nf; f++) { vm.runInContext(`setFrame(${f})`, page); frames++; }
+  // The town hall 18 and 19 tooltips, for every building and every unit of the base, every tenth frame.
+  vm.runInContext(`for (let f = 0; f < st.r.frames.length; f += 10) {
+    for (const b of st.r._byId) th18BuildingText(st.r, f, b, hpAt(st.r, f, b.id));
+    for (const d of st.r.frames[f].df || []) th18DefenderText(st.r, f, d, st.r._info[typeName(st.r, d)] || {});
+  }`, page);
 }
 process.stdout.write(JSON.stringify({ replays: n, frames }));
 """
 
 
 @pytest.mark.skipif(NODE is None, reason="node is not installed")
-def test_viewer_draws_every_frame_without_an_error(th17_replay, th16_replay, th15_replay, th14_replay, th13_replay, th12_replay, tmp_path):
-    replays = [th17_replay, th16_replay, th15_replay, th14_replay, th13_replay, th12_replay, OLD_FORMAT_REPLAY]
+def test_viewer_draws_every_frame_without_an_error(th19_replay, th18_replay, th17_replay, th16_replay, th15_replay, th14_replay,
+                                                  th13_replay, th12_replay, tmp_path):
+    replays = [th19_replay, th18_replay, th17_replay, th16_replay, th15_replay, th14_replay, th13_replay, th12_replay,
+               OLD_FORMAT_REPLAY]
     page = write_viewer(replays, tmp_path / "v.html")
     (tmp_path / "draw.cjs").write_text(DRAW_EVERY_FRAME)
     done = subprocess.run([NODE, str(tmp_path / "draw.cjs"), str(page)], capture_output=True, text=True)
@@ -3005,8 +3258,9 @@ PROBLEM_KINDS = [
 ]
 
 
-# validate_layout's messages about a building's mode (an unknown one, or one its level cannot hold).
-MODE_PROBLEM = re.compile(r"\bmode\b|cannot be set to '")
+# validate_layout's messages about a building's mode (an unknown one, or one its level cannot hold;
+# a guardian's post naming no guardian, a town hall 19 naming troops it does not hold).
+MODE_PROBLEM = re.compile(r"\bmode\b|cannot be set to '|the guardian is one of|town hall holds one of")
 
 
 def _problem_kind(message: str) -> str:
@@ -3072,6 +3326,7 @@ def _agreement_cases() -> list[tuple[str, list[dict], int | None]]:
     cases += _town_hall_15_cases()
     cases += _town_hall_16_cases()
     cases += _town_hall_17_cases()
+    cases += _town_hall_18_cases()
     cases.append(("empty", [], None))
     cases.append(("only traps", [{"name": "bomb", "x": 3, "y": 3, "level": 1}, {"name": "air_bomb", "x": 4, "y": 3, "level": 1}], None))
     return cases
@@ -3523,6 +3778,67 @@ def _town_hall_17_cases() -> list[tuple[str, list[dict], int | None]]:
         x=base[at["multi_gear_tower"]]["x"] + 1, y=base[at["multi_gear_tower"]]["y"] + 1))
     for path in sorted((ROOT / "bases").glob("th17_*.json")):
         cases.append((f"th17: {path.stem} as it is", json.loads(path.read_text()), None))
+    return cases
+
+
+def _town_hall_18_cases() -> list[tuple[str, list[dict], int | None]]:
+    """What town halls 18 and 19 add: the revenge tower and super wizard
+    towers, the town hall's mode (its guardian at 18, its troops at 19), the
+    guardian shrine and its guardian, spiky and firecracker towers, and every
+    town hall 18 and 19 base as it is."""
+    cases = []
+    for th, src in ((18, "th18_corner"), (19, "th19_corner")):
+        base = json.loads((ROOT / "bases" / f"{src}.json").read_text())
+        size = {d["name"]: stats.building(d["name"]).size for d in base}
+        taken = {(d["x"] + i, d["y"] + j) for d in base for i in range(size[d["name"]]) for j in range(size[d["name"]])}
+        at = {name: next(i for i, d in enumerate(base) if d["name"] == name) for name in size}
+        caps = layouts.building_caps(th)
+        assert base[at["town_hall"]]["level"] == th
+        new = (("revenge_tower", 1), ("super_wizard_tower", 2)) + ((("spiky_tower", 2), ("firecracker_tower", 2),
+                                                                     ("guardian_shrine", 1)) if th == 19 else ())
+        for name, n in new:
+            assert size[name] == 3 and sum(d["name"] == name for d in base) == caps[name] == n, name
+        patch = _free_patch(taken, 3)
+
+        def variant(name, change, th_=None, base=base, th=th):
+            layout = [dict(d) for d in base]
+            change(layout)
+            cases.append((f"th{th}: {name}", layout, th_))
+
+        def add(name, level=1, **more):
+            return lambda L: L.append({"name": name, "x": patch[0], "y": patch[1], "level": level, **more})
+
+        hall = at["town_hall"]
+        variant(f"as it is, checked as town hall {th}", lambda L: None, th_=th)
+        variant(f"checked as town hall {th - 1}", lambda L: None, th_=th - 1)
+        for name, _ in new:
+            variant(f"one {name} too many", add(name))
+        variant("revenge tower above its highest level", lambda L: L[at["revenge_tower"]].update(
+            level=stats.max_level("building", "revenge_tower") + 1))
+        variant("revenge tower with a mode", lambda L: L[at["revenge_tower"]].update(mode="ground"))
+        variant("super wizard tower with a mode", lambda L: L[at["super_wizard_tower"]].update(mode="multi"))
+        guardians = ("longshot", "smasher", "logger")
+        troops = ("barbarian", "archer", "wizard")
+        for mode in (guardians if th == 18 else troops):
+            variant(f"town hall with mode {mode}", lambda L, mode=mode: L[hall].update(mode=mode))
+        variant("town hall with a mode it has not", lambda L: L[hall].update(mode="archer" if th == 18 else "logger"))
+        variant(f"town hall lowered to {th - 1}, mode kept", lambda L: L[hall].update(level=th - 1, mode="logger" if th == 18 else "archer"))
+        if th == 18:
+            variant("a guardian shrine (not before 19)", add("guardian_shrine", mode="smasher"))
+            variant("a spiky tower (not before 19)", add("spiky_tower"))
+            variant("town hall 18 raised to 19 with its guardian", lambda L: L[hall].update(level=19, mode="logger"))
+        else:
+            shrine = at["guardian_shrine"]
+            for mode in guardians:
+                variant(f"guardian shrine with mode {mode}", lambda L, mode=mode: L[shrine].update(mode=mode))
+            variant("guardian shrine with a mode it has not", lambda L: L[shrine].update(mode="archer"))
+            variant("guardian shrine above its highest level", lambda L: L[shrine].update(
+                level=stats.max_level("building", "guardian_shrine") + 1))
+            variant("an archer tower (merged into the firecracker tower)", add("archer_tower"))
+            variant("a scattershot (merged into the firecracker tower)", add("scattershot"))
+            variant("spiky tower with a mode", lambda L: L[at["spiky_tower"]].update(mode="ground"))
+        for path in sorted((ROOT / "bases").glob(f"th{th}_*.json")):
+            cases.append((f"th{th}: {path.stem} as it is", json.loads(path.read_text()), None))
     return cases
 
 
