@@ -632,7 +632,8 @@ class ExemplarLibrary:
         variant: wall joins, or a building's mode), plus for one-tile pieces one per (name, level) merged from
         all its variants (variant -1: what every wall piece of a level has in
         common, whatever it joins). A template with hardly any pixels to
-        compare is left out when its (name, level) has a better one."""
+        compare is left out when its (name, level) has a better one that can
+        stand in for it."""
         if size not in self._templates:
             groups: dict[ExemplarKey, list[int]] = {}
             for i, key in enumerate(self.keys[size]):
@@ -644,7 +645,10 @@ class ExemplarLibrary:
                      for key, idx in sorted(groups.items(), key=lambda t: (t[0].name, t[0].level, t[0].variant))]
             ok = lambda t: (t.support >= MIN_SUPPORT if t.key.variant <= 0 or size > 1 else
                             t.support >= VARIANT_SUPPORT and t.sightings >= MANY)
-            solid = {(t.key.name, t.key.level) for t in built if ok(t)}
+            # Only a sound general template (variant -1) may stand in for the weak ones. A single way of joining
+            # that scrapes past VARIANT_SUPPORT must not: it fits one shape of corner, and with the rest gone the
+            # picture's other walls are lost (level 10 walls: 0.03 to 0.10 each, so 17 templates or 1 by a hair).
+            solid = {(t.key.name, t.key.level) for t in built if ok(t) and (size > 1 or t.key.variant == -1)}
             self._templates[size] = [t for t in built if ok(t) or (t.key.name, t.key.level) not in solid]
         return self._templates[size]
 

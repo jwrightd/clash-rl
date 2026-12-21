@@ -268,6 +268,26 @@ def test_coarse_pass_keeps_every_good_match_and_allowed_limits_the_templates():
     assert allowed_at([3])("cannon", 2) and not allowed_at([3])("cannon", 9) and allowed_at(None) is None
 
 
+def test_one_sound_way_of_joining_does_not_displace_the_other_wall_templates(monkeypatch):
+    import clashrl.vision.exemplar as exemplar
+
+    def kept(supports, sightings=9):
+        """The variants kept of a wall level whose templates have these supports (variant -1: the general one)."""
+        lib = ExemplarLibrary()
+        lib.keys[1] = [exemplar.ExemplarKey("wall", 10, v) for v in supports if v >= 0]
+        for store in (lib.crops, lib.maps, lib.unhidden, lib.clear):
+            store[1] = torch.zeros(len(lib.keys[1]), 1)
+        monkeypatch.setattr(exemplar, "build_template", lambda key, *_: exemplar.Template(
+            key, torch.arange(8), torch.zeros(3, 8), torch.ones(8), sightings, supports[key.variant]))
+        return {t.key.variant for t in lib.templates(1)}
+
+    weak = {-1: 0.017, 0: 0.01, 5: 0.07, 6: 0.099, 9: 0.07}
+    assert kept(weak) == set(weak)                                       # none is sound: use what there is
+    assert kept({**weak, 6: 0.101}) == set(weak)                         # one scraping past changes nothing
+    assert kept({**weak, 0: 0.05}) == set(weak)                          # nor does a lone post
+    assert kept({**weak, -1: 0.05, 6: 0.101}) == {-1, 6}                 # a sound general template does stand in
+
+
 # ------------------------------------------------------- the game's rules
 
 def _maps(walls=(), others=(), halls=()):
