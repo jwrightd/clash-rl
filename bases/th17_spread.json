@@ -414,8 +414,8 @@
  {"name": "dark_spell_factory", "x": 1, "y": 31, "level": 8},
  {"name": "squad_barracks", "x": 2, "y": 7, "level": 10},
  {"name": "blacksmith", "x": 5, "y": 40, "level": 10},
- {"name": "helper_hut", "x": 36, "y": 1, "level": 1},
- {"name": "hero_hall", "x": 39, "y": 1, "level": 11},
+ {"name": "helper_hut", "x": 33, "y": 0, "level": 1},
+ {"name": "hero_hall", "x": 38, "y": 0, "level": 11},
  {"name": "pet_house", "x": 27, "y": 41, "level": 11},
  {"name": "builder_hut", "x": 23, "y": 25, "level": 7},
  {"name": "bomb", "x": 18, "y": 18, "level": 13},
@@ -468,5 +468,5 @@
  {"name": "hero_banner", "x": 42, "y": 1, "level": 1},
  {"name": "hero_banner", "x": 41, "y": 4, "level": 1},
  {"name": "hero_banner", "x": 41, "y": 6, "level": 1},
- {"name": "hero_banner", "x": 34, "y": 1, "level": 1}
+ {"name": "hero_banner", "x": 36, "y": 1, "level": 1}
 ]
