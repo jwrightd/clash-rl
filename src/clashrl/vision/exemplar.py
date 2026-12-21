@@ -742,10 +742,12 @@ class ExemplarLibrary:
         its main template matches badly, the largest group that agrees with
         one of its members makes a template, then the next, while a group
         shows up in two pictures or more. (Two in one picture can agree on
-        what stands around them.) Level 10 walls glow, brighter and darker by
-        turns, so half a ring can miss its template; one-tile pieces are many
-        and small, and a look of theirs needs `MANY` sightings."""
-        least = MANY if size == 1 else 2
+        what stands around them.) One-tile pieces are many and small: a look of
+        theirs needs `MANY` sightings and `VARIANT_SUPPORT`. Walls get none:
+        a second look of a wall is mostly another way of joining, and fits the
+        tiles beside a run as well as the run (TH9 walls lost 14 points)."""
+        least, support = (MANY, VARIANT_SUPPORT) if size == 1 else (2, MIN_SUPPORT)
+
         def build(rows: list[int]) -> Template:
             return build_template(main.key, self.crops[size][rows], self.maps[size][rows], self.unhidden[size][rows],
                                   self.clear[size][rows])
@@ -767,7 +769,7 @@ class ExemplarLibrary:
                 break
             look = build(rows)
             fits = look.score(self.crops[size][odd]) >= LOOK_SAME
-            if look.support >= MIN_SUPPORT and float(look.score(self.crops[size][rows]).mean()) >= LOOK_SAME:
+            if look.support >= support and float(look.score(self.crops[size][rows]).mean()) >= LOOK_SAME:
                 looks.append(look)
                 left &= ~fits
             left &= ~torch.tensor([i in rows for i in odd])
@@ -791,7 +793,7 @@ class ExemplarLibrary:
                      for key, idx in sorted(groups.items(), key=lambda t: (t[0].name, t[0].level, t[0].variant))]
             looks = []           # beside the main template, never in its place
             for t in built:      # a second look (a geared-up tower, an X-Bow facing the other way) gets its own template
-                if t.sightings >= MANY and (size > 1 or t.key.variant < 0):    # (one-tile pieces: all variants at once)
+                if t.sightings >= MANY and t.key.name != "wall" and (size > 1 or t.key.variant < 0):
                     looks += self._other_looks(size, t, groups[t.key])
             # Ways of joining are held to VARIANT_SUPPORT, or to half the best one's support where a level has none
             # much above it. A fixed cut-off alone is a cliff: level 9 and 10 walls have 0.01 to 0.13, so one variant
