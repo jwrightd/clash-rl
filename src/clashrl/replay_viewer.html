@@ -53,7 +53,8 @@ aside { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .troops .sub .uicon { width: 16px; height: 16px; display: inline-block; vertical-align: -3px; margin-right: 4px; }
 .troops .group { grid-column: 1 / -1; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .6px; margin-top: 4px; }
 .troops .ready { color: var(--accent); font-weight: 600; }
-#log li.defender span:nth-child(3), #log li.tower span:nth-child(3) { color: #ff8a7a; }
+#log li.defender span:nth-child(3), #log li.tower span:nth-child(3), #log li.ev-stage span:nth-child(3),
+#log li.guard_rage span:nth-child(3), #log li.guard_down span:nth-child(3) { color: #ff8a7a; }
 #log li.revive span:nth-child(3) { color: #ffd870; }
 #log li.knight, #log li.barrel, #log li.wash { padding-left: 18px; }
 #log li.knight span:nth-child(3) { color: #a8c8ff; }
@@ -294,6 +295,8 @@ function drawShot(r, fr, p) {
     // A clutch of rocks flying together, a dust trail behind.
     line(sx - cos * U * 0.8, sy - sin * U * 0.8, sx, sy, "rgba(150, 135, 115, .4)", lw(0.22));
     for (const [ox, oy, k] of [[0, 0, 0.2], [-0.16, 0.1, 0.13], [0.12, -0.12, 0.12]]) boulderShape(sx + ox * U, sy + oy * U, k * U);
+  } else if (kind === "firecracker_tower") {
+    firecrackerRocket(sx, sy, px, py, cos, sin, p[0]);
   } else if (kind === "ricochet_cannon") {
     // A spiked steel ball, a grey streak behind it.
     line(sx - cos * U * 0.7, sy - sin * U * 0.7, sx, sy, "rgba(150, 155, 170, .45)", lw(0.16));
@@ -339,6 +342,8 @@ function drawEffects(r, f) {
       const [sx, sy] = iso(bx, by, MUZZLE_Z[b.name] || 1), [ex, ey] = iso(tx, ty, tz);
       if (r._beamIds.has(bid) || (r._hasBeams && b.name === "inferno_tower")) continue;   // its beam is drawn from "ib"
       if (b.arc > 0) { if (age <= 2) spitFire(b, tx, ty, tz, age); continue; }          // a firespitter
+      if (b.zap && r._zaps.length) continue;                                                // its bolts are drawn from "zp"
+      if (b.stage_at) { revengeShot(b, tx, ty, tz, age, stageAt(r, k, bid)); continue; }
       if (r._projKinds.has(b.name)) {
         // The shot itself is drawn from its recorded position: only the muzzle flashes.
         if (age === 0) circle(sx, sy, U * 0.25, "rgba(255, 210, 120, .8)");
@@ -526,6 +531,7 @@ function drawEffects(r, f) {
       if (hit.kind === "eagle_artillery") eagleImpact(r, hit, age);
       else if (hit.kind === "town_hall") { if (age <= 6) blast(hit.x, hit.y, 0, 1.2, age / 6, "255, 120, 30"); }
       else if (hit.kind === "scattershot") scatterImpact(r, hit, age);
+      else if (hit.kind === "firecracker_tower") fireworkImpact(r, hit, age);
       else if (hit.kind === "mortar" || hit.kind === "bomb_tower") { if (age <= 6) blast(hit.x, hit.y, 0, hit.splash || 1.5, age / 6); }
       else if (hit.kind === "wizard_tower") {
         if (age <= 5) { c.lineWidth = lw(0.06); groundEllipse(hit.x, hit.y, (hit.splash || 1) * (0.4 + (age / 5) * 0.6), `rgba(190, 120, 255, ${0.5 * (1 - age / 5)})`, `rgba(235, 200, 255, ${0.8 * (1 - age / 5)})`, z); }
@@ -549,6 +555,7 @@ function drawEffects(r, f) {
   drawTh15Effects(r, f);
   drawTh16Effects(r, f);
   drawTh17Effects(r, f);
+  drawTh18Effects(r, f);
   // Shots in flight right now.
   for (const p of r.frames[f].pj || []) drawShot(r, r.frames[f], p);
   // Buildings collapsing: a dust cloud.
@@ -2035,8 +2042,10 @@ function ricochetBounce(r, e, f) {
     const [qx, qy] = iso(lerp(a[2], b[2], p), lerp(a[3], b[3], p), z);
     groundEllipse(lerp(a[2], b[2], p), lerp(a[3], b[3], p), 0.18, "rgba(0,0,0,.2)", null);
     const back = Math.max(0, p - 0.25), [tx, ty] = iso(lerp(a[2], b[2], back), lerp(a[3], b[3], back), lerp(0.6, 0.5, back) + Math.sin(Math.PI * back) * (0.8 + d * 0.3));
-    line(tx, ty, qx, qy, "rgba(200, 205, 215, .45)", lw(0.12));
-    spikeBall(qx, qy, U * 0.12);
+    const rev = r._byId[e.id] && r._byId[e.id].stage_at;
+    line(tx, ty, qx, qy, rev ? "rgba(255, 110, 60, .55)" : "rgba(200, 205, 215, .45)", lw(0.12));
+    if (rev) { circle(qx, qy, U * 0.22, "rgba(255, 90, 40, .35)"); circle(qx, qy, U * 0.1, "#ffd0a0", "#b8301a"); }
+    else spikeBall(qx, qy, U * 0.12);
   } else {
     const p = (age - 4) / 3;
     puff(b[2], b[3], 0.5, p, "210, 210, 220", 0.22);
@@ -2468,6 +2477,263 @@ function drawTh17Over(r, f) {
   if (!r._hasTh17) return;
   for (const e of poolsAt(r, f)) fireFlames(e, f);
 }
+// ================================================================ town hall 18 and 19
+// A revenge tower's shot: a crimson bolt that lands at once, a burst on its target.
+function revengeShot(b, tx, ty, tz, age, stage) {
+  if (age > 4) return;
+  const cx = b.x + b.size / 2, cy = b.y + b.size / 2, [sx, sy] = iso(cx, cy, MUZZLE_Z.revenge_tower), [ex, ey] = iso(tx, ty, tz);
+  const fade = 1 - age / 5, hot = stage >= 3 ? "255, 210, 80" : stage >= 2 ? "255, 120, 50" : "230, 70, 50";
+  if (age <= 1) {
+    line(sx, sy, ex, ey, `rgba(${hot}, ${0.45 * fade})`, lw(0.28));
+    line(sx, sy, ex, ey, `rgba(255, 235, 210, ${0.9 * fade})`, lw(0.07));
+  }
+  circle(ex, ey, U * (0.2 + age * 0.08), `rgba(${hot}, ${0.6 * fade})`);
+}
+// A revenge tower moving to a stage: rings of red light go out and the stage shows over it.
+function revengeStageUp(r, e, f) {
+  const age = f - e.frame, b = r._byId[e.id]; if (!b || age > 20) return;
+  const cx = b.x + b.size / 2, cy = b.y + b.size / 2, p = age / 20;
+  c.lineWidth = lw(0.12 * (1 - p) + 0.03);
+  for (const k of [0, 0.35]) if (p > k) groundEllipse(cx, cy, 1.5 + (p - k) * 7, null, `rgba(255, ${80 + 50 * e.stage}, 50, ${1 - p})`);
+  const [sx, sy] = iso(cx, cy, topZ(b) + 0.6 + p * 0.8);
+  c.globalAlpha = Math.min(1, 1.6 * (1 - p)); outlinedText(`stage ${e.stage}`, sx, sy, U * 0.42, "center", "#ffb090"); c.globalAlpha = 1;
+}
+// A super wizard tower's bolt: from its orb to its target, then out to every
+// other unit it chained to, all at once.
+function zapChain(r, e, f) {
+  const age = f - e.frame, b = r._byId[e.id]; if (!b || age > 4 || !e.ids.length) return;
+  const at = (id) => { const t = rowAt(r, e.frame, id) || rowAt(r, Math.max(0, e.frame - 1), id); return t ? [t[2], t[3], isFlying(r, t) ? FLY_Z + 0.5 : 0.6] : null; };
+  const first = at(e.ids[0]); if (!first) return;
+  const fade = 1 - age / 5, cx = b.x + b.size / 2, cy = b.y + b.size / 2;
+  const [ox, oy] = iso(cx, cy, MUZZLE_Z.super_wizard_tower), [fx, fy] = iso(first[0], first[1], first[2]);
+  violetBolt(zigzag([[ox, oy], [fx, fy]], e.frame * 31 + e.id + age, U * 0.5), fade, 1);
+  for (let i = 1; i < e.ids.length; i++) {
+    const p = at(e.ids[i]); if (!p) continue;
+    const [px, py] = iso(p[0], p[1], p[2]);
+    violetBolt(zigzag([[fx, fy], [px, py]], e.frame * 17 + i * 7 + age, U * 0.35), fade, 0.6);
+    if (age <= 2) circle(px, py, U * 0.22, `rgba(230, 200, 255, ${0.7 * fade})`);
+  }
+  circle(fx, fy, U * (0.35 - age * 0.05), `rgba(245, 230, 255, ${0.9 * fade})`);
+}
+function violetBolt(pts, fade, k) {
+  const join = c.lineJoin, cap = c.lineCap;
+  c.lineJoin = "round"; c.lineCap = "round";
+  for (const [width, color] of [[0.4 * k, `rgba(160, 90, 255, ${0.35 * fade})`], [0.15 * k, `rgba(220, 190, 255, ${0.9 * fade})`],
+                                [0.05 * k, `rgba(255, 255, 255, ${fade})`]]) {
+    c.strokeStyle = color; c.lineWidth = lw(width);
+    c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke();
+  }
+  c.lineCap = cap; c.lineJoin = join;
+}
+// A spiky tower answering a hit: an iron spike flies back from it to the unit, a red splash there.
+function spikeBack(r, e, f) {
+  const age = f - e.frame, b = r._byId[e.id]; if (!b || age > 5) return;
+  const t = rowAt(r, e.frame, e.unit) || rowAt(r, Math.max(0, e.frame - 1), e.unit); if (!t) return;
+  const air = isFlying(r, t), tz = air ? FLY_Z + 0.5 : 0.6, cx = b.x + b.size / 2, cy = b.y + b.size / 2;
+  const dx = t[2] - cx, dy = t[3] - cy, d = Math.hypot(dx, dy) || 1;
+  const sxw = cx + (dx / d) * 1.1, syw = cy + (dy / d) * 1.1;
+  const [sx, sy] = iso(sxw, syw, 1.4), [ex, ey] = iso(t[2], t[3], tz);
+  if (age <= 1) {
+    const p = (age + 1) / 2, qx = lerp(sx, ex, p), qy = lerp(sy, ey, p), ang = Math.atan2(ey - sy, ex - sx);
+    line(lerp(sx, ex, Math.max(0, p - 0.4)), lerp(sy, ey, Math.max(0, p - 0.4)), qx, qy, "rgba(200, 205, 215, .5)", lw(0.08));
+    poly([[qx + Math.cos(ang) * U * 0.28, qy + Math.sin(ang) * U * 0.28], [qx - Math.sin(ang) * U * 0.07, qy + Math.cos(ang) * U * 0.07],
+          [qx + Math.sin(ang) * U * 0.07, qy - Math.cos(ang) * U * 0.07]], "#c8ccd8", "#2a2a30");
+  } else {
+    const p = (age - 2) / 4, rand = rng(e.frame * 5 + e.unit);
+    for (let i = 0; i < 5; i++) {
+      const a = rand() * Math.PI * 2, rr = U * (0.15 + p * 0.35) * (0.6 + rand() * 0.6);
+      circle(ex + Math.cos(a) * rr, ey + Math.sin(a) * rr * 0.6, U * 0.05 * (1 - p), `rgba(230, 50, 40, ${1 - p})`);
+    }
+    if (age === 2) outlinedText(`-${Math.round(e.dmg)}`, ex, ey - U * 0.7, U * 0.3, "center", "#ff8a7a");
+  }
+}
+// The logger's log: thrown from him to where it lands, then rolling on along
+// the same line to where it stops, dust behind it; each unit it hit flashes.
+const GLOG_THROW = 3, GLOG_ROLL = 6;
+function loggerLog(r, e, f) {
+  const age = f - e.frame, d = (r.frames[e.frame].df || []).find((row) => row[0] === e.id);
+  if (age > GLOG_THROW + GLOG_ROLL + 3) return;
+  const gx = d ? d[2] : e.x, gy = d ? d[3] : e.y;
+  const ux = e.ex - e.x, uy = e.ey - e.y, len = Math.hypot(ux, uy) || 1, nx = ux / len, ny = uy / len;
+  const drawLog = (x, y, z, spin) => {
+    const px = -ny * 0.55, py = nx * 0.55, [ax, ay] = iso(x + px, y + py, z), [bx, by] = iso(x - px, y - py, z);
+    c.lineCap = "round";
+    c.strokeStyle = "#5a3a1e"; c.lineWidth = U * 0.4; c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.stroke();
+    c.strokeStyle = "#8a5a2a"; c.lineWidth = U * 0.26; c.beginPath(); c.moveTo(ax, ay - U * 0.04); c.lineTo(bx, by - U * 0.04); c.stroke();
+    c.lineCap = "butt";
+    const [ex2, ey2] = (x + px) + (y + py) > (x - px) + (y - py) ? [ax, ay] : [bx, by];
+    logEnd(ex2, ey2, U * 0.2, spin);
+  };
+  if (age < GLOG_THROW) {
+    // In the air from the logger's hands (he throws it over his head).
+    const p = (age + 1) / GLOG_THROW, x = lerp(gx, e.x, p), y = lerp(gy, e.y, p);
+    groundEllipse(x, y, 0.35, "rgba(0,0,0,.2)", null);
+    drawLog(x, y, lerp(1.6, 0.35, p) + Math.sin(Math.PI * p) * (1 + Math.hypot(e.x - gx, e.y - gy) * 0.25), age * 1.3);
+    return;
+  }
+  const q = Math.min(1, (age - GLOG_THROW + 1) / GLOG_ROLL), x = lerp(e.x, e.ex, q), y = lerp(e.y, e.ey, q);
+  if (age === GLOG_THROW) blast(e.x, e.y, 0.2, 1.0, 0.3, "200, 170, 120");
+  for (let i = 0; i < 3; i++) puff(lerp(e.x, x, i / 3), lerp(e.y, y, i / 3), 0.1, Math.min(1, (age - GLOG_THROW) / (GLOG_ROLL + 2) + i * 0.15), "190, 165, 120", 0.2);
+  if (age - GLOG_THROW >= GLOG_ROLL) return;
+  groundEllipse(x, y, 0.4, "rgba(0,0,0,.22)", null);
+  drawLog(x, y, 0.32, age * 0.9);
+  // The units it hit (and knocked a tile on), as it gets to them.
+  for (const id of e.ids) {
+    const t = rowAt(r, e.frame, id); if (!t) continue;
+    const along = (t[2] - e.x) * nx + (t[3] - e.y) * ny, since = q * len - along;
+    if (since >= -0.3 && since <= 1.5) {
+      const [sx, sy] = iso(t[2], t[3], isFlying(r, t) ? FLY_Z + 0.5 : 0.6);
+      star4(sx, sy, U * 0.35, `rgba(255, 235, 180, ${1 - Math.max(0, since) / 1.6})`);
+    }
+  }
+}
+// A guardian's own attack (a row of "uh"): the longshot's shell, a blue streak
+// and a burst; the smasher's hammer coming down, a shock ring out to his splash.
+function guardianHit(r, kind, info, x, y, tx, ty, tz, age) {
+  if (kind === "longshot") {
+    if (age <= 2) {
+      const [sx, sy] = iso(x, y, 1.6), [ex, ey] = iso(tx, ty, tz), p = (age + 1) / 3;
+      const qx = lerp(sx, ex, p), qy = lerp(sy, ey, p), ang = Math.atan2(ey - sy, ex - sx);
+      line(qx - Math.cos(ang) * U * 1.0, qy - Math.sin(ang) * U * 1.0, qx, qy, "rgba(150, 200, 255, .75)", lw(0.09));
+      circle(qx, qy, U * 0.1, "#e8f2ff", "#2a4a8a");
+      if (age === 0) circle(sx, sy, U * 0.3, "rgba(200, 230, 255, .8)");
+    } else if (age <= 7) {
+      const p = (age - 2) / 5;
+      c.lineWidth = lw(0.06);
+      groundEllipse(tx, ty, (info.splash || 1) * (0.4 + 0.6 * p), `rgba(120, 170, 255, ${0.3 * (1 - p)})`, `rgba(210, 230, 255, ${0.9 * (1 - p)})`, tz > 1 ? FLY_Z : 0);
+    }
+  } else if (kind === "smasher") {
+    if (age > 8) return;
+    const p = age / 8;
+    if (age <= 2) { const [sx, sy] = iso(tx, ty, 0.5); star4(sx, sy, U * (0.8 - age * 0.2), "rgba(255, 230, 190, .95)"); }
+    c.lineWidth = lw(0.1 * (1 - p) + 0.03);
+    groundEllipse(tx, ty, (info.splash || 2.5) * (0.3 + 0.7 * Math.sqrt(p)), `rgba(200, 80, 50, ${0.15 * (1 - p)})`, `rgba(255, 200, 160, ${1 - p})`);
+    if (info.both) groundEllipse(tx, ty, (info.splash || 2.5) * (0.3 + 0.7 * Math.sqrt(p)), null, `rgba(255, 200, 160, ${0.6 * (1 - p)})`, FLY_Z);
+  }
+}
+// A guardian falling: the longshot blows up (a blast that reaches the air too).
+function guardianDown(e, f) {
+  const age = f - e.frame; if (age > 12 || !(e.radius > 0)) return;
+  const p = age / 12;
+  if (age <= 6) blast(e.x, e.y, 0.3, Math.min(2.5, e.radius * 0.6), age / 6, "120, 170, 255");
+  c.lineWidth = lw(0.1 * (1 - p) + 0.03);
+  groundEllipse(e.x, e.y, e.radius * (0.25 + 0.75 * Math.sqrt(p)), `rgba(120, 160, 255, ${0.16 * (1 - p)})`, `rgba(220, 235, 255, ${1 - p})`);
+  if (e.air) groundEllipse(e.x, e.y, e.radius * (0.25 + 0.75 * Math.sqrt(p)), null, `rgba(220, 235, 255, ${0.7 * (1 - p)})`, FLY_Z);
+}
+// The town hall's own troops coming out: its gate flashes gold and dust rolls out.
+function hallGateOpens(r, d, age) {
+  const b = r._byId[d.home]; if (!b || age > 8) return;
+  const gx = b.x + b.size / 2, gy = b.y + b.size, p = age / 8;
+  puff(gx, gy, 0.3, p, "220, 200, 160", 0.35);
+  if (age <= 3) { const [sx, sy] = iso(gx, gy - 0.6, 1.1); circle(sx, sy, U * (0.6 - age * 0.12), `rgba(255, 220, 120, ${0.6 * (1 - age / 4)})`); }
+}
+// A firecracker rocket in flight: a red and yellow rocket with a trail of sparks.
+function firecrackerRocket(sx, sy, px, py, cos, sin, seed) {
+  const rand = rng(seed);
+  for (let i = 0; i < 5; i++) {
+    const k = 0.2 + i * 0.25;
+    circle(lerp(sx, px, k * 3) + (rand() - 0.5) * U * 0.2, lerp(sy, py, k * 3) + (rand() - 0.5) * U * 0.2, U * 0.05, i & 1 ? "#ffe070" : "#ff7a3a");
+  }
+  line(sx - cos * U * 0.35, sy - sin * U * 0.35, sx, sy, "#d83a2a", lw(0.14));
+  circle(sx, sy, U * 0.07, "#f0c030");
+}
+// A firecracker rocket bursting: like a scattershot's rock, its cone reaches
+// on behind the target, here in bursts of coloured sparks both on the ground
+// and in the air.
+function fireworkImpact(r, hit, age) {
+  if (age > 12) return;
+  const start = r._projStart.get(hit.id), bid = start && r._centerOf ? r._centerOf.get(`${start[0]},${start[1]}`) : undefined;
+  const b = bid !== undefined ? r._byId[bid] : null;
+  const [cone, inner, outer] = (b && b.scatter) || [90, 1, 5];
+  const from = start || [hit.x - 1, hit.y - 1], a = Math.atan2(hit.y - from[1], hit.x - from[0]), half = ((cone / 2) * Math.PI) / 180;
+  const p = age / 12, reach = Math.max(inner, outer * Math.min(1, age / 5));
+  if (age <= 2) { const [sx, sy] = iso(hit.x, hit.y, 0.8); star4(sx, sy, U * (1.0 - age * 0.25), "rgba(255, 245, 200, .95)"); }
+  c.lineWidth = lw(0.07 * (1 - p) + 0.02);
+  for (const z of (b && b.scatter_both) || !b ? [0, FLY_Z] : [0])
+    groundSector(hit.x, hit.y, 0.2, reach, a - half, a + half, `rgba(255, 130, 60, ${0.18 * (1 - p)})`, `rgba(255, 220, 150, ${0.85 * (1 - p)})`, z);
+  const rand = rng(hit.id * 29 + 3), colors = ["255, 90, 70", "255, 210, 70", "120, 220, 255", "190, 120, 255"];
+  for (let i = 0; i < 14; i++) {
+    const ang = a + (rand() - 0.5) * 2 * half, d = (0.3 + rand() * 0.7) * outer * Math.min(1, age / 4), z = rand() < 0.5 ? 0.4 : FLY_Z + 0.3;
+    const [sx, sy] = iso(hit.x + Math.cos(ang) * d, hit.y + Math.sin(ang) * d, z + Math.sin(Math.PI * Math.min(1, p * 2)) * 0.4);
+    const col = colors[Math.floor(rand() * colors.length)];
+    circle(sx, sy, U * (0.07 + 0.05 * (1 - p)), `rgba(${col}, ${1 - p})`);
+  }
+}
+function drawTh18Effects(r, f) {
+  if (!r._hasTh18 && !r._hasTh19) return;
+  for (let k = Math.max(0, f - 20); k <= f; k++) {
+    for (const e of r._stageAt[k] || []) revengeStageUp(r, e, f);
+    if (f - k > 14) continue;
+    for (const e of r._zapAt[k] || []) zapChain(r, e, f);
+    for (const e of r._spikeAt[k] || []) spikeBack(r, e, f);
+    for (const e of r._glogAt[k] || []) loggerLog(r, e, f);
+    for (const e of r._guardDownAt[k] || []) guardianDown(e, f);
+    if (r._hallTroopIds.size) for (const d of r._defOutAt[k] || []) if (r._hallTroopIds.has(d.id)) hallGateOpens(r, d, f - k);
+    const fr = r.frames[k];
+    if (r._guardianIds.size) for (const [side, from, to, x, y, tx, ty] of fr.uh || []) {
+      if (side !== HIT_TROOP || !r._guardianIds.has(from)) continue;
+      const kind = r._defKind[from], info = r._info[kind] || {};
+      if (info.log) continue;                    // the logger's log is drawn from "gl"
+      guardianHit(r, kind, info, x, y, tx, ty, r._flies[to] ? FLY_Z + 0.5 : 0.6, f - k);
+    }
+  }
+}
+// On the ground: the rage a fallen smasher leaves; a guardian's patrol ring.
+function drawTh18Ground(r, f) {
+  if (!r._hasTh18) return;
+  if (r._guardRages.length) drawSpellAreas(r, f, r._guardRages);
+}
+function drawTh18Over(r, f) {
+  if (r._guardRages && r._guardRages.length) drawSpellOverlays(r, f, r._guardRages);
+}
+// What a town hall 18 or 19 building adds to its tooltip.
+function th18BuildingText(r, f, b, h) {
+  let more = "";
+  if (b.guardian) {
+    const g = r._defs.find((d) => d.home === b.id && r._guardianIds.has(d.id));
+    const down = g && r._guardDowns.some((e) => e.id === g.id && e.frame <= f);
+    more += ` · the ${NICE(b.guardian)}'s post${down ? " (he has fallen)" : ""}`;
+    if (b.category === "town_hall") more += " · no weapon: its guardian defends it";
+  }
+  if (b.hall_troops) {
+    const [troop, n, group] = b.hall_troops;
+    const out = r._defs.filter((d) => d.home === b.id && d.frame <= f).length;
+    more += ` · holds ${plural(n, troop)}, ${group} at a time when attackers come within ${b.trigger_radius || "?"} tiles · ${n - out} still inside`;
+  }
+  if (b.stage_at) {
+    const k = stageAt(r, f, b.id), down = r._nDown ? r._nDown[f] : 0;
+    if (h > 0) more += k === 0 ? ` · asleep until ${b.stage_at[0]} buildings fall` : ` · stage ${k} of ${b.stage_at.length}`;
+    if (k > 0 && b.stages && b.stages[k - 1]) {
+      const [, speed, dmg, hits] = b.stages[k - 1];
+      more += ` (${dmg} a shot every ${speed}s${hits > 1 ? `, bounces to ${hits - 1} more` : ""})`;
+    }
+    if (h > 0 && k < b.stage_at.length && k > 0) more += ` · next stage at ${b.stage_at[k]} buildings down`;
+  }
+  if (b.zap) more += ` · its bolt chains to up to ${b.zap[0] - 1} more units within ${b.zap[1]} tiles (${Math.round(b.zap[2] * 100)}% less each) · ${plural(r._zaps.filter((e) => e.id === b.id && e.frame <= f).length, "bolt")} so far`;
+  if (b.spikes) {
+    const n = r._spikes.filter((e) => e.id === b.id && e.frame <= f).length;
+    more += ` · never shoots: answers each hit with a spike of ${Math.round(b.spikes[0] * 100)}% of the hitter's hit points` +
+      (h > 0 ? (awakeAt(r, f, b.id) ? " · awake" : ` · asleep (wakes ${b.spikes[1]}s after an attacker comes in range)`) : "") + ` · ${plural(n, "spike")} so far`;
+  }
+  if (b.scatter_both) more += " · its burst reaches ground and air units alike";
+  return more;
+}
+// What a guardian or a town hall troop adds to its tooltip (the base's units).
+function th18DefenderText(r, f, d, info) {
+  let more = "";
+  if (info.guardian) {
+    const post = r._byId[r._guardianPost.get(d[0])];
+    more += ` · guardian${post ? ` of the ${NICE(post.name)}` : ""}, goes for attackers within ${info.patrol} tiles of it`;
+    if (info.log) more += ` · throws a log that rolls ${info.log[0]} tiles on, knocking units back ${info.log[1]} tile${info.log[1] === 1 ? "" : "s"}`;
+    if (info.both) more += " · his hammer hits ground and air units";
+    if (info.hall_rage) more += " · enraged when the town hall falls";
+    if (info.death_rage) more += ` · leaves a rage for the defenses when he falls (${info.death_rage[1]}s)`;
+    if (info.death_air) more += ` · blows up when he falls (${info.death_radius} tiles, ground and air)`;
+    if (info.poison_share) more += ` · poison does ${Math.round(info.poison_share * 100)}% to him`;
+  }
+  if (r._hallTroopIds && r._hallTroopIds.has(d[0])) more += " · one of the town hall's own troops";
+  return more;
+}
 const facingText = (a) => ["down-right", "down", "down-left", "left", "up-left", "up", "up-right", "right"][((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8];
 // What a town hall 17 building adds to its tooltip.
 function th17BuildingText(r, f, b, h) {
@@ -2498,6 +2764,7 @@ function th17UnitText(r, t, info) {
   }
   if (info.boogers) more += ` · sneezes a ${NICE(info.boogers)} every ${info.booger_every}s (up to ${info.booger_max} at once), keeps ${info.keep_away} tiles away from defenses`;
   if (r._summonedBy[t[0]] === "sneezy") more += " · sneezed out by Sneezy";
+  if (info.pet === "resources_near") more += ` · goes for the resource building nearest its hero (within ${info.pet_radius || "?"} tiles)`;
   return more;
 }
 // What a town hall 17 trap adds to its tooltip.
@@ -2759,6 +3026,7 @@ function draw() {
   drawTh15Ground(r, f);
   drawTh16Ground(r, f);
   drawTh17Ground(r, f);
+  drawTh18Ground(r, f);
   drawAuras(r, fr);
   // Ground marks: where lightning struck and where bombs went off.
   for (const s of r._spells) if (s.frame <= f && s.effect === "lightning") {
@@ -2887,8 +3155,9 @@ function draw() {
       const b = it.b, ghost = b.hidden && hiddenAt(r, f, b.id), cloaked = r._cloak && r._cloak.size > 0 && cloakedAt(r, f, b.id);
       const ctx = { spent: b.tower ? rechargingAt(r, f, b.id) : false, aim: aim.get(b.id), wallE: walls.has((b.x + 1) * N + b.y), wallS: walls.has(b.x * N + b.y + 1),
         facing: b.facing, blow: blow.get(b.id) || 0, zap: zap.has(b.id), heat: beams.has(b.id) ? beams.get(b.id).heat : 0,
-        awake: b.activation > 0 || b.weapon ? awakeAt(r, f, b.id) : undefined,
+        awake: b.activation > 0 || b.weapon || b.spikes ? awakeAt(r, f, b.id) : undefined,
         tangled: r._tangles.size > 0 && tangledAt(r, f, b.id) };
+      if (b.stage_at) ctx.stage = stageAt(r, f, b.id);    // a revenge tower: its stage
       if (b.archers > 0) {
         // A multi-archer tower: where each of its archers aims.
         const cx = b.x + b.size / 2, cy = b.y + b.size / 2;
@@ -2917,7 +3186,7 @@ function draw() {
         ctx.aim = [Math.cos(a), Math.sin(a)];
         drawCached(b.id, `${+ctx.wallE}${+ctx.wallS}a${step}`, b, () => drawBuilding(b, ctx));
       } else if (ctx.aim || ctx.zap || ctx.blow || ctx.heat || LIVE_ART.has(b.name)) drawBuilding(b, ctx);
-      else drawCached(b.id, `${+ctx.wallE}${+ctx.wallS}${ctx.awake ? "a" : ""}${ctx.tangled ? "g" : ""}${ctx.spent ? "s" : ""}`, b, () => drawBuilding(b, ctx));
+      else drawCached(b.id, `${+ctx.wallE}${+ctx.wallS}${ctx.awake ? "a" : ""}${ctx.tangled ? "g" : ""}${ctx.spent ? "s" : ""}${ctx.stage > 0 ? `t${ctx.stage}` : ""}`, b, () => drawBuilding(b, ctx));
       c.globalAlpha = 1;
     } else if (it.bn) drawCached(`banner${it.bn.id}`, "banner", it.bn, () => drawBuilding(it.bn, { hero: it.bn.hero }));
     else if (it.v) drawTrapOnGround(it.v);
@@ -2984,6 +3253,7 @@ function draw() {
   drawTh15Over(r, f);
   drawTh16Over(r, f);
   drawTh17Over(r, f);
+  drawTh18Over(r, f);
 
   if ($("t-targets").checked) {
     c.lineWidth = lw(0.04);
@@ -3115,6 +3385,11 @@ function castleRows(n) {
 }
 // The town hall's weapon (the Giga Tesla; from level 13 the Giga Inferno), as a line of the base's units card.
 const weaponName = (b) => (b.artillery ? "inferno artillery" : hasInferno(b) ? "giga inferno" : "giga tesla");
+// Where a guardian stands guard: ", town hall" or ", guardian shrine".
+function guardianPostText(r, name) {
+  for (const [id, home] of r._guardianPost || []) if (r._defKind[id] === name && r._byId[home]) return `, ${NICE(r._byId[home].name)}`;
+  return "";
+}
 function teslaRows(r, f) {
   return r._teslas.map((b) => {
     const h = hpAt(r, f, b.id), awake = awakeAt(r, f, b.id), beams = (beamsAt(r, f).get(b.id) || { ids: [] }).ids.length;
@@ -3129,6 +3404,24 @@ function teslaRows(r, f) {
     }
     return `<img class="uicon" alt="" src="${teslaIcon(b)}"><span>${weaponName(b)} <span class="hint">(town hall)</span></span><b>${state}</b>`;
   }).join("");
+}
+// A building's picture as a small icon (a revenge tower's line of the log).
+const _buildingIcons = new Map();
+function buildingIcon(r, name, level) {
+  const key = `${name}:${level}`;
+  if (!_buildingIcons.has(key)) {
+    const b0 = r._byId.find((b) => b.name === name) || {}, size = b0.size || 3;
+    const dpr = window.devicePixelRatio || 1, cv = document.createElement("canvas");
+    cv.width = cv.height = Math.round(22 * dpr);
+    const saved = [TW, TH, U, OX, OY];
+    // Fit its footprint across and its height (plate to top) down.
+    TH = Math.min(cv.width / size / 2, (cv.height - 1) / (size + topZ({ ...b0, name }) + 0.2)); TW = TH * 2; U = TW;
+    OX = cv.width / 2; OY = cv.height - size * TH - 1;
+    try { withContext(cv.getContext("2d"), () => drawBuilding({ ...b0, id: 0, name, x: 0, y: 0, size, level }, { stage: 1 })); }
+    finally { [TW, TH, U, OX, OY] = saved; }
+    _buildingIcons.set(key, cv.toDataURL());
+  }
+  return `<img class="uicon" alt="" src="${_buildingIcons.get(key)}">`;
 }
 const _teslaIcons = new Map();
 function teslaIcon(b) {
@@ -3196,10 +3489,14 @@ function updatePanel() {
   if (html !== panel.army) $("army").innerHTML = panel.army = html;
   if (r._hasDefenders || r._teslas.length || r._hasBuilders) {
     const defs = defendersAt(r, st.frame);
-    const dhtml = teslaRows(r, st.frame) + builderRows(r, st.frame) + Object.keys(defs).map((k) => {
-      const n = defs[k];
-      return `${icon(k, false)}<span>${NICE(k)}${n.hero ? ' <span class="hint">(hero)</span>' : ""}</span><b>${n.alive} / ${n.out} / ${n.total}</b>`;
-    }).join("") + (r._hasDefenders ? `<span></span><span class="hint">on the field / came out / in all</span><span></span>` : "");
+    const keys = Object.keys(defs), hallKeys = keys.filter((k) => defs[k].hall), own = keys.filter((k) => !defs[k].hall);
+    const defRow = (k) => {
+      const n = defs[k], name = n.troop || k;
+      const hint = n.guardian ? ` <span class="hint">(guardian${guardianPostText(r, name)})</span>` : n.hero ? ' <span class="hint">(hero)</span>' : "";
+      return `${icon(name, false)}<span>${NICE(name)}${hint}</span><b>${n.alive} / ${n.out} / ${n.total}</b>`;
+    };
+    const dhtml = teslaRows(r, st.frame) + builderRows(r, st.frame) + own.map(defRow).join("") +
+      (hallKeys.length ? `<span class="group">town hall</span>` + hallKeys.map(defRow).join("") : "") + (r._hasDefenders ? `<span></span><span class="hint">on the field / came out / in all</span><span></span>` : "");
     if (dhtml !== panel.defense) $("defense").innerHTML = panel.defense = dhtml;
   }
   let current = -1;
@@ -3236,7 +3533,12 @@ function logLine(e) {
   if (e.kind === "deploy" && e.pet) return `${e.n}× ${NICE(e.troop)} · pet: ${NICE(e.pet)}`;
   if (e.kind === "turn") return `${NICE(e.from)} turned into a ${NICE(e.troop)}`;
   if (e.kind === "ability") return `${NICE(e.troop)}: ability${e.auto ? " (as he fell)" : ""}${e.summoned ? ` · ${plural(e.summoned, e.summons)}` : ""}`;
+  if (e.kind === "defender" && e.guardian) return `the ${NICE(e.troop)} (guardian) stands guard${e.post ? ` at the ${NICE(e.post)}` : ""}`;
+  if (e.kind === "defender" && e.hall) return `${e.n}× ${NICE(e.troop)} came out of the town hall`;
   if (e.kind === "defender") return `${e.n}× ${NICE(e.troop)} came out`;
+  if (e.kind === "stage") return `the base's revenge tower (lvl ${e.level}) woke to stage ${e.stage}${e.need ? ` · ${e.need} buildings down` : ""}`;
+  if (e.kind === "guard_rage") return `the town hall fell · the ${NICE(e.troop)} is enraged`;
+  if (e.kind === "guard_down") return `the ${NICE(e.troop)} (guardian) fell${e.blast ? " · blew up" : ""}${e.rage ? " · left a rage for the defenses" : ""}`;
   if (e.kind === "castle") {
     const units = Object.keys(e.units).map((k) => `${e.units[k]}× ${NICE(k)}`).join(", ");
     return e.by === "clan_castle" ? `castle troops: ${units}` : `${units} out of the ${NICE(e.by)}`;
@@ -3248,7 +3550,7 @@ function buildLog() {
   $("agent").textContent = r.label;
   $("final").textContent = `${(res.destruction * 100).toFixed(0)}% · ${res.stars}★ · TH ${res.th_destroyed ? "taken" : "standing"}`;
   $("log").innerHTML = r._log.map((e) =>
-    `<li data-frame="${e.frame}" class="${e.kind}">${icon(e.troop, e.kind === "spell" || e.kind === "tower")}` +
+    `<li data-frame="${e.frame}" class="${e.kind === "stage" ? "ev-stage" : e.kind}">${e.kind === "stage" ? buildingIcon(r, e.troop, e.level) : icon(e.troop, e.kind === "spell" || e.kind === "tower")}` +
     `<span>${e.t.toFixed(1)}s</span><span>${logLine(e)}</span>` +
     `<span style="margin-left:auto">(${e.x}, ${e.y})</span></li>`).join("") || "<li>Nothing deployed</li>";
   $("defense-card").hidden = !(r._hasDefenders || r._teslas.length || r._hasBuilders);
@@ -3414,7 +3716,8 @@ board.addEventListener("pointermove", (e) => {
   if (!text) for (const d of fr.df || []) {
     const [px, py] = iso(d[2], d[3], defenderFlies(r, d) ? FLY_Z : 0);
     if (Math.hypot(px - sx, py - 0.8 * U - sy) < U * 0.7) {
-      text = `the base's ${NICE(typeName(r, d))} · ${(d[4] * 100).toFixed(0)}% hp${stateText(d.length > 6 ? d[6] : 0)}`; break;
+      const dn = typeName(r, d);
+      text = `the base's ${NICE(dn)} · ${(d[4] * 100).toFixed(0)}% hp${stateText(d.length > 6 ? d[6] : 0)}` + th18DefenderText(r, st.frame, d, r._info[dn] || {}); break;
     }
   }
   const [mx, my] = unIso(sx, sy);
@@ -3453,7 +3756,7 @@ board.addEventListener("pointermove", (e) => {
       if (b.repair > 0) text += ` · its builder repairs ${b.repair} hp a second within ${b.repair_range} tiles`;
       if (b.name === "pet_house") text += " · home of the heroes' pets";
       if (b.death_poison > 0) text += ` · its blast leaves a poison cloud (up to ${b.death_poison} damage a second)`;
-      text += th15BuildingText(r, st.frame, b, h) + th16BuildingText(r, st.frame, b, h) + th17BuildingText(r, st.frame, b, h);
+      text += th15BuildingText(r, st.frame, b, h) + th16BuildingText(r, st.frame, b, h) + th17BuildingText(r, st.frame, b, h) + th18BuildingText(r, st.frame, b, h);
       break;
     }
   }

@@ -199,7 +199,10 @@ def placement_options() -> dict:
                    an inferno tower, a spell tower, a skeleton trap); "from"
                    only when a mode needs more than level 1 (a spell tower's
                    poison from 2, invisibility from 3), ranges and air at
-                   that level
+                   that level; a guardian's post (the town hall, the
+                   guardian shrine) has "levels": {level: {"modes",
+                   "default", "what": "guardian" | "troops"}}, the modes each
+                   level takes (a level not listed takes none)
         slots      {building: [hero slots at level 1, 2, ...]} (the hero hall)
 
     Everything is read defensively: a simulator without one of these features
@@ -298,6 +301,12 @@ def _modes_and_slots() -> tuple[dict, dict]:
             modes[name] = entry
         elif getattr(st, "category", "") == "trap" and int(getattr(st, "spawned", 0) or 0) > 0:
             modes[name] = {"modes": ["ground", "air"], "default": "ground", "ranges": {}, "air": {"ground": False, "air": True}}
+        elif int(getattr(st, "guardian_from", 0) or 0) > 0:
+            # A guardian's post (the town hall at 18, the guardian shrine): its mode names the
+            # guardian; a level 19 town hall's names the troops it holds. Which, per level.
+            entry = _post_modes(name)
+            if entry:
+                modes[name] = entry
         if name == "hero_hall":
             try:
                 n = stats.max_level("building", name)
@@ -307,6 +316,37 @@ def _modes_and_slots() -> tuple[dict, dict]:
             if any(levels):
                 slots[name] = levels
     return modes, slots
+
+
+def _post_modes(name: str) -> dict | None:
+    """The modes of a guardian's post by level: {"modes": every one, "default",
+    "ranges": {}, "air": {}, "levels": {level: {"modes", "default", "what":
+    "guardian" | "troops"}}}. A level missing from "levels" takes no mode
+    (a town hall below 18). None when no level has any."""
+    try:
+        top = int(stats.max_level("building", name))
+    except Exception:
+        return None
+    levels, every = {}, []
+    for lv in range(1, max(1, top) + 1):
+        try:
+            here = stats.building(name, lv)
+        except Exception:
+            continue
+        guardians = [str(g) for g in (getattr(here, "guardians", ()) or ())]
+        troops = [str(t[0]) for t in (getattr(here, "hall_troops", ()) or ())]
+        if guardians:
+            levels[str(lv)] = {"modes": guardians, "default": guardians[0], "what": "guardian"}
+        elif troops:
+            pick = str(getattr(here, "hall_default", "") or troops[0])
+            levels[str(lv)] = {"modes": troops, "default": pick if pick in troops else troops[0], "what": "troops"}
+        else:
+            continue
+        every += [m for m in levels[str(lv)]["modes"] if m not in every]
+    if not levels:
+        return None
+    last = levels[max(levels, key=int)]
+    return {"modes": every, "default": last["default"], "ranges": {}, "air": {}, "levels": levels}
 
 
 def _map_size() -> int:
