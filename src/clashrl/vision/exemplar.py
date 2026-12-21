@@ -277,7 +277,8 @@ SHIFT_REACH = 6          # largest offset tried, frame pixels (a fifth of a tile
 SHIFTS = tuple((dx, dy) for dx in (-2, 0, 2) for dy in (-2, 0, 2) if (dx, dy) != (0, 0))
 PHASE_STRIDE = 8         # the grid's phase is probed on every 8th template pixel
 PHASE_FLOOR = 0.5        # ... by how far the anchors' best matches rise above this
-PHASE_GAIN = 1.5         # ... and another phase is taken when that adds up to this much more
+PHASE_GAIN = 1.2         # ... and another phase is taken when that adds up to this much more
+PHASE_CLOSER = 1.1       # ... and a step of a few pixels from it when that adds up to this much more
 PHASE_CLEAR = 1.5        # when no probe stands this far above the middle one, the whole tile is scanned ...
 SCAN_STEP = (4, 3)       # ... in these steps (frame pixels): sprites match only within 2 px of their place
 SCAN_STRIDE = 16         # ... on every 16th template pixel of the 3x3 buildings, at every other anchor
@@ -773,7 +774,8 @@ class ExemplarLibrary:
         anchors, out of reach of `match_groups`' offset search. Returns the
         shift (frame pixels; (0, 0) unless another phase wins by
         `PHASE_GAIN`) and the totals. When none of these stands out the
-        whole tile is scanned in small steps. Half a tile down is the same phase as
+        whole tile is scanned in small steps; then the best phase is closed
+        in on to a pixel or two. Half a tile down is the same phase as
         half a tile up, so after a move the whole tiles have to be read again
         (`grid.whole_tiles`)."""
         src = to_tensor(image)
@@ -812,18 +814,27 @@ class ExemplarLibrary:
         totals = sum((probe(size, phases, PHASE_STRIDE) * (1 if size == 1 else 3) for size in self.keys),
                      np.zeros(len(phases)))
         k = int(np.argmax(totals))
-        if totals[k] > PHASE_CLEAR * np.median(totals):
-            return (phases[k] if totals[k] > totals[0] * PHASE_GAIN else (0, 0)), totals.tolist()
-        # No probe stands out: the grid's lines lie where none of them reaches. Scan the whole tile
-        # (one tile along x is (tile_w / 2, tile_h / 2) in the frame, so half its height is enough).
+        phase = phases[k] if totals[k] > totals[0] * PHASE_GAIN else (0, 0)
         if 3 not in self.keys:
-            return (0, 0), totals.tolist()
-        hw, hh = self.frame.tile_w // 2, self.frame.tile_h // 4
-        scan = [(dx, dy) for dy in range(-hh, hh, SCAN_STEP[1]) for dx in range(-hw, hw, SCAN_STEP[0])]
-        found = probe(3, scan, SCAN_STRIDE, every=2)
-        k = int(np.argmax(found))
-        there = max(float(np.median(found)) * PHASE_CLEAR, float(found[scan.index((0, 0))]) * PHASE_GAIN)
-        return (scan[k] if found[k] > there else (0, 0)), totals.tolist()
+            return phase, totals.tolist()
+        if totals[k] <= PHASE_CLEAR * np.median(totals):
+            # No probe stands out: the grid's lines may lie where none of them reaches. Scan the whole tile
+            # (one tile along x is (tile_w / 2, tile_h / 2) in the frame, so half its height is enough).
+            hw, hh = self.frame.tile_w // 2, self.frame.tile_h // 4
+            scan = [(dx, dy) for dy in range(-hh, hh, SCAN_STEP[1]) for dx in range(-hw, hw, SCAN_STEP[0])]
+            found = probe(3, scan, SCAN_STRIDE, every=2)
+            j = int(np.argmax(found))
+            here = scan.index((-hw, 0) if phase == phases[-1] else phase)       # half a tile sideways is half a tile down
+            if found[j] > max(PHASE_CLEAR * float(np.median(found)), PHASE_GAIN * float(found[here])):
+                phase = scan[j]
+        # Close in on the sprites: `match_groups` starts from what matches in place, and little does 4 px off.
+        for step in (3, 1):
+            around = [(phase[0] + dx, phase[1] + dy) for dx in (0, -step, step) for dy in (0, -step, step)]
+            found = probe(3, around, SCAN_STRIDE)
+            j = int(np.argmax(found))
+            if found[j] > PHASE_CLOSER * found[0]:
+                phase = around[j]
+        return phase, totals.tolist()
 
     def read_modes(self, maps: "MatchMaps", layout: list[Placement]) -> dict[int, tuple[str | None, str]]:
         """The mode of every placed building that has modes (MODES), read by

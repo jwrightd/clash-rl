@@ -71,13 +71,14 @@ EDGE = 1                 # tiles along the map's border where one-tile pieces ar
                          # stand on the outermost ring, but there trees, stumps and the war base's edge
                          # decorations look like huts, mortars and walls: allowing the ring outright cost more
                          # than it gained ...
-EDGE_SCORE = 0.55        # ... so a building stands there only when it matches this well
+EDGE_SCORE = 0.6         # ... so a building stands there only when it matches this well
 WALL_SAMPLE = 0.6        # share of the wall cap: how many of the best wall matches tell the picture's wall levels
 WALL_LEVEL_SHARE = 0.15  # ... a level is one of them when it leads at this share of those
 WALL_OTHER = 0.05        # taken off the score of walls of other levels
 LOW_LEVEL = 0.02         # taken off a building's score per level below the town hall's highest ...
 LOW_LEVEL_FREE = 2       # ... beyond the first two
 LOW_LEVEL_MOST = 0.1     # ... at most
+REREAD = 0.3             # a grid moved by more than this share of a tile has its whole tiles read again
 LEVEL_MARGIN = 0.05      # a level is "read" when it beats every other allowed level by this much
 TH_SPREAD = 0.2          # town hall levels whose sprite matches within this of the best one stay in question
 TH_SEEN = 0.6            # a town hall sprite is seen when its best match reaches this ...
@@ -603,8 +604,9 @@ def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = 
     phase = (0, 0)
     if find_phase:
         phase, totals = library.grid_phase(image, corners)
-        if phase != (0, 0) and isinstance(image, Image.Image):
-            # the grid's whole tiles were read at another phase: read them again
+        along = phase[0] / library.frame.tile_w, phase[1] / library.frame.tile_h
+        if abs(along[0]) + abs(along[1]) > REREAD and isinstance(image, Image.Image):
+            # the grid's whole tiles were read at quite another phase: read them again
             du, dv = whole_tiles(image, shift_corners(corners, phase, library.frame))
             hw, hh = library.frame.tile_w // 2, library.frame.tile_h // 2
             phase = (phase[0] + hw * (du - dv), phase[1] + hh * (du + dv))
