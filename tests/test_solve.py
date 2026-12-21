@@ -523,13 +523,21 @@ def test_attack_script_stops_on_a_parse_that_missed_most_of_the_base(tmp_path, c
     assert got >= 0.84 * most  # a whole base is far above the line
     # A parse that found only the town hall and a few buildings: the grid was read wrong.
     sparse = [b for b in full if b.name in ("town_hall", "cannon", "wall")]
-    assert attack.completeness(sparse, 10)[0] < 0.6 * most
+    assert attack.completeness(sparse, 10)[0] < attack.FOUND_SHARE * most
     image = tmp_path / "shot.png"
     image.write_bytes(b"")
     monkeypatch.setattr(attack, "parse_screenshot", lambda args, out: (sparse, [0.9] * len(sparse), None))
     assert attack.main([str(image), "--out", str(tmp_path / "o")]) == 2
     out = capsys.readouterr().out
     assert "STOPPED" in out and "--allow-partial" in out
+    # A wrong grid finds more, but still far too few.
+    kept = [b for b in full if b.name == "wall" or b.name == "town_hall"]
+    rest = [b for b in full if b not in kept and not stats.building(b.name, b.level).is_trap]
+    shifted = kept + rest[:int(0.72 * most)]
+    assert attack.completeness(shifted, 10)[0] < attack.FOUND_SHARE * most
+    monkeypatch.setattr(attack, "parse_screenshot", lambda args, out: (shifted, [0.9] * len(shifted), None))
+    assert attack.main([str(image), "--out", str(tmp_path / "o1")]) == 2
+    assert "STOPPED" in capsys.readouterr().out
 
     # No town hall recognised: the parser's best guess is passed on.
     class Guess:

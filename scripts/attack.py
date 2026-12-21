@@ -156,11 +156,20 @@ def completeness(layout: list[Placement], th: int) -> tuple[int, int]:
 
     Every labelled screenshot, fully built or not, has at least 84% of the
     town hall's buildings, so a parse far below that missed much of the base
-    (usually a wrong grid) and an attack planned on it says little."""
+    (usually a wrong grid) and an attack planned on it says little
+    (`FOUND_SHARE`)."""
     caps = building_caps(th)
     most = sum(n for name, n in caps.items() if name != "wall" and not _is_trap(name))
     found = sum(1 for b in layout if b.name != "wall" and not _is_trap(b.name))
     return found, most
+
+
+# attack.py stops on a parse with fewer of the town hall's buildings than
+# this share. The lowest of 53 labelled screenshots is 84%, the lowest of 12
+# leave-one-out parses of real town hall 10-13 pictures 88% (round 9). A
+# parse of a town hall 13 war base on a grid 9 tiles off that called itself
+# confident had 72% (and 1% of its buildings right); at 60% it went through.
+FOUND_SHARE = 0.75
 
 
 # A parse that leaves this many kinds of defense (the clan castle counts as
@@ -345,7 +354,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     if args.image:
         got, most = completeness(found, th)
-        if most and got < 0.6 * most:
+        if most and got < FOUND_SHARE * most:
             msg = (f"only {got} of the up to {most} buildings a TH{th} base has were found "
                    f"(walls and traps not counted); the grid was probably read wrong, so "
                    f"check {out / 'overlay.png'}")
