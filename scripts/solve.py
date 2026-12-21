@@ -33,7 +33,8 @@ little off. The report at the end checks all of these either way.
 
 From a screenshot instead of a layout file: scripts/attack.py. Both take
 their defaults from the solver (clashrl.solve: BUDGET_S, ARMY_S, REFINE_S,
-CHECK_SEEDS, WORKERS). Every budget counts time the machine is awake: if a
+CHECK_SEEDS, WORKERS). A solve takes about 3 minutes, from town hall 17 on
+5 to 6 (REFINE_LONG_S: harder bases, slower to simulate). Every budget counts time the machine is awake: if a
 laptop sleeps in the middle, the report says how long, apart.
 
 Writes, into --out (default renders/solve_NAME):
@@ -182,6 +183,8 @@ CHECKS = [
     ("robustness_castle", "castle empty and with likely defenders, in turn", "castle"),
     ("robustness_taps", f"every tap up to {S.TAP_TILES:g} tile and {S.TAP_SECONDS:g}s off", "taps"),
     ("robustness_everything", "all of these at once", "all"),
+    ("robustness_generated", "traps and hidden teslas placed again the way the base generators place them",
+     "gen"),
 ]
 
 
@@ -206,8 +209,7 @@ def print_solver(info: dict) -> None:
     for a in info["attempts"]:
         who = f" [{a['army']}]" if many and a.get("army") else ""
         if a["method"] == "screen":
-            print(f"screen{who}: 3 stars in {a['three_star_on']}/{a['scenarios']} scenarios "
-                  f"after {a['seconds']:.1f}s of tuning")
+            print(f"trial{who}: its best plan 3 stars in {a['three_star_on']}/{a['scenarios']} new scenarios")
             continue
         work = (f"{a['attacks_simulated']} attacks simulated, "
                 f"{a['attacks_simulated'] / max(a['seconds'], 1e-9):.0f} per second"
@@ -229,7 +231,7 @@ def print_solver(info: dict) -> None:
                 if r.get(key)]
         what = ("random " + ", ".join(what) + " and sim seeds") if what else "sim seeds"
         print(f"refined for {r['seconds']:.1f}s: 3 stars in "
-              f"{r['three_star_on']}/{len(r['sim_seeds'])} of the {what} it was tuned on")
+              f"{r['three_star_on']}/{len(r['sim_seeds'])} of the {what} the plan was tried on")
     if info.get("pick"):
         p = info["pick"]
         print(f"picked plan {p['chosen'] + 1} of the best {p['plans']}: 3 stars in "
@@ -307,7 +309,9 @@ def run_replay(args, layout, name: str) -> None:
                  "robustness_castle": {"castles": True} if castle else None,
                  "robustness_taps": {"tap_error": True},
                  "robustness_everything": {"random_traps": traps, "random_hidden": teslas,
-                                           "castles": castle, "tap_error": True}}
+                                           "castles": castle, "tap_error": True},
+                 "robustness_generated": {"random_traps": traps, "random_hidden": teslas, "generated": True}
+                 if traps or teslas else None}
         print_robustness({key: S.robustness(layout, plan, args.check_seeds, workers=args.workers,
                                             first_seed=plan["sim_seed"] + 1000, **what)
                           for key, what in kinds.items() if what is not None})
@@ -333,7 +337,7 @@ def run_benchmark(args) -> None:
         raise SystemExit("give --bench-layouts and/or --bench-seeds")
     flags = unknowns(args)
     print(f"cap {cap:g}s to find a 3-star, up to {args.army_seconds:g}s to choose an army, up to "
-          f"{args.refine_seconds:g}s to refine, {args.workers} workers, army: {args.army or 'auto'}"
+          f"{'its default' if args.refine_seconds is None else f'{args.refine_seconds:g}s'} to refine, {args.workers} workers, army: {args.army or 'auto'}"
           + unknowns_text(flags))
     titles = " ".join(f"{title:>6s}" for _, _, title in CHECKS)
     print(f"{'base':16s} {'method':7s} {'army':10s} {'first 3-star':>12s}  {'result':>10s}  "
@@ -436,8 +440,10 @@ def main(argv: list[str] | None = None) -> None:
                         "(with one army only)")
     p.add_argument("--budget-minutes", type=float, default=S.BUDGET_S / 60,
                    help="time limit for finding a 3-star plan")
-    p.add_argument("--refine-seconds", type=float, default=S.REFINE_S,
-                   help="after a 3-star is found, spend up to this long making the plan "
+    p.add_argument("--refine-seconds", type=float, default=None,
+                   help=f"after a 3-star is found, spend up to this long (default {S.REFINE_S:g}, "
+                        f"from town hall {S.REFINE_LONG_FROM} on {S.REFINE_LONG_S:g}: a solve then takes 5 to 6 "
+                        "minutes instead of about 3) making the plan "
                         "more reliable and faster (0 = keep the first 3-star); it stops "
                         "early when the plan holds up in every scenario it is tried in")
     p.add_argument("--check-seeds", type=int, default=S.CHECK_SEEDS,

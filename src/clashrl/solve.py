@@ -520,19 +520,41 @@ class _PastDeadline(Exception):
     """A task's deadline passed before its attack was played out (`_play`)."""
 
 
-# Ticks between looks at the clock when an attack has a deadline.
+# Ticks between looks at the clock when an attack has a deadline, and
+# between looks at whether the army has reached a clan castle.
 _CLOCK_EVERY = 50
+_CASTLE_EVERY = 5
+
+
+def _castle_spots(w: World) -> list[tuple[float, float, float]]:
+    """(x, y, squared trigger radius) of each clan castle of the base."""
+    return [(b.x + b.stats.size / 2, b.y + b.stats.size / 2, b.stats.trigger_radius ** 2)
+            for b in w.buildings if b.stats.name == CASTLE and b.stats.trigger_radius > 0]
+
+
+def _near_castle(w: World, spots: list[tuple[float, float, float]]) -> bool:
+    """Is an attacking unit that brings castle troops out (not a summoned
+    skeleton, CC-1) inside a clan castle's trigger radius?"""
+    for t in w.live_troops():
+        if t.hp > 0 and t.stats.triggers_traps:
+            for cx, cy, r2 in spots:
+                if (t.x - cx) ** 2 + (t.y - cy) ** 2 <= r2:
+                    return True
+    return False
 
 
 def _play(w: World, events: Iterable[Event], potential: dict | None = None,
-          strict: bool = False, track: list | None = None, deadline: float | None = None) -> bool:
+          strict: bool = False, track: list | None = None, deadline: float | None = None,
+          castle: list | None = None) -> bool:
     """Drive a fresh world through the events, then play the attack out.
 
     With `potential` the attack stops as soon as 3 stars are out of reach;
     returns True if it stopped. With `strict` a drop the sim refuses raises
     ValueError; without, it goes to the nearest allowed point. `track`
-    collects where the army was every few seconds (`_where`). Past
-    `deadline` (`_now()`) it raises `_PastDeadline`.
+    collects where the army was every few seconds (`_where`). `castle` gets
+    the tick at which an attacking unit first came inside a clan castle's
+    trigger radius (when its defenders come out, if it has any), looked at
+    every half second. Past `deadline` (`_now()`) it raises `_PastDeadline`.
     """
     events = list(events)
     drops = [e for e in events if e[2] is not None]
@@ -545,6 +567,8 @@ def _play(w: World, events: Iterable[Event], potential: dict | None = None,
     mark = _TRACK_EVERY if track is not None else never
     clock = 0 if deadline is not None else never
     scored = [b for b in w.buildings if not b.stats.is_wall] if potential is not None else []
+    spots = _castle_spots(w) if castle is not None else []
+    near = 0 if spots else never
     i, n = 0, len(drops)
     while not w.done:
         while i < n and drops[i][0] <= tick:
@@ -572,6 +596,12 @@ def _play(w: World, events: Iterable[Event], potential: dict | None = None,
             if here is not None:
                 track.append(here)
             mark = tick + _TRACK_EVERY
+        if tick >= near:
+            if _near_castle(w, spots):
+                castle.append(tick)
+                near = never
+            else:
+                near = tick + _CASTLE_EVERY
     return False
 
 
@@ -792,6 +822,11 @@ def trap_caps(th_level: int) -> dict[str, tuple[int, int]]:
 # the weights above: a plan has to hold up against both.
 TRAP_DEPTHS = (1, 2, 4, 8)      # depth exponents of the trap styles (`sample_traps`)
 GENERATOR_TRAPS = 0.5           # share of trap placements drawn by `layouts.sample_traps`
+# The same for the hidden teslas: the fixtures' teslas are -1.6 to -2.4 nats
+# a tesla under the generators' rule (`layouts.sample_hidden`) and -3.0 to
+# -6.0 under the weights below (`_hidden_weights`, TH13-17), so half the
+# placements follow the generators' rule.
+GENERATOR_HIDDEN = 0.5          # share of hidden building placements drawn by `layouts.sample_hidden`
 
 
 def _trap_weights(base: list[Placement], depth: float = 4) -> np.ndarray:
@@ -868,7 +903,8 @@ def _core(base: list[Placement]) -> np.ndarray:
     return 0.05 + np.clip(1.0 - np.hypot(xs - cx, ys - cy) / reach, 0.0, 1.0)
 
 
-def sample_traps(layout: list[Placement], seed: int, th_level: int | None = None) -> list[Placement]:
+def sample_traps(layout: list[Placement], seed: int, th_level: int | None = None,
+                 generated: bool = False) -> list[Placement]:
     """The layout with its own traps replaced by a random plausible set.
 
     Every trap the town hall level allows is placed (a defender has no reason
@@ -876,16 +912,16 @@ def sample_traps(layout: list[Placement], seed: int, th_level: int | None = None
     (`_trap_weights`; giant bombs likelier next to walls), no two side by
     side. Each seed also picks the base's style first: how tight in the core
     the traps are kept (`TRAP_DEPTHS`). A share of the seeds
-    (`GENERATOR_TRAPS`, by a draw of their own) places them by the rule the
-    fixture bases were made with instead (`layouts.sample_traps`). The same
-    seed gives the same placement.
+    (`GENERATOR_TRAPS`, by a draw of their own), and every seed with
+    `generated`, places them by the rule the fixture bases were made with
+    instead (`layouts.sample_traps`). The same seed gives the same placement.
     """
     base = strip_traps(layout)
     th = th_level if th_level is not None else th_level_of(base)
     caps = trap_caps(th) if th is not None else {}
     if not caps:
         return base
-    if np.random.default_rng([int(seed), 4241]).random() < GENERATOR_TRAPS:
+    if generated or np.random.default_rng([int(seed), 4241]).random() < GENERATOR_TRAPS:
         from .layouts import sample_traps as generator_traps
         return generator_traps(base, th, np.random.default_rng([int(seed), 7927]))
     rng = np.random.default_rng([int(seed), 7919])
@@ -1013,19 +1049,26 @@ def _hidden_weights(seen: list[Placement]) -> np.ndarray:
     return weight
 
 
-def sample_hidden(layout: list[Placement], seed: int, th_level: int | None = None) -> list[Placement]:
+def sample_hidden(layout: list[Placement], seed: int, th_level: int | None = None,
+                  generated: bool = False) -> list[Placement]:
     """The layout with its hidden buildings replaced by a random plausible set.
 
     Every hidden building the town hall level allows is placed, at its
     highest level, on free ground where a defender would put it
-    (`_hidden_weights`). The same seed gives the same placement. The new
-    buildings come after the ones that can be seen and before the traps.
+    (`_hidden_weights`). A share of the seeds (`GENERATOR_HIDDEN`, by a draw
+    of their own), and every seed with `generated`, places them the way the
+    fixture bases were made instead (`layouts.sample_hidden`). The same seed
+    gives the same placement. The new buildings come after the ones that can
+    be seen and before the traps.
     """
     seen = strip_hidden(layout)
     th = th_level if th_level is not None else th_level_of(seen)
     caps = hidden_caps(th) if th is not None else {}
     if not caps:
         return seen
+    if generated or np.random.default_rng([int(seed), 4243]).random() < GENERATOR_HIDDEN:
+        from .layouts import sample_hidden as generator_hidden
+        return generator_hidden(seen, th, np.random.default_rng([int(seed), 7933]))
     weight = _hidden_weights(seen)
     rng = np.random.default_rng([int(seed), 104729])
     placed = []
@@ -1133,6 +1176,7 @@ class Scenario(NamedTuple):
     hidden: int | None = None   # seed of a random placement of the hidden buildings (`sample_hidden`)
     castle: int | None = None   # which set of castle defenders (`castle_fills`; 0 = empty)
     taps: int | None = None     # seed of the tap error on every drop (`jitter`)
+    generated: int | None = None   # 1: traps and hidden buildings only the way the base generators place them
 
 
 def _scenario(sc) -> Scenario:
@@ -1180,6 +1224,7 @@ class Outcome:
     standing: tuple = ()     # centers of (some of) the buildings still standing
     cut: bool = False        # stopped early: it could no longer reach 3 stars
     track: tuple = ()        # where the army was every few seconds (`_where`)
+    castle_at: int | None = None   # tick the army first came inside a clan castle's trigger radius
 
     @property
     def score(self) -> float:
@@ -1192,7 +1237,7 @@ class Outcome:
         return s
 
 
-def _outcome(w: World, cut: bool = False, track: tuple = ()) -> Outcome:
+def _outcome(w: World, cut: bool = False, track: tuple = (), castle_at: int | None = None) -> Outcome:
     scored = [b for b in w.buildings if not b.stats.is_wall]
     damage = sum(1.0 - b.hp / b.stats.hp for b in scored) / max(len(scored), 1)
     housing = alive = 0
@@ -1203,7 +1248,7 @@ def _outcome(w: World, cut: bool = False, track: tuple = ()) -> Outcome:
     standing = tuple((round(b.x + b.stats.size / 2, 1), round(b.y + b.stats.size / 2, 1))
                      for b in scored if b.hp > 0)[:12]
     return Outcome(int(w.stars), float(w.destruction), float(w.time), float(damage),
-                   alive / housing if housing else 0.0, standing, cut, track)
+                   alive / housing if housing else 0.0, standing, cut, track, castle_at)
 
 
 # Equipment levels past the top of the data: read as the top level.
@@ -1336,13 +1381,13 @@ class _Sim:
     def layout_for(self, scenario) -> list[Placement]:
         """The base as it is in a scenario."""
         sc = _scenario(scenario)
-        key = (sc.traps, sc.hidden, sc.castle)
+        key = (sc.traps, sc.hidden, sc.castle, sc.generated)
         if key not in self._layouts:
             out = self.layout
             if sc.hidden is not None:
-                out = sample_hidden(out, sc.hidden)
+                out = sample_hidden(out, sc.hidden, generated=bool(sc.generated))
             if sc.traps is not None:
-                out = sample_traps(out, sc.traps)
+                out = sample_traps(out, sc.traps, generated=bool(sc.generated))
             if sc.castle is not None:
                 out = fill_castles(out, sc.castle)
             self._layouts[key] = out
@@ -1397,13 +1442,14 @@ class _Sim:
                 continue
             w = self.world(sc, key)
             track: list = []
+            castle: list = []
             try:
                 cut = _play(w, events if sc.taps is None else jitter(events, sc.taps), potential,
-                            track=track, deadline=deadline)
+                            track=track, deadline=deadline, castle=castle)
             except _PastDeadline:
                 out.append(None)
                 continue
-            out.append(_outcome(w, cut, tuple(track)))
+            out.append(_outcome(w, cut, tuple(track), castle[0] if castle else None))
         return out
 
 
@@ -1468,7 +1514,7 @@ def wilson(wins: int, n: int, z: float = 1.645) -> tuple[float, float]:
 def robustness(layout: list[Placement], plan: dict, n_seeds: int = 20,
                workers: int = 1, first_seed: int = 1000, random_traps: bool = False, *,
                random_hidden: bool = False, castles: bool = False, tap_error: bool = False,
-               evaluator: _Evaluator | None = None) -> dict:
+               generated: bool = False, evaluator: _Evaluator | None = None) -> dict:
     """Replay the plan under `n_seeds` other sim seeds.
 
     The sim seed drives the random parts of the rules (what a wall costs a
@@ -1483,9 +1529,14 @@ def robustness(layout: list[Placement], plan: dict, n_seeds: int = 20,
     castles        the sets of defenders a clan castle may hold
                    (`castle_fills`, the empty castle among them), in turn
     tap_error      every drop a little off in place and time (`jitter`)
+    generated      the random traps and hidden buildings placed only the
+                   way the base generators place them (`layouts.sample_traps`,
+                   `layouts.sample_hidden`): for a fixture base, versions of
+                   it as it might have come out of its generator
     """
     return robustness_many(layout, plan, {"": dict(random_traps=random_traps, random_hidden=random_hidden,
-                                                   castles=castles, tap_error=tap_error)},
+                                                   castles=castles, tap_error=tap_error,
+                                                   generated=generated)},
                            n_seeds, workers, first_seed, evaluator)[""]
 
 
@@ -1493,7 +1544,7 @@ def robustness_many(layout: list[Placement], plan: dict, kinds: dict[str, dict],
                     workers: int = 1, first_seed: int = 1000,
                     evaluator: _Evaluator | None = None) -> dict[str, dict]:
     """`robustness` for several kinds of check at once (name -> its keyword
-    arguments: random_traps, random_hidden, castles, tap_error), all of
+    arguments: random_traps, random_hidden, castles, tap_error, generated), all of
     them sent to the workers together so that none waits for the slowest
     run of another."""
     events = tuple(_plan_events(plan))
@@ -1505,7 +1556,8 @@ def robustness_many(layout: list[Placement], plan: dict, kinds: dict[str, dict],
         fills = layout_castle_fills(layout) if what.get("castles") else []
         every.append((name, what, fills, [
             Scenario(s if what.get("random_traps") else None, s, s if what.get("random_hidden") else None,
-                     i % len(fills) if fills else None, s if what.get("tap_error") else None)
+                     i % len(fills) if fills else None, s if what.get("tap_error") else None,
+                     1 if what.get("generated") else None)
             for i, s in enumerate(seeds)]))
     ev = evaluator or _Evaluator(layout, min(workers, n_seeds * max(len(kinds), 1)))
     try:
@@ -1523,10 +1575,11 @@ def _robustness_summary(outs: list[Outcome], what: dict, fills: list) -> dict:
     random_traps, random_hidden = what.get("random_traps"), what.get("random_hidden")
     tap_error = what.get("tap_error")
     wins = sum(o.stars == 3 for o in outs)
+    drawn = "generated" if what.get("generated") else "random"
     out = {
         "seeds": n_seeds,
-        "traps": "random" if random_traps else "layout",
-        "hidden": "random" if random_hidden else "layout",
+        "traps": drawn if random_traps else "layout",
+        "hidden": drawn if random_hidden else "layout",
         "castle": "fills" if fills else "layout",
         "taps": "off" if tap_error else "exact",
         "three_star_rate": wins / n_seeds,
@@ -1636,6 +1689,11 @@ class _Tiles:
             names.append(CASTLE)
         hall = next((b for b in world.buildings if b.stats.category == "town_hall"), None)
         self.hall = (hall.x + hall.stats.size / 2, hall.y + hall.stats.size / 2) if hall else None
+        # The base's clan castle, and the spells that hurt its defenders (a
+        # poison): they go on it when its troops come out.
+        keep = next((b for b in world.buildings if b.stats.name == CASTLE), None)
+        self.castle = (keep.x + keep.stats.size / 2, keep.y + keep.stats.size / 2) if keep else None
+        self.poisons = [n for n in names if stats.is_spell(n) and stats.spell(n).max_dps > 0]
         # Spells that act on the attacker's troops where they were cast:
         # name -> "heal", "boost" (more damage, more speed, over walls) or
         # "revive". An ice block (town hall 14) shields the troops it lands
@@ -1942,6 +2000,9 @@ def _openers(army: dict[str, int], troop_level: Levels, tiles: _Tiles, world: Wo
                clear the buildings that would pull the main group sideways
     surround   tanks at one point, everything else spread around the base
     two sides  half the army from one side, half from the opposite one
+    two fronts the main troops from one side, the rest (heroes, siege
+               machines, the other troops) a quarter turn away: the defenses
+               split their fire and the two meet in the middle
 
     Spells that strike open on the most dangerous defense they can hurt, as
     many on one as it takes to destroy it (the anti-air ones first when the
@@ -2029,6 +2090,18 @@ def _openers(army: dict[str, int], troop_level: Levels, tiles: _Tiles, world: Wo
         pace = stats.troop(lead, levels[lead]).speed / 2.0
         return int(10 * max(math.hypot(x - ex, y - ey) - 3.0, 0.0) / max(pace, 0.1))
 
+    keep = next((b for b in world.buildings if b.stats.name == CASTLE), None)
+    trigger = keep.stats.trigger_radius if keep is not None else 0.0
+
+    def reach(theta: float, x: float, y: float, r: float) -> int:
+        """Ticks until the main group, going in from `theta` at full speed,
+        is within `r` of (x, y): when a clan castle there sends its
+        defenders out."""
+        lead = leaders[0]
+        ex, ey = tiles.entry(lead, theta)
+        pace = stats.troop(lead, levels[lead]).speed
+        return int(10 * max(math.hypot(x - ex, y - ey) - r, 0.0) / max(pace, 0.1))
+
     def spells(k: int, theta: float) -> list[Group]:
         out = []
         quake_left = {n: army[n] for n in quakes}
@@ -2059,6 +2132,12 @@ def _openers(army: dict[str, int], troop_level: Levels, tiles: _Tiles, world: Wo
                 for i in range(army[name]):
                     x, y, _ = where[(k + i) % len(where)]
                     when = arrival(theta, x, y) + (20 if sp.max_dps > 0 else 10 if sp.block_time > 0 else 0)
+                    if sp.max_dps > 0 and tiles.castle is not None and trigger > 0 \
+                            and math.hypot(x - tiles.castle[0], y - tiles.castle[1]) < 1.0:
+                        # On a clan castle: as the main group comes inside its
+                        # trigger radius, when the defenders start to come out
+                        # one at a time and walk through the cloud.
+                        when = reach(theta, x, y, trigger) + 20
                     out.append(Group(name, 1, x, y, x, y, max(when, 0), 1))
                 continue
             if name in tiles.lasting and leaders:
@@ -2200,6 +2279,23 @@ def _openers(army: dict[str, int], troop_level: Levels, tiles: _Tiles, world: Wo
             groups += wave(rest, theta, 150, False, False)
             plans.append(guarded(groups + spells(k, theta), theta, k))
             k += 1
+    # Two fronts: the troops the army has most of (by housing space) at theta,
+    # everything else a quarter turn to one side or the other.
+    camp = [n for n in army if roles[n] not in ("spell", "siege") and not stats.is_hero(n)]
+    if len(army) - sum(roles[n] == "spell" for n in army) > 1 and camp:
+        main = max(camp, key=lambda n: army[n] * stats.troop(n, levels[n]).housing)
+        # What only helps those near it goes with them.
+        with_main = {main} | {n for n in camp if roles[n] in ("support", "breaker")
+                              or stats.troop(n, levels[n]).support}
+        rest = {n: c for n, c in army.items() if roles[n] != "spell" and n not in with_main}
+        for d in range(dirs):
+            theta = turn + 2 * math.pi * d / dirs
+            for side in (0.5 * math.pi, -0.5 * math.pi) if rest else ():
+                groups = (wave({n: army[n] for n in with_main}, theta, 0, False, False)
+                          + wave(rest, theta + side, 0, False, False))
+                # The spells follow the one front or the other.
+                plans.append(guarded(groups + spells(k, theta if k % 2 else theta + side), theta, k))
+                k += 1
     return [_with_abilities(opened([g for g in plan if g.n > 0], i), tiles)
             for i, plan in enumerate(plans)]
 
@@ -2213,23 +2309,59 @@ def _moved(g: Group, tiles: _Tiles, ax: float, ay: float) -> Group:
     return replace(g, ax=ax, ay=ay, bx=g.bx + ax - g.ax, by=g.by + ay - g.ay, pinned=False)
 
 
-_OPS = ["nudge", "nudge", "jump", "join", "stretch", "widen", "slide", "slide", "turn_all",
+_OPS = ["nudge", "nudge", "jump", "join", "stretch", "widen", "slide", "slide", "turn_all", "turn_some",
         "retime", "retime", "delay_rest", "gap", "split", "give", "merge", "swap_time"]
 
 
+# Share of the changes that put a poison on the clan castle as the army
+# reaches it, when the plan has one and the castle's reach is known.
+_CASTLE_SHARE = 0.12
+
+
+def _castle_poison(groups: list[Group], tiles: _Tiles, rng: np.random.Generator,
+                   castle_at: int) -> list[Group]:
+    """The plan with one of its poisons on the clan castle, cast as the army
+    first comes inside the castle's trigger radius (`castle_at`, ticks into
+    the attack) or a little after: its defenders come out one at a time
+    there and walk through the cloud. Other spells are left alone."""
+    mine = [j for j, g in enumerate(groups) if g.ability is None and g.troop in tiles.poisons]
+    if not mine or tiles.castle is None:
+        return groups
+    j = mine[int(rng.integers(len(mine)))]
+    g = groups[j]
+    start = min(o.tick for o in groups if o.ability is None)
+    when = max(start + castle_at + int(rng.choice([0, 5, 10, 20, 40])), 0)
+    cx, cy = tiles.castle
+    if rng.random() < 0.3:
+        cx, cy = cx + rng.normal(0, 1.5), cy + rng.normal(0, 1.5)
+    x, y = tiles.place(g.troop, cx, cy)
+    out = list(groups)
+    if g.n > 1:
+        out[j] = replace(g, n=g.n - 1)
+        out.append(Group(g.troop, 1, x, y, x, y, when, 1))
+    else:
+        out[j] = Group(g.troop, 1, x, y, x, y, when, 1)
+    return out
+
+
 def _mutate(groups: list[Group], tiles: _Tiles, rng: np.random.Generator,
-            standing: tuple = (), track: tuple = ()) -> list[Group]:
+            standing: tuple = (), track: tuple = (), castle_at: int | None = None) -> list[Group]:
     """A copy of the plan with one change (sometimes two).
 
     `standing` are the centers of buildings the plan left standing; when
     there are some, one of the possible changes is to send a few troops (or a
     spell) straight at one of them. `track` is where the plan's army was
     every few seconds (`_where`); with it, a spell that lasts can be moved to
-    where the army was, or was hurt, at some moment.
+    where the army was, or was hurt, at some moment. `castle_at` is when the
+    army first came inside the clan castle's trigger radius; with it, a
+    poison can be put on the castle then (`_castle_poison`).
     """
     groups = list(groups)
     ops = _OPS + (["help"] * 4 if standing else [])
     for _ in range(1 + int(rng.random() < 0.3)):
+        if castle_at is not None and tiles.poisons and rng.random() < _CASTLE_SHARE:
+            groups = _castle_poison(groups, tiles, rng, castle_at)
+            continue
         i = int(rng.integers(len(groups)))
         g = groups[i]
         if g.ability is not None:
@@ -2300,6 +2432,15 @@ def _mutate(groups: list[Group], tiles: _Tiles, rng: np.random.Generator,
             angle = rng.normal(0, 0.3) if rng.random() < 0.5 else rng.uniform(0, 2 * math.pi)
             for j, o in enumerate(groups):
                 if o.ability is None and not tiles.zone[o.troop].free:
+                    ax, ay = tiles.place(o.troop, *tiles.rotate(o.ax, o.ay, angle))
+                    bx, by = tiles.place(o.troop, *tiles.rotate(o.bx, o.by, angle))
+                    groups[j] = replace(o, ax=ax, ay=ay, bx=bx, by=by, pinned=False)
+        elif op == "turn_some":  # part of the army from another side: a second front
+            angle = rng.normal(0, 0.5) if rng.random() < 0.3 else rng.choice([-0.5, 0.5]) * math.pi
+            names = sorted({o.troop for o in groups if o.ability is None and not tiles.zone[o.troop].free})
+            some = {n for n in names if rng.random() < 0.5}
+            for j, o in enumerate(groups):
+                if o.ability is None and o.troop in some:
                     ax, ay = tiles.place(o.troop, *tiles.rotate(o.ax, o.ay, angle))
                     bx, by = tiles.place(o.troop, *tiles.rotate(o.bx, o.by, angle))
                     groups[j] = replace(o, ax=ax, ay=ay, bx=bx, by=by, pinned=False)
@@ -2602,6 +2743,14 @@ def search(layout: list[Placement], army: dict[str, int], troop_level: Levels, *
                 return o.standing
         return ()
 
+    def reached(outs: list[Outcome]) -> int | None:
+        """When the plan's army first reached the clan castle's trigger
+        radius: in the first scenario it failed in, else in the first."""
+        for o in outs:
+            if o.stars < 3 and o.castle_at is not None:
+                return o.castle_at
+        return next((o.castle_at for o in outs if o.castle_at is not None), None)
+
     try:
         first = list(start_from or [])
         if openers:
@@ -2627,7 +2776,8 @@ def search(layout: list[Placement], army: dict[str, int], troop_level: Levels, *
                 a = parent[1]
                 if rng.random() < 0.2 and len(pop) > 1:
                     a = _crossover(a, pop[int(rng.integers(len(pop)))][1], {**army, CASTLE: 1}, rng)
-                cands.append(_mutate(a, tiles, rng, failed(parent[3]), parent[3][0].track))
+                cands.append(_mutate(a, tiles, rng, failed(parent[3]), parent[3][0].track,
+                                     reached(parent[3])))
             done = run(cands)
         outcomes = best[2] if best else None
         redo = [j for j in range(n_sc) if j >= len(outcomes) or outcomes[j].cut] if best else []
@@ -2825,10 +2975,12 @@ def _siege_kind(u) -> str:
 
 
 def _siege_for(army: dict[str, int], th_level: int, machines: list | None = None,
-               want: str | None = None) -> str:
+               want: str | None = None, carrier: bool = False) -> str:
     """The siege machine to bring with an army: the kind `want`, else a
     flying one to the town hall for an army that is mostly fliers and the
-    wall wrecker for the others."""
+    wall wrecker for the others. Of a kind, the first the town hall has
+    (the wall wrecker, the stone slammer), or with `carrier` one that drops
+    troops as it goes (the sky wagon, town hall 17) where there is one."""
     if machines is None:
         machines = [u for u in _units_at(th_level)[0] if u.siege]
     if want is None:
@@ -2844,6 +2996,10 @@ def _siege_for(army: dict[str, int], th_level: int, machines: list | None = None
     by_kind: dict[str, str] = {}
     for u in machines:
         by_kind.setdefault(_siege_kind(u), u.name)     # the first of a kind (the wall wrecker)
+    if carrier:
+        for u in machines:
+            if getattr(u, "wagon", ()):
+                by_kind[_siege_kind(u)] = u.name
     return by_kind.get(want) or next(iter(by_kind.values()))
 
 
@@ -2864,7 +3020,9 @@ def _sieges_for(army: dict[str, int], th_level: int, machines: list | None = Non
     out = [first]
     if stats.siege_capacity(th_level) >= 2:
         kind = _siege_kind(stats.troop(first))
-        second = _siege_for(army, th_level, machines, _SECOND_SIEGE.get(kind, "wrecker"))
+        # The second one of its kind that drops troops as it goes where the
+        # town hall has one (the sky wagon beside a battle blimp, town hall 17).
+        second = _siege_for(army, th_level, machines, _SECOND_SIEGE.get(kind, "wrecker"), carrier=True)
         if second != first:
             out.append(second)
     return out
@@ -2938,6 +3096,10 @@ def _units_at(th_level: int) -> tuple[list, list, list[str]]:
 # others' (TH15 and TH16 fixtures, solver round 8).
 FULL_UNTIL = 13
 
+# From this town hall the air army brings a poison for the clan castle's
+# defenders (a castle there holds 45 archers or more).
+POISON_FROM = 13
+
 
 def army_candidates(th_level: int) -> list[tuple[str, dict[str, int]]]:
     """Armies worth trying at a town hall, as (label, army). Each fills the
@@ -2949,7 +3111,8 @@ def army_candidates(th_level: int) -> list[tuple[str, dict[str, int]]]:
 
     ground     tanks in front, wall breakers, ranged troops behind, a healer
     air        the strongest flier that goes for anything, with enough
-               striking spells to take out an air defense
+               striking spells to take out an air defense (and from town
+               hall 13, `POISON_FROM`, a poison for the castle's defenders)
     bombers    fliers that go for defenses, with cheap fliers to clean up
     jump       troops that go for defenses over the walls, with healing spells
     burrow     troops that travel under walls and traps (miners, town hall
@@ -2972,13 +3135,18 @@ def army_candidates(th_level: int) -> list[tuple[str, dict[str, int]]]:
                (town hall 14)
     roots      root riders, who ride through the walls, with druids, hog
                riders and ranged troops (town hall 15)
+    meteor     meteor golems with druids, apprentice wardens and bowlers
+               (town hall 17)
 
     The ice block (town hall 14) comes with the big armies, cast like a
     freeze, and so does the totem (town hall 16) where a lone striking spell
     would go; the queen charge takes healers that fly, and from town hall 15
     a revive spell for a hero who falls. From town hall 16, where there is
     room for two siege machines, an army brings one that goes for the town
-    hall and one that goes for the defenses (`_sieges_for`).
+    hall and one that goes for the defenses (`_sieges_for`; the second one
+    is the sky wagon where the town hall has it, 17). At town hall 17 the
+    queen charge, the titans, the root riders and the meteor golems bring
+    the heroic spell for their heroes.
 
     Every army brings as many heroes as the hero hall has slots for; a hero
     who supports the others (the Grand Warden) always comes, flying with an
@@ -3058,6 +3226,13 @@ def army_candidates(th_level: int) -> list[tuple[str, dict[str, int]]]:
     ranged, shooter, melee = best("ranged"), cheap("ranged"), cheap("melee")
     air, flier, bomber, healer = best("air"), cheap("air"), best("bomber"), best("healer")
     shield, burrower = best("air_tank"), best("burrower")
+    # A troop that gives everyone around it more hit points (the apprentice
+    # warden, town hall 13): one with every big ground army, more with the
+    # meteor golems. Without any, the meteor golems' openers 3-starred
+    # th19_farming in 9% of runs, with one in 38%, with three in 55%.
+    guard = max((u for u in troops if u.support and u.aura_hp > 0), key=worth, default=None)
+    # (A little more than its space, so that rounding leaves one.)
+    aided = (guard, 1.3 * guard.housing / camp) if guard else (None, 0.0)
     out: list[tuple[str, dict[str, int]]] = []
 
     def add(label: str, army: dict[str, int], siege: str | None = None) -> None:
@@ -3085,12 +3260,16 @@ def army_candidates(th_level: int) -> list[tuple[str, dict[str, int]]]:
     full = getattr(env_mod, "FULL_ARMIES", {}).get(th_level)
     if full and th_level < FULL_UNTIL:
         add("full", dict(full))
-    add("ground", {**pack([one(healer) if tank else (None, 0.0), (tank, 0.30), (breaker, 0.06),
+    add("ground", {**pack([one(healer) if tank else (None, 0.0), aided, (tank, 0.30), (breaker, 0.06),
                            (ranged, 0.34), (shooter, 0.15), (melee, 0.15)]),
                    **cast([("heal", 1), ("boost", 1), ("strike", None)]), **lords})
     if air is not None:
         kills = strikes_for_an_air_defense()
-        order = [("strike", kills), ("boost", None), ("heal", None)] if kills else [("boost", None)]
+        # From town hall 13 a poison for the clan castle's defenders: a
+        # castle of 45 archers or more shreds the fliers (solver round 9).
+        poison = [("poison", 1)] if th_level >= POISON_FROM else []
+        order = ([("strike", kills)] + poison + [("boost", None), ("heal", None)] if kills
+                 else poison + [("boost", None)])
         add("air", {**pack([(air, 1.0), (flier, 0.0)]), **cast(order + [("strike", None)]), **flyers},
             "slammer")
     if bomber is not None:
@@ -3126,19 +3305,20 @@ def army_candidates(th_level: int) -> list[tuple[str, dict[str, int]]]:
         if queen is not None and medic is not None and (burrower or jumper) is not None:
             # Queen charge: the queen with healers behind her clears one
             # side, the miners and hog riders follow.
-            add("queen", {**pack([(medic, 4 * medic.housing / camp), (burrower, 0.4),
+            add("queen", {**pack([(medic, 4 * medic.housing / camp), aided, (burrower, 0.4),
                                   (jumper, 0.25), (shooter, 0.0)]),
-                          **cast([("boost", 1), ("revive", 1), ("heal", None), ("poison", 1)]),
+                          **cast([("boost", 1), ("revive", 1), ("heroic", 1), ("heal", None), ("poison", 1)]),
                           **lords_for(first=(queen,))})
         ranged_ = kinds.get("ranged", [])
         summoner = max((u for u in ranged_ if u.summon), key=worth, default=None)
-        bouncer = max((u for u in ranged_ if u.splash_radius > 0 and not u.summon and u.housing >= 6),
+        # Bowlers: not the meteor golem (town hall 17), which leads an army of its own.
+        bouncer = max((u for u in ranged_ if u.splash_radius > 0 and not u.summon and 6 <= u.housing < 20),
                       key=lambda u: u.hp, default=None)
         big = max(kinds.get("tank", []), key=lambda u: u.hp, default=None)
         if summoner is not None and bouncer is not None and big is not None:
             # Bowler-witch: big tanks in front, witches raising skeletons and
             # bowlers behind them; rage, a freeze and a poison for the core.
-            add("bowitch", {**pack([(big, 2 * big.housing / camp), (summoner, 0.3), (bouncer, 0.4),
+            add("bowitch", {**pack([(big, 2 * big.housing / camp), aided, (summoner, 0.3), (bouncer, 0.4),
                                     (breaker, 0.04), one(healer)]),
                             **cast([("boost", 2), ("freeze", 1), ("ice_block", 1), ("poison", 1),
                                     ("heal", None)]),
@@ -3159,7 +3339,7 @@ def army_candidates(th_level: int) -> list[tuple[str, dict[str, int]]]:
             # the defenses), witches and wizards behind, the wall wrecker
             # through the walls to the town hall.
             witch = max((u for u in kinds.get("ranged", []) if u.summon), key=worth, default=None)
-            add("yeti", {**pack([(yeti, 0.55), (witch, 0.2), (ranged, 0.15), (breaker, 0.04),
+            add("yeti", {**pack([(yeti, 0.55), aided, (witch, 0.2), (ranged, 0.15), (breaker, 0.04),
                                  one(healer)]),
                          **cast([("boost", 2), ("freeze", 1), ("ice_block", 1), ("poison", 1),
                                  ("heal", None)]),
@@ -3180,9 +3360,9 @@ def army_candidates(th_level: int) -> list[tuple[str, dict[str, int]]]:
             # them, bowlers and wizards behind, the flame flinger on the
             # defenses from afar; rage, a freeze and an ice block for the core.
             walker = max((u for u in kinds.get("healer", []) if not u.flying), key=worth, default=healer)
-            add("titan", {**pack([(titan, 0.45), (walker, 2 * walker.housing / camp) if walker else (None, 0.0),
+            add("titan", {**pack([(titan, 0.45), aided, (walker, 2 * walker.housing / camp) if walker else (None, 0.0),
                                   (bouncer or ranged, 0.25), (ranged, 0.1), (breaker, 0.03)]),
-                          **cast([("boost", 2), ("ice_block", 1), ("freeze", 1), ("poison", 1),
+                          **cast([("boost", 2), ("heroic", 1), ("ice_block", 1), ("freeze", 1), ("poison", 1),
                                   ("heal", None)]),
                           **lords}, "flinger")
         roots = max((u for u in kinds.get("tank", []) if getattr(u, "wall_hit", 0) > 0),
@@ -3193,11 +3373,29 @@ def army_candidates(th_level: int) -> list[tuple[str, dict[str, int]]]:
             # them, hog riders through the openings and ranged troops
             # behind; rage, a freeze, an ice block and a totem for the core.
             walker = max((u for u in kinds.get("healer", []) if not u.flying), key=worth, default=healer)
-            add("roots", {**pack([(roots, 0.45), (walker, 2 * walker.housing / camp) if walker else (None, 0.0),
+            add("roots", {**pack([(roots, 0.45), aided, (walker, 2 * walker.housing / camp) if walker else (None, 0.0),
                                   (jumper, 0.2), (bouncer or ranged, 0.15)]),
-                          **cast([("boost", 2), ("ice_block", 1), ("freeze", 1), ("totem", 1), ("poison", 1),
-                                  ("heal", None)]),
+                          **cast([("boost", 2), ("heroic", 1), ("ice_block", 1), ("freeze", 1), ("totem", 1),
+                                  ("poison", 1), ("heal", None)]),
                           **lords}, "flinger")
+        meteor = max((u for u in ranged_ if u.splash_radius > 0 and u.housing >= 20), key=lambda u: u.hp,
+                     default=None)
+        if meteor is not None:
+            # Meteor golems (town hall 17): heavy ground troops that hit
+            # anything from afar and throw half of themselves over the walls,
+            # druids healing them and apprentice wardens' auras over them, a
+            # few bowlers behind, wall breakers and the wall wrecker to the
+            # town hall; rage, the heroic spell (faster, a third less damage,
+            # over the walls), a freeze, an ice block, a totem and a poison
+            # for the core.
+            walker = max((u for u in kinds.get("healer", []) if not u.flying), key=worth, default=healer)
+            add("meteor", {**pack([(meteor, 0.5), (walker, 2 * walker.housing / camp) if walker else (None, 0.0),
+                                   (guard, 3 * guard.housing / camp) if guard else (None, 0.0),
+                                   (bouncer or ranged, 0.07), (ranged, 0.05), (breaker, 0.03)]),
+                           **cast([("boost", 2), ("heroic", 1), ("freeze", 1), ("ice_block", 1), ("totem", 1),
+                                   ("poison", 1),
+                                   ("heal", None)]),
+                           **lords}, "wrecker")
     return out
 
 
@@ -3262,22 +3460,36 @@ def mutate_army(army: dict[str, int], th_level: int, rng: np.random.Generator) -
 # trying armies, seconds to refine, sim seeds per final check, and worker
 # processes (the machine is often shared: a few, not every core).
 BUDGET_S, ARMY_S, REFINE_S, CHECK_SEEDS, WORKERS = 120.0, 60.0, 90.0, 40, 4
+# From this town hall on refining gets longer by default (`refine_time`): the
+# bases are harder and attacks take about three times as long to simulate. A
+# solve then takes 5 to 6 minutes instead of about 3.
+REFINE_LONG_FROM, REFINE_LONG_S = 17, 240.0
 
 
-# Share of the army time (`solve`'s army_s) that changes to the best army
-# (`mutate_army`) get after the halving of the armies at least: the halving
-# can use up the army time (town hall 10) and it is worth more, but the
-# changes should get a turn.
-_MUTATE_SHARE = 0.3
+def refine_time(th_level: int | None) -> float:
+    """Seconds of refining by default at a town hall."""
+    return REFINE_LONG_S if th_level is not None and th_level >= REFINE_LONG_FROM else REFINE_S
+
+
+# Attacks every army gets in its first look (`solve`), as many for a slow one
+# to simulate as for a fast one: by the clock, the electro dragons got twice
+# the attacks of the meteor golems and won the choice on that alone (town
+# hall 19). Then the best `TRIAL[0]` armies' best plans are tried side by side.
+LOOK_EVALS = 48
+# (armies, plans of each, new scenarios for each plan), one after the other.
+TRIAL = ((8, 16, 3), (5, 8, 6), (4, 6, 11))
 
 # From this town hall on the solver brings clan castle troops of its own by
 # default (`solve`'s castle_troops="auto"). Below it the bases fall to the
 # camps alone.
 CASTLE_TROOPS_FROM = 10
 
-# Scenario numbers apart between the rounds of refining (each round after the
-# first draws its own scenarios; see `solve`).
-REFINE_ROUND = 10000
+# Scenario numbers (see `solve`): 0 is where a plan is first looked for, the
+# final checks run from 1000 on, the pick from 2000 (all with tap error), the
+# race from `RACE_FROM`.
+PICK_FROM, PICK_MORE, RACE_FROM = 2000, 3000, 10000
+# The best few of the pick get this many runs more.
+LAST = (3, 40)
 
 
 @dataclass
@@ -3292,9 +3504,8 @@ class _Try:
     result: dict | None = None        # of that plan where it was found
     found_at: float | None = None     # seconds of searching until its first 3-star
     population: list = field(default_factory=list)
-    screen: tuple | None = None       # `_rank` of its best plan over the screening scenarios
+    held: list | None = None          # its best plan's 3-star runs and runs in the trial and the race
     changes: int = 0                  # army mutations away from a candidate
-    screens: int = 0                  # screenings so far
     castle: list = field(default_factory=list)   # its clan castle troops, [name, level]
 
     @property
@@ -3302,22 +3513,196 @@ class _Try:
         """The modes its heroes are set to (`default_hero_modes`)."""
         return default_hero_modes(self.army)
 
+    @property
+    def key(self) -> tuple:
+        return _army_key(self.army, self.levels, self.modes, self.castle)
 
-def _better(a: tuple | None, b: tuple | None) -> bool:
-    """Is screening result `a` clearly better than `b`: 3 stars in more
-    scenarios, or in as many with a much better score?"""
-    a, b = a or (0, 0, 0.0), b or (0, 0, 0.0)
-    return a[:2] > b[:2] or (a[:2] == b[:2] and a[2] > b[2] + 0.5)
+
+def _worth(o: Outcome) -> float:
+    """What a run says about a plan: 1 for 3 stars; a loss counts a little
+    the closer it came. Of the measures tried on 40 openers with 60 runs each
+    (town hall 19), this one told best from 5 to 20 runs which plan wins more
+    often in the others."""
+    return 1.0 if o.stars == 3 else 0.5 * o.destruction ** 8
+
+
+@dataclass
+class _Plan:
+    """One plan in a race, with every run it has had."""
+    tr: "_Try"
+    groups: list
+    events: tuple
+    prior: float = 0.3                         # what is expected of it before its first run
+    on: list = field(default_factory=list)     # the scenarios it ran in, by number
+    outs: list = field(default_factory=list)   # and what came of it there
+    family: int = 0
+    # The prior counts as much as this many runs. The best of many plans tried
+    # a few times each owes much of its record to luck; this holds it back.
+    # Changed copies of one plan differ less than openers do (their true rates
+    # by 2 to 6 points on a town hall 19 base, openers' by 7), so theirs counts
+    # for more (`_Race.kid`).
+    prior_runs: int = 10
+
+    @property
+    def wins(self) -> int:
+        return sum(o.stars == 3 for o in self.outs)
+
+    @property
+    def rate(self) -> float:
+        """The 3-star rate to expect of it, near misses counted a little."""
+        return ((sum(_worth(o) for o in self.outs) + self.prior_runs * self.prior)
+                / (len(self.outs) + self.prior_runs))
+
+
+class _Race:
+    """Tuning plans until one holds up whatever the dice, and choosing the
+    army on the way.
+
+    Every plan keeps all the runs it has had, each in a scenario nobody was
+    chosen on before, so its record is worth more the longer it stays in. A
+    generation makes `KIDS` changed copies of the best plans, runs them in a
+    few new scenarios, the better third of them in more and the best few of
+    those in more again (`STEPS`); the best plans so far run along. So a
+    lucky plan is found out and few attacks go to bad ones.
+
+    Several families race side by side (an army with some of its plans, and the
+    changes to both): each gets as many attacks as the others, however slow it is to simulate, and the
+    weakest drop out as the time goes (`FAMILIES`).
+    """
+
+    KIDS = 24
+    STEPS = ((24, 5), (8, 10), (3, 20))    # (plans still in, scenarios more for each)
+    KID_PRIOR = 40                         # runs a changed copy's prior counts as
+    # The best plans run along with the copies, up to this many runs: a leader
+    # soon has a long record, and a copy with a lucky short one does not pass it.
+    ELITE, ENOUGH = 4, 200
+    KEEP = 10                              # plans a family keeps
+    FAMILIES = ((0.2, 4), (0.45, 3), (0.75, 2), (1.0, 1))   # until this share of the time: so many families
+    ARMY_SHARE = 0.12                      # of the copies that change the army too
+
+    def __init__(self, ev: _Evaluator, scenario: Callable[[int], Scenario], tiles_of: Callable,
+                 rng: np.random.Generator, vary: Callable | None = None, first: int = 1):
+        self.ev, self.scenario, self.tiles_of, self.rng, self.vary = ev, scenario, tiles_of, rng, vary
+        self.next = first                  # the next scenario nobody has run in
+        self.families: dict[int, list[_Plan]] = {}
+        self.dropped: list[_Plan] = []     # the best plan of each family that is out
+        self.seen: set = set()
+        self.evals = 0
+
+    def block(self, n: int) -> list[int]:
+        self.next += n
+        return list(range(self.next - n, self.next))
+
+    def enter(self, tr: "_Try", plans: Iterable[list[Group]], prior: float = 0.3) -> list[_Plan]:
+        """New plans for the army `tr` (not in a family yet)."""
+        out = []
+        for groups in plans:
+            events = _decode(groups, self.tiles_of(tr))
+            if events and (id(tr), events) not in self.seen:
+                self.seen.add((id(tr), events))
+                out.append(_Plan(tr, groups, events, prior))
+        return out
+
+    def play(self, plans: list[_Plan], on: list[int], deadline: float | None = None,
+             max_evals: int | None = None) -> None:
+        """Run every plan in the scenarios `on`; what is not played out by the
+        deadline is left out."""
+        jobs = [(p, j) for j in on for p in plans]
+        if max_evals is not None:
+            jobs = jobs[:max(max_evals - self.evals, 0)]
+        tasks = [(p.events, (self.scenario(j),), False, p.tr.key, deadline) for p, j in jobs]
+        for (p, j), res in zip(jobs, self.ev.map(tasks)):
+            if res[0] is not None:
+                self.evals += 1
+                p.on.append(j)
+                p.outs.append(res[0])
+
+    def ranked(self, family: int | None = None) -> list[_Plan]:
+        """The plans that have run, best first."""
+        of = self.families.values() if family is None else [self.families[family]]
+        return sorted((p for plans in of for p in plans if p.outs), key=lambda p: p.rate, reverse=True)
+
+    def kid(self, family: int) -> _Plan | None:
+        """A changed copy of one of the family's better plans."""
+        rng, pool = self.rng, self.ranked(family)
+        parent = pool[int(len(pool) * rng.random() ** 2)]
+        tr, groups = parent.tr, parent.groups
+        if self.vary is not None and rng.random() < self.ARMY_SHARE:
+            tr = self.vary(tr)
+            if tr is None:
+                return None
+            groups = _refit(groups, self.tiles_of(tr).units(tr.army), self.tiles_of(tr))
+        else:
+            same = [p for p in pool if p.tr is tr]
+            if rng.random() < 0.1 and len(same) > 1:
+                groups = _crossover(groups, same[int(rng.integers(len(same)))].groups,
+                                    {**tr.army, CASTLE: 1}, rng)
+            lost = [o for o in parent.outs if o.stars < 3]
+            o = (lost or parent.outs)[int(rng.integers(len(lost or parent.outs)))]
+            groups = _mutate(groups, self.tiles_of(tr), rng, o.standing if lost else (), o.track, o.castle_at)
+        new = self.enter(tr, [groups], parent.rate)
+        for p in new:
+            p.prior_runs = self.KID_PRIOR
+        return new[0] if new else None
+
+    def run(self, budget_s: float, max_evals: int | None = None,
+            on_progress: Callable[[float, int, _Plan], None] | None = None) -> _Plan | None:
+        """Race until the time is up, or the best plan has won nearly every
+        one of `ENOUGH` runs. Returns the best plan."""
+        t0 = _now()
+        deadline = t0 + budget_s if max_evals is None else None
+
+        def spent() -> float:
+            return (_now() - t0) / max(budget_s, 1e-9) if max_evals is None else self.evals / max(max_evals, 1)
+
+        top = None
+        while self.ranked():
+            top = self.ranked()[0]
+            if on_progress:
+                on_progress(_now() - t0, self.evals, top)
+            if spent() >= 1.0 or (len(top.outs) >= self.ENOUGH // 2 and top.wins >= 0.99 * len(top.outs)):
+                break
+            # The families still in, best first.
+            left = next(n for share, n in self.FAMILIES if spent() < share)
+            alive = sorted((f for f in self.families if self.ranked(f)),
+                           key=lambda f: self.ranked(f)[0].rate, reverse=True)[:left]
+            self.dropped += [self.ranked(f)[0] for f in self.families if f not in alive and self.ranked(f)]
+            self.families = {f: self.families[f] for f in alive}
+            kids: list[_Plan] = []
+            for i in range(4 * self.KIDS):
+                if len(kids) >= self.KIDS:
+                    break
+                kid = self.kid(alive[i % len(alive)])
+                if kid is not None:
+                    kids.append(kid)
+                    kid.family = alive[i % len(alive)]
+            if not kids:
+                break
+            still = kids
+            for step, (n, more) in enumerate(self.STEPS):
+                # In equal numbers from each family, so that one that is
+                # behind can catch up while it is in.
+                each = math.ceil(n / len(alive))
+                still = [p for f in alive
+                         for p in sorted((k for k in still if k.family == f), key=lambda p: p.rate,
+                                         reverse=True)[:each]]
+                along = [p for f in alive for p in self.ranked(f)[:math.ceil(self.ELITE / len(alive))]
+                         if len(p.outs) < self.ENOUGH] if step else []
+                self.play(still + along, self.block(more), deadline, max_evals)
+            for f in alive:
+                self.families[f] += [k for k in kids if k.family == f and len(k.outs) > self.STEPS[0][1]]
+                self.families[f] = self.ranked(f)[:self.KEEP] or self.families[f]
+        return self.ranked()[0] if self.ranked() else top
 
 
 def solve(layout: list[Placement], army: dict[str, int] | None = None,
           troop_level: Levels | None = None, method: str = "search", budget_s: float = BUDGET_S, *,
           sim_seed: int = 0, workers: int = WORKERS, seed: int = 0, init: str | None = None,
-          device: str = "auto", refine_s: float = REFINE_S, refine_seeds: int = 6,
+          device: str = "auto", refine_s: float | None = None, refine_seeds: int = 6,
           check_seeds: int = CHECK_SEEDS, hidden_traps: bool = False, hidden_teslas: bool = False,
           unknown_castle: bool = False, tap_error: bool = False, choose_army: bool = False,
           army_s: float = ARMY_S, max_evals: int | None = None,
-          castle_troops: list | str | None = "auto", pick_plans: int = 8, pick_seeds: int = 40,
+          castle_troops: list | str | None = "auto", pick_plans: int = 6, pick_seeds: int = 30,
           log: Callable[[str], None] | None = None) -> dict:
     """Find a plan that 3-stars `layout`. Returns a plan dict.
 
@@ -3337,25 +3722,33 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
              each search keeps to its own: work still queued when one runs
              out is dropped, not waited for. The "solver" entry says where
              the time went ("stages") and how long the machine slept.
-    refine_s once a 3-star plan exists, spend up to this long making it hold
-             up in `refine_seeds` scenarios (see `Scenario`: other sim seeds
-             and whatever the flags below make uncertain). It goes in rounds
-             of at most a quarter of `refine_s` (10 s at least): when a plan
-             holds up in all of a round's scenarios the next round has twice
-             as many, and refining ends when one holds up in sixteen times
-             `refine_seeds`. Every round after the first draws scenarios of
-             its own (the one the plan was found in stays), so that the plan
-             cannot lean on luck in a few. Army time (`army_s`) the choice
-             of army did not use is added to it. 0 to skip.
+    refine_s once a 3-star plan exists, spend up to this long (default: 90 s,
+             from town hall 17 on 240 s, `refine_time`) making it hold
+             up whatever the dice (`_Race`): its plans and changed copies of
+             them are tried in a few new scenarios each (see `Scenario`: other
+             sim seeds and whatever the flags below make uncertain), the
+             better ones in more, and each goes by all the runs it has had.
+             Refining ends early when the best plan wins nearly every one of
+             a hundred or more. With `choose_army` four families of plans of
+             the best armies race, then three, two and one, and small changes
+             to the armies join in. Army
+             time (`army_s`) the choice of army did not use is added. 0 to
+             skip.
+    refine_seeds  scenarios each plan at hand is tried in first when there is
+             only one army. 0 to skip refining.
     pick_plans, pick_seeds  after refining, the best `pick_plans` plans are
-             tried again in `pick_seeds` scenarios none of them was tuned on
-             (everything varied at once, tap error too) and the one that
-             3-stars most often there is kept (`pick_plans` < 2: no pick).
+             tried again side by side in `pick_seeds` new scenarios
+             (everything varied at once, tap error too), the best few of
+             those in some more (`LAST`), and the one that 3-stars most often
+             over all its runs is kept (`pick_plans` < 2: no pick).
     check_seeds  replay the final plan under this many further sim seeds and
              report the 3-star rate: with the layout as it is, and with each
              thing an attacker cannot know or do exactly varied in turn
              (traps, hidden buildings, castle defenders, tap error) and all
-             at once. 0 to skip.
+             at once, and with the traps and hidden buildings placed again
+             the way the base generators place them ("robustness_generated":
+             the layout as it might have come out of its generator). 0 to
+             skip.
 
     What the attacker cannot see. With each flag the search and the refining
     run on random plausible versions instead of what the layout says, so the
@@ -3368,10 +3761,11 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
     tap_error       refine against taps that are a little off in place and
                     time (`jitter`), as a person's are
 
-    choose_army  try the armies of `army_candidates` and small changes to
-             the best of them (`mutate_army`) for about `army_s` seconds, and
-             go on with the one whose plan holds up in the most of the first
-             `refine_seeds` scenarios. Ignored when `army` is given.
+    choose_army  try the armies of `army_candidates` for about `army_s`
+             seconds: a first look at each, as many simulated attacks for
+             every army (`LOOK_EVALS`), then the best plans of the best ones
+             in new scenarios (`TRIAL`). The best three go into refining with
+             changes to them (`mutate_army`). Ignored when `army` is given.
     max_evals  stop the search for a 3-star after this many simulated attacks
              (and the refining after as many again). For repeatable runs.
     castle_troops  the attacker's own clan castle troops: a list of names or
@@ -3388,6 +3782,8 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
     if method not in ("auto", "search", "ppo"):
         raise ValueError(f"unknown method {method!r}")
     th = th_level_of(layout)
+    if refine_s is None:
+        refine_s = refine_time(th)
     if army is not None:
         candidates = [("given", {k: int(v) for k, v in army.items() if v > 0})]
     elif th is None:
@@ -3440,22 +3836,24 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
                         sim_seed=sim_seed + i,
                         hidden=sim_seed + 1 + i if hide else None,
                         castle=i % len(fills) if fills else None,
-                        taps=sim_seed + i if tap_error and i > 0 else None)
+                        taps=sim_seed + i if (tap_error and i > 0) or PICK_FROM <= i < RACE_FROM else None)
 
     attempts: list[dict] = []
     searched = 0.0      # seconds of searching so far (not counting the workers' start)
     refine = None
     checks: dict[str, dict | None] = dict.fromkeys(
         ("robustness", "robustness_random_traps", "robustness_random_hidden",
-         "robustness_castle", "robustness_taps", "robustness_everything"))
+         "robustness_castle", "robustness_taps", "robustness_everything", "robustness_generated"))
 
     with _Evaluator(layout, workers) as ev:
         stage_done("start")
 
-        def find(tr: _Try, budget: float, again: bool = False) -> None:
+        def find(tr: _Try, budget: float, again: bool = False, evals: int | None = None) -> None:
             """Look for a 3-star with this army in the first scenario."""
             nonlocal searched
-            r = search(layout, tr.army, tr.levels, budget_s=budget, max_evals=max_evals,
+            r = search(layout, tr.army, tr.levels, budget_s=budget,
+                       max_evals=evals if max_evals is None else max_evals,
+                       stop_when_solved=evals is None or max_evals is not None,
                        scenarios=[scenario(0)], seed=seed + int(again), evaluator=ev,
                        hero_modes=tr.modes, castle_troops=tr.castle,
                        start_from=tr.population if again else None, openers=not again,
@@ -3475,102 +3873,94 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
                 tr.found_at = searched + r.seconds_to_solved
             searched += r.seconds
 
-        def tuned_on(tr: _Try, n: int, fresh: int = 0) -> list[Scenario]:
-            """The first scenario and n - 1 more: the next ones, or with
-            `fresh` a set of its own (round `fresh` of the refining)."""
-            out = [scenario(0)] + [scenario(i + REFINE_ROUND * fresh) for i in range(1, n)]
-            out[0] = out[0]._replace(sim_seed=tr.sim_seed)   # the seed the plan is known to work under
-            return out
+        tiles_by: dict[tuple, _Tiles] = {}
 
-        def screen(tr: _Try, budget: float) -> None:
-            """Tune this army's plans on the first few scenarios for a moment
-            and note in how many the best one holds up."""
-            nonlocal searched
-            on = tuned_on(tr, refine_seeds)
-            tr.screens += 1
-            r = search(layout, tr.army, tr.levels, budget_s=budget, max_evals=max_evals,
-                       scenarios=on, seed=seed + 1 + 100 * (tr.screens - 1), evaluator=ev,
-                       hero_modes=tr.modes, castle_troops=tr.castle,
-                       start_from=tr.population, n_random=0, openers=False, give_up=True)
-            searched += r.seconds
-            held = sum(o.stars == 3 for o in r.outcomes) if r.outcomes else 0
-            attempts.append({"method": "screen", "army": tr.label, "seconds": r.seconds,
-                             "attacks_simulated": r.evaluations, "three_star_on": held,
-                             "scenarios": len(on)})
-            tr.screen = (0, 0, 0.0)
-            if r.events is not None and r.outcomes[0].stars == 3:
-                tr.events, tr.population, tr.screen = list(r.events), r.population, _rank(r.outcomes)
-            say(f"  army {tr.label}{' +' + str(tr.changes) if tr.changes else ''}: 3 stars in "
-                f"{held}/{len(on)} scenarios after {r.seconds:.1f}s of tuning")
+        def tiles_of(tr: _Try) -> _Tiles:
+            """The drop points of an army on the base as the attacker sees it."""
+            if tr.key not in tiles_by:
+                tiles_by[tr.key] = _Tiles(new_world(ev.sim.seen(scenario(0)), tr.army, tr.levels, sim_seed,
+                                                    tr.modes, tr.castle), tr.army, open_only=hide)
+            return tiles_by[tr.key]
+
+        army_rng = np.random.default_rng([seed, 77])
+
+        def vary(tr: _Try) -> _Try | None:
+            """The army with a small change, as an army of its own."""
+            units = mutate_army(tr.army, th, army_rng)
+            if units is None:
+                return None
+            known = next((t for t in tries if t.army == units), None)
+            if known is None:
+                known = _Try(tr.label, units, levels_of(units), sim_seed=tr.sim_seed, found_by=tr.found_by,
+                             found_at=tr.found_at, changes=tr.changes + 1, castle=castle_of(units))
+                tries.append(known)
+            return known
+
+        tune = refine_s > 0 and refine_seeds > 0
+        race = _Race(ev, lambda i: scenario(i) if i else scenario(0)._replace(sim_seed=best.sim_seed), tiles_of, np.random.default_rng([seed, 5]),
+                     vary if many and th is not None else None, RACE_FROM)
 
         def standing(tr: _Try) -> tuple:
-            return (tr.found_at is not None, tr.screen or (0, 0, 0.0),
-                    _plan_rank(tr.result) if tr.result else ())
+            return (tr.found_at is not None, _plan_rank(tr.result) if tr.result else ())
 
         best = tries[0]
         if method in ("auto", "search"):
             if not many:
                 find(best, budget_s if method == "search" else budget_s / 2)
             else:
-                # Every army gets a short search and, if it finds a 3-star, a
-                # short screening; the rest of the army time goes to changes
-                # to the best one.
-                look = min(max(0.5 * army_s / len(tries), 1.0), 6.0)
+                # A first look at every army, with as many attacks for each;
+                # with more while none of them has a 3-star and there is time.
+                evals, part = LOOK_EVALS, max(0.5 * army_s / len(tries), 2.0)
                 for tr in tries:
-                    find(tr, min(budget_s / len(tries), max(0.5 * army_s / len(tries), 2.0)))
-                    if tr.found_at is not None and refine_s > 0 and refine_seeds > 0:
-                        screen(tr, look)
-                # A short screening says little where attacks are slow to
-                # simulate and seldom 3-star by a wide margin (town hall 10): a
-                # lucky plan can make a weak army look best. So the better
-                # half of the armies with a 3-star are tuned on, longer each
-                # round, until one is left or one holds up everywhere.
-                # It also stops as soon as the best holds up everywhere: the
-                # ones that do are told apart by their score.
-                alive = [tr for tr in tries if tr.found_at is not None and tr.screen is not None]
-                more, halvings = look, 0
-                while len(alive) > 1 and (halvings < 1 if max_evals is not None else True):
-                    alive.sort(key=standing, reverse=True)
-                    if alive[0].screen[1] >= refine_seeds:
-                        break
-                    alive = alive[:(len(alive) + 1) // 2]
-                    more *= 1.5
-                    if len(alive) < 2 or _now() - t0 + len(alive) * more > budget_s:
-                        break
-                    halvings += 1
-                    for tr in alive:
-                        screen(tr, more)
+                    find(tr, min(budget_s / len(tries), 3 * part), evals=evals)
+                while (max_evals is None and all(tr.found_at is None for tr in tries)
+                       and _now() - t0 < 0.5 * army_s):
+                    evals *= 2
+                    for tr in sorted(tries, key=standing, reverse=True)[:TRIAL[0][0]]:
+                        find(tr, part, again=True, evals=evals)
                 best = max(tries, key=standing)
                 if best.found_at is None and budget_s - (_now() - t0) > 1.0:
                     # No army has a 3-star yet: the most promising gets the rest.
                     find(best, budget_s - (_now() - t0), again=True)
-                rng = np.random.default_rng([seed, 77])
-                rounds = 0
-                # Changes to the best army, while its plan still fails
-                # somewhere: until the army time is up, and for a share of it
-                # after the halving in any case.
-                until = max(army_s, _now() - t0 + _MUTATE_SHARE * army_s)
-                while (best.found_at is not None and best.screen is not None
-                       and 0 < best.screen[1] < refine_seeds
-                       and (rounds < 1 if max_evals is not None
-                            else _now() - t0 < until - 2 * look)):
-                    rounds += 1
-                    units = mutate_army(best.army, th, rng)
-                    if units is None:
-                        continue
-                    cand = _Try(best.label, units, levels_of(units), sim_seed=best.sim_seed,
-                                found_by=best.found_by, result=best.result, found_at=best.found_at,
-                                changes=best.changes + 1, castle=castle_of(units))
-                    tiles = _Tiles(new_world(ev.sim.seen(scenario(0)), units, cand.levels, sim_seed,
-                                             cand.modes, cand.castle), units, open_only=hide)
-                    cand.population = [_refit(groups, tiles.units(units), tiles)
-                                       for groups in best.population]
-                    # The same extra time for both, so the comparison is fair.
-                    screen(best, look)
-                    screen(cand, look)
-                    if _better(cand.screen, best.screen):
-                        tries.append(cand)
-                        best = cand
+                if tune and best.found_at is not None:
+                    # One scenario says little about an army. The best plans
+                    # of the best armies are tried in new ones, the same for
+                    # all of them, and the armies go by how their best holds up.
+                    t_trial, before = _now(), race.evals
+                    left = sorted(tries, key=standing, reverse=True)
+                    for step, (n, plans, more) in enumerate(TRIAL):
+                        left = left[:n]
+                        if step == 0:
+                            for k, tr in enumerate(left):
+                                race.families[k] = race.enter(tr, tr.population[:plans])
+                                for p in race.families[k]:
+                                    p.family = k
+                            on = [p for ps in race.families.values() for p in ps]
+                        else:
+                            on = [p for k in ranks[:n] for p in race.ranked(k)[:plans]]
+                        race.play(on, race.block(more), t0 + budget_s, max_evals)
+                        ranks = sorted((k for k in race.families if race.ranked(k)),
+                                       key=lambda k: race.ranked(k)[0].rate, reverse=True)
+                    for k in ranks:
+                        p = race.ranked(k)[0]
+                        p.tr.held = [p.wins, len(p.outs)]
+                        attempts.append({"method": "screen", "army": p.tr.label,
+                                         "seconds": (_now() - t_trial) * sum(len(q.outs) for q in race.families[k])
+                                         / max(race.evals - before, 1),
+                                         "attacks_simulated": sum(len(q.outs) for q in race.families[k]),
+                                         "three_star_on": p.wins, "scenarios": len(p.outs)})
+                        say(f"  army {p.tr.label}: its best plan 3 stars in {p.wins}/{len(p.outs)} scenarios")
+                    if ranks:
+                        best = race.ranked(ranks[0])[0].tr
+                        # Two searches with the same army end up far apart (one
+                        # edrag plan for th19_farming held up in 45% of runs,
+                        # another in 97%), so the best two armies race as two
+                        # families each, from different plans.
+                        for k in ranks[:2]:
+                            plans = race.ranked(k)
+                            if len(plans) > 3:
+                                race.families[k] = plans[::2]
+                                race.families[k + len(tries)] = plans[1::2]
 
             stage_done("armies" if many else "search")
 
@@ -3601,96 +3991,66 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
         if tr.events is None:
             raise RuntimeError("no attack was simulated; is the budget zero?")
         events = tr.events
-        winners: list[tuple] = []     # the best plan of each round of refining
         # Army time the choice did not need (an army that held up everywhere
         # at once ends it early) goes to refining, so a solve takes about as
         # long either way and the time goes where it helps most.
         spare = max(army_s - stages.get("armies", army_s), 0.0) if many and max_evals is None else 0.0
         refine_total = refine_s + spare if refine_s > 0 else 0.0
-        if tr.found_at is not None and refine_s > 0 and refine_seeds > 0:
-            # Try the plans at hand in a handful of scenarios and evolve them
-            # until one holds up in all; then double the scenarios and repeat.
-            # Every round after the first draws scenarios of its own (the
-            # first one stays): with the same few for long, the search finds
-            # plans that hold up in exactly those by luck. A round that does
-            # not get a plan through all of its scenarios in its share of the
-            # time ends too and the next one tries again on new ones.
-            t_refine = _now()
-            n_sc, used, attacks, rounds = refine_seeds, False, 0, 0
-            while True:
-                on = tuned_on(tr, n_sc, rounds)
-                left = refine_total - (_now() - t_refine)
-                share = left if max_evals is not None else min(left, max(refine_s / 4, 10.0))
-                r = search(layout, tr.army, tr.levels,
-                           budget_s=share, max_evals=max_evals,
-                           scenarios=on, seed=seed + n_sc, evaluator=ev, hero_modes=tr.modes,
-                           castle_troops=tr.castle,
-                           start_from=tr.population, n_random=0, openers=False, give_up=True,
-                           on_progress=lambda t, n, outs: say(
-                               f"  refine {t:6.1f}s  {n:6d} attacks  3 stars in "
-                               f"{sum(o.stars == 3 for o in outs)}/{len(on)} scenarios"))
-                attacks += r.evaluations
-                rounds += 1
-                if r.events is not None and r.outcomes[0].stars == 3:
-                    events, used = list(r.events), True
-                    tr.population = r.population
-                    winners.append(tuple(r.events))
-                refine = {"seconds": _now() - t_refine, "rounds": rounds,
-                          "sim_seeds": [sc.sim_seed for sc in on],
-                          "trap_seeds": [sc.traps for sc in on] if hidden_traps else None,
-                          "hidden_seeds": [sc.hidden for sc in on] if hide else None,
-                          "castles": [sc.castle for sc in on] if fills else None,
-                          "tap_seeds": [sc.taps for sc in on] if tap_error else None,
-                          "attacks_simulated": attacks, "used": used,
-                          "three_star_on": (sum(o.stars == 3 for o in r.outcomes)
-                                            if r.outcomes else 0)}
-                if (max_evals is not None or (r.solved and n_sc >= 16 * refine_seeds)
-                        or _now() - t_refine > refine_total - 1.0):
-                    break
-                if r.solved:
-                    n_sc *= 2
-
-        if refine is not None:
+        if tr.found_at is not None and tune:
+            t_refine, before = _now(), race.evals
+            if not race.ranked():
+                # One army only, or the armies had no trial.
+                race.families = {0: race.enter(tr, tr.population or [_groups_from_events(tr.events)])}
+                race.play(race.families[0], race.block(refine_seeds), t_refine + refine_total,
+                          before + max_evals if max_evals is not None else None)
+            top = race.run(refine_total - (_now() - t_refine), None if max_evals is None else before + max_evals,
+                           lambda t, n, p: say(f"  refine {t:6.1f}s  {n:6d} attacks  "
+                                               f"{p.tr.label}{' +' + str(p.tr.changes) if p.tr.changes else ''}: "
+                                               f"3 stars in {p.wins}/{len(p.outs)} scenarios"))
             stage_done("refine")
         pick = None
-        if refine is not None and refine["used"] and pick_plans > 1 and pick_seeds > 0:
-            # The plan that held up best in the scenarios it was tuned on
-            # was picked out of many on those same scenarios, so it tends to
-            # be less good than it looks there. Pick among the best few again
-            # on scenarios none of them has seen, with everything an attacker
-            # cannot know or do exactly varied at once; between plans that
-            # 3-star as often, the one with more time to spare.
-            t_pick = _now()
-            first = scenario(0)
-            tiles = _Tiles(new_world(ev.sim.seen(first), tr.army, tr.levels, tr.sim_seed, tr.modes,
-                                     tr.castle), tr.army, open_only=first.hidden is not None)
-            cands, known = [tuple(events)], {tuple(events)}
-            for w_ in reversed(winners):
-                if w_ not in known and len(cands) < pick_plans // 2:
-                    known.add(w_)
-                    cands.append(w_)
-            for groups in tr.population:
-                if len(cands) >= pick_plans:
-                    break
-                ev_ = _decode(groups, tiles)
-                if ev_ and ev_ not in known:
-                    known.add(ev_)
-                    cands.append(ev_)
-            fresh = [Scenario(traps=sim_seed + 2000 + j if hidden_traps else None,
-                              sim_seed=tr.sim_seed + 2000 + j,
-                              hidden=sim_seed + 2000 + j if hide else None,
-                              castle=j % len(fills) if fills else None,
-                              taps=sim_seed + 2000 + j) for j in range(pick_seeds)]
-            key = _army_key(tr.army, tr.levels, tr.modes, tr.castle)
-            outs = [o[0] for o in ev.map([(c, (sc,), False, key) for c in cands for sc in fresh])]
-            per = [outs[i * len(fresh):(i + 1) * len(fresh)] for i in range(len(cands))]
-            ranks = [(sum(o.stars == 3 for o in os_), sum(o.score for o in os_) / len(os_)) for os_ in per]
-            k = max(range(len(cands)), key=lambda i: (ranks[i], -i))
-            events = list(cands[k])
-            pick = {"seconds": _now() - t_pick, "plans": len(cands), "scenarios": len(fresh),
-                    "three_star_on": [r_[0] for r_ in ranks], "chosen": k}
-            say(f"  pick: 3 stars in {[r_[0] for r_ in ranks]} of {len(fresh)} new scenarios, "
-                f"plan {k} kept")
+        if tr.found_at is not None and tune and top is not None:
+            # The best plans, and the best of the families that dropped out if
+            # it did about as well: some of those had a short run of bad luck.
+            back = [p for p in race.dropped if p.rate > top.rate - 0.1]
+            back = sorted(back, key=lambda p: p.rate, reverse=True)[:max(pick_plans, 1) // 3]
+            t_pick, cands = _now(), race.ranked()[:max(pick_plans, 1) - len(back)] + back
+            sure = not (hidden_traps or hide or fills)
+            if sure:
+                # The base is known as it is: only plans that work there.
+                race.play(race.ranked(), [0])
+                hold = [p for p in race.ranked() if p.outs[-1].stars == 3 and p.on[-1] == 0]
+                cands = hold[:max(pick_plans, 1)]
+            if cands:
+                top = cands[0]
+            if len(cands) > 1 and pick_plans > 1 and pick_seeds > 0:
+                # The best few again side by side, with everything an attacker
+                # cannot know or do exactly varied at once, tap error too;
+                # then the best of those for longer. Each goes by all the runs
+                # it has had.
+                race.play(cands, list(range(PICK_FROM, PICK_FROM + pick_seeds)))
+                won = [sum(o.stars == 3 for o in p.outs[-pick_seeds:]) for p in cands]
+                if max_evals is None and top.rate < 0.995:
+                    race.play(sorted(cands, key=lambda p: p.rate, reverse=True)[:LAST[0]],
+                              list(range(PICK_MORE, PICK_MORE + LAST[1])))
+                k = max(range(len(cands)), key=lambda i: (cands[i].rate, -i))
+                top = cands[k]
+                pick = {"seconds": _now() - t_pick, "plans": len(cands), "scenarios": pick_seeds,
+                        "three_star_on": won, "chosen": k, "record": [[p.wins, len(p.outs)] for p in cands]}
+                say(f"  pick: 3 stars in {won} of {pick_seeds} new scenarios, plan {k} kept: "
+                    f"{top.wins}/{len(top.outs)} in all its runs")
+            used = bool(cands)
+            if used:
+                top.tr.found_at = top.tr.found_at if top.tr.found_at is not None else tr.found_at
+                tr, events = top.tr, list(top.events)
+                tr.held = [top.wins, len(top.outs)]
+            ran = [scenario(i) for i in top.on]
+            refine = {"seconds": t_pick - t_refine, "sim_seeds": [sc.sim_seed for sc in ran],
+                      "trap_seeds": [sc.traps for sc in ran] if hidden_traps else None,
+                      "hidden_seeds": [sc.hidden for sc in ran] if hide else None,
+                      "castles": [sc.castle for sc in ran] if fills else None,
+                      "tap_seeds": [sc.taps for sc in ran] if tap_error else None,
+                      "attacks_simulated": race.evals - before, "used": used, "three_star_on": top.wins}
             stage_done("pick")
 
         # The pets the heroes brought in every attack tried (the default
@@ -3716,6 +4076,13 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
             kinds["robustness_taps"] = {"tap_error": True}
             kinds["robustness_everything"] = {"random_traps": traps, "random_hidden": teslas,
                                               "castles": castle, "tap_error": True}
+            if traps or teslas:
+                # The layout as it might have come out of its generator: its
+                # traps and hidden teslas placed again by the generators'
+                # rules, the rest as it is. A fairer "as in the layout" than
+                # the layout's one placement, which a plan can be unlucky on.
+                kinds["robustness_generated"] = {"random_traps": traps, "random_hidden": teslas,
+                                                 "generated": True}
             checks.update(robustness_many(layout, plan, kinds, check_seeds, first_seed=first, evaluator=ev))
         stage_done("checks")
 
@@ -3734,8 +4101,7 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
         "armies": [{"label": t.label + (f" +{t.changes}" if t.changes else ""), "army": t.army,
                     "castle_troops": castle_text(t.castle),
                     "seconds_to_3_star": t.found_at,
-                    "held_up_in": [t.screen[1], refine_seeds] if t.screen else None,
-                    "score": t.screen[2] if t.screen else None} for t in tries] if many else None,
+                    "held_up_in": t.held} for t in tries if t.changes == 0 or t is tr] if many else None,
         "attempts": attempts, "refine": refine, "pick": pick, **checks,
         # Seconds the machine was awake for (budgets count these), per
         # stage, and seconds it slept in the middle of the solve.

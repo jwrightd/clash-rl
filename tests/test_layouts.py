@@ -675,3 +675,53 @@ def test_sample_traps_draws_the_traps_the_generators_would():
     # Without traps to place it gives the layout back without traps.
     th1 = load_layout(L.BASES_DIR / "th1_spread.json")
     assert all(not L._is_trap(p.name) for p in L.sample_traps(th1, 1, np.random.default_rng(0)))
+
+
+def test_sample_hidden_draws_the_teslas_the_generators_would():
+    # Every hidden tesla a generated base has, at its level, legal, on no
+    # trap, the same draw for the same generator state, the rest of the
+    # layout untouched; the walled-in empty 2x2 rooms the generators build
+    # for teslas are filled first; and a generated base's real teslas are
+    # far likelier under it than under a uniform draw over free spots.
+    for th, style in ((8, "turtle"), (13, "corner"), (16, "funnel")):
+        layout = load_layout(L.BASES_DIR / f"th{th}_{style}.json")
+        hidden = lambda ps: [p for p in ps if p.name == "hidden_tesla"]
+        real = hidden(layout)
+        drawn = L.sample_hidden(layout, th, np.random.default_rng(1))
+        assert len(hidden(drawn)) == len(real) and {p.level for p in hidden(drawn)} == {p.level for p in real}
+        assert L.validate_layout(drawn, th) == []
+        assert drawn == L.sample_hidden(layout, th, np.random.default_rng(1))
+        assert [p for p in drawn if p.name != "hidden_tesla"] == [p for p in layout if p.name != "hidden_tesla"]
+    # th13_corner walls three of its five teslas in: every draw finds them.
+    layout = load_layout(L.BASES_DIR / "th13_corner.json")
+    rooms = {(12, 19), (23, 35), (23, 38)}
+    assert rooms <= {(p.x, p.y) for p in layout if p.name == "hidden_tesla"}
+    for k in range(5):
+        spots = {(p.x, p.y) for p in L.sample_hidden(layout, 13, np.random.default_rng(k))
+                 if p.name == "hidden_tesla"}
+        assert rooms <= spots
+    # Nothing to place below the town hall that has teslas.
+    th6 = load_layout(L.BASES_DIR / "th6_turtle.json")
+    assert L.sample_hidden(th6, 6, np.random.default_rng(0)) == th6
+
+
+def test_sample_hidden_explains_generated_teslas():
+    # On bases the fixtures were not made from, the real teslas' spots get
+    # far more weight than a uniform guess over the free 2x2 spots gives.
+    rng = np.random.default_rng(3)
+    gain = []
+    for style in ("turtle", "farming", "spread"):
+        layout = L.make_base(15, style, np.random.default_rng([15, 99, len(style)]))
+        seen = [p for p in layout if p.name != "hidden_tesla"]
+        first = next(p for p in layout if p.name == "hidden_tesla")
+        hits = sum((p.x, p.y) == (first.x, first.y)
+                   for _ in range(60) for p in L.sample_hidden(seen, 15, rng)
+                   if p.name == "hidden_tesla")
+        free = 0
+        taken = np.zeros((MAP_SIZE, MAP_SIZE), dtype=bool)
+        for p in seen:
+            s = int(L._sim_stats(p.name).size)
+            taken[p.x:p.x + s, p.y:p.y + s] = True
+        free = int((L._box_sum(taken, 2, 2, 0) == 0).sum())
+        gain.append((hits / 60) / (5 / free))
+    assert min(gain) > 2.0, gain
