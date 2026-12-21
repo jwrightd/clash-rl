@@ -189,7 +189,7 @@
   },
   {
    "name": "builder_hut",
-   "x": 23,
+   "x": 24,
    "y": 0,
    "level": 1
   },
@@ -236,10 +236,10 @@
    "level": 5
   },
   {
-   "name": "dark_barracks",
+   "name": "hero_hall",
    "x": 18,
    "y": 24,
-   "level": 6
+   "level": 3
   },
   {
    "name": "dark_elixir_drill",
@@ -249,8 +249,8 @@
   },
   {
    "name": "dark_elixir_drill",
-   "x": 32,
-   "y": 9,
+   "x": 23,
+   "y": 6,
    "level": 6
   },
   {
@@ -291,9 +291,9 @@
   },
   {
    "name": "elixir_collector",
-   "x": 8,
-   "y": 2,
-   "level": 10
+   "x": 41,
+   "y": 30,
+   "level": 12
   },
   {
    "name": "elixir_collector",
@@ -422,10 +422,10 @@
    "level": 1
   },
   {
-   "name": "hero_hall",
+   "name": "dark_barracks",
    "x": 31,
    "y": 37,
-   "level": 3
+   "level": 6
   },
   {
    "name": "hidden_tesla",
@@ -521,7 +521,7 @@
    "name": "spring_trap",
    "x": 5,
    "y": 14,
-   "level": 1
+   "level": 4
   },
   {
    "name": "spring_trap",
@@ -2138,6 +2138,18 @@
    "x": 35,
    "y": 13,
    "level": 9
+  },
+  {
+   "name": "gold_mine",
+   "x": 6,
+   "y": 3,
+   "level": 12
+  },
+  {
+   "name": "cannon",
+   "x": 33,
+   "y": 9,
+   "level": 11
   }
  ]
 }

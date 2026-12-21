@@ -224,7 +224,7 @@
    "level": 6
   },
   {
-   "name": "dark_barracks",
+   "name": "hero_hall",
    "x": 40,
    "y": 40,
    "level": 4
@@ -2298,6 +2298,24 @@
    "x": 28,
    "y": 18,
    "level": 1
+  },
+  {
+   "name": "bomb",
+   "x": 25,
+   "y": 30,
+   "level": 7
+  },
+  {
+   "name": "bomb",
+   "x": 30,
+   "y": 25,
+   "level": 7
+  },
+  {
+   "name": "skeleton_trap",
+   "x": 17,
+   "y": 17,
+   "level": 3
   }
  ]
 }

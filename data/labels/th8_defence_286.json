@@ -236,10 +236,10 @@
    "level": 4
   },
   {
-   "name": "dark_barracks",
+   "name": "hero_hall",
    "x": 4,
    "y": 4,
-   "level": 4
+   "level": 2
   },
   {
    "name": "dark_elixir_drill",
@@ -398,10 +398,10 @@
    "level": 1
   },
   {
-   "name": "hero_hall",
+   "name": "dark_barracks",
    "x": 10,
    "y": 6,
-   "level": 2
+   "level": 4
   },
   {
    "name": "hidden_tesla",
@@ -701,12 +701,6 @@
    "name": "wall",
    "x": 11,
    "y": 22,
-   "level": 8
-  },
-  {
-   "name": "wall",
-   "x": 11,
-   "y": 23,
    "level": 8
   },
   {
@@ -1888,6 +1882,18 @@
   {
    "name": "wall",
    "x": 13,
+   "y": 13,
+   "level": 8
+  },
+  {
+   "name": "wall",
+   "x": 13,
+   "y": 14,
+   "level": 8
+  },
+  {
+   "name": "wall",
+   "x": 14,
    "y": 13,
    "level": 8
   }

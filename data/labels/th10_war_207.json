@@ -117,8 +117,8 @@
   },
   {
    "name": "archer_tower",
-   "x": 37,
-   "y": 7,
+   "x": 36,
+   "y": 6,
    "level": 13
   },
   {
@@ -2150,10 +2150,10 @@
    "level": 8
   },
   {
-   "name": "hero_hall",
+   "name": "dark_barracks",
    "x": 41,
    "y": 7,
-   "level": 4
+   "level": 7
   },
   {
    "name": "army_camp",
@@ -2339,6 +2339,18 @@
    "name": "hero_banner",
    "x": 19,
    "y": 17,
+   "level": 1
+  },
+  {
+   "name": "dark_elixir_drill",
+   "x": 29,
+   "y": 41,
+   "level": 7
+  },
+  {
+   "name": "helper_hut",
+   "x": 41,
+   "y": 29,
    "level": 1
   }
  ]

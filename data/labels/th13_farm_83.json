@@ -482,10 +482,10 @@
    "level": 7
   },
   {
-   "name": "hero_hall",
+   "name": "dark_barracks",
    "x": 26,
    "y": 2,
-   "level": 7
+   "level": 10
   },
   {
    "name": "helper_hut",
@@ -808,7 +808,7 @@
   {
    "name": "seeking_air_mine",
    "x": 13,
-   "y": 27,
+   "y": 26,
    "level": 4
   },
   {

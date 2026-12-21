@@ -596,10 +596,10 @@
    "level": 7
   },
   {
-   "name": "hero_hall",
+   "name": "dark_barracks",
    "x": 8,
    "y": 0,
-   "level": 7
+   "level": 10
   },
   {
    "name": "helper_hut",
@@ -608,10 +608,10 @@
    "level": 1
   },
   {
-   "name": "dark_barracks",
+   "name": "hero_hall",
    "x": 26,
    "y": 1,
-   "level": 10
+   "level": 7
   },
   {
    "name": "dark_spell_factory",
