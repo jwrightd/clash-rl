@@ -277,7 +277,7 @@ SHIFT_REACH = 6          # largest offset tried, frame pixels (a fifth of a tile
 SHIFTS = tuple((dx, dy) for dx in (-2, 0, 2) for dy in (-2, 0, 2) if (dx, dy) != (0, 0))
 PHASE_STRIDE = 8         # the grid's phase is probed on every 8th template pixel
 PHASE_FLOOR = 0.5        # ... by how far the anchors' best matches rise above this
-PHASE_GAIN = 1.5         # ... and a half-tile phase is taken when that adds up to this much more
+PHASE_GAIN = 1.5         # ... and another phase is taken when that adds up to this much more
 
 
 @dataclass
@@ -752,7 +752,7 @@ class ExemplarLibrary:
 
     def grid_phase(self, image, corners, allowed=None) -> tuple[tuple[int, int], list[float]]:
         """The half-tile phase of a picture's grid: the frame shift, among no
-        shift, half a tile along x and along y, and a quarter tile each way, at which the
+        shift and a quarter tile each way along x and y, at which the
         best matches of every footprint size add up highest (on a sparse
         sample of template pixels). A detected grid can be right in size and
         whole tiles and still a third or half a tile off; every sprite then
@@ -764,13 +764,12 @@ class ExemplarLibrary:
         img = to_iso_frame(src, MapGeometry(corners), self.frame)
         img, inside = img[:3], img[3:]
         img = torch.nn.functional.avg_pool2d(img[None], 3, stride=1, padding=1)[0]
-        hx, hy = self.frame.tile_w // 4, self.frame.tile_h // 4          # half a tile along x is (w/4, h/4)
-        # Half a tile along both x and y is left out: there a 3x3 sprite sits where a 2x2 or 4x4 one
-        # would, so the even sizes' templates rise on it and the probe was fooled. Quarter tiles are
-        # probed too: a grid a fifth of a tile off (th8_farm_311) scored better half a tile away than
-        # where it was, and was moved off by a third of a tile the wrong way (98% to 10%).
+        # Only a quarter tile each way: `match_groups` searches SHIFT_REACH px around the grid it is given,
+        # so any offset up to half a tile is in its reach from one of these, and none of them can overshoot.
+        # Probes at half a tile did: on a grid a fifth of a tile off (th8_farm_311) the wrong half tile
+        # scored as high as the right quarter, and the parse went from 98% to 10%.
         qx, qy = self.frame.tile_w // 8, self.frame.tile_h // 8
-        phases = [(0, 0), (hx, hy), (-hx, hy), (qx, qy), (-qx, qy), (qx, -qy), (-qx, -qy)]
+        phases = [(0, 0), (qx, qy), (-qx, qy), (qx, -qy), (-qx, -qy)]
         totals = [0.0] * len(phases)
         for size in self.keys:
             templates = [t.sampled(PHASE_STRIDE) for t in self.templates(size)

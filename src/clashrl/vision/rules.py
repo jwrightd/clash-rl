@@ -602,7 +602,7 @@ def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = 
     if phase != (0, 0):
         dec.notes.insert(0, f"grid moved ({phase[0]:+d}, {phase[1]:+d} px of the frame) before matching: "
                             f"the sprites match far better there ({', '.join(f'{t:.0f}' for t in totals)} "
-                            f"for no move, half a tile along x and y, and a quarter tile each way)")
+                            f"for no move and a quarter tile each way)")
     judge_levels(dec, maps, library.sizes, library=library)
     read_modes(dec, library, maps)
     if report:
