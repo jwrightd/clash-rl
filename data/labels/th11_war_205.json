@@ -21,8 +21,8 @@
  "layout": [
   {
    "name": "town_hall",
-   "x": 17,
-   "y": 17,
+   "x": 18,
+   "y": 18,
    "level": 11
   },
   {
@@ -33,14 +33,14 @@
   },
   {
    "name": "clan_castle",
-   "x": 18,
-   "y": 21,
+   "x": 19,
+   "y": 22,
    "level": 7
   },
   {
    "name": "dark_elixir_storage",
-   "x": 21,
-   "y": 18,
+   "x": 22,
+   "y": 19,
    "level": 6
   },
   {
