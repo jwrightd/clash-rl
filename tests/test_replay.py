@@ -3258,8 +3258,9 @@ PROBLEM_KINDS = [
 ]
 
 
-# validate_layout's messages about a building's mode (an unknown one, or one its level cannot hold).
-MODE_PROBLEM = re.compile(r"\bmode\b|cannot be set to '")
+# validate_layout's messages about a building's mode (an unknown one, or one its level cannot hold;
+# a guardian's post naming no guardian, a town hall 19 naming troops it does not hold).
+MODE_PROBLEM = re.compile(r"\bmode\b|cannot be set to '|the guardian is one of|town hall holds one of")
 
 
 def _problem_kind(message: str) -> str:
@@ -3325,6 +3326,7 @@ def _agreement_cases() -> list[tuple[str, list[dict], int | None]]:
     cases += _town_hall_15_cases()
     cases += _town_hall_16_cases()
     cases += _town_hall_17_cases()
+    cases += _town_hall_18_cases()
     cases.append(("empty", [], None))
     cases.append(("only traps", [{"name": "bomb", "x": 3, "y": 3, "level": 1}, {"name": "air_bomb", "x": 4, "y": 3, "level": 1}], None))
     return cases
@@ -3776,6 +3778,67 @@ def _town_hall_17_cases() -> list[tuple[str, list[dict], int | None]]:
         x=base[at["multi_gear_tower"]]["x"] + 1, y=base[at["multi_gear_tower"]]["y"] + 1))
     for path in sorted((ROOT / "bases").glob("th17_*.json")):
         cases.append((f"th17: {path.stem} as it is", json.loads(path.read_text()), None))
+    return cases
+
+
+def _town_hall_18_cases() -> list[tuple[str, list[dict], int | None]]:
+    """What town halls 18 and 19 add: the revenge tower and super wizard
+    towers, the town hall's mode (its guardian at 18, its troops at 19), the
+    guardian shrine and its guardian, spiky and firecracker towers, and every
+    town hall 18 and 19 base as it is."""
+    cases = []
+    for th, src in ((18, "th18_corner"), (19, "th19_corner")):
+        base = json.loads((ROOT / "bases" / f"{src}.json").read_text())
+        size = {d["name"]: stats.building(d["name"]).size for d in base}
+        taken = {(d["x"] + i, d["y"] + j) for d in base for i in range(size[d["name"]]) for j in range(size[d["name"]])}
+        at = {name: next(i for i, d in enumerate(base) if d["name"] == name) for name in size}
+        caps = layouts.building_caps(th)
+        assert base[at["town_hall"]]["level"] == th
+        new = (("revenge_tower", 1), ("super_wizard_tower", 2)) + ((("spiky_tower", 2), ("firecracker_tower", 2),
+                                                                     ("guardian_shrine", 1)) if th == 19 else ())
+        for name, n in new:
+            assert size[name] == 3 and sum(d["name"] == name for d in base) == caps[name] == n, name
+        patch = _free_patch(taken, 3)
+
+        def variant(name, change, th_=None, base=base, th=th):
+            layout = [dict(d) for d in base]
+            change(layout)
+            cases.append((f"th{th}: {name}", layout, th_))
+
+        def add(name, level=1, **more):
+            return lambda L: L.append({"name": name, "x": patch[0], "y": patch[1], "level": level, **more})
+
+        hall = at["town_hall"]
+        variant(f"as it is, checked as town hall {th}", lambda L: None, th_=th)
+        variant(f"checked as town hall {th - 1}", lambda L: None, th_=th - 1)
+        for name, _ in new:
+            variant(f"one {name} too many", add(name))
+        variant("revenge tower above its highest level", lambda L: L[at["revenge_tower"]].update(
+            level=stats.max_level("building", "revenge_tower") + 1))
+        variant("revenge tower with a mode", lambda L: L[at["revenge_tower"]].update(mode="ground"))
+        variant("super wizard tower with a mode", lambda L: L[at["super_wizard_tower"]].update(mode="multi"))
+        guardians = ("longshot", "smasher", "logger")
+        troops = ("barbarian", "archer", "wizard")
+        for mode in (guardians if th == 18 else troops):
+            variant(f"town hall with mode {mode}", lambda L, mode=mode: L[hall].update(mode=mode))
+        variant("town hall with a mode it has not", lambda L: L[hall].update(mode="archer" if th == 18 else "logger"))
+        variant(f"town hall lowered to {th - 1}, mode kept", lambda L: L[hall].update(level=th - 1, mode="logger" if th == 18 else "archer"))
+        if th == 18:
+            variant("a guardian shrine (not before 19)", add("guardian_shrine", mode="smasher"))
+            variant("a spiky tower (not before 19)", add("spiky_tower"))
+            variant("town hall 18 raised to 19 with its guardian", lambda L: L[hall].update(level=19, mode="logger"))
+        else:
+            shrine = at["guardian_shrine"]
+            for mode in guardians:
+                variant(f"guardian shrine with mode {mode}", lambda L, mode=mode: L[shrine].update(mode=mode))
+            variant("guardian shrine with a mode it has not", lambda L: L[shrine].update(mode="archer"))
+            variant("guardian shrine above its highest level", lambda L: L[shrine].update(
+                level=stats.max_level("building", "guardian_shrine") + 1))
+            variant("an archer tower (merged into the firecracker tower)", add("archer_tower"))
+            variant("a scattershot (merged into the firecracker tower)", add("scattershot"))
+            variant("spiky tower with a mode", lambda L: L[at["spiky_tower"]].update(mode="ground"))
+        for path in sorted((ROOT / "bases").glob(f"th{th}_*.json")):
+            cases.append((f"th{th}: {path.stem} as it is", json.loads(path.read_text()), None))
     return cases
 
 
