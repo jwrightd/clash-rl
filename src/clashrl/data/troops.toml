@@ -731,7 +731,9 @@ levels = [
   { hp = 1700, dps = 110 },
   { hp = 1750, dps = 118 },
   { hp = 1800, dps = 126 },
-  { hp = 1950, dps = 134 },   # level 5 from Henchmen_Puppet/Henchmen revision 625871 (UNVERIFIED like the rest)
+  { hp = 1950, dps = 134 },
+  { hp = 2100, dps = 142 },   # the puppet summons level 6 from its level 15, level 7 at 18
+  { hp = 2500, dps = 150 },   # all rows: wiki Henchmen_Puppet/Henchmen, read again 2026-12-20
 ]
 
 
@@ -1323,6 +1325,9 @@ decay = 334.0
 levels = [
   { hp = 10000, dps = 0 },
   { hp = 11000, dps = 0 },
+  { hp = 12000, dps = 0 },
+  { hp = 13000, dps = 0 },
+  { hp = 14000, dps = 0 },
 ]
 
 # Town hall 15 (dark barracks 12, wiki Furnace, revision 626674, MISC-16).
