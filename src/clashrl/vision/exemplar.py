@@ -262,6 +262,8 @@ MIN_WEIGHT = 0.03        # template pixels below this weight are not compared
 MANY = 5                 # sightings from which a template is built by agreement alone
 MIN_SUPPORT = 0.04       # a template whose weights add up to less than this share of its crop is "weak"
 VARIANT_SUPPORT = 0.10   # ... and of a wall template for one way of joining its neighbours (few pixels: it fits tiles beside a wall too)
+LOOK_ODD = 0.45          # sightings that match their own template worse than this may be another look of the building ...
+LOOK_SAME = 0.6          # ... which is one when they match a template of their own this well
 PER_SOURCE = 8           # sightings kept per (name, level, variant) and picture
 SIZE_BONUS = 0.04        # decoding head start per tile of footprint side
 RESCORE_FLOOR = 0.3      # anchors scoring at least this are re-scored at small shifts
@@ -647,6 +649,17 @@ class ExemplarLibrary:
             built = [build_template(key, self.crops[size][idx], self.maps[size][idx], self.unhidden[size][idx],
                                     self.clear[size][idx])
                      for key, idx in sorted(groups.items(), key=lambda t: (t[0].name, t[0].level, t[0].variant))]
+            if size > 1:         # a second look (a geared-up tower, an X-Bow facing the other way) gets its own template
+                for t in list(built):
+                    idx = groups[t.key]
+                    if t.sightings < MANY:
+                        continue
+                    odd = [i for i, v in zip(idx, t.score(self.crops[size][idx])) if v < LOOK_ODD]
+                    if len(odd) >= 2:
+                        look = build_template(t.key, self.crops[size][odd], self.maps[size][odd],
+                                              self.unhidden[size][odd], self.clear[size][odd])
+                        if look.support >= MIN_SUPPORT and float(look.score(self.crops[size][odd]).mean()) >= LOOK_SAME:
+                            built.append(look)
             # Ways of joining are held to VARIANT_SUPPORT, or to half the best one's support where a level has none
             # much above it. A fixed cut-off alone is a cliff: level 9 and 10 walls have 0.01 to 0.13, so one variant
             # at 0.101 used to displace sixteen at 0.03 to 0.099, and at 0.099 all seventeen stayed.

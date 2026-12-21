@@ -74,7 +74,7 @@ EDGE = 1                 # tiles along the map's border where one-tile pieces ar
 EDGE_SCORE = 0.6         # ... so a building stands there only when it matches this well
 WALL_SAMPLE = 0.6        # share of the wall cap: how many of the best wall matches tell the picture's wall levels
 WALL_LEVEL_SHARE = 0.15  # ... a level is one of them when it leads at this share of those
-WALL_OTHER = 0.05        # taken off the score of walls of other levels
+WALL_OTHER = 0.05        # taken off the score of walls of other levels, neighbouring ones excepted
 LOW_LEVEL = 0.02         # taken off a building's score per level below the town hall's highest ...
 LOW_LEVEL_FREE = 2       # ... beyond the first two
 LOW_LEVEL_MOST = 0.1     # ... at most
@@ -222,8 +222,8 @@ def unlikely_levels(maps: MatchMaps, rules: TownHallRules):
 
     Walls: a village's walls are of one level or two. Those that lead at the
     best-matching anchors (as many as `WALL_SAMPLE` of the wall cap) are the
-    picture's; the templates of the others are kept for what they are but
-    matched against the foot of a storage or a cannon they are look-alikes.
+    picture's (with their neighbours, which can look the same); templates of
+    the others match the foot of a storage or a cannon as often as a wall.
 
     Everything else: a little per level below what the town hall allows, for
     the same reason (a level 2 bomb's few pixels fit many tiles)."""
@@ -238,7 +238,7 @@ def unlikely_levels(maps: MatchMaps, rules: TownHallRules):
 
     def discount(name: str, level: int) -> float:
         if name == "wall":
-            return WALL_OTHER if walls and level not in walls else 0.0
+            return WALL_OTHER if walls and min(abs(level - lv) for lv in walls) > 1 else 0.0
         if name == "town_hall" or rules.th is None or name not in rules.max_levels:
             return 0.0
         return min(LOW_LEVEL_MOST, LOW_LEVEL * max(0, rules.max_levels[name] - level - LOW_LEVEL_FREE))
