@@ -278,6 +278,9 @@ SHIFTS = tuple((dx, dy) for dx in (-2, 0, 2) for dy in (-2, 0, 2) if (dx, dy) !=
 PHASE_STRIDE = 8         # the grid's phase is probed on every 8th template pixel
 PHASE_FLOOR = 0.5        # ... by how far the anchors' best matches rise above this
 PHASE_GAIN = 1.5         # ... and another phase is taken when that adds up to this much more
+PHASE_CLEAR = 1.5        # when no probe stands this far above the middle one, the whole tile is scanned ...
+SCAN_STEP = (4, 3)       # ... in these steps (frame pixels): sprites match only within 2 px of their place
+SCAN_STRIDE = 16         # ... on every 16th template pixel of the 3x3 buildings, at every other anchor
 
 
 @dataclass
@@ -760,47 +763,67 @@ class ExemplarLibrary:
         return out
 
     def grid_phase(self, image, corners, allowed=None) -> tuple[tuple[int, int], list[float]]:
-        """The half-tile phase of a picture's grid: the frame shift, among no
-        shift and a quarter tile each way along x and y, at which the
-        best matches of every footprint size add up highest (on a sparse
-        sample of template pixels). A detected grid can be right in size and
-        whole tiles and still a third or half a tile off; every sprite then
-        falls between two anchors, out of reach of `match_groups`' offset
-        search. Returns the shift (frame pixels; (0, 0) unless another phase
-        wins by `PHASE_GAIN`) and the totals."""
+        """The phase of a picture's grid within one tile: the frame shift,
+        among no shift, a quarter tile each way along x and y, and half a
+        tile along both, at which the best matches of every footprint size
+        add up highest (on a sparse sample of template pixels). A detected
+        grid can be right in size and still a third or half a tile off (from
+        town hall 12 on, the bright line along the middle of the walls draws
+        it half a tile up or down); every sprite then falls between two
+        anchors, out of reach of `match_groups`' offset search. Returns the
+        shift (frame pixels; (0, 0) unless another phase wins by
+        `PHASE_GAIN`) and the totals. When none of these stands out the
+        whole tile is scanned in small steps. Half a tile down is the same phase as
+        half a tile up, so after a move the whole tiles have to be read again
+        (`grid.whole_tiles`)."""
         src = to_tensor(image)
         src = torch.cat([src, torch.ones_like(src[:1])])
         img = to_iso_frame(src, MapGeometry(corners), self.frame)
         img, inside = img[:3], img[3:]
         img = torch.nn.functional.avg_pool2d(img[None], 3, stride=1, padding=1)[0]
-        # Only a quarter tile each way: `match_groups` searches SHIFT_REACH px around the grid it is given,
-        # so any offset up to half a tile is in its reach from one of these, and none of them can overshoot.
-        # Probes at half a tile did: on a grid a fifth of a tile off (th8_farm_311) the wrong half tile
-        # scored as high as the right quarter, and the parse went from 98% to 10%.
+        # `match_groups` searches SHIFT_REACH px around the grid it is given: from these, any offset
+        # is in its reach. Half a tile along one axis only is not probed: a quarter reaches it, and
+        # on a grid a fifth of a tile off (th8_farm_311) the wrong half tile scored as high as the
+        # right quarter, and the parse went from 98% to 10%.
         qx, qy = self.frame.tile_w // 8, self.frame.tile_h // 8
-        phases = [(0, 0), (qx, qy), (-qx, qy), (qx, -qy), (-qx, -qy)]
-        totals = [0.0] * len(phases)
-        for size in self.keys:
-            templates = [t.sampled(PHASE_STRIDE) for t in self.templates(size)
+        phases = [(0, 0), (qx, qy), (-qx, qy), (qx, -qy), (-qx, -qy), (0, self.frame.tile_h // 2)]
+
+        def probe(size: int, shifts, stride: int, every: int = 1) -> np.ndarray:
+            """How far the best matches rise above `PHASE_FLOOR`, summed over the anchors, per shift."""
+            sums = np.zeros(len(shifts))
+            templates = [t.sampled(stride) for t in self.templates(size)
                          if allowed is None or allowed(t.key.name, t.key.level)]
-            if not templates:
-                continue
             n = N - size + 1
             gx, gy = np.meshgrid(np.arange(n), np.arange(n), indexing="ij")
             xs, ys = gx.ravel(), gy.ravel()
             whole = extract(inside, self.frame, size, xs, ys)[:, 0].min(dim=1).values.numpy() > 0.995
-            xs, ys = xs[whole], ys[whole]
-            if not len(xs):
-                continue
-            for k, shift in enumerate(phases):
+            xs, ys = xs[whole][::every], ys[whole][::every]
+            if not templates or not len(xs):
+                return sums
+            for k, shift in enumerate(shifts):
                 best = torch.full((len(xs),), -1.0)
                 for start in range(0, len(xs), 512):
                     crops = extract(img, self.frame, size, xs[start:start + 512], ys[start:start + 512], shift)
                     for t in templates:
                         best[start:start + 512] = torch.maximum(best[start:start + 512], t.score(crops))
-                totals[k] += float((best - PHASE_FLOOR).clamp_min(0).sum()) * (1 if size == 1 else 3)
+                sums[k] = float((best - PHASE_FLOOR).clamp_min(0).sum())
+            return sums
+
+        totals = sum((probe(size, phases, PHASE_STRIDE) * (1 if size == 1 else 3) for size in self.keys),
+                     np.zeros(len(phases)))
         k = int(np.argmax(totals))
-        return (phases[k] if totals[k] > totals[0] * PHASE_GAIN else (0, 0)), totals
+        if totals[k] > PHASE_CLEAR * np.median(totals):
+            return (phases[k] if totals[k] > totals[0] * PHASE_GAIN else (0, 0)), totals.tolist()
+        # No probe stands out: the grid's lines lie where none of them reaches. Scan the whole tile
+        # (one tile along x is (tile_w / 2, tile_h / 2) in the frame, so half its height is enough).
+        if 3 not in self.keys:
+            return (0, 0), totals.tolist()
+        hw, hh = self.frame.tile_w // 2, self.frame.tile_h // 4
+        scan = [(dx, dy) for dy in range(-hh, hh, SCAN_STEP[1]) for dx in range(-hw, hw, SCAN_STEP[0])]
+        found = probe(3, scan, SCAN_STRIDE, every=2)
+        k = int(np.argmax(found))
+        there = max(float(np.median(found)) * PHASE_CLEAR, float(found[scan.index((0, 0))]) * PHASE_GAIN)
+        return (scan[k] if found[k] > there else (0, 0)), totals.tolist()
 
     def read_modes(self, maps: "MatchMaps", layout: list[Placement]) -> dict[int, tuple[str | None, str]]:
         """The mode of every placed building that has modes (MODES), read by

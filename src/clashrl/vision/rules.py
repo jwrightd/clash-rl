@@ -39,11 +39,13 @@ from dataclasses import dataclass, field
 
 import numpy as np
 import torch
+from PIL import Image
 
 from .. import layouts
 from ..world import MAP_SIZE, Placement
 from .catalog import building_catalog
 from .geometry import shift_corners
+from .grid import whole_tiles
 from .exemplar import (SIZE_BONUS, Candidate, ExemplarLibrary, MatchMaps, colour_signature, extract, ground_colours,
                        sprite_map)
 
@@ -554,14 +556,20 @@ def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = 
     saves time (a Town Hall 4 picture is not searched for Town Hall 10
     sprites) and keeps sprites of higher levels from claiming look-alikes.
 
-    First the grid's half-tile phase is checked (`ExemplarLibrary.grid_phase`,
+    First the grid's phase within a tile is checked (`ExemplarLibrary.grid_phase`,
     unless `find_phase` is off): a grid half a tile off is moved before
-    anything is matched. `Decoded.shift` includes that move."""
+    anything is matched, to the whole tile at which it frames the smooth
+    field (`grid.whole_tiles`). `Decoded.shift` includes that move."""
     thr = library.all_thresholds(thresholds)
     given = th is not None
     phase = (0, 0)
     if find_phase:
         phase, totals = library.grid_phase(image, corners)
+        if phase != (0, 0) and isinstance(image, Image.Image):
+            # the grid's whole tiles were read at another phase: read them again
+            du, dv = whole_tiles(image, shift_corners(corners, phase, library.frame))
+            hw, hh = library.frame.tile_w // 2, library.frame.tile_h // 2
+            phase = (phase[0] + hw * (du - dv), phase[1] + hh * (du + dv))
         corners = shift_corners(corners, phase, library.frame)
     sprites = {} if given else town_hall_sprites(library, image, corners)
     levels = [th] if given else town_hall_levels(library, image, corners, sprites=sprites)
@@ -602,7 +610,7 @@ def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = 
     if phase != (0, 0):
         dec.notes.insert(0, f"grid moved ({phase[0]:+d}, {phase[1]:+d} px of the frame) before matching: "
                             f"the sprites match far better there ({', '.join(f'{t:.0f}' for t in totals)} "
-                            f"for no move and a quarter tile each way)")
+                            f"for no move, a quarter tile each way and half a tile down)")
     judge_levels(dec, maps, library.sizes, library=library)
     read_modes(dec, library, maps)
     if report:

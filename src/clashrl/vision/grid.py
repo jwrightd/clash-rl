@@ -530,6 +530,25 @@ def _smooth_field(work: Image.Image, aspect: float, a: float, ux: float, uy: flo
     return a, ux, uy, info
 
 
+def whole_tiles(image: Image.Image, corners: np.ndarray, reach: int = 1) -> tuple[int, int]:
+    """How many whole tiles (along x, along y) a grid of the right tile size
+    and phase has to move to frame the smooth field: the best position within
+    `reach` tiles, or (0, 0) when no clear outline is in view. For a grid
+    whose phase was corrected after `detect_grid` (which read the whole tiles
+    at the wrong phase)."""
+    img = image.convert("RGB")
+    sc = WORK_WIDTH / img.width
+    work = img.resize((WORK_WIDTH, max(int(round(img.height * sc)), 8)), Image.BILINEAR)
+    c = np.asarray(corners, dtype=np.float64) * sc
+    a, b = float(np.ptp(c[:, 0])) / (2 * N), float(np.ptp(c[:, 1])) / (2 * N)
+    ux, uy = (c[0, 0] / a + c[0, 1] / b) / 2, (-c[0, 0] / a + c[0, 1] / b) / 2
+    mean, weakest, u, v = _diamond_fit(*_samples(_smoothness(work), 2), a, b / a, 1, 2, near=(ux, uy),
+                                       phase=(ux % 1.0, uy % 1.0), reach=reach)
+    if mean < SMOOTH_CONTRAST or weakest < SMOOTH_EVEN * mean:
+        return 0, 0
+    return int(round(u - ux)), int(round(v - uy))
+
+
 # --------------------------------------------------------------- top level
 
 LATTICE_RANGE = (0.84, 1.04)   # tile size relative to the outline's, searched by `_lattice_fold`
