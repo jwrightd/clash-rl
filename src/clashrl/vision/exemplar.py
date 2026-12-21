@@ -273,6 +273,10 @@ SIZE_BONUS = 0.04        # decoding head start per tile of footprint side
 RESCORE_FLOOR = 0.3      # anchors scoring at least this are re-scored at small shifts
 COARSE_STRIDE = 4        # first pass: every anchor against every template on every 4th template pixel
 FINE_FLOOR = 0.2         # ... and (anchor, name and level) pairs reaching this are scored on all pixels
+ROUGH = 4                # both passes look at every 4th of their pixels first ...
+ROUGH_PIXELS = 24        # ... where that leaves at least this many ...
+ROUGH_SLACK = 0.12       # ... and go on where the quick look comes this close to the score that matters
+IMPROVE_SLACK = 0.06     # ... or, a couple of pixels off, this close to what the anchor scored in place
 PART_IN_VIEW = 0.5       # an anchor is scored when at least this share of its crop lies in the picture
 MIN_IN_VIEW = 0.7        # ... and a template only when this share of its weight does
 ALIGN_ROUNDS = 2         # times the labelled pictures are re-aligned to each other when a library is built
@@ -330,6 +334,22 @@ class Template:
         in_view = weight.sum(1)
         return torch.where(in_view >= MIN_IN_VIEW * total, (k * weight).sum(1) / in_view.clamp_min(1e-6),
                            torch.full_like(in_view, -1.0))
+
+
+def screened(template: Template, crops: torch.Tensor, stride: int, limit: float) -> torch.Tensor:
+    """`template.sampled(stride).score(crops)`, computed only where a quicker
+    look (every `ROUGH`-th of those pixels) comes within `ROUGH_SLACK` of
+    `limit`; the other crops keep the quick look's score, or just under the
+    limit where that is lower. Most anchors look nothing like most templates."""
+    fine = template.sampled(stride)
+    if len(fine.pixels) < ROUGH * ROUGH_PIXELS:
+        return fine.score(crops)
+    out = template.sampled(stride * ROUGH).score(crops)
+    rows = torch.nonzero(out >= limit - ROUGH_SLACK)[:, 0]
+    out.clamp_(max=limit - 1e-3)
+    if len(rows):
+        out[rows] = fine.score(crops[rows])
+    return out
 
 
 def _masked_median(values: torch.Tensor, use: torch.Tensor) -> torch.Tensor:
@@ -740,9 +760,10 @@ class ExemplarLibrary:
             work[size] = (templates, tgroup, groups, xs, ys, seen, view > 0.995)
 
         def score(size: int, sel: np.ndarray, shift, best: torch.Tensor | None = None,
-                  pairs: np.ndarray | None = None, stride: int = 1) -> torch.Tensor:
+                  pairs: np.ndarray | None = None, stride: int = 1, improve: bool = False) -> torch.Tensor:
             """Raise `best` (anchors, groups) to the scores of the anchors
-            `sel` at `shift`; with `pairs` (anchors, groups) only where it is set."""
+            `sel` at `shift`; with `pairs` (anchors, groups) only where it is
+            set, and with `improve` only where a quick look comes close to it."""
             templates, tgroup, groups, xs, ys, _, whole = work[size]
             best = torch.full((len(xs), len(groups)), -1.0) if best is None else best
             for part in (sel[whole[sel]], sel[~whole[sel]]):          # wholly in the picture; cut by its edge
@@ -752,11 +773,15 @@ class ExemplarLibrary:
                     crops = extract(img, self.frame, size, xs[idx], ys[idx], shift)
                     mask = (extract(inside, self.frame, size, xs[idx], ys[idx], shift)[:, 0] > 0.995).float() if cut else None
                     for t, g in zip(templates, tgroup):
-                        t = t.sampled(stride)
                         if pairs is None:
-                            best[idx, g] = torch.maximum(best[idx, g], t.score(crops, mask))
+                            s = screened(t, crops, stride, FINE_FLOOR) if mask is None else t.sampled(stride).score(crops, mask)
+                            best[idx, g] = torch.maximum(best[idx, g], s)
                             continue
+                        t = t.sampled(stride)
                         rows = np.nonzero(pairs[idx, g])[0]
+                        if improve and len(rows) and mask is None and len(t.pixels) >= ROUGH * ROUGH_PIXELS:
+                            rough = t.sampled(ROUGH).score(crops[rows])
+                            rows = rows[(rough > best[idx[rows], g] - IMPROVE_SLACK).numpy()]
                         if len(rows):
                             s = t.score(crops[rows], None if mask is None else mask[rows])
                             best[idx[rows], g] = torch.maximum(best[idx[rows], g], s)
@@ -791,7 +816,7 @@ class ExemplarLibrary:
             pairs = (best >= RESCORE_FLOOR).numpy()
             near = np.nonzero(pairs.any(axis=1))[0]
             for dx, dy in SHIFTS:
-                score(size, near, (out.shift[0] + dx, out.shift[1] + dy), best, pairs)
+                score(size, near, (out.shift[0] + dx, out.shift[1] + dy), best, pairs, improve=True)
             score_map = np.full((N, N, len(groups)), -1.0, dtype=np.float32)
             score_map[xs, ys] = best.numpy()
             out.groups[size], out.scores[size] = groups, score_map
@@ -810,7 +835,7 @@ class ExemplarLibrary:
         def probe(size: int, shifts, stride: int, every: int = 1, floor: float = PHASE_FLOOR) -> np.ndarray:
             """How far the best matches rise above `floor`, summed over the anchors, per shift."""
             sums = np.zeros(len(shifts))
-            templates = [t.sampled(stride) for t in self.templates(size)
+            templates = [t for t in self.templates(size)
                          if allowed is None or allowed(t.key.name, t.key.level)]
             n = N - size + 1
             gx, gy = np.meshgrid(np.arange(n), np.arange(n), indexing="ij")
@@ -820,11 +845,11 @@ class ExemplarLibrary:
             if not templates or not len(xs):
                 return sums
             for k, shift in enumerate(shifts):
-                best = torch.full((len(xs),), -1.0)
+                best = torch.zeros(len(xs))
                 for start in range(0, len(xs), 512):
                     crops = extract(img, self.frame, size, xs[start:start + 512], ys[start:start + 512], shift)
                     for t in templates:
-                        best[start:start + 512] = torch.maximum(best[start:start + 512], t.score(crops))
+                        best[start:start + 512] = torch.maximum(best[start:start + 512], screened(t, crops, stride, floor))
                 sums[k] = float((best - floor).clamp_min(0).sum())
             return sums
 
