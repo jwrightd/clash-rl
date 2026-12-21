@@ -36,12 +36,6 @@ EXTRA_BUILDINGS: dict[str, tuple[int, int, str]] = {
     "helper_hut": (3, 1, "other"),
 }
 
-# The hero hall (the red-roofed house with the crown sign) stands on 4x4 tiles
-# in every labelled picture. This line only matters while the simulator's own
-# data says otherwise.
-SIZE_OVERRIDES: dict[str, int] = {"hero_hall": 4}
-
-
 def _all_building_names() -> list[str]:
     names = getattr(stats, "building_names", None)
     if callable(names):
@@ -91,7 +85,7 @@ def building_catalog() -> Catalog:
     for name in _all_building_names():
         st = stats.building(name, 1)
         names.append(name)
-        sizes.append(SIZE_OVERRIDES.get(name, int(st.size)))
+        sizes.append(int(st.size))
         levels.append(int(stats.max_level("building", name)))
         cats.append(st.category)
     for name, (size, top, cat) in EXTRA_BUILDINGS.items():
