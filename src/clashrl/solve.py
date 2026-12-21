@@ -1542,11 +1542,13 @@ def robustness(layout: list[Placement], plan: dict, n_seeds: int = 20,
 
 def robustness_many(layout: list[Placement], plan: dict, kinds: dict[str, dict], n_seeds: int = 20,
                     workers: int = 1, first_seed: int = 1000,
-                    evaluator: _Evaluator | None = None) -> dict[str, dict]:
+                    evaluator: _Evaluator | None = None, runs: dict[str, list] | None = None,
+                    ) -> dict[str, dict]:
     """`robustness` for several kinds of check at once (name -> its keyword
     arguments: random_traps, random_hidden, castles, tap_error, generated), all of
     them sent to the workers together so that none waits for the slowest
-    run of another."""
+    run of another. With `runs`, the `Outcome` of every run is kept there,
+    by the name of the check."""
     events = tuple(_plan_events(plan))
     key = _army_key(plan["army"], plan["troop_level"], plan.get("hero_modes"), plan.get("castle_troops"),
                     plan.get("pets"))
@@ -1565,6 +1567,8 @@ def robustness_many(layout: list[Placement], plan: dict, kinds: dict[str, dict],
     finally:
         if evaluator is None:
             ev.close()
+    if runs is not None:
+        runs.update({name: outs[k * n_seeds:(k + 1) * n_seeds] for k, (name, *_) in enumerate(every)})
     return {name: _robustness_summary(outs[k * n_seeds:(k + 1) * n_seeds], what, fills)
             for k, (name, what, fills, _) in enumerate(every)}
 
