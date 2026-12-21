@@ -264,8 +264,9 @@ UNSEEN_ALONE = 0.25      # share of its weight left to a template pixel that oth
 MANY = 5                 # sightings from which a template is built by agreement alone
 MIN_SUPPORT = 0.04       # a template whose weights add up to less than this share of its crop is "weak"
 VARIANT_SUPPORT = 0.10   # ... and of a wall template for one way of joining its neighbours (few pixels: it fits tiles beside a wall too)
-LOOK_ODD = 0.45          # sightings that match their own template worse than this may be another look of the building ...
+LOOK_ODD = 0.6           # sightings that match their own template worse than this may be another look of the building ...
 LOOK_SAME = 0.6          # ... which is one when they match a template of their own this well
+LOOKS_MOST = 6           # ... and no more than this many of one building
 STAND_IN = 0.2           # good wall templates replace the weak ones of their level when they hold this share of its pieces
                          # (level 9: 21% held, and the parse is 1-5 points better without the weak; level 10: 3%, 30 worse)
 PER_SOURCE = 8           # sightings kept per (name, level, variant) and picture
@@ -735,6 +736,43 @@ class ExemplarLibrary:
 
     # ------------------------------------------------------------ matching
 
+    def _other_looks(self, size: int, main: Template, idx: list[int]) -> list[Template]:
+        """Further looks of one building (a geared-up tower, an X-Bow facing
+        the other way, the banners of different heroes): among the sightings
+        its main template matches badly, the largest group that agrees with
+        one of its members makes a template, then the next, while a group
+        shows up in two pictures or more. (Two in one picture can agree on
+        what stands around them.) Level 10 walls glow, brighter and darker by
+        turns, so half a ring can miss its template; one-tile pieces are many
+        and small, and a look of theirs needs `MANY` sightings."""
+        least = MANY if size == 1 else 2
+        def build(rows: list[int]) -> Template:
+            return build_template(main.key, self.crops[size][rows], self.maps[size][rows], self.unhidden[size][rows],
+                                  self.clear[size][rows])
+
+        def pictures(rows: list[int]) -> int:
+            return len({self.sources[size][i] for i in rows})
+
+        odd = [i for i, v in zip(idx, main.score(self.crops[size][idx])) if v < LOOK_ODD]
+        looks: list[Template] = []
+        if len(odd) < 2:
+            return looks
+        alike = torch.stack([build([i]).score(self.crops[size][odd]) for i in odd]) >= LOOK_SAME
+        alike |= torch.eye(len(odd), dtype=torch.bool)
+        left = torch.ones(len(odd), dtype=torch.bool)
+        while len(looks) < LOOKS_MOST and int(left.sum()) >= least:
+            groups = [[odd[j] for j in torch.nonzero(row & left)[:, 0].tolist()] if free else [] for row, free in zip(alike, left)]
+            rows = max(groups, key=lambda g: (pictures(g), len(g)))
+            if pictures(rows) < 2 or len(rows) < least:
+                break
+            look = build(rows)
+            fits = look.score(self.crops[size][odd]) >= LOOK_SAME
+            if look.support >= MIN_SUPPORT and float(look.score(self.crops[size][rows]).mean()) >= LOOK_SAME:
+                looks.append(look)
+                left &= ~fits
+            left &= ~torch.tensor([i in rows for i in odd])
+        return looks
+
     def templates(self, size: int) -> list[Template]:
         """The templates of one footprint size: one per (name, level,
         variant: wall joins, or a building's mode), plus for one-tile pieces one per (name, level) merged from
@@ -752,17 +790,9 @@ class ExemplarLibrary:
                                     self.clear[size][idx])
                      for key, idx in sorted(groups.items(), key=lambda t: (t[0].name, t[0].level, t[0].variant))]
             looks = []           # beside the main template, never in its place
-            if size > 1:         # a second look (a geared-up tower, an X-Bow facing the other way) gets its own template
-                for t in built:
-                    idx = groups[t.key]
-                    if t.sightings < MANY:
-                        continue
-                    odd = [i for i, v in zip(idx, t.score(self.crops[size][idx])) if v < LOOK_ODD]
-                    if len(odd) >= 2:
-                        look = build_template(t.key, self.crops[size][odd], self.maps[size][odd],
-                                              self.unhidden[size][odd], self.clear[size][odd])
-                        if look.support >= MIN_SUPPORT and float(look.score(self.crops[size][odd]).mean()) >= LOOK_SAME:
-                            looks.append(look)
+            for t in built:      # a second look (a geared-up tower, an X-Bow facing the other way) gets its own template
+                if t.sightings >= MANY and (size > 1 or t.key.variant < 0):    # (one-tile pieces: all variants at once)
+                    looks += self._other_looks(size, t, groups[t.key])
             # Ways of joining are held to VARIANT_SUPPORT, or to half the best one's support where a level has none
             # much above it. A fixed cut-off alone is a cliff: level 9 and 10 walls have 0.01 to 0.13, so one variant
             # at 0.101 used to displace sixteen at 0.03 to 0.099, and at 0.099 all seventeen stayed.

@@ -35,6 +35,7 @@ guessed: the town hall's maximum is used and the piece is listed in
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -81,8 +82,11 @@ LOW_LEVEL_MOST = 0.1     # ... at most
 REREAD = 0.3             # a grid moved by more than this share of a tile has its whole tiles read again
 GRID_GAIN = 1.4          # a second reading of the grid is taken when the buildings answer this much better on it
 GRID_CLEAR = 2.0         # ... at once when they answer this much better
-OFF_FIELD = 3            # buildings standing outside the grid's field from which it is moved by whole tiles
 GRID_SIZE = 0.005        # ... and none is looked at when the likeliest agrees in size this closely and in place to half a tile
+OFF_FIELD = 3            # buildings standing outside the grid's field from which it is moved by whole tiles
+WELL_MATCHED = 0.6       # a building is seen well when it scores this ...
+GRID_DOUBT = 0.4         # ... and the parse is in doubt when fewer than this share of those the town hall has are (on
+                         # the labelled pictures: 0.76 and more, 0.09 on a wrong grid)
 LEVEL_MARGIN = 0.05      # a level is "read" when it beats every other allowed level by this much
 TH_SPREAD = 0.2          # town hall levels whose sprite matches within this of the best one stay in question
 TH_SEEN = 0.6            # a town hall sprite is seen when its best match reaches this ...
@@ -215,6 +219,16 @@ class Decoded:
 
     def count(self, name: str) -> int:
         return sum(p.name == name for p in self.layout)
+
+    def well_matched(self) -> tuple[int, int]:
+        """How many of the buildings (2x2 and larger) a complete base of this
+        town hall shows were found with a good match, and how many there are
+        to find. On a right grid most are; on a wrong one next to none is,
+        however full the layout looks after the second pass."""
+        catalog = building_catalog()
+        want = {n: self.rules.expected(n) for n in {*self.rules.caps, "town_hall"} if n in catalog and catalog.size(n) > 1}
+        good = Counter(p.name for p, s in zip(self.layout, self.scores) if s >= WELL_MATCHED)
+        return sum(min(good[n], k) for n, k in want.items()), sum(want.values())
 
 
 def _free(occ: np.ndarray, c: Candidate) -> bool:
