@@ -339,14 +339,14 @@ function prepareReplay(r) {
       rubble: b ? b.name : "" });
   }
   frames.forEach((f, i) => {
-    for (const [id, x, y] of f.br || []) {
+    for (const [id, x, y, siege] of f.br || []) {
       const units = {};
       let n = 0, castle = 0;
       for (const m of r._summons) if (m.frame === i && m.from === id) {
         units[m.troop] = (units[m.troop] || 0) + (m.n || 1); n += m.n || 1;
         if (m.castle) castle += m.n || 1;
       }
-      log.push({ kind: "barrel", frame: i, t: f.t, troop: r._kind[id] || "troop_launcher", n, units, castle, x: Math.floor(x), y: Math.floor(y) });
+      log.push({ kind: "barrel", frame: i, t: f.t, troop: siege || r._kind[id] || "troop_launcher", n, units, castle, x: Math.floor(x), y: Math.floor(y) });
     }
   });
   for (const e of log) if (e.kind === "spell" && (r._spellInfo[e.troop] || {}).effect === "totem") {
@@ -383,7 +383,43 @@ function prepareReplay(r) {
   });
   for (const m of r._summons) if ((r._info[m.by] || {}).boogers === m.troop || (!r._info[m.by] && m.troop === "booger"))
     log.push({ kind: "sneeze", frame: m.frame, t: m.t, troop: m.by || "sneezy", n: m.n || 1, booger: m.troop, x: Math.floor(m.x), y: Math.floor(m.y) });
-  const order = { deploy: 0, spell: 0, ability: 1, castle: 1, turn: 1, revive: 1, barrel: 1, knight: 1, wash: 1, sneeze: 1, defender: 2, tower: 2, giga: 2 };
+  // Town hall 18 and 19: the base's side. A revenge tower moving to a stage,
+  // the smasher enraged as the town hall falls, a guardian falling (the
+  // longshot's blast, the smasher's rage), the town hall's troops coming out.
+  const hallIds = new Set(B.filter((b) => b.hall_troops || (b.category === "town_hall" && (b.garrison || []).length)).map((b) => b.id));
+  const posts = new Map(B.filter((b) => b.guardian).map((b) => [b.id, b]));
+  for (const e of log) if (e.kind === "defender") {
+    if (hallIds.has(e.home)) e.hall = true;
+    if ((r._info[e.troop] || {}).guardian) { e.guardian = true; e.post = posts.has(e.home) ? posts.get(e.home).name : ""; }
+  }
+  frames.forEach((f, i) => {
+    for (const [id, k] of f.rg || []) {
+      const b = B[id]; if (!b) continue;
+      log.push({ kind: "stage", frame: i, t: f.t, troop: b.name, stage: k, need: (b.stage_at || [])[k - 1], level: b.level,
+        n: 1, x: b.x, y: b.y });
+    }
+  });
+  const guardDefs = r._defs.filter((d) => (r._info[d.troop] || {}).guardian);
+  if (guardDefs.length) {
+    const hall = B.find((b) => b.category === "town_hall"), fell = hall ? r._destroyedAt[hall.id] : -1;
+    for (const d of guardDefs) {
+      const info = r._info[d.troop] || {};
+      if (info.hall_rage && fell >= 0) {
+        const alive = (frames[fell].df || []).find((row) => row[0] === d.id);
+        if (alive) log.push({ kind: "guard_rage", frame: fell, t: frames[fell].t, troop: d.troop, n: 1, x: Math.floor(alive[2]), y: Math.floor(alive[3]) });
+      }
+    }
+    frames.forEach((f, i) => {
+      for (const [id, x, y] of f.dk || []) {
+        const d = guardDefs.find((g) => g.id === id); if (!d) continue;
+        const info = r._info[d.troop] || {};
+        log.push({ kind: "guard_down", frame: i, t: f.t, troop: d.troop, n: 1, x: Math.floor(x), y: Math.floor(y),
+          blast: info.death_radius > 0, rage: !!info.death_rage });
+      }
+    });
+  }
+  const order = { deploy: 0, spell: 0, ability: 1, castle: 1, turn: 1, revive: 1, barrel: 1, knight: 1, wash: 1, sneeze: 1, defender: 2, tower: 2, giga: 2,
+    stage: 2, guard_rage: 2, guard_down: 2 };
   log.forEach((e, i) => (e.i = i));
   log.sort((a, b) => a.frame - b.frame || order[a.kind] - order[b.kind] || a.i - b.i);
   r._log = log;
@@ -776,13 +812,14 @@ function prepareReplay(r) {
   // Barrels: where each landed, where its launcher stood, what came out of it.
   r._barrels = [];
   frames.forEach((f, i) => {
-    for (const [id, x, y] of f.br || []) {
+    for (const [id, x, y, siege] of f.br || []) {
       const row = rowAt(r, i, id) || rowAt(r, Math.max(0, i - 1), id), d = r.deploys.find((e) => e.id === id && !e.spell);
       const from = row ? [row[2], row[3]] : d ? [d.x, d.y] : [x, y];
       const ids = [];
       for (const m of r._summons) if (m.frame === i && m.from === id) for (let k = 0; k < (m.n || 1); k++) ids.push(m.id + k);
       r._barrels.push({ frame: i, id, x, y, from, ids, dropped: d ? d.frame : r._bornAt.has(id) ? r._bornAt.get(id) : 0,
-        wagon: !!(r._info[r._kind[id]] || {}).wagon || r._kind[id] === "sky_wagon" });
+        // The siege machine's name when the replay says (town hall 18 on), else what the thrower is.
+        wagon: siege ? siege === "sky_wagon" : !!(r._info[r._kind[id]] || {}).wagon || r._kind[id] === "sky_wagon" });
     }
   });
   r._barrelAt = bucket(r._barrels, (e) => e.frame, nF);
@@ -872,6 +909,40 @@ function prepareReplay(r) {
     r._joins.length > 0 || r._hasWalkers || r._sneezes.length > 0 || r._heroics.length > 0 ||
     B.some((b) => b.artillery || b.arc > 0 || b.bursts) || (S.traps || []).some((t) => t.visible);
 
+  // ---- town hall 18 and 19: guardians at their posts, the logger's logs,
+  // revenge tower stages, super wizard tower bolts, spikes, the town hall's troops.
+  r._guardianIds = new Set(r._defs.filter((d) => (r._info[d.troop] || {}).guardian).map((d) => d.id));
+  r._guardianPost = new Map(r._defs.filter((d) => r._guardianIds.has(d.id)).map((d) => [d.id, d.home]));
+  r._hallIds = new Set(B.filter((b) => b.hall_troops || (b.category === "town_hall" && (b.garrison || []).length)).map((b) => b.id));
+  r._hallTroopIds = new Set(r._defs.filter((d) => r._hallIds.has(d.home)).map((d) => d.id));
+  r._stageRows = [];
+  frames.forEach((f, i) => { for (const [id, k] of f.rg || []) r._stageRows.push({ frame: i, id, stage: k }); });
+  r._stageAt = bucket(r._stageRows, (e) => e.frame, nF);
+  r._zaps = [];
+  frames.forEach((f, i) => { for (const [id, ...ids] of f.zp || []) r._zaps.push({ frame: i, id, ids }); });
+  r._zapAt = bucket(r._zaps, (e) => e.frame, nF);
+  r._spikes = [];
+  frames.forEach((f, i) => { for (const [id, unit, dmg] of f.sk || []) r._spikes.push({ frame: i, id, unit, dmg }); });
+  r._spikeAt = bucket(r._spikes, (e) => e.frame, nF);
+  r._glogs = [];
+  frames.forEach((f, i) => { for (const [id, x, y, ex, ey, ...ids] of f.gl || []) r._glogs.push({ frame: i, id, x, y, ex, ey, ids }); });
+  r._glogAt = bucket(r._glogs, (e) => e.frame, nF);
+  // A guardian falling: the longshot's blast; the smasher's rage, which lasts on the ground like a rage spell.
+  r._guardDowns = []; r._guardRages = [];
+  frames.forEach((f, i) => {
+    for (const [id, x, y] of f.dk || []) {
+      if (!r._guardianIds.has(id)) continue;
+      const kind = r._defKind[id], info = r._info[kind] || {};
+      r._guardDowns.push({ frame: i, id, kind, x, y, radius: info.death_radius || 0, air: !!info.death_air });
+      if (info.death_rage) r._guardRages.push({ frame: i, until: i + Math.round(info.death_rage[1] / tick), x, y,
+        radius: info.death_rage[0], effect: "rage", name: "rage_spell", guardian: kind });
+    }
+  });
+  r._guardDownAt = bucket(r._guardDowns, (e) => e.frame, nF);
+  r._hasTh18 = r._guardianIds.size > 0 || r._stageRows.length > 0 || r._zaps.length > 0 || r._glogs.length > 0 ||
+    B.some((b) => b.stage_at || b.zap || b.guardian);
+  r._hasTh19 = r._spikes.length > 0 || r._hallTroopIds.size > 0 || B.some((b) => b.spikes || b.hall_troops || b.scatter_both);
+
   r._prep = true;
   return r;
 }
@@ -894,6 +965,17 @@ function rubbleLeft(r, f, id) {
   if (from === undefined || f < from) return 1;
   return 1 - (f - from) / Math.max(1, done - from);
 }
+// Town hall 18 lookups.
+// The stage a revenge tower is in at frame f (0: not yet doing anything; -1: not a revenge tower).
+function stageAt(r, f, id) {
+  const b = r._byId[id];
+  if (!b || !b.stage_at) return -1;
+  let k = 0;
+  for (const e of r._stageRows || []) if (e.id === id && e.frame <= f) k = e.stage;
+  return k;
+}
+// Is a spiky tower awake at frame f (an attacker came in range and its spin-up is over)?
+const spikyAwakeAt = (r, f, id) => awakeAt(r, f, id);
 // Town hall 17 lookups.
 // Fire pools burning at frame f.
 function poolsAt(r, f) {
@@ -970,7 +1052,7 @@ function frozenAt(r, f, b) {
 // Is eagle artillery (or Giga Tesla) `id` awake at frame f? (Neither: always.)
 function awakeAt(r, f, id) {
   const b = r._byId[id];
-  if (!b || !(b.activation > 0 || b.weapon)) return true;
+  if (!b || !(b.activation > 0 || b.weapon || b.spikes)) return true;
   const at = r._wakeAt.get(id);
   return at !== undefined && at <= f;
 }
@@ -1139,12 +1221,26 @@ function armyAt(r, f) {
 }
 // The base's own units at a frame: per name {alive, out, total, hero}: how
 // many are on the field, how many have come out so far, how many it has.
+// The town hall's own troops (town hall 19) are counted apart, keyed
+// "name@town_hall" (hall: true); a guardian says so (guardian: true).
 function defendersAt(r, f) {
   const out = {};
+  const hall = r._hallTroopIds || new Set(), inHall = {};
+  for (const b of r._byId || []) if (r._hallIds && r._hallIds.has(b.id)) for (const g of b.garrison || []) inHall[g[0]] = (inHall[g[0]] || 0) + 1;
   const row = (k) => (out[k] = out[k] || { alive: 0, out: 0, total: r._defTotal[k] || 0, hero: false });
-  for (const k of Object.keys(r._defTotal)) row(k);
-  for (const d of r._defs) if (d.frame <= f) { const n = row(d.troop); n.out++; if (d.hero) n.hero = true; }
-  for (const d of r.frames[f].df || []) row(typeName(r, d)).alive++;
+  for (const k of Object.keys(r._defTotal)) {
+    const own = (r._defTotal[k] || 0) - (inHall[k] || 0);
+    if (own > 0 || !inHall[k]) row(k).total = own > 0 ? own : r._defTotal[k];
+  }
+  for (const k of Object.keys(inHall)) Object.assign(row(`${k}@town_hall`), { total: inHall[k], hall: true, troop: k });
+  const key = (id, k) => (hall.has(id) ? `${k}@town_hall` : k);
+  for (const d of r._defs) if (d.frame <= f) {
+    const n = row(key(d.id, d.troop)); n.out++;
+    if (d.hero) n.hero = true;
+    if (hall.has(d.id)) { n.hall = true; n.troop = d.troop; }
+    if ((r._info[d.troop] || {}).guardian) n.guardian = true;
+  }
+  for (const d of r.frames[f].df || []) row(key(d[0], typeName(r, d))).alive++;
   return out;
 }
 
@@ -1153,7 +1249,7 @@ if (typeof module !== "undefined" && module.exports) {
     trapStateAt, trapPosAt, stunnedAt, hiddenAt, lastingAt, trapEventAt, armyAt, defendersAt, shotProgress, shotOrigin,
     troopFlag, defenderFlag, summonerOf, jumpedAt, frozenAt, sinceHit, rowAt, beamsAt, awakeAt, bannerHero,
     tangledAt, weightAt, buildersAt, firesAt, cloudsAt, isPetOrBear, cloakedAt, castsAt, rechargingAt,
-    archersAt, witchAt, rubbleLeft, foxHiddenAt, poolsAt, walkersAt, FLAG_BURNING, FLAG_HEROIC, DEATH_SPLIT, DEATH_JOINED, FLAG_WASHED, FLAG_EGG, FLAG_ANGRY, DEATH_SPENT, FLAG_ICED, DEATH_TURNED, FLAG_VENOM, DEATH_BROKE, FLAG_WARDED, DEATH_RECALLED, SHIELD_BUILDING, SHIELD_UNIT,
+    archersAt, witchAt, rubbleLeft, foxHiddenAt, poolsAt, walkersAt, stageAt, spikyAwakeAt, FLAG_BURNING, FLAG_HEROIC, DEATH_SPLIT, DEATH_JOINED, FLAG_WASHED, FLAG_EGG, FLAG_ANGRY, DEATH_SPENT, FLAG_ICED, DEATH_TURNED, FLAG_VENOM, DEATH_BROKE, FLAG_WARDED, DEATH_RECALLED, SHIELD_BUILDING, SHIELD_UNIT,
     FLAG_SHIELDED, FLAG_IMMUNE, TRAP_ARMED, TRAP_TRIGGERED, TRAP_SPENT, DEATH_EJECTED, DEATH_EXPLODED, DEATH_VANISHED, FLAG_FLYING, FLAG_BOOSTED,
     FLAG_SUMMONED, FLAG_HASTED, FLAG_FROZEN, FLAG_POISONED, FLAG_HIDDEN, FLAG_SLOWED, FLAG_TANTRUM, FLAG_UNDER, FLAG_CLONE,
     HEAL_MOVING, HEAL_ON, HEAL_PULSE, HIT_DEFENDER, HIT_TROOP };

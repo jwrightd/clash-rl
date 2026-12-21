@@ -79,7 +79,7 @@ const TROOP_COLORS = { barbarian: "#f5c93a", archer: "#ee5cb6", giant: "#f08c32"
   thrower: "#4f8a3a", ruin_witch: "#7a5a3e", ruin_knight: "#8a92a4", troop_launcher: "#a8743a", totem: "#c8402e",
   spirit_fox: "#9ac8f0", angry_jelly: "#ff9ac8", totem_spell: "#d8a040",
   meteor_golem: "#8a4a2a", meteormite: "#ff7a2a", sky_wagon: "#c8963a", sneezy: "#8ad04a", booger: "#a8e04a",
-  heroic_spell: "#f0b830" };
+  heroic_spell: "#f0b830", longshot: "#5a8ad8", smasher: "#c8402e", logger: "#5a8a3a", greedy_raven: "#30303c" };
 // Troops this file has no color for get the next unused one, in order of first use.
 const _EXTRA_COLORS = ["#4fc3f7", "#b39ddb", "#ff8a65", "#4db6ac", "#fff176", "#a1887f", "#90caf9", "#c5e1a5"];
 const _assignedColors = new Map();
@@ -305,11 +305,13 @@ const TOPZ = { town_hall: 4.6, cannon: 1.6, archer_tower: 4.1, mortar: 1.5, wall
   squad_barracks: 2.3, skeleton_trap: 0.9, inferno_tower: 3.4, bob_hut: 2.5, eagle_artillery: 4.6,
   crafting_station: 2.4, tornado_trap: 0.6, hero_banner: 6.8, workshop: 3.4, scattershot: 2.9, pet_house: 2.2,
   monolith: 5.2, spell_tower: 3.5, ricochet_cannon: 2.2, multi_archer_tower: 5.0, multi_gear_tower: 3.3,
-  firespitter: 2.6, giga_bomb: 2.0 };
+  firespitter: 2.6, giga_bomb: 2.0, revenge_tower: 4.3, super_wizard_tower: 5.2, spiky_tower: 2.9,
+  firecracker_tower: 3.6, guardian_shrine: 2.4 };
 const MUZZLE_Z = { cannon: 0.9, archer_tower: 3.0, mortar: 1.0, air_defense: 2.2, wizard_tower: 3.9,
   hidden_tesla: 2.75, air_sweeper: 1.3, bomb_tower: 2.9, x_bow: 1.45, inferno_tower: 2.2, eagle_artillery: 3.8,
   scattershot: 2.4, builder_hut: 1.6, monolith: 4.75, spell_tower: 2.95, ricochet_cannon: 1.25, multi_archer_tower: 3.1,
-  multi_gear_tower: 2.4, firespitter: 1.7, town_hall: 4.6 };
+  multi_gear_tower: 2.4, firespitter: 1.7, town_hall: 4.6, revenge_tower: 3.4, super_wizard_tower: 4.6,
+  firecracker_tower: 3.1, spiky_tower: 2.0 };
 // A building's mode, as a color: its range ring and the marks on it (an X-Bow's
 // pennant, the glow round an inferno tower's bowls).
 const MODE_COLORS = { ground: "#f0a040", ground_and_air: "#7fd4ff", single: "#ff7a2a", multi: "#d77bff",
@@ -319,8 +321,10 @@ const xbowModeColor = modeColor;
 const genericHeight = (b) => (b.category === "trap" ? 0.25 : (b.size || 1) <= 1 ? 0.7 : 0.7 + 0.25 * b.size);
 // Height at which to float a health bar (or a label) above a building.
 // A town hall with a weapon (level 12: the Giga Tesla) is taller.
-const hasWeapon = (b) => b.name === "town_hall" && (!!b.weapon || b.level >= 12);
+// From level 18 the town hall has no weapon (its guardian defends it).
+const hasWeapon = (b) => b.name === "town_hall" && (!!b.weapon || (b.level >= 12 && b.level <= 17));
 const topZ = (b) => (hasWeapon(b) ? (b.level >= 13 || b.death_slow > 0 ? 6.0 : 5.9)
+  : b.name === "town_hall" && b.level >= 18 ? 5.3
   : b.name === "builder_hut" && b.level >= 2 ? 2.4 : TOPZ[b.name] || genericHeight(b) + 1);
 // Where the Giga Tesla's beams start: the orb on top of its coil.
 const TESLA_ORB_Z = 5.15;
@@ -329,7 +333,7 @@ const hasInferno = (b) => hasWeapon(b) && (b.level >= 13 || b.death_slow > 0);
 // Where the Giga Inferno's beams start: the fire in its brazier.
 const INFERNO_CORE_Z = 4.9;
 // Town hall 17: the inferno artillery (volleys of fireballs, no beams, no blast when it falls).
-const hasArtillery = (b) => b.name === "town_hall" && (!!b.artillery || (b.level || 0) >= 17);
+const hasArtillery = (b) => b.name === "town_hall" && (!!b.artillery || (b.level || 0) === 17);
 
 function plate(b) {
   const s = b.size, x = b.x, y = b.y;
@@ -397,6 +401,7 @@ function pointing(ctx) {
 
 const BUILDING_ART = {
   town_hall(b, ctx) {
+    if ((b.level || 0) >= 18 && !b.weapon) { guardHall(b, ctx); return; }
     if (hasArtillery(b)) { infernoArtilleryHall(b, ctx); return; }
     if (hasInferno(b)) { gigaInfernoHall(b, ctx); return; }
     if (hasWeapon(b)) { gigaHall(b, ctx); return; }
@@ -1870,11 +1875,13 @@ const TROOP_SIZE = { giant: [1.15, 0.9], balloon: [1.0, 0.6], wizard: [1.0, 0.6]
   frosty: [0.84, 0.62], diggy: [0.48, 0.8], poison_lizard: [0.72, 0.75], phoenix: [0.9, 1.3], phoenix_egg: [0.38, 0.3],
   thrower: [1.04, 0.9], ruin_witch: [1.18, 0.75], ruin_knight: [1.12, 0.85], troop_launcher: [1.46, 1.3], totem: [1.2, 0.7],
   spirit_fox: [0.52, 0.8], angry_jelly: [0.62, 0.55], meteor_golem: [1.4, 1.45], meteormite: [0.6, 0.6], sky_wagon: [1.5, 1.45],
-  sneezy: [0.66, 0.7], booger: [0.42, 0.5] };
+  sneezy: [0.66, 0.7], booger: [0.42, 0.5], longshot: [1.3, 1.25], smasher: [1.5, 1.4], logger: [1.4, 1.25],
+  greedy_raven: [0.86, 0.75] };
 const LARGE_TROOPS = new Set(["giant", "dragon", "barbarian_king", "pekka", "golem", "archer_queen", "lava_hound",
   "minion_prince", "bowler", "grand_warden", "electro_dragon", "ice_golem", "wall_wrecker", "battle_blimp", "stone_slammer",
   "yeti", "dragon_rider", "royal_champion", "siege_barracks", "log_launcher", "electro_titan", "bear", "flame_flinger",
-  "root_rider", "furnace", "dragon_duke", "battle_drill", "troop_launcher", "ruin_witch", "meteor_golem", "sky_wagon"]);
+  "root_rider", "furnace", "dragon_duke", "battle_drill", "troop_launcher", "ruin_witch", "meteor_golem", "sky_wagon",
+  "longshot", "smasher", "logger"]);
 const MEDIUM_TROOPS = new Set(["balloon", "hog_rider", "healer", "valkyrie", "golemite", "baby_dragon", "witch", "henchman",
   "miner", "super_wall_breaker", "super_archer", "headhunter", "apprentice_warden", "druid", "mighty_yak", "unicorn",
   "electro_owl", "frosty", "poison_lizard", "phoenix", "thrower", "ruin_knight", "totem", "meteormite", "sneezy"]);
@@ -3140,6 +3147,345 @@ function meteorRock(x, y, R) {
   c.beginPath(); c.moveTo(x - R * 0.5, y - R * 0.2); c.lineTo(x, y + R * 0.05); c.lineTo(x + R * 0.35, y - R * 0.35);
   c.moveTo(x, y + R * 0.05); c.lineTo(x + R * 0.1, y + R * 0.5); c.stroke();
 }
+
+// Town hall 18 guardians and the greedy raven.
+Object.assign(TROOP_ART, {
+  // The longshot: a tall marksman in a blue hooded coat with a long brass-bound
+  // rifle across him and a bandolier of shells.
+  longshot(px, py, u) {
+    c.fillStyle = "#2a3448"; c.fillRect(px - 0.17 * u, py - 0.3 * u, 0.13 * u, 0.3 * u); c.fillRect(px + 0.04 * u, py - 0.3 * u, 0.13 * u, 0.3 * u);
+    poly([[px - 0.32 * u, py - 0.25 * u], [px + 0.32 * u, py - 0.25 * u], [px + 0.27 * u, py - 0.95 * u], [px - 0.27 * u, py - 0.95 * u]], "#3e64a8");
+    poly([[px - 0.32 * u, py - 0.25 * u], [px - 0.05 * u, py - 0.25 * u], [px - 0.12 * u, py - 0.9 * u], [px - 0.27 * u, py - 0.95 * u]], "#2e4c88", null);
+    c.strokeStyle = "#8a5a2a"; c.lineWidth = 0.07 * u;                                        // the bandolier
+    c.beginPath(); c.moveTo(px - 0.25 * u, py - 0.9 * u); c.lineTo(px + 0.25 * u, py - 0.35 * u); c.stroke();
+    for (let i = 0; i < 4; i++) circle(px - 0.15 * u + i * 0.11 * u, py - 0.78 * u + i * 0.12 * u, 0.03 * u, "#e0b040");
+    // The rifle: a long dark barrel with brass bands, held across, pointing up and out.
+    c.lineCap = "round";
+    c.strokeStyle = "#5a3a1e"; c.lineWidth = 0.11 * u; c.beginPath(); c.moveTo(px - 0.35 * u, py - 0.45 * u); c.lineTo(px + 0.05 * u, py - 0.7 * u); c.stroke();
+    c.strokeStyle = "#2a2c34"; c.lineWidth = 0.07 * u; c.beginPath(); c.moveTo(px, py - 0.68 * u); c.lineTo(px + 0.72 * u, py - 1.12 * u); c.stroke();
+    c.strokeStyle = "#d8a840"; c.lineWidth = 0.1 * u;
+    for (const k of [0.3, 0.55]) { c.beginPath(); c.moveTo(px + k * 0.72 * u, py - (0.68 + k * 0.44) * u); c.lineTo(px + (k + 0.04) * 0.72 * u, py - (0.68 + (k + 0.04) * 0.44) * u); c.stroke(); }
+    c.lineCap = "butt";
+    circle(px + 0.2 * u, py - 0.78 * u, 0.09 * u, "#e8c8a0", OUTLINE);                          // his hand
+    // Head in a hood, a scarf over the mouth, one bright eye behind a lens.
+    circle(px, py - 1.08 * u, 0.2 * u, "#e8c8a0", OUTLINE);
+    c.fillStyle = "#2e4c88"; c.beginPath(); c.arc(px, py - 1.08 * u, 0.23 * u, Math.PI * 0.95, Math.PI * 2.05); c.lineTo(px + 0.12 * u, py - 0.98 * u); c.lineTo(px - 0.12 * u, py - 0.98 * u); c.fill();
+    c.fillStyle = "#4a5a6a"; c.fillRect(px - 0.17 * u, py - 1.02 * u, 0.34 * u, 0.08 * u);
+    circle(px + 0.07 * u, py - 1.1 * u, 0.05 * u, "#bfe8ff", "#1a2a3a");
+    circle(px - 0.07 * u, py - 1.1 * u, 0.025 * u, "#111");
+    return py - 1.34 * u;
+  },
+  // The smasher: a hulking armoured brute in iron and red with a great stone
+  // hammer raised over his shoulder.
+  smasher(px, py, u) {
+    c.fillStyle = "#3a3a44"; c.fillRect(px - 0.28 * u, py - 0.3 * u, 0.2 * u, 0.3 * u); c.fillRect(px + 0.08 * u, py - 0.3 * u, 0.2 * u, 0.3 * u);
+    // The hammer behind him.
+    c.strokeStyle = "#6a4422"; c.lineWidth = 0.1 * u; c.lineCap = "round";
+    c.beginPath(); c.moveTo(px + 0.3 * u, py - 0.55 * u); c.lineTo(px - 0.2 * u, py - 1.45 * u); c.stroke(); c.lineCap = "butt";
+    poly([[px - 0.52 * u, py - 1.42 * u], [px - 0.02 * u, py - 1.7 * u], [px + 0.12 * u, py - 1.42 * u], [px - 0.38 * u, py - 1.14 * u]], "#8a8478");
+    poly([[px - 0.52 * u, py - 1.42 * u], [px - 0.38 * u, py - 1.14 * u], [px - 0.32 * u, py - 1.2 * u], [px - 0.45 * u, py - 1.45 * u]], "#5a5650", null);
+    c.strokeStyle = "#c8402e"; c.lineWidth = 0.05 * u;
+    c.beginPath(); c.moveTo(px - 0.27 * u, py - 1.56 * u); c.lineTo(px - 0.13 * u, py - 1.28 * u); c.stroke();
+    // A wide body: red tabard over plate, huge shoulders.
+    poly([[px - 0.46 * u, py - 0.25 * u], [px + 0.46 * u, py - 0.25 * u], [px + 0.5 * u, py - 0.95 * u], [px - 0.5 * u, py - 0.95 * u]], "#5a5a66");
+    poly([[px - 0.2 * u, py - 0.2 * u], [px + 0.2 * u, py - 0.2 * u], [px + 0.22 * u, py - 0.9 * u], [px - 0.22 * u, py - 0.9 * u]], "#c8402e");
+    c.fillStyle = "#3a2a1a"; c.fillRect(px - 0.46 * u, py - 0.5 * u, 0.92 * u, 0.08 * u);
+    circle(px, py - 0.46 * u, 0.06 * u, "#e0b040");
+    for (const d of [-1, 1]) circle(px + d * 0.5 * u, py - 0.9 * u, 0.2 * u, "#7a7a88", OUTLINE);
+    circle(px + 0.42 * u, py - 0.6 * u, 0.12 * u, "#d8a070", OUTLINE);                       // a fist
+    // A helmeted head with a visor slit and a crest.
+    circle(px, py - 1.12 * u, 0.22 * u, "#6a6a78", OUTLINE);
+    poly([[px - 0.04 * u, py - 1.34 * u], [px + 0.04 * u, py - 1.34 * u], [px + 0.02 * u, py - 1.5 * u], [px - 0.02 * u, py - 1.5 * u]], "#c8402e");
+    c.fillStyle = "#14141a"; c.fillRect(px - 0.15 * u, py - 1.14 * u, 0.3 * u, 0.06 * u);
+    circle(px + 0.06 * u, py - 1.11 * u, 0.03 * u, (animFrame & 2) ? "#ffd080" : "#ff8a40");
+    return py - 1.72 * u;
+  },
+  // The logger: a burly woodsman in a green and brown checked shirt and a fur
+  // cap, a log over his shoulder and an axe at his belt.
+  logger(px, py, u) {
+    c.fillStyle = "#3a3024"; c.fillRect(px - 0.2 * u, py - 0.28 * u, 0.15 * u, 0.28 * u); c.fillRect(px + 0.05 * u, py - 0.28 * u, 0.15 * u, 0.28 * u);
+    poly([[px - 0.38 * u, py - 0.25 * u], [px + 0.38 * u, py - 0.25 * u], [px + 0.4 * u, py - 0.9 * u], [px - 0.4 * u, py - 0.9 * u]], "#4a7a32");
+    c.strokeStyle = "rgba(110, 70, 30, .85)"; c.lineWidth = 0.05 * u;
+    c.beginPath();
+    for (const k of [-0.2, 0.05, 0.3]) { c.moveTo(px + k * u, py - 0.25 * u); c.lineTo(px + k * u, py - 0.9 * u); }
+    for (const z of [0.42, 0.66]) { c.moveTo(px - 0.39 * u, py - z * u); c.lineTo(px + 0.39 * u, py - z * u); }
+    c.stroke();
+    c.fillStyle = "#5a3a1e"; c.fillRect(px - 0.38 * u, py - 0.38 * u, 0.76 * u, 0.07 * u);
+    // The axe at his belt.
+    c.strokeStyle = "#7a5228"; c.lineWidth = 0.05 * u; c.beginPath(); c.moveTo(px - 0.3 * u, py - 0.36 * u); c.lineTo(px - 0.46 * u, py - 0.1 * u); c.stroke();
+    poly([[px - 0.46 * u, py - 0.14 * u], [px - 0.58 * u, py - 0.2 * u], [px - 0.56 * u, py - 0.02 * u]], "#c8ccd4");
+    // Head: a beard and a fur cap.
+    circle(px, py - 1.08 * u, 0.2 * u, "#e8b888", OUTLINE);
+    c.fillStyle = "#8a4a20"; c.beginPath(); c.arc(px, py - 1.02 * u, 0.2 * u, 0.1 * Math.PI, 0.9 * Math.PI); c.lineTo(px, py - 0.82 * u); c.closePath(); c.fill();
+    c.fillStyle = "#6a4a2a"; c.beginPath(); c.arc(px, py - 1.14 * u, 0.22 * u, Math.PI, 0); c.fill();
+    circle(px - 0.07 * u, py - 1.1 * u, 0.025 * u, "#111"); circle(px + 0.07 * u, py - 1.1 * u, 0.025 * u, "#111");
+    // The log over his shoulder (in front: he is about to throw it).
+    const lx0 = px - 0.6 * u, ly0 = py - 1.0 * u, lx1 = px + 0.55 * u, ly1 = py - 0.82 * u;
+    c.strokeStyle = "#5a3a1e"; c.lineWidth = 0.3 * u; c.lineCap = "round"; c.beginPath(); c.moveTo(lx0, ly0); c.lineTo(lx1, ly1); c.stroke();
+    c.strokeStyle = "#8a5a2e"; c.lineWidth = 0.2 * u; c.beginPath(); c.moveTo(lx0, ly0 - 0.03 * u); c.lineTo(lx1, ly1 - 0.03 * u); c.stroke();
+    c.lineCap = "butt";
+    c.fillStyle = "#d8b078"; c.beginPath(); c.ellipse(lx1, ly1, 0.08 * u, 0.15 * u, 0.2, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = "#8a5a2e"; c.lineWidth = Math.max(0.6, 0.02 * u); c.beginPath(); c.arc(lx1, ly1, 0.06 * u, 0, Math.PI * 2); c.stroke();
+    circle(px + 0.3 * u, py - 0.78 * u, 0.1 * u, "#e8b888", OUTLINE);                        // his hand on it
+    return py - 1.36 * u;
+  },
+  // The greedy raven: a black bird with a gold coin in its beak, its wings beating.
+  greedy_raven(px, py, u) {
+    const flap = Math.sin(animFrame * 0.7) * 0.14;
+    for (const d of [-1, 1]) {
+      c.fillStyle = "#24242e"; c.beginPath();
+      c.moveTo(px + d * 0.06 * u, py - 0.42 * u);
+      c.quadraticCurveTo(px + d * 0.36 * u, py - (0.7 + flap) * u, px + d * 0.5 * u, py - (0.48 - flap) * u);
+      c.lineTo(px + d * 0.12 * u, py - 0.34 * u); c.fill();
+    }
+    c.fillStyle = "#30303c"; c.beginPath(); c.ellipse(px, py - 0.36 * u, 0.16 * u, 0.11 * u, 0, 0, Math.PI * 2); c.fill();
+    poly([[px - 0.12 * u, py - 0.3 * u], [px - 0.3 * u, py - 0.24 * u], [px - 0.14 * u, py - 0.38 * u]], "#24242e");   // the tail
+    circle(px + 0.13 * u, py - 0.48 * u, 0.09 * u, "#30303c", OUTLINE);
+    circle(px + 0.16 * u, py - 0.5 * u, 0.025 * u, "#ffd040");
+    poly([[px + 0.2 * u, py - 0.5 * u], [px + 0.33 * u, py - 0.45 * u], [px + 0.2 * u, py - 0.43 * u]], "#5a5048");
+    circle(px + 0.34 * u, py - 0.42 * u, 0.05 * u, "#f6c632", "#a87a10");                    // the coin
+    return py - 0.62 * u;
+  },
+});
+// ================================================================ town hall 18 and 19
+const GUARD_WALL = pal("#b8bcc8"), GUARD_TRIM = pal("#6a8ab8"), GUARD_ROOF = pal("#2e4a7a");
+const HALL19_WALL = pal("#7a8478"), HALL19_TRIM = pal("#d8b048"), HALL19_ROOF = pal("#1e5a52");
+// A guardian's colors and the mark on his post (the town hall at 18, the guardian shrine at 19).
+const GUARDIAN_COLORS = { longshot: ["#5a8ad8", "#dce8ff"], smasher: ["#c8402e", "#ffd8c8"], logger: ["#5a8a3a", "#e8d8a8"] };
+const guardianColor = (name) => (GUARDIAN_COLORS[name] || ["#8a8aa0", "#eeeeff"])[0];
+// The guardian's mark at (x, y), r across: a target (longshot), a hammer (smasher), a log (logger).
+function guardianMark(name, x, y, r) {
+  const [col, light] = GUARDIAN_COLORS[name] || GUARDIAN_COLORS.longshot;
+  circle(x, y, r, col, OUTLINE);
+  c.lineWidth = Math.max(0.8, r * 0.14); c.lineCap = "round";
+  if (name === "smasher") {
+    c.strokeStyle = "#5a3a1e"; c.beginPath(); c.moveTo(x - r * 0.45, y + r * 0.5); c.lineTo(x + r * 0.25, y - r * 0.25); c.stroke();
+    poly([[x - r * 0.05, y - r * 0.6], [x + r * 0.6, y - r * 0.05], [x + r * 0.35, y + r * 0.2], [x - r * 0.3, y - r * 0.35]], light);
+  } else if (name === "logger") {
+    c.fillStyle = "#9a6a3a"; c.beginPath(); c.ellipse(x, y, r * 0.62, r * 0.28, -0.4, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = OUTLINE; c.lineWidth = Math.max(0.6, r * 0.06); c.stroke();
+    c.fillStyle = light; c.beginPath(); c.ellipse(x + r * 0.5, y - r * 0.2, r * 0.13, r * 0.22, -0.4, 0, Math.PI * 2); c.fill();
+  } else {
+    c.strokeStyle = light; c.beginPath(); c.arc(x, y, r * 0.55, 0, Math.PI * 2); c.stroke();
+    circle(x, y, r * 0.2, light);
+    c.beginPath(); c.moveTo(x - r * 0.85, y); c.lineTo(x - r * 0.35, y); c.moveTo(x + r * 0.35, y); c.lineTo(x + r * 0.85, y); c.stroke();
+  }
+  c.lineCap = "butt";
+}
+// Town hall 18 and 19 (no weapon any more). 18: a pale stone keep with blue
+// trim and slate roof, a round tower at each corner and a crest with its
+// guardian's mark over the door (b.guardian, or the editor's mode). 19: a
+// green-roofed keep with gold trim and a wide gated barracks door (it holds
+// its own troops), banners in the colour of the troops it holds.
+function guardHall(b, ctx) {
+  const x = b.x, y = b.y, s = b.size, cx = x + s / 2, cy = y + s / 2, lv19 = (b.level || 18) >= 19;
+  const wall = lv19 ? HALL19_WALL : GUARD_WALL, trim = lv19 ? HALL19_TRIM : GUARD_TRIM, roof = lv19 ? HALL19_ROOF : GUARD_ROOF;
+  plate(b);
+  box(x + 0.15, y + 0.15, s - 0.3, s - 0.3, 0, 0.55, P.darkStone);
+  box(x + 0.6, y + 0.6, s - 1.2, s - 1.2, 0.55, 1.75, wall);
+  box(x + 0.55, y + 0.55, s - 1.1, s - 1.1, 2.3, 0.14, trim);
+  // The door: a gate with bars at 19, a plain arched door at 18.
+  const door = [iso(x + 1.45, y + s - 0.6, 0.55), iso(x + 2.55, y + s - 0.6, 0.55), iso(x + 2.55, y + s - 0.6, 1.6),
+    iso(x + 2.0, y + s - 0.6, 1.95), iso(x + 1.45, y + s - 0.6, 1.6)];
+  poly(door, lv19 ? "#2a2420" : "#4a3422");
+  if (lv19) {
+    c.strokeStyle = "#c8a040"; c.lineWidth = Math.max(1, U * 0.05);
+    c.beginPath();
+    for (const k of [1.65, 1.85, 2.05, 2.25, 2.45]) { const [ax, ay] = iso(x + k, y + s - 0.6, 0.55), [bx, by] = iso(x + k, y + s - 0.6, k < 1.8 || k > 2.3 ? 1.55 : 1.85); c.moveTo(ax, ay); c.lineTo(bx, by); }
+    const [hx, hy] = iso(x + 1.45, y + s - 0.6, 1.1), [kx, ky] = iso(x + 2.55, y + s - 0.6, 1.1); c.moveTo(hx, hy); c.lineTo(kx, ky);
+    c.stroke();
+  }
+  // Corner towers.
+  for (const [px, py] of [[x + 0.45, y + 0.45], [x + s - 0.45, y + 0.45], [x + 0.45, y + s - 0.45], [x + s - 0.45, y + s - 0.45]]) {
+    cylinder(px, py, 0.42, 0.55, 2.2, wall);
+    cylinder(px, py, 0.46, 2.75, 0.12, trim);
+    pyramid(px - 0.42, py - 0.42, 0.84, 0.84, 2.87, 0.75, roof);
+  }
+  pyramid(x + 0.5, y + 0.5, s - 1.0, s - 1.0, 2.44, 1.55, roof);
+  // A spire, and the crest on the front gable.
+  const [sx0, sy0] = iso(cx, cy, 3.9), [sx1, sy1] = iso(cx, cy, 4.9);
+  c.strokeStyle = lv19 ? "#d8b048" : "#c8d0e0"; c.lineWidth = Math.max(1, U * 0.08);
+  c.beginPath(); c.moveTo(sx0, sy0); c.lineTo(sx1, sy1); c.stroke();
+  sphere(cx, cy, 4.95, 0.16, lv19 ? "#fff1a6" : "#ffffff", lv19 ? "#b88a10" : "#6a8ab8");
+  const [mx, my] = iso(x + 2.0, y + s - 0.6, 2.05);
+  const guard = b.guardian || (!lv19 && b.mode) || "";
+  if (!lv19 || !b.hall_troops) {
+    if (guard) guardianMark(guard, mx, my, U * 0.32); else circle(mx, my, U * 0.28, "#8a9ac8", OUTLINE);
+  }
+  if (lv19) {
+    // Banners either side of the gate in the colour of the troops it holds.
+    const troop = (b.hall_troops && b.hall_troops[0]) || b.mode || "barbarian", col = troopColor(troop);
+    for (const k of [0.95, 3.05]) {
+      const [ax, ay] = iso(x + k, y + s - 0.55, 2.1), w = U * 0.32, h = U * 0.75;
+      poly([[ax - w / 2, ay], [ax + w / 2, ay], [ax + w / 2, ay + h], [ax, ay + h * 0.8], [ax - w / 2, ay + h]], col);
+      c.fillStyle = "#c8a040"; c.fillRect(ax - w / 2 - U * 0.03, ay - U * 0.04, w + U * 0.06, U * 0.06);
+    }
+    const [gx, gy] = iso(x + 2.0, y + s - 0.6, 2.1);
+    circle(gx, gy, U * 0.26, "#c8a040", OUTLINE);
+    circle(gx, gy, U * 0.15, col);
+  }
+}
+const SHRINE_STONE = pal("#a8a090"), SHRINE_STEP = pal("#7a7468");
+const REV_BODY = pal("#3a3036"), REV_TRIM = pal("#8a2a2a"), REV_CAGE = pal("#2a2428");
+const SWT_STONE = pal("#6a5a8a"), SWT_TRIM = pal("#c89a3a"), SWT_LIGHT = pal("#8a7aaa");
+const SPIKY_BODY = pal("#7a6040"), SPIKY_BAND = pal("#3a3a42");
+const FC_WOOD = pal("#8a5a30"), FC_RACK = pal("#5a5a62");
+// A revenge tower's glow by stage (0: asleep).
+const REVENGE_GLOW = ["#6a5a5e", "#d84a3a", "#ff6a2a", "#ffd040"];
+Object.assign(BUILDING_ART, {
+  // The guardian shrine: a round stepped dais of pale stone with four small
+  // obelisks, a ring of runes in its guardian's colour and his mark on a
+  // standing stone at the back. The guardian himself stands on it.
+  guardian_shrine(b, ctx) {
+    const x = b.x, y = b.y, s = b.size, cx = x + s / 2, cy = y + s / 2, guard = b.guardian || b.mode || "longshot";
+    plate(b);
+    cylinder(cx, cy, 1.35, 0, 0.3, SHRINE_STEP);
+    cylinder(cx, cy, 1.1, 0.3, 0.3, SHRINE_STONE);
+    c.lineWidth = Math.max(1, U * 0.06); c.setLineDash([U * 0.18, U * 0.1]);
+    groundEllipse(cx, cy, 0.85, null, guardianColor(guard), 0.62);
+    c.setLineDash([]);
+    for (const [ox, oy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      const px = cx + ox * 1.05, py = cy + oy * 1.05;
+      box(px - 0.15, py - 0.15, 0.3, 0.3, 0, 0.9, SHRINE_STEP);
+      pyramid(px - 0.15, py - 0.15, 0.3, 0.3, 0.9, 0.3, SHRINE_STONE);
+    }
+    // The standing stone at the back with the mark.
+    box(cx - 0.85, cy - 0.85, 0.5, 0.5, 0.6, 1.5, SHRINE_STONE);
+    const [mx, my] = iso(cx - 0.35, cy - 0.35, 1.55);
+    guardianMark(guard, mx, my, U * 0.26);
+  },
+  // The revenge tower: a black iron spire on a heavy base, a red crystal held
+  // in a cage at the top. Asleep (stage 0) it is dull and three lamps round
+  // its base are dark; each stage lights one more lamp and the crystal burns
+  // hotter (ctx.stage); ctx.zap: it shot.
+  revenge_tower(b, ctx) {
+    const x = b.x, y = b.y, s = b.size, cx = x + s / 2, cy = y + s / 2;
+    const k = ctx && Number.isFinite(ctx.stage) ? Math.max(0, Math.min(3, ctx.stage)) : 0, fired = !!(ctx && ctx.zap);
+    plate(b);
+    box(x + 0.25, y + 0.25, s - 0.5, s - 0.5, 0, 0.5, P.darkStone);
+    taperBox(cx, cy, 0.95, 0.55, 0.5, 2.3, REV_BODY);
+    for (const z of [1.1, 2.0]) cylinder(cx, cy, 0.85 - (z - 1.1) * 0.3, z, 0.1, REV_TRIM);
+    // Spikes up the sides.
+    for (const [ox, oy] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+      const [ax, ay] = iso(cx + ox * 0.8, cy + oy * 0.8, 1.4), [bx, by] = iso(cx + ox * 1.15, cy + oy * 1.15, 1.7);
+      c.strokeStyle = "#1a1418"; c.lineWidth = Math.max(1, U * 0.08); c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.stroke();
+    }
+    // The three stage lamps at the front of its base.
+    for (let i = 0; i < 3; i++) {
+      const [lx, ly] = iso(x + 0.8 + i * 0.7, y + s - 0.25, 0.32);
+      circle(lx, ly, U * 0.11, i < k ? REVENGE_GLOW[i + 1] : "#2a2226", OUTLINE);
+      if (i < k) circle(lx, ly, U * 0.2, "rgba(255, 110, 60, .3)");
+    }
+    // The cage and the crystal.
+    const z0 = 2.8, glow = REVENGE_GLOW[k];
+    if (k > 0) circle(...iso(cx, cy, z0 + 0.55), U * (0.45 + 0.12 * k + (fired ? 0.2 : 0)), `rgba(255, ${70 + 40 * k}, 40, ${0.18 + 0.08 * k})`);
+    const [tx, ty] = iso(cx, cy, z0 + 1.2), [bx2, by2] = iso(cx, cy, z0 - 0.05), R = U * 0.3;
+    poly([[tx, ty], [bx2 + R, (ty + by2) / 2], [bx2, by2], [bx2 - R, (ty + by2) / 2]], fired ? "#fff0c0" : glow);
+    poly([[tx, ty], [bx2, (ty + by2) / 2 + R * 0.2], [bx2, by2], [bx2 - R, (ty + by2) / 2]], "rgba(255, 255, 255, .18)", null);
+    c.strokeStyle = "#2a2226"; c.lineWidth = Math.max(1, U * 0.06);
+    for (const a of [-0.9, 0.9]) {
+      const [ax, ay] = iso(cx + Math.cos(a + 0.8) * 0.4, cy + Math.sin(a + 0.8) * 0.4, z0 - 0.1);
+      c.beginPath(); c.moveTo(ax, ay); c.quadraticCurveTo(ax + (tx - ax) * 0.2, ty, tx, ty - U * 0.1); c.stroke();
+    }
+    if (k >= 3) flame(tx, ty - U * 0.05, U * 0.5, U * 0.16, b.id, fired);
+  },
+  // The super wizard tower: a tall three-tier tower of violet stone with gold
+  // bands, a crown of copper prongs at the top and a big storm orb floating
+  // in it; sparks run round the prongs while it fires (ctx.zap).
+  super_wizard_tower(b, ctx) {
+    const x = b.x, y = b.y, s = b.size, cx = x + s / 2, cy = y + s / 2, fired = !!(ctx && ctx.zap), lv = b.level || 1;
+    plate(b);
+    box(x + 0.25, y + 0.25, s - 0.5, s - 0.5, 0, 0.45, P.darkStone);
+    cylinder(cx, cy, 1.2, 0.45, 0.9, P.stone);
+    cylinder(cx, cy, 0.95, 1.35, 1.2, SWT_STONE);
+    cylinder(cx, cy, 1.0, 2.5, 0.14, SWT_TRIM);
+    cylinder(cx, cy, 0.75, 2.64, 1.0, SWT_LIGHT);
+    cylinder(cx, cy, 0.95, 3.64, 0.2, lv >= 2 ? EAGLE_GOLD : SWT_TRIM);
+    // A window on the front.
+    const [wx, wy] = iso(cx + 0.68, cy + 0.68, 3.1);
+    circle(wx, wy, U * 0.11, fired ? "#f6e8ff" : "#c89aff", OUTLINE);
+    // Prongs.
+    const prongs = [];
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + 0.3, [ax, ay] = iso(cx + Math.cos(a) * 0.75, cy + Math.sin(a) * 0.75, 3.84);
+      const [ex, ey] = iso(cx + Math.cos(a) * 0.62, cy + Math.sin(a) * 0.62, 4.75);
+      prongs.push([ex, ey, Math.sin(a) + Math.cos(a)]);
+    }
+    const stroke = ([ex, ey], [ax, ay]) => { c.strokeStyle = "#b8743a"; c.lineWidth = Math.max(1, U * 0.08); c.beginPath(); c.moveTo(ax, ay); c.lineTo(ex, ey); c.stroke(); };
+    const base = (i) => { const a = (i / 6) * Math.PI * 2 + 0.3; return iso(cx + Math.cos(a) * 0.75, cy + Math.sin(a) * 0.75, 3.84); };
+    prongs.forEach((p, i) => { if (p[2] < 0) stroke(p, base(i)); });
+    const [ox, oy] = iso(cx, cy, 4.6);
+    circle(ox, oy, U * (fired ? 0.7 : 0.55), fired ? "rgba(220, 190, 255, .45)" : "rgba(190, 140, 255, .28)");
+    const g = c.createRadialGradient(ox - U * 0.12, oy - U * 0.12, U * 0.05, ox, oy, U * 0.38);
+    g.addColorStop(0, fired ? "#ffffff" : "#f1d6ff"); g.addColorStop(1, "#6a2ab0");
+    c.fillStyle = g; c.beginPath(); c.arc(ox, oy, U * 0.38, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = OUTLINE; c.lineWidth = Math.max(0.6, U * 0.025); c.stroke();
+    prongs.forEach((p, i) => { if (p[2] >= 0) stroke(p, base(i)); });
+    if (fired) {
+      c.strokeStyle = "rgba(240, 225, 255, .9)"; c.lineWidth = Math.max(1, U * 0.04);
+      c.beginPath();
+      for (const [ex, ey] of prongs) { c.moveTo(ex, ey); c.lineTo((ex + ox) / 2 + (animFrame & 1 ? U * 0.06 : -U * 0.06), (ey + oy) / 2); c.lineTo(ox, oy); }
+      c.stroke();
+    }
+  },
+  // The spiky tower: a squat bronze drum bristling with iron spikes, a banded
+  // cap and a lamp on top. Asleep its spikes are drawn in and the lamp is dark;
+  // awake (ctx.awake) they stand out and the lamp glows red.
+  spiky_tower(b, ctx) {
+    const x = b.x, y = b.y, s = b.size, cx = x + s / 2, cy = y + s / 2, awake = !!(ctx && ctx.awake), lv = b.level || 1;
+    plate(b);
+    box(x + 0.3, y + 0.3, s - 0.6, s - 0.6, 0, 0.4, P.darkStone);
+    const spikes = (front) => {
+      for (let row = 0; row < 3; row++) for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2 + row * 0.31, inFront = Math.cos(a) + Math.sin(a) > 0;
+        if (inFront !== front) continue;
+        const z = 0.75 + row * 0.55, r0 = 0.95 - row * 0.08, len = awake ? 0.5 : 0.18;
+        const [ax, ay] = iso(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0, z), [ex, ey] = iso(cx + Math.cos(a) * (r0 + len), cy + Math.sin(a) * (r0 + len), z + 0.08);
+        c.strokeStyle = "#2a2a30"; c.lineWidth = Math.max(1, U * 0.1); c.beginPath(); c.moveTo(ax, ay); c.lineTo(ex, ey); c.stroke();
+        c.strokeStyle = "#a8acb8"; c.lineWidth = Math.max(0.6, U * 0.035); c.beginPath(); c.moveTo(ax, ay - U * 0.02); c.lineTo(ex, ey - U * 0.02); c.stroke();
+      }
+    };
+    spikes(false);
+    cylinder(cx, cy, 1.0, 0.4, 1.7, SPIKY_BODY);
+    c.strokeStyle = SPIKY_BAND.left; c.lineWidth = Math.max(1, U * 0.12);       // iron bands round the front of the drum
+    for (const z of [0.98, 1.53]) { const [bx, by] = iso(cx, cy, z), rx = 1.01 * TW * 0.7071; c.beginPath(); c.ellipse(bx, by, rx, rx / 2, 0, 0, Math.PI); c.stroke(); }
+    spikes(true);
+    cylinder(cx, cy, 0.7, 2.1, 0.25, lv >= 2 ? EAGLE_GOLD : SPIKY_BAND);
+    sphere(cx, cy, 2.55, 0.25, awake ? "#ffb0a0" : "#8a8a90", awake ? "#c0201a" : "#3a3a42");
+    if (awake) circle(...iso(cx, cy, 2.55), U * 0.42, "rgba(255, 70, 50, .22)");
+  },
+  // The firecracker tower: a wooden tower on stone legs, a turning rack of
+  // red and yellow rocket tubes on top that points where it aims (ctx.aim);
+  // smoke and a spark from the tubes when it fires (ctx.zap).
+  firecracker_tower(b, ctx) {
+    const x = b.x, y = b.y, s = b.size, cx = x + s / 2, cy = y + s / 2, fired = !!(ctx && ctx.zap);
+    const [dx, dy] = pointing(ctx), qx = -dy, qy = dx;
+    plate(b);
+    box(x + 0.3, y + 0.3, s - 0.6, s - 0.6, 0, 0.4, P.stone);
+    for (const [lx, ly] of [[0.55, 0.55], [s - 0.85, 0.55], [0.55, s - 0.85], [s - 0.85, s - 0.85]]) box(x + lx, y + ly, 0.3, 0.3, 0.4, 1.7, FC_WOOD);
+    box(x + 0.35, y + 0.35, s - 0.7, s - 0.7, 2.1, 0.35, P.plank);
+    cylinder(cx, cy, 0.85, 2.45, 0.3, FC_RACK);
+    // Rocket tubes: two rows of three, tilted up.
+    const tubes = [];
+    for (const row of [0, 1]) for (const k of [-1, 0, 1]) {
+      const ox = qx * k * 0.36, oy = qy * k * 0.36, z = 2.9 + row * 0.36;
+      tubes.push([iso(cx + ox - dx * 0.55, cy + oy - dy * 0.55, z - 0.2), iso(cx + ox + dx * 0.75, cy + oy + dy * 0.75, z + 0.45), (row + k) & 1]);
+    }
+    if (dx + dy < 0) tubes.reverse();
+    c.lineCap = "round";
+    for (const [[ax, ay], [ex, ey], odd] of tubes) {
+      c.strokeStyle = "#2a1a14"; c.lineWidth = U * 0.3; c.beginPath(); c.moveTo(ax, ay); c.lineTo(ex, ey); c.stroke();
+      c.strokeStyle = odd ? "#f0c030" : "#d83a2a"; c.lineWidth = U * 0.22; c.beginPath(); c.moveTo(ax, ay); c.lineTo(ex, ey); c.stroke();
+      circle(ex, ey, U * 0.1, "#1a1010");
+    }
+    c.lineCap = "butt";
+    if (fired) {
+      const [ex, ey] = tubes[tubes.length - 1][1];
+      circle(ex, ey, U * 0.35, "rgba(255, 220, 120, .7)");
+      circle(ex, ey, U * 0.14, "#fff6c0");
+    }
+  },
+});
 
 // A small wooden barrel standing at screen (x, y), r its half-width.
 function barrelShape(x, y, r) {

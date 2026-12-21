@@ -185,6 +185,17 @@ function parseTroops(text) {
   return { troops };
 }
 
+// The modes a building of this level takes: its entry of the modes table, or
+// for a guardian's post (the town hall at 18 and 19, the guardian shrine) the
+// one for its level, with "what" ("guardian" or "troops"); null when it takes
+// none (no entry, or a town hall below 18).
+function modesAt(entry, level) {
+  if (!entry) return null;
+  if (!entry.levels) return entry;
+  const here = entry.levels[String(level)];
+  return here ? Object.assign({}, entry, here, { from: undefined }) : null;
+}
+
 // Problems with `facing` and `troops`. clashrl.layouts.validate_layout does
 // not look at these keys, so they are not part of validateLayout's mirror of
 // it; they come as issues of kind "option". An error is something the
@@ -205,10 +216,13 @@ function optionIssues(items, catalog, options) {
       else if (k % step) add(`${at}: facing ${it.facing} is read as ${k - (k % step)} (a ${nice(it.name)} turns in steps of ${45 * step} degrees)`, i, "warning");
       else if (it.facing < 0 || it.facing > 7) add(`${at}: facing ${it.facing} is read as ${k} (0..7)`, i, "warning");
     }
-    const modes = (options.modes || {})[it.name];
+    const entry = (options.modes || {})[it.name], modes = modesAt(entry, it.level);
     if (typeof it.mode === "string") {
       // The simulator refuses a mode a building does not have, and a mode on one without modes.
-      if (!modes) add(`${at}: a ${nice(it.name)} has no mode`, i);
+      if (!modes && entry) add(`${at}: a level ${it.level} ${nice(it.name)} takes no mode`, i);
+      else if (!modes) add(`${at}: a ${nice(it.name)} has no mode`, i);
+      else if (modes.what && !modes.modes.includes(it.mode))
+        add(`${at}: ${modes.what === "guardian" ? "its guardian is" : `a level ${it.level} ${nice(it.name)} holds`} one of ${modes.modes.join(", ")}, not '${it.mode}'`, i);
       else if (!modes.modes.includes(it.mode))
         add(`${at}: a ${nice(it.name)}'s mode is one of ${modes.modes.join(", ")}, not '${it.mode}'`, i);
       else if (modes.from && Number.isFinite(it.level) && it.level < (modes.from[it.mode] || 1))
@@ -398,5 +412,5 @@ function lineTiles(x0, y0, x1, y1) {
 if (typeof module !== "undefined" && module.exports) {
   module.exports = { solveLinear, homography, applyH, invertH, mapHomography, cornerTiles, CORNER_NAMES,
     sizeOf, parseLayoutJSON, serializeLayout, makeLabel, countByName, inferTownHall, validateLayout, lineTiles,
-    troopsSet, facingAngle, autoFacing, readTroop, formatTroops, parseTroops, optionIssues };
+    troopsSet, facingAngle, autoFacing, readTroop, formatTroops, parseTroops, optionIssues, modesAt };
 }
