@@ -45,8 +45,8 @@ from .. import layouts
 from ..world import MAP_SIZE, Placement
 from .catalog import building_catalog
 from .geometry import MapGeometry, shift_corners
-from .grid import lawn_grids, whole_tiles
-from .exemplar import (SIZE_BONUS, Candidate, ExemplarLibrary, MatchMaps, colour_signature, extract, ground_colours,
+from .grid import best_frame, lawn_grids, whole_tiles
+from .exemplar import (BEYOND, SIZE_BONUS, Candidate, ExemplarLibrary, MatchMaps, colour_signature, extract, ground_colours,
                        sprite_map)
 
 N = MAP_SIZE
@@ -81,6 +81,7 @@ LOW_LEVEL_MOST = 0.1     # ... at most
 REREAD = 0.3             # a grid moved by more than this share of a tile has its whole tiles read again
 GRID_GAIN = 1.4          # a second reading of the grid is taken when the buildings answer this much better on it
 GRID_CLEAR = 2.0         # ... at once when they answer this much better
+OFF_FIELD = 3            # buildings standing outside the grid's field from which it is moved by whole tiles
 GRID_SIZE = 0.005        # ... and none is looked at when the likeliest agrees in size this closely and in place to half a tile
 LEVEL_MARGIN = 0.05      # a level is "read" when it beats every other allowed level by this much
 TH_SPREAD = 0.2          # town hall levels whose sprite matches within this of the best one stay in question
@@ -634,6 +635,31 @@ def settle_grid(library: ExemplarLibrary, image: Image.Image, corners) -> tuple[
                   f"({second:.1f} against {first:.1f})")
 
 
+def move_onto_field(library: ExemplarLibrary, image, corners) -> tuple[np.ndarray, str | None]:
+    """A grid moved by whole tiles so that the buildings stand on its field.
+    The outline of the smooth ground can take a clearing in the forest for
+    part of the field (th13_war_320: the field 9 tiles along, half the base
+    outside it, and all four edges plain enough). Buildings settle that:
+    when `OFF_FIELD` or more stand outside, the field goes where it holds the
+    most of them, and among such places where the ground frames it best."""
+    if not isinstance(image, Image.Image):
+        return corners, None
+    on, off = library.beyond(image, corners)
+    if len(off) < OFF_FIELD:
+        return corners, None
+    xy = np.array([k[:2] for k in on + off])
+    reach = range(-BEYOND, BEYOND + 1)
+    held = {(du, dv): int(((xy >= (du, dv)) & (xy + 3 <= (du + N, dv + N))).all(axis=1).sum()) for du in reach for dv in reach}
+    most = max(held.values())
+    if most < len(on) + OFF_FIELD:
+        return corners, None
+    du, dv = best_frame(image, corners, [m for m, n in held.items() if n == most])
+    tiles = np.array([[0, 0], [N, 0], [N, N], [0, N]], dtype=np.float64)
+    return MapGeometry(corners).tile_to_pixel(tiles + (du, dv)), (
+        f"grid moved by whole tiles ({du:+d}, {dv:+d}): {len(off)} buildings stood outside its field, "
+        f"{len(xy) - most} do now")
+
+
 def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = None,
                      thresholds: dict[int, float] | None = None, find_phase: bool = True) -> Decoded:
     """Screenshot + map corners -> layout that respects the town hall's caps.
@@ -652,11 +678,12 @@ def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = 
     buildings (`ExemplarLibrary.fit_grid`). `Decoded.corners` is the outcome."""
     thr = library.all_thresholds(thresholds)
     given = th is not None
-    phase, given_corners, fitted = (0, 0), np.asarray(corners, dtype=np.float64), None
+    phase, given_corners, fitted, moved_on = (0, 0), np.asarray(corners, dtype=np.float64), None, None
     if find_phase:
         phase, totals = settle_phase(library, image, corners)
         corners = shift_corners(corners, phase, library.frame)
         corners, fitted = library.fit_grid(image, corners)
+        corners, moved_on = move_onto_field(library, image, corners)
     sprites = {} if given else town_hall_sprites(library, image, corners)
     levels = [th] if given else town_hall_levels(library, image, corners, sprites=sprites)
     maps = library.match_groups(image, corners, allowed=allowed_at(levels))
@@ -702,8 +729,9 @@ def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = 
                             f"(their matches rise from {fitted['before']:.1f} to {fitted['after']:.1f})")
     if phase != (0, 0):
         dec.notes.insert(0, f"grid moved ({phase[0]:+d}, {phase[1]:+d} px of the frame) before matching: "
-                            f"the sprites match far better there ({', '.join(f'{t:.0f}' for t in totals)} "
-                            f"for no move, a quarter tile each way and half a tile down)")
+                            f"the buildings match better there ({totals[1]:.1f} against {totals[0]:.1f})")
+    if moved_on:
+        dec.notes.insert(0, moved_on)
     judge_levels(dec, maps, library.sizes, library=library)
     read_modes(dec, library, maps)
     if report:

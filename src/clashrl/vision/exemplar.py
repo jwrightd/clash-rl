@@ -289,14 +289,17 @@ PHASE_STRIDE = 8         # the grid's phase is probed on every 8th template pixe
 PHASE_FLOOR = 0.5        # ... by how far the anchors' best matches rise above this
 STAND_FLOOR = 0.6        # ... and above this when two grids of different size are compared
 PHASE_GAIN = 1.2         # ... and another phase is taken when that adds up to this much more
-PHASE_CLEAR = 1.5        # when no probe stands this far above the middle one, the whole tile is scanned ...
-SCAN_STEP = (4, 3)       # ... in these steps (frame pixels): sprites match only within 2 px of their place
+PHASE_CLEAR = 2.0        # the scan of a whole tile is believed when its best phase stands this far above the others ...
+PHASE_SURE = 1.0         # ... and reaches this
+SCAN_STEP = (4, 3)       # the scan's steps (frame pixels): sprites match only within 2 px of their place
 SCAN_STRIDE = 16         # ... on every 16th template pixel of the 3x3 buildings, at every other anchor
 
 FIT_ROUNDS = 5           # rounds of fitting the grid's size and place to the buildings (`fit_grid`)
 FIT_LOOK = ((0, 0), (-4, 0), (4, 0), (0, -4), (0, 4))   # frame shifts at which each round looks for buildings
 FIT_FLOOR = 0.5          # ... that match at least this well
 FIT_LEAST = 8            # ... and as many as this
+BEYOND = 12              # tiles around the field in which buildings are looked for (`beyond`) ...
+BEYOND_FLOOR = 0.7       # ... that match at least this well
 FIT_LOOSE = 1.5          # frame pixels a building may stand off the fitted grid (or twice the median, if that is more)
 
 
@@ -399,14 +402,18 @@ def build_template(key: ExemplarKey, crops: torch.Tensor, maps: torch.Tensor, un
     ring behind a cannon can look the same twice), so only pixels that no
     other sprite could reach at all count."""
     m, _, d = crops.shape
-    shown = torch.ones_like(clear) if m >= MANY else (unhidden if m >= 3 else clear)
+    # What lies outside the picture is black in the crop: that part of the sighting shows nothing.
+    inside = (crops.amax(dim=1) > 0.004).float()
+    shown = inside * (1.0 if m >= MANY else (unhidden if m >= 3 else clear))
+    clear = clear * inside
     n = shown.sum(0)                                                       # (d,)
-    use = torch.where((n >= 1)[None, :], shown, torch.ones_like(shown))
+    use = torch.where((n >= 1)[None, :], shown, inside)
+    use = torch.where((use.sum(0) >= 1)[None, :], use, torch.ones_like(use))
     colour = _masked_median(crops, use) if m > 2 else (crops * use[:, None, :]).sum(0) / use.sum(0)[None]
     dev2 = ((crops - colour[None]) ** 2).sum(1)                            # (m, d)
     agree = (torch.exp(-dev2 / (2 * AGREE_SIGMA ** 2)) * use).sum(0) / use.sum(0)
     sprite = _masked_median(maps[:, None, :], use)[0] if m > 2 else (maps * use).sum(0) / use.sum(0)
-    trust = torch.where(n >= min(m, 2), 1.0, torch.where(n >= 1, 0.5, 0.0))
+    trust = torch.where(n >= min(m, 2), 1.0, torch.where(n >= 1, 0.5, 0.0)) * (inside.sum(0) >= 1)
     if m >= MANY and key.name != "wall":          # (walls do not count as in each other's way: `clear_maps`)
         # What stands around a building is not always random: X-Bows are nearly always walled in, and the ring of walls
         # agreed better than the bow. So the sightings where no other sprite reaches a pixel must show the same there.
@@ -506,9 +513,11 @@ class ExemplarLibrary:
             sources = self.sources.setdefault(size, [])
             seen: dict[ExemplarKey, int] = {}
             keep = []
+            whole = extract(img[:3], self.frame, size, [p.x for p in items], [p.y for p in items], shift)
+            in_view = (whole.amax(dim=1) > 0.004).float().mean(dim=1)
             for i, p in enumerate(items):
                 key = ExemplarKey(p.name, int(p.level), _variant(p.name, p.x, p.y, size, by_tile, p.mode))
-                if seen.get(key, 0) >= PER_SOURCE:
+                if seen.get(key, 0) >= PER_SOURCE or in_view[i] < PART_IN_VIEW:
                     continue
                 seen[key] = seen.get(key, 0) + 1
                 self.sizes[p.name] = size
@@ -928,57 +937,99 @@ class ExemplarLibrary:
         probe = self._prober(image, corners)
         hw, hh = self.frame.tile_w // 2, self.frame.tile_h // 4
         shifts = [(dx, dy) for dy in range(-hh, hh, SCAN_STEP[1]) for dx in range(-hw, hw, SCAN_STEP[0])]
-        phase = shifts[int(np.argmax(probe(3, shifts, SCAN_STRIDE, every=2)))]
+        phase = shifts[int(np.argmax(probe(3, shifts, SCAN_STRIDE, every=2, floor=STAND_FLOOR)))]
         for step in (2, 1):
             around = [(phase[0] + dx, phase[1] + dy) for dx in (0, -step, step) for dy in (0, -step, step)]
             phase = around[int(np.argmax(probe(3, around, SCAN_STRIDE, every=2)))]
         return phase, float(probe(3, [phase], SCAN_STRIDE, floor=STAND_FLOOR)[0])
 
     def grid_phase(self, image, corners, allowed=None) -> tuple[tuple[int, int], list[float]]:
-        """The phase of a picture's grid within one tile: the frame shift,
-        among no shift, a quarter tile each way along x and y, and half a
-        tile along both, at which the best matches of every footprint size
-        add up highest (on a sparse sample of template pixels). A detected
-        grid can be right in size and still a third or half a tile off (from
-        town hall 12 on, the bright line along the middle of the walls draws
-        it half a tile up or down); every sprite then falls between two
-        anchors, out of reach of `match_groups`' offset search. Returns the
-        shift (frame pixels; (0, 0) unless another phase wins by
-        `PHASE_GAIN`) and the totals. When none of these stands out the
-        whole tile is scanned in small steps; then the best phase is closed
-        in on to a pixel or two. Half a tile down is the same phase as
-        half a tile up, so after a move the whole tiles have to be read again
-        (`grid.whole_tiles`)."""
-        probe = self._prober(image, corners, allowed)
-        # `match_groups` searches SHIFT_REACH px around the grid it is given: from these, any offset
-        # is in its reach. Half a tile along one axis only is not probed: a quarter reaches it, and
-        # on a grid a fifth of a tile off (th8_farm_311) the wrong half tile scored as high as the
-        # right quarter, and the parse went from 98% to 10%.
-        qx, qy = self.frame.tile_w // 8, self.frame.tile_h // 8
-        phases = [(0, 0), (qx, qy), (-qx, qy), (qx, -qy), (-qx, -qy), (0, self.frame.tile_h // 2)]
+        """The phase of a picture's grid within one tile: the frame shift at
+        which its buildings match best. A detected grid can be right in size
+        and still a third or half a tile off (from town hall 12 on, the bright
+        line along the middle of the walls draws it half a tile up or down);
+        every sprite then falls between two anchors, out of reach of
+        `match_groups`' offset search.
 
-        totals = sum((probe(size, phases, PHASE_STRIDE) * (1 if size == 1 else 3) for size in self.keys),
-                     np.zeros(len(phases)))
-        k = int(np.argmax(totals))
-        phase = phases[k] if totals[k] > totals[0] * PHASE_GAIN else (0, 0)
-        if 3 not in self.keys:
-            return phase, totals.tolist()
-        if totals[k] <= PHASE_CLEAR * np.median(totals):
-            # No probe stands out: the grid's lines may lie where none of them reaches. Scan the whole tile
-            # (one tile along x is (tile_w / 2, tile_h / 2) in the frame, so half its height is enough).
+        The whole tile is scanned in small steps with the 3x3 buildings,
+        counting only good matches: at the right phase dozens of buildings
+        pass `STAND_FLOOR`, elsewhere next to nothing does. Where that is not
+        clear (few buildings the library knows), a few probes with every
+        footprint size decide, and only for a gain of `PHASE_GAIN`. Then the
+        phase is closed in on to a pixel. Returns the shift (frame pixels) and
+        the best matches' sums at no shift and at the best phase. Half a tile
+        down is the same phase as half a tile up, so after a move the whole
+        tiles have to be read again (`grid.whole_tiles`)."""
+        probe = self._prober(image, corners, allowed)
+        phase, totals = None, [0.0, 0.0]
+        if 3 in self.keys:
+            # (one tile along x is (tile_w / 2, tile_h / 2) in the frame, so half its height is enough)
             hw, hh = self.frame.tile_w // 2, self.frame.tile_h // 4
-            scan = [phase] + [(dx, dy) for dy in range(-hh, hh, SCAN_STEP[1]) for dx in range(-hw, hw, SCAN_STEP[0])]
-            found = probe(3, scan, SCAN_STRIDE, every=2)
-            j = int(np.argmax(found))
-            if found[j] > max(PHASE_CLEAR * float(np.median(found)), PHASE_GAIN * float(found[0])):
-                phase = scan[j]
-        # Close in on the sprites: `match_groups` lets what matches in place vote on the rest of the offset, so from
-        # a few pixels off it tends to stay there (th9_defence_258: 4 px, a third of the buildings lost).
+            scan = [(dx, dy) for dy in range(-hh, hh, SCAN_STEP[1]) for dx in range(-hw, hw, SCAN_STEP[0])]
+
+            def beside(a: tuple[int, int], b: tuple[int, int]) -> bool:
+                """Neighbouring steps of the scan, which goes round: a whole tile further is the same phase."""
+                return any(abs(a[0] - b[0] + hw * (i - k)) <= SCAN_STEP[0] and abs(a[1] - b[1] + 2 * hh * (i + k)) <= SCAN_STEP[1]
+                           for i in (-1, 0, 1) for k in (-1, 0, 1))
+
+            for every in (2, 1):
+                found = probe(3, scan, SCAN_STRIDE, every=every, floor=STAND_FLOOR)
+                j = int(np.argmax(found))
+                away = [v for v, at in zip(found, scan) if not beside(at, scan[j])]
+                if found[j] >= PHASE_SURE and found[j] >= PHASE_CLEAR * max(away):
+                    phase, totals = scan[j], [float(found[scan.index((0, 0))]), float(found[j])]
+                    break
+        if phase is None:
+            # `match_groups` searches SHIFT_REACH px around the grid it is given: from these, any offset is in its
+            # reach. Half a tile along one axis only is not probed: a quarter reaches it.
+            qx, qy = self.frame.tile_w // 8, self.frame.tile_h // 8
+            phases = [(0, 0), (qx, qy), (-qx, qy), (qx, -qy), (-qx, -qy), (0, self.frame.tile_h // 2)]
+            found = sum((probe(size, phases, PHASE_STRIDE) * (1 if size == 1 else 3) for size in self.keys),
+                        np.zeros(len(phases)))
+            k = int(np.argmax(found))
+            phase = phases[k] if found[k] > found[0] * PHASE_GAIN else (0, 0)
+            totals = [float(found[0]), float(max(found[k], found[0]))]
+            if 3 not in self.keys:
+                return phase, totals
         for step in (3, 2, 1):
             around = [(phase[0] + dx, phase[1] + dy) for dx in (0, -step, step) for dy in (0, -step, step)]
-            found = probe(3, around, SCAN_STRIDE)
-            phase = around[int(np.argmax(found))]
-        return phase, totals.tolist()
+            phase = around[int(np.argmax(probe(3, around, SCAN_STRIDE)))]
+        return phase, totals
+
+    def beyond(self, image, corners, floor: float = BEYOND_FLOOR) -> tuple[list[tuple[int, int, float]], list[tuple[int, int, float]]]:
+        """3x3 buildings seen in the picture on the grid of `corners`, whether
+        or not they stand on the 44 x 44 field it puts there: (x, y, score) of
+        those wholly on the field, and of those that are not. A building off
+        the field means the grid is whole tiles out of place."""
+        src = to_tensor(image)
+        src = torch.cat([src, torch.ones_like(src[:1])])
+        templates = [t for t in self.templates(3) if t.sightings >= 3]
+        tiles = np.array([[0, 0], [N, 0], [N, N], [0, N]], dtype=np.float64)
+        seen: dict[tuple[int, int], float] = {}
+        n = N - 2
+        gx, gy = np.meshgrid(np.arange(n), np.arange(n), indexing="ij")
+        gx, gy = gx.ravel(), gy.ravel()
+        for du, dv in ((0, 0), (-BEYOND, 0), (BEYOND, 0), (0, -BEYOND), (0, BEYOND)):
+            img = to_iso_frame(src, MapGeometry(MapGeometry(corners).tile_to_pixel(tiles + (du, dv))), self.frame)
+            img, inside = img[:3], img[3:]
+            img = torch.nn.functional.avg_pool2d(img[None], 3, stride=1, padding=1)[0]
+            want = extract(inside, self.frame, 3, gx, gy)[:, 0].min(dim=1).values.numpy() > 0.995
+            want &= np.array([(int(x) + du, int(y) + dv) not in seen for x, y in zip(gx, gy)])
+            xs, ys = gx[want], gy[want]
+            best = torch.zeros(len(xs))
+            for part in range(0, len(xs), 512):
+                crops = extract(img, self.frame, 3, xs[part:part + 512], ys[part:part + 512])
+                for t in templates:
+                    best[part:part + 512] = torch.maximum(best[part:part + 512], screened(t, crops, COARSE_STRIDE, floor))
+            seen.update({(int(x) + du, int(y) + dv): float(b) for x, y, b in zip(xs, ys, best)})
+        kept: list[tuple[int, int, float]] = []
+        for (x, y), score in sorted(seen.items(), key=lambda t: -t[1]):
+            if score < floor:
+                break
+            if all(abs(x - a) >= 3 or abs(y - b) >= 3 for a, b, _ in kept):
+                kept.append((x, y, score))
+        on = [k for k in kept if min(k[:2]) >= 0 and max(k[:2]) + 3 <= N]
+        return on, [k for k in kept if k not in on]
 
     def _middle(self) -> np.ndarray:
         """The map's centre in the frame."""

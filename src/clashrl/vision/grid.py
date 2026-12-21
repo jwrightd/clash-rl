@@ -562,6 +562,26 @@ def whole_tiles(image: Image.Image, corners: np.ndarray, reach: int = 1) -> tupl
     return max(found)[1:] if found else (0, 0)
 
 
+def best_frame(image: Image.Image, corners: np.ndarray, moves: list[tuple[int, int]]) -> tuple[int, int]:
+    """Of several whole-tile moves of a grid, the one at which the field it
+    draws is framed best by the smooth ground and the lawn's colour together
+    (the nearest one, when neither says anything). A clearing in the forest
+    can be as smooth as the field, or as green, but it has no buildings on
+    it: `moves` are those at which the buildings found stand on the field."""
+    work, sc = _work(image)
+    c = np.asarray(corners, dtype=np.float64) * sc
+    a, b = float(np.ptp(c[:, 0])) / (2 * N), float(np.ptp(c[:, 1])) / (2 * N)
+    ux, uy = (c[0, 0] / a + c[0, 1] / b) / 2, (-c[0, 0] / a + c[0, 1] / b) / 2
+    samples = [_samples(m, 4) for m in (_smoothness(work), _lawn(work))]
+
+    def framed(move: tuple[int, int]) -> float:
+        near = ux + move[0], uy + move[1]
+        fits = [_diamond_fit(*m, a, b / a, 1, 4, near=near, phase=(ux % 1.0, uy % 1.0), reach=0) for m in samples]
+        return sum(max(f[0], 0.0) for f in fits)
+
+    return max(moves, key=lambda m: (round(framed(m), 1), -abs(m[0]) - abs(m[1])))
+
+
 # ------------------------------------------------------------ the lawn's colour
 
 LAWN_TOL = 20.0          # a pixel is lawn when every channel is this close to the ground's commonest colour
