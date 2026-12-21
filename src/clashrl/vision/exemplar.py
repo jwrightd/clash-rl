@@ -260,6 +260,7 @@ AGREE_SIGMA = 0.10       # ... and the same between sightings, when building a t
 WHITE_MAX = 0.45         # strongest blend towards white a pixel may have (watermark, snow)
 WHITE_COST = 0.35        # share of a pixel's score lost at the strongest blend
 MIN_WEIGHT = 0.03        # template pixels below this weight are not compared
+UNSEEN_ALONE = 0.25      # share of its weight left to a template pixel that other sprites reach in every sighting
 MANY = 5                 # sightings from which a template is built by agreement alone
 MIN_SUPPORT = 0.04       # a template whose weights add up to less than this share of its crop is "weak"
 VARIANT_SUPPORT = 0.10   # ... and of a wall template for one way of joining its neighbours (few pixels: it fits tiles beside a wall too)
@@ -361,6 +362,13 @@ def build_template(key: ExemplarKey, crops: torch.Tensor, maps: torch.Tensor, un
     agree = (torch.exp(-dev2 / (2 * AGREE_SIGMA ** 2)) * use).sum(0) / use.sum(0)
     sprite = _masked_median(maps[:, None, :], use)[0] if m > 2 else (maps * use).sum(0) / use.sum(0)
     trust = torch.where(n >= min(m, 2), 1.0, torch.where(n >= 1, 0.5, 0.0))
+    if m >= MANY:
+        # What stands around a building is not always random: X-Bows are nearly always walled in, and the ring of walls
+        # agreed better than the bow. So the sightings where no other sprite reaches a pixel must show the same there.
+        n_clear = clear.sum(0)
+        alone = (torch.exp(-dev2 / (2 * AGREE_SIGMA ** 2)) * clear).sum(0) / n_clear.clamp_min(1.0)
+        same = (alone / agree.clamp_min(1e-6)).clamp_max(1.0) ** 2
+        trust = trust * torch.where(n_clear >= 2, same, torch.where(n_clear >= 1, (UNSEEN_ALONE + same) / 2, UNSEEN_ALONE))
     weight = sprite ** 2 * agree ** 2 * trust
     pixels = torch.nonzero(weight >= MIN_WEIGHT)[:, 0]
     support = float(weight[pixels].sum()) / d
