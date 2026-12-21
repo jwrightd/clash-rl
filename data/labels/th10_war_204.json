@@ -141,21 +141,9 @@
   },
   {
    "name": "bomb",
-   "x": 5,
-   "y": 18,
-   "level": 2
-  },
-  {
-   "name": "bomb",
    "x": 7,
    "y": 21,
    "level": 7
-  },
-  {
-   "name": "bomb",
-   "x": 8,
-   "y": 32,
-   "level": 2
   },
   {
    "name": "bomb",
@@ -219,32 +207,8 @@
   },
   {
    "name": "cannon",
-   "x": 7,
-   "y": 26,
-   "level": 11
-  },
-  {
-   "name": "cannon",
-   "x": 12,
-   "y": 2,
-   "level": 11
-  },
-  {
-   "name": "cannon",
    "x": 12,
    "y": 35,
-   "level": 13
-  },
-  {
-   "name": "cannon",
-   "x": 24,
-   "y": 2,
-   "level": 11
-  },
-  {
-   "name": "cannon",
-   "x": 29,
-   "y": 5,
    "level": 13
   },
   {
@@ -264,24 +228,6 @@
    "x": 40,
    "y": 40,
    "level": 4
-  },
-  {
-   "name": "dark_elixir_drill",
-   "x": 13,
-   "y": 13,
-   "level": 3
-  },
-  {
-   "name": "dark_elixir_drill",
-   "x": 20,
-   "y": 30,
-   "level": 3
-  },
-  {
-   "name": "dark_elixir_drill",
-   "x": 23,
-   "y": 6,
-   "level": 6
   },
   {
    "name": "dark_elixir_storage",
@@ -459,38 +405,32 @@
   },
   {
    "name": "hidden_tesla",
-   "x": 11,
-   "y": 27,
+   "x": 17,
+   "y": 22,
    "level": 8
   },
   {
    "name": "hidden_tesla",
-   "x": 16,
-   "y": 21,
+   "x": 22,
+   "y": 17,
    "level": 8
   },
   {
    "name": "hidden_tesla",
-   "x": 21,
-   "y": 16,
-   "level": 8
-  },
-  {
-   "name": "hidden_tesla",
-   "x": 21,
-   "y": 28,
+   "x": 22,
+   "y": 29,
    "level": 7
   },
   {
    "name": "inferno_tower",
-   "x": 15,
-   "y": 23,
+   "x": 16,
+   "y": 24,
    "level": 3
   },
   {
    "name": "inferno_tower",
-   "x": 23,
-   "y": 15,
+   "x": 24,
+   "y": 16,
    "level": 3
   },
   {
@@ -566,57 +506,15 @@
    "level": 3
   },
   {
-   "name": "skeleton_trap",
-   "x": 28,
-   "y": 21,
-   "level": 3
-  },
-  {
    "name": "spell_factory",
    "x": 0,
    "y": 17,
    "level": 5
   },
   {
-   "name": "spring_trap",
-   "x": 8,
-   "y": 25,
-   "level": 5
-  },
-  {
-   "name": "spring_trap",
-   "x": 26,
-   "y": 30,
-   "level": 5
-  },
-  {
-   "name": "spring_trap",
-   "x": 33,
-   "y": 32,
-   "level": 5
-  },
-  {
-   "name": "spring_trap",
-   "x": 36,
-   "y": 31,
-   "level": 5
-  },
-  {
-   "name": "spring_trap",
-   "x": 38,
-   "y": 4,
-   "level": 5
-  },
-  {
-   "name": "spring_trap",
-   "x": 39,
-   "y": 28,
-   "level": 5
-  },
-  {
    "name": "town_hall",
-   "x": 18,
-   "y": 18,
+   "x": 19,
+   "y": 19,
    "level": 10
   },
   {
@@ -654,13 +552,6 @@
    "x": 30,
    "y": 30,
    "level": 4
-  },
-  {
-   "name": "x_bow",
-   "x": 37,
-   "y": 39,
-   "level": 3,
-   "mode": "ground_and_air"
   },
   {
    "name": "wall",
@@ -1031,12 +922,6 @@
   {
    "name": "wall",
    "x": 18,
-   "y": 2,
-   "level": 10
-  },
-  {
-   "name": "wall",
-   "x": 18,
    "y": 16,
    "level": 10
   },
@@ -1109,31 +994,7 @@
   {
    "name": "wall",
    "x": 22,
-   "y": 21,
-   "level": 10
-  },
-  {
-   "name": "wall",
-   "x": 22,
    "y": 38,
-   "level": 10
-  },
-  {
-   "name": "wall",
-   "x": 23,
-   "y": 1,
-   "level": 10
-  },
-  {
-   "name": "wall",
-   "x": 23,
-   "y": 2,
-   "level": 10
-  },
-  {
-   "name": "wall",
-   "x": 23,
-   "y": 3,
    "level": 10
   },
   {
@@ -1241,12 +1102,6 @@
   {
    "name": "wall",
    "x": 25,
-   "y": 19,
-   "level": 10
-  },
-  {
-   "name": "wall",
-   "x": 25,
    "y": 29,
    "level": 10
   },
@@ -1266,12 +1121,6 @@
    "name": "wall",
    "x": 26,
    "y": 13,
-   "level": 10
-  },
-  {
-   "name": "wall",
-   "x": 26,
-   "y": 19,
    "level": 10
   },
   {
@@ -1541,18 +1390,6 @@
   {
    "name": "wall",
    "x": 30,
-   "y": 22,
-   "level": 10
-  },
-  {
-   "name": "wall",
-   "x": 30,
-   "y": 23,
-   "level": 10
-  },
-  {
-   "name": "wall",
-   "x": 30,
    "y": 24,
    "level": 10
   },
@@ -1590,12 +1427,6 @@
    "name": "wall",
    "x": 31,
    "y": 19,
-   "level": 10
-  },
-  {
-   "name": "wall",
-   "x": 31,
-   "y": 20,
    "level": 10
   },
   {
@@ -1799,18 +1630,6 @@
   {
    "name": "wall",
    "x": 35,
-   "y": 29,
-   "level": 10
-  },
-  {
-   "name": "wall",
-   "x": 35,
-   "y": 30,
-   "level": 10
-  },
-  {
-   "name": "wall",
-   "x": 35,
    "y": 36,
    "level": 10
   },
@@ -1818,18 +1637,6 @@
    "name": "wall",
    "x": 36,
    "y": 5,
-   "level": 10
-  },
-  {
-   "name": "wall",
-   "x": 36,
-   "y": 13,
-   "level": 10
-  },
-  {
-   "name": "wall",
-   "x": 36,
-   "y": 14,
    "level": 10
   },
   {
@@ -1853,18 +1660,6 @@
   {
    "name": "wall",
    "x": 36,
-   "y": 29,
-   "level": 10
-  },
-  {
-   "name": "wall",
-   "x": 36,
-   "y": 30,
-   "level": 10
-  },
-  {
-   "name": "wall",
-   "x": 36,
    "y": 35,
    "level": 10
   },
@@ -1877,18 +1672,6 @@
   {
    "name": "wall",
    "x": 37,
-   "y": 13,
-   "level": 10
-  },
-  {
-   "name": "wall",
-   "x": 37,
-   "y": 14,
-   "level": 10
-  },
-  {
-   "name": "wall",
-   "x": 37,
    "y": 16,
    "level": 10
   },
@@ -1896,18 +1679,6 @@
    "name": "wall",
    "x": 37,
    "y": 28,
-   "level": 10
-  },
-  {
-   "name": "wall",
-   "x": 37,
-   "y": 29,
-   "level": 10
-  },
-  {
-   "name": "wall",
-   "x": 37,
-   "y": 30,
    "level": 10
   },
   {
@@ -2113,6 +1884,114 @@
    "x": 40,
    "y": 39,
    "level": 10
+  },
+  {
+   "name": "cannon",
+   "x": 6,
+   "y": 24,
+   "level": 13
+  },
+  {
+   "name": "cannon",
+   "x": 24,
+   "y": 6,
+   "level": 13
+  },
+  {
+   "name": "cannon",
+   "x": 35,
+   "y": 12,
+   "level": 13
+  },
+  {
+   "name": "dark_elixir_drill",
+   "x": 1,
+   "y": 12,
+   "level": 7
+  },
+  {
+   "name": "dark_elixir_drill",
+   "x": 12,
+   "y": 1,
+   "level": 7
+  },
+  {
+   "name": "dark_elixir_drill",
+   "x": 3,
+   "y": 3,
+   "level": 7
+  },
+  {
+   "name": "x_bow",
+   "x": 13,
+   "y": 13,
+   "level": 4
+  },
+  {
+   "name": "dark_spell_factory",
+   "x": 17,
+   "y": 0,
+   "level": 5
+  },
+  {
+   "name": "army_camp",
+   "x": 21,
+   "y": 0,
+   "level": 8
+  },
+  {
+   "name": "spring_trap",
+   "x": 12,
+   "y": 15,
+   "level": 5
+  },
+  {
+   "name": "spring_trap",
+   "x": 15,
+   "y": 12,
+   "level": 5
+  },
+  {
+   "name": "spring_trap",
+   "x": 11,
+   "y": 27,
+   "level": 5
+  },
+  {
+   "name": "spring_trap",
+   "x": 27,
+   "y": 11,
+   "level": 5
+  },
+  {
+   "name": "spring_trap",
+   "x": 20,
+   "y": 31,
+   "level": 5
+  },
+  {
+   "name": "spring_trap",
+   "x": 31,
+   "y": 20,
+   "level": 5
+  },
+  {
+   "name": "hidden_tesla",
+   "x": 29,
+   "y": 22,
+   "level": 8
+  },
+  {
+   "name": "cannon",
+   "x": 35,
+   "y": 29,
+   "level": 13
+  },
+  {
+   "name": "air_sweeper",
+   "x": 25,
+   "y": 18,
+   "level": 5
   }
  ]
 }

@@ -152,12 +152,6 @@
    "level": 8
   },
   {
-   "name": "barracks",
-   "x": 37,
-   "y": 33,
-   "level": 12
-  },
-  {
    "name": "blacksmith",
    "x": 12,
    "y": 37,
@@ -180,24 +174,6 @@
    "x": 22,
    "y": 21,
    "level": 7
-  },
-  {
-   "name": "bomb",
-   "x": 24,
-   "y": 33,
-   "level": 2
-  },
-  {
-   "name": "bomb",
-   "x": 26,
-   "y": 21,
-   "level": 2
-  },
-  {
-   "name": "bomb",
-   "x": 32,
-   "y": 33,
-   "level": 2
   },
   {
    "name": "bomb_tower",
@@ -240,12 +216,6 @@
    "x": 34,
    "y": 4,
    "level": 1
-  },
-  {
-   "name": "cannon",
-   "x": 6,
-   "y": 0,
-   "level": 11
   },
   {
    "name": "cannon",
@@ -347,12 +317,6 @@
    "name": "elixir_collector",
    "x": 37,
    "y": 17,
-   "level": 13
-  },
-  {
-   "name": "elixir_collector",
-   "x": 37,
-   "y": 25,
    "level": 13
   },
   {
@@ -495,45 +459,33 @@
   },
   {
    "name": "hidden_tesla",
-   "x": 9,
-   "y": 35,
-   "level": 7
+   "x": 13,
+   "y": 23,
+   "level": 8
   },
   {
    "name": "hidden_tesla",
-   "x": 12,
+   "x": 17,
    "y": 22,
    "level": 8
   },
   {
    "name": "hidden_tesla",
-   "x": 16,
-   "y": 21,
-   "level": 8
-  },
-  {
-   "name": "hidden_tesla",
-   "x": 21,
-   "y": 16,
+   "x": 22,
+   "y": 17,
    "level": 8
   },
   {
    "name": "inferno_tower",
-   "x": 16,
-   "y": 23,
+   "x": 17,
+   "y": 24,
    "level": 3
   },
   {
    "name": "inferno_tower",
-   "x": 23,
-   "y": 16,
+   "x": 24,
+   "y": 17,
    "level": 3
-  },
-  {
-   "name": "laboratory",
-   "x": 37,
-   "y": 13,
-   "level": 8
   },
   {
    "name": "mortar",
@@ -591,20 +543,8 @@
   },
   {
    "name": "skeleton_trap",
-   "x": 8,
-   "y": 3,
-   "level": 3
-  },
-  {
-   "name": "skeleton_trap",
    "x": 10,
    "y": 12,
-   "level": 3
-  },
-  {
-   "name": "skeleton_trap",
-   "x": 22,
-   "y": 13,
    "level": 3
   },
   {
@@ -614,45 +554,9 @@
    "level": 5
   },
   {
-   "name": "spring_trap",
-   "x": 13,
-   "y": 20,
-   "level": 5
-  },
-  {
-   "name": "spring_trap",
-   "x": 15,
-   "y": 29,
-   "level": 5
-  },
-  {
-   "name": "spring_trap",
-   "x": 16,
-   "y": 32,
-   "level": 5
-  },
-  {
-   "name": "spring_trap",
-   "x": 17,
-   "y": 15,
-   "level": 5
-  },
-  {
-   "name": "spring_trap",
-   "x": 27,
-   "y": 17,
-   "level": 5
-  },
-  {
-   "name": "spring_trap",
-   "x": 27,
-   "y": 18,
-   "level": 5
-  },
-  {
    "name": "town_hall",
-   "x": 17,
-   "y": 17,
+   "x": 18,
+   "y": 18,
    "level": 10
   },
   {
@@ -1558,18 +1462,6 @@
   {
    "name": "wall",
    "x": 23,
-   "y": 10,
-   "level": 10
-  },
-  {
-   "name": "wall",
-   "x": 23,
-   "y": 11,
-   "level": 10
-  },
-  {
-   "name": "wall",
-   "x": 23,
    "y": 12,
    "level": 10
   },
@@ -2256,6 +2148,78 @@
    "x": 36,
    "y": 32,
    "level": 10
+  },
+  {
+   "name": "elixir_collector",
+   "x": 7,
+   "y": 1,
+   "level": 13
+  },
+  {
+   "name": "laboratory",
+   "x": 37,
+   "y": 12,
+   "level": 8
+  },
+  {
+   "name": "barracks",
+   "x": 37,
+   "y": 32,
+   "level": 12
+  },
+  {
+   "name": "elixir_collector",
+   "x": 37,
+   "y": 27,
+   "level": 13
+  },
+  {
+   "name": "hidden_tesla",
+   "x": 23,
+   "y": 13,
+   "level": 8
+  },
+  {
+   "name": "cannon",
+   "x": 33,
+   "y": 16,
+   "level": 13
+  },
+  {
+   "name": "x_bow",
+   "x": 9,
+   "y": 21,
+   "level": 4
+  },
+  {
+   "name": "x_bow",
+   "x": 21,
+   "y": 9,
+   "level": 4
+  },
+  {
+   "name": "spring_trap",
+   "x": 10,
+   "y": 24,
+   "level": 5
+  },
+  {
+   "name": "spring_trap",
+   "x": 24,
+   "y": 10,
+   "level": 5
+  },
+  {
+   "name": "spring_trap",
+   "x": 23,
+   "y": 30,
+   "level": 5
+  },
+  {
+   "name": "spring_trap",
+   "x": 30,
+   "y": 23,
+   "level": 5
   }
  ]
 }
