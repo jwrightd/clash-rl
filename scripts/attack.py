@@ -330,7 +330,10 @@ def main(argv: list[str] | None = None) -> int:
               f"simulator. Add it to {out / 'layout.json'} and run again with --layout.")
         if guess is not None:
             print(f"  best guess of its level: {guess.text()}")
-            if guess.level is not None:
+            if guess.above is not None:
+                print(f"  The base may be above town hall {guess.library_top}, the highest the parser has "
+                      "examples of, so what it read here cannot be trusted.")
+            elif guess.level is not None:
                 print(f"  (or run again with --th {guess.level} if that guess looks right)")
         return 2
     if args.image:

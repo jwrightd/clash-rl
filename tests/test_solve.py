@@ -534,6 +534,8 @@ def test_attack_script_stops_on_a_parse_that_missed_most_of_the_base(tmp_path, c
     # No town hall recognised: the parser's best guess is passed on.
     class Guess:
         level = 9
+        above = None
+        library_top = 11
         def text(self):
             return "TH9 (confidence 0.70). Evidence: walls"
     no_th = [b for b in full if b.name != "town_hall"]
@@ -541,6 +543,14 @@ def test_attack_script_stops_on_a_parse_that_missed_most_of_the_base(tmp_path, c
     assert attack.main([str(image), "--out", str(tmp_path / "o2")]) == 2
     out = capsys.readouterr().out
     assert "no town hall" in out and "TH9 (confidence 0.70)" in out and "--th 9" in out
+
+    # A base that may be above what the parser knows: its guess is not offered as the level to use.
+    high = Guess()
+    high.level, high.above = 11, 12
+    monkeypatch.setattr(attack, "parse_screenshot", lambda args, out: (no_th, [0.9] * len(no_th), high))
+    assert attack.main([str(image), "--out", str(tmp_path / "o3")]) == 2
+    out = capsys.readouterr().out
+    assert "above town hall 11" in out and "--th 11" not in out
 
 
 def test_attack_script_notices_a_town_hall_read_too_high():
