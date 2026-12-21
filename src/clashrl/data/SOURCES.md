@@ -570,9 +570,10 @@ Simplified or assumed:
   the wiki page); it does not hit walls. The prince's
   invisibility does not save him, and his unused ability goes off as he falls
   (as for the king and queen).
-- Henchmen: hit points 1600 / 1700 / 1750 / 1800 and damage 102 / 110 / 118 /
-  126 per second by level, flying, range 1, a hit every 1.1 s, from the wiki
-  only (UNVERIFIED: the reference tables do not have them).
+- Henchmen: hit points 1600 / 1700 / 1750 / 1800 / 1950 / 2100 / 2500 and
+  damage 102 / 110 / 118 / 126 / 134 / 142 / 150 per second by level, flying,
+  range 1, a hit every 1.1 s, from `Henchmen_Puppet/Henchmen`, read again on
+  2026-12-20 (the reference tables do not have them).
 - Lava hound death damage: buildings only, radius 3.5 (from the page's
   history section; UNVERIFIED).
 - **Hero Banner** (`hero_banner`; wiki `Hero_Banner`, revision 626643, read
@@ -728,9 +729,9 @@ Simplified or assumed:
   wiki's two pages say 56 and 57 on the shown scale).
 - The clan castle's siege machine slot (one at town hall 10) is not modeled:
   there are no siege machines.
-- Henchmen level 5 (1950 hit points, 134 damage a second; the henchmen puppet
-  reaches level 12 at town hall 10) from `Henchmen_Puppet/Henchmen` 625871
-  only (UNVERIFIED like the other henchmen levels).
+- Henchmen level 5: the henchmen puppet reaches level 12 at town hall 10. It
+  summons level 6 from its level 15 and level 7 at level 18 (until 2026-12-20
+  the data stopped at level 5 and those puppets summoned level 5).
 - Golemites stop at level 5 (one per golem level).
 - Environment threat layers count an inferno tower at its top rate (single
   mode 1200 a second at level 3, multi mode 5 x 40), not its starting rate.
