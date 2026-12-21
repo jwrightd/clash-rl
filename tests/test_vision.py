@@ -663,7 +663,7 @@ def test_parse_result_reports_town_hall_validity_and_doubts():
 
 def test_buildings_the_simulator_lacks_are_parsed_but_kept_out_of_its_layout(monkeypatch):
     catalog = building_catalog()
-    assert catalog.size("hero_banner") == 2 and catalog.size("hero_hall") == 3
+    assert catalog.size("hero_banner") == 2
     rules = TownHallRules.for_level(7)
     assert rules.cap("hero_banner") == 1 and rules.max_level("hero_banner") == 1
     assert rules.expected("hero_banner") == 0 and TownHallRules.for_level(6).cap("hero_banner") == 0
@@ -705,7 +705,9 @@ def test_targets_round_trip():
     assert t["cls"].shape == (N, N) and int((t["cls"] > 0).sum()) == len(ex.layout)
     assert sorted(decode_targets(t["cls"], t["level"], catalog), key=lambda p: (p.x, p.y)) == \
         sorted((dataclasses.replace(p, mode=None) for p in ex.layout), key=lambda p: (p.x, p.y))  # targets carry no mode
-    assert float(t["occ"].sum()) == sum(catalog.size(p.name) ** 2 for p in ex.layout)
+    covered = {(p.x + i, p.y + j) for p in ex.layout
+               for i in range(catalog.size(p.name)) for j in range(catalog.size(p.name))}
+    assert float(t["occ"].sum()) == len(covered)
 
 
 def test_decode_grid_respects_footprints_levels_and_bounds():
@@ -770,15 +772,16 @@ def test_metrics():
     assert "walls only" in total.summary()
 
 
-def test_hero_hall_sprite_and_simulator_footprint_are_both_3x3():
-    # The simulator sizes the hero hall 3x3 too (three real town hall 7 bases put
-    # it in a three-tile gap), so handing a layout over changes nothing.
-    from clashrl.vision.rules import to_simulator_footprints
-    assert building_catalog().size("hero_hall") == 3 and building_catalog(simulator_sizes=True).size("hero_hall") == 3
-    layout = [Placement("town_hall", 30, 30, 7), Placement("hero_hall", 20, 20, 1),
-              Placement("army_camp", 16, 19, 5), Placement("cannon", 20, 17, 7)]
-    assert to_simulator_footprints(layout) == (layout, [])
-    assert not any("overlap" in p for p in check_layout(layout, 7))
+def test_the_hero_hall_stands_on_4x4_and_the_dark_barracks_on_3x3():
+    catalog = building_catalog()
+    assert catalog.size("hero_hall") == 4 and catalog.size("dark_barracks") == 3
+    for path in sorted(LABEL_DIR.glob("th*.json")):
+        label = load_label(path)
+        assert not footprints_overlap(label.layout, catalog), path.name
+        th = next(p.level for p in label.layout if p.name == "town_hall")
+        rules = TownHallRules.for_level(th)
+        for p in label.layout:
+            assert p.level <= rules.max_level(p.name), (path.name, p)
 
 
 def test_x_bow_and_inferno_modes_round_trip_and_are_read_from_their_own_templates(tmp_path):
