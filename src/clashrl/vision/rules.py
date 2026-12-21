@@ -87,7 +87,8 @@ TH_CONTRAST = 0.24       # ... or rises this far above the same template's 99th 
                          # level, stays below 0.23; a town hall the library knows is above 0.25 where seen)
 TH_WEAK, TH_WEAK_CONTRAST = 0.5, 0.15   # a faint sprite of the level the rest of the base points to is taken
 ABOVE_MARGIN = 1.0       # a level above every one the library knows "fits better" by at least this
-ABOVE_NEAR = 1           # ... or, with no town hall in view, the guess is this close to the library's top
+ABOVE_NEAR = 2           # ... or, with no town hall in view, the guess is this close to the library's top (TH13-14
+                         # screenshots read as TH10 to 12 with a library up to TH12)
 
 
 # Caps for the vision catalog's own buildings, for names the simulator's

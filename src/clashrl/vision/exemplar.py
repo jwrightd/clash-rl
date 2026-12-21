@@ -834,11 +834,10 @@ class ExemplarLibrary:
             # No probe stands out: the grid's lines may lie where none of them reaches. Scan the whole tile
             # (one tile along x is (tile_w / 2, tile_h / 2) in the frame, so half its height is enough).
             hw, hh = self.frame.tile_w // 2, self.frame.tile_h // 4
-            scan = [(dx, dy) for dy in range(-hh, hh, SCAN_STEP[1]) for dx in range(-hw, hw, SCAN_STEP[0])]
+            scan = [phase] + [(dx, dy) for dy in range(-hh, hh, SCAN_STEP[1]) for dx in range(-hw, hw, SCAN_STEP[0])]
             found = probe(3, scan, SCAN_STRIDE, every=2)
             j = int(np.argmax(found))
-            here = scan.index((-hw, 0) if phase == phases[-1] else phase)       # half a tile sideways is half a tile down
-            if found[j] > max(PHASE_CLEAR * float(np.median(found)), PHASE_GAIN * float(found[here])):
+            if found[j] > max(PHASE_CLEAR * float(np.median(found)), PHASE_GAIN * float(found[0])):
                 phase = scan[j]
         # Close in on the sprites: `match_groups` starts from what matches in place, and little does 4 px off.
         for step in (3, 1):
