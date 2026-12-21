@@ -356,6 +356,23 @@ def test_what_always_stands_around_a_building_is_not_part_of_its_template():
     assert template.pixels.tolist() == list(range(20))
 
 
+def test_a_second_look_never_displaces_the_main_template(monkeypatch):
+    import clashrl.vision.exemplar as exemplar
+    lib = ExemplarLibrary()
+    lib.keys[3] = [exemplar.ExemplarKey("cannon", 17, 0)] * 8
+    lib.crops[3] = torch.zeros(8, 3, 40)
+    lib.crops[3][6:] = 1.0                                 # two of the eight look different
+    for store in (lib.maps, lib.unhidden, lib.clear):
+        store[3] = torch.ones(8, 40)
+
+    def built(key, crops, *_):
+        few = len(crops) == 2                              # the main template is weak, the second look is not
+        return exemplar.Template(key, torch.arange(40), torch.full((3, 40), float(few)), torch.ones(40), len(crops),
+                                 0.2 if few else exemplar.MIN_SUPPORT / 2)
+    monkeypatch.setattr(exemplar, "build_template", built)
+    assert [t.sightings for t in lib.templates(3)] == [8, 2]
+
+
 def test_the_grid_the_buildings_stand_on_is_chosen(monkeypatch):
     from PIL import Image, ImageDraw
     from clashrl.basegen import generate_base

@@ -368,7 +368,8 @@ def build_template(key: ExemplarKey, crops: torch.Tensor, maps: torch.Tensor, un
         n_clear = clear.sum(0)
         alone = (torch.exp(-dev2 / (2 * AGREE_SIGMA ** 2)) * clear).sum(0) / n_clear.clamp_min(1.0)
         same = (alone / agree.clamp_min(1e-6)).clamp_max(1.0) ** 2
-        trust = trust * torch.where(n_clear >= 2, same, torch.where(n_clear >= 1, (UNSEEN_ALONE + same) / 2, UNSEEN_ALONE))
+        veto = torch.where(n_clear >= 2, same, torch.where(n_clear >= 1, (UNSEEN_ALONE + same) / 2, UNSEEN_ALONE))
+        trust = torch.where(n_clear < m / 2, trust * veto, trust)          # mostly alone: agreement says enough
     weight = sprite ** 2 * agree ** 2 * trust
     pixels = torch.nonzero(weight >= MIN_WEIGHT)[:, 0]
     support = float(weight[pixels].sum()) / d
@@ -660,8 +661,9 @@ class ExemplarLibrary:
             built = [build_template(key, self.crops[size][idx], self.maps[size][idx], self.unhidden[size][idx],
                                     self.clear[size][idx])
                      for key, idx in sorted(groups.items(), key=lambda t: (t[0].name, t[0].level, t[0].variant))]
+            looks = []           # beside the main template, never in its place
             if size > 1:         # a second look (a geared-up tower, an X-Bow facing the other way) gets its own template
-                for t in list(built):
+                for t in built:
                     idx = groups[t.key]
                     if t.sightings < MANY:
                         continue
@@ -670,7 +672,7 @@ class ExemplarLibrary:
                         look = build_template(t.key, self.crops[size][odd], self.maps[size][odd],
                                               self.unhidden[size][odd], self.clear[size][odd])
                         if look.support >= MIN_SUPPORT and float(look.score(self.crops[size][odd]).mean()) >= LOOK_SAME:
-                            built.append(look)
+                            looks.append(look)
             # Ways of joining are held to VARIANT_SUPPORT, or to half the best one's support where a level has none
             # much above it. A fixed cut-off alone is a cliff: level 9 and 10 walls have 0.01 to 0.13, so one variant
             # at 0.101 used to displace sixteen at 0.03 to 0.099, and at 0.099 all seventeen stayed.
@@ -691,7 +693,7 @@ class ExemplarLibrary:
                 if ok(t):
                     held[g] += len(self.keys[size]) if t.key.variant < 0 else t.sightings
             solid = {g for g in held if size > 1 or held[g] >= STAND_IN * total[g]}
-            self._templates[size] = [t for t in built if ok(t) or (t.key.name, t.key.level) not in solid]
+            self._templates[size] = [t for t in built if ok(t) or (t.key.name, t.key.level) not in solid] + looks
         return self._templates[size]
 
     def match_groups(self, image, corners, align: bool = True, allowed=None) -> "MatchMaps":
