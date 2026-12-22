@@ -842,6 +842,12 @@
    "level": 8
   },
   {
+   "name": "dark_barracks",
+   "x": 41,
+   "y": 15,
+   "level": 11
+  },
+  {
    "name": "wall",
    "x": 2,
    "y": 6,
