@@ -28,7 +28,8 @@ from .exemplar import ExemplarLibrary
 from .geometry import MapGeometry, shift_corners
 from .grid import GridEstimate, detect_grid, lattice_support
 from .labels import load_labels
-from .rules import (GRID_DOUBT, GRID_SUPPORT, TownHallGuess, check_layout, parse_with_rules, settle_grid, simulated)
+from .rules import (GRID_DOUBT, GRID_SUPPORT, RESCUE_BETTER, RESCUE_MORE, RESCUE_SHARE, TownHallGuess, check_layout,
+                    parse_with_rules, rescue_grid, settle_grid, simulated)
 
 DEFAULT_LABELS = "data/labels"
 DEFAULT_EXEMPLARS = "models/exemplars.pt"
@@ -218,7 +219,9 @@ def parse_image(image: Image.Image, parser, corners=None, th: int | None = None)
         settled = None
         if grid is not None:                      # a grid that was given is not second-guessed
             corners, settled = settle_grid(parser, image, corners)
-        dec = parse_with_rules(parser, image, corners, th=th)
+        dec = parse_with_rules(parser, image, corners, th=th, corners_given=grid is None)
+        if grid is not None:
+            dec = _rescue(parser, image, corners, th, dec)
         if tuple(dec.shift) != (0, 0):
             dec.notes.append(f"grid moved by {dec.shift[0]:+d}, {dec.shift[1]:+d} px of the {parser.frame.tile_w} x "
                              f"{parser.frame.tile_h} px tile frame to where the sprites match best")
@@ -233,6 +236,29 @@ def parse_image(image: Image.Image, parser, corners=None, th: int | None = None)
         return result
     layout, scores = parser.parse(image, corners)
     return ParseResult(layout, scores, corners, grid, problems=check_layout(layout))
+
+
+def _rescue(parser: ExemplarLibrary, image: Image.Image, corners, th: int | None, dec):
+    """A parse on a detected grid that does not fit (fewer well-matched
+    buildings than `RESCUE_SHARE` of those the town hall has) is tried
+    again on the other readings of the grid the buildings stand clearly
+    better on (`rules.rescue_grid`); the one with the most well-matched
+    buildings is kept when it has `RESCUE_BETTER` times as many and
+    `RESCUE_MORE` more. However sure the detection was of the field's
+    edges: they can be a ring of walls or a lava border."""
+    good, want = dec.well_matched()
+    if not want or good >= RESCUE_SHARE * want:
+        return dec
+    best, best_good = dec, good
+    for answer, c, how in rescue_grid(parser, image, corners):
+        alt = parse_with_rules(parser, image, c, th=th)
+        alt_good = alt.well_matched()[0]
+        if alt_good >= RESCUE_BETTER * best_good and alt_good >= best_good + RESCUE_MORE:
+            alt.notes.insert(0, f"grid read again from {how}: the parse on the grid found matched {good} of {want} "
+                                f"buildings well, this one {alt_good} of {alt.well_matched()[1]} (the buildings stand "
+                                f"on it {answer:.1f})")
+            best, best_good = alt, alt_good
+    return best
 
 
 def corner_error_tiles(corners, true_corners) -> float:

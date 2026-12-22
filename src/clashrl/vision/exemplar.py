@@ -957,22 +957,23 @@ class ExemplarLibrary:
 
         return probe
 
-    def stand(self, image, corners) -> tuple[tuple[int, int], float]:
+    def stand(self, image, corners, every: int = 2) -> tuple[tuple[int, int], float]:
         """The phase (frame shift) at which the 3x3 buildings of the picture
         stand best on a grid's tiles, and how well: the best matches above
         `STAND_FLOOR`, summed (chance matches on a wrong grid are many, but
         few reach it). That falls off within 1% of the right tile size, so it
         tells a good grid from a bad one (`rules.settle_grid`); much quicker
-        than `grid_phase`, which weighs every footprint size."""
+        than `grid_phase`, which weighs every footprint size. `every`: the
+        phase is looked for at every how many anchors (more is quicker)."""
         if 3 not in self.keys:
             return (0, 0), 0.0
         probe = self._prober(image, corners)
         hw, hh = self.frame.tile_w // 2, self.frame.tile_h // 4
         shifts = [(dx, dy) for dy in range(-hh, hh, SCAN_STEP[1]) for dx in range(-hw, hw, SCAN_STEP[0])]
-        phase = shifts[int(np.argmax(probe(3, shifts, SCAN_STRIDE, every=2, floor=STAND_FLOOR)))]
+        phase = shifts[int(np.argmax(probe(3, shifts, SCAN_STRIDE, every=every, floor=STAND_FLOOR)))]
         for step in (2, 1):
             around = [(phase[0] + dx, phase[1] + dy) for dx in (0, -step, step) for dy in (0, -step, step)]
-            phase = around[int(np.argmax(probe(3, around, SCAN_STRIDE, every=2)))]
+            phase = around[int(np.argmax(probe(3, around, SCAN_STRIDE, every=every)))]
         return phase, float(probe(3, [phase], SCAN_STRIDE, floor=STAND_FLOOR)[0])
 
     def grid_phase(self, image, corners, allowed=None) -> tuple[tuple[int, int], list[float]]:

@@ -46,7 +46,7 @@ from .. import layouts
 from ..world import MAP_SIZE, Placement
 from .catalog import building_catalog
 from .geometry import MapGeometry, shift_corners
-from .grid import best_frame, lattice_grids, lattice_support, lawn_grids, whole_tiles
+from .grid import best_frame, lattice_grids, lattice_support, lawn_grids, rescue_readings, whole_tiles
 from .exemplar import (BEYOND, SIZE_BONUS, Candidate, ExemplarLibrary, MatchMaps, colour_signature, extract, ground_colours,
                        sprite_map)
 
@@ -82,6 +82,9 @@ LOW_LEVEL_MOST = 0.1     # ... at most
 REREAD = 0.3             # a grid moved by more than this share of a tile has its whole tiles read again
 GRID_GAIN = 1.4          # a second reading of the grid is taken when the buildings answer this much better on it
 GRID_CLEAR = 2.0         # ... at once when they answer this much better
+GRID_FAR = 3.0           # ... but only when they answer this much better if its tiles differ in size by more than
+GRID_FAR_SIZE = 0.15     # this share (where such a reading was right: 12 times better and more; th4_war_34's half-size
+                         # lattice reading, wrong, 1.9 times: chance matches of sprites at half scale)
 GRID_SIZE = 0.005        # ... and none is looked at when the likeliest agrees in size this closely and in place to half a tile
 STAND_SILENT = 2.0       # below this on every reading the buildings say nothing (0.6-1.0 on Town Hall 14 pictures, whose
                          # sprites the library has none of; 3.4 and more where a reading won on the labelled pictures) ...
@@ -90,6 +93,14 @@ OFF_FIELD = 3            # buildings standing outside the grid's field from whic
 WELL_MATCHED = 0.6       # a building is seen well when it scores this ...
 GRID_DOUBT = 0.4         # ... and the parse is in doubt when fewer than this share of those the town hall has are (on
                          # the labelled pictures: 0.76 and more, 0.09 on a wrong grid)
+RESCUE_SHARE = 0.6       # a parse on a detected grid with fewer well-matched buildings than this share tries other
+                         # readings of the grid (`rescue_grid`; 0.76 and more on right grids of the labelled pictures)
+RESCUE_GAIN = 2.0        # ... those on which the buildings stand this much better than on the grid used ...
+RESCUE_FLOOR = 1.0       # ... (counted from at least this: 0-2 on wrong grids, 10 and more on right ones)
+RESCUE_TRIES = 2         # ... the best this many of them, each parsed in full ...
+RESCUE_BETTER = 1.5      # ... and one is taken when it has this many times as many well-matched buildings
+RESCUE_MORE = 10         # ... and this many more
+RESCUE_EVERY = 4         # anchors step of the quick look at each reading (`ExemplarLibrary.stand`)
 GRID_SUPPORT = 0.6       # ... unless the base looks above the library and the picture's strong edges back the grid's size
                          # this well (`grid.lattice_support`: 0.86-1.0 on right grids, 0.07-0.30 on wrong ones)
 LEVEL_MARGIN = 0.05      # a level is "read" when it beats every other allowed level by this much
@@ -568,12 +579,13 @@ def allowed_at(levels: list[int] | None):
     return lambda name, level: any(r.allows(name, level) for r in rules)
 
 
-def settle_phase(library: ExemplarLibrary, image, corners) -> tuple[tuple[int, int], list[float]]:
+def settle_phase(library: ExemplarLibrary, image, corners, reread: bool = True) -> tuple[tuple[int, int], list[float]]:
     """`ExemplarLibrary.grid_phase`, with the whole tiles read again when the
-    grid moves far. Returns the move (frame pixels) and the totals."""
+    grid moves far (unless `reread` is off: then the grid moves by less than
+    a tile). Returns the move (frame pixels) and the totals."""
     phase, totals = library.grid_phase(image, corners)
     along = phase[0] / library.frame.tile_w, phase[1] / library.frame.tile_h
-    if abs(along[0]) + abs(along[1]) > REREAD and isinstance(image, Image.Image):
+    if reread and abs(along[0]) + abs(along[1]) > REREAD and isinstance(image, Image.Image):
         # the grid's whole tiles were read at quite another phase: read them again
         du, dv = whole_tiles(image, shift_corners(corners, phase, library.frame))
         hw, hh = library.frame.tile_w // 2, library.frame.tile_h // 2
@@ -593,7 +605,10 @@ def settle_grid(library: ExemplarLibrary, image: Image.Image, corners) -> tuple[
 
     The lawn's readings are looked at only when the likeliest of them
     disagrees with `corners`; the lattice's always (they are a few percent or
-    more off `corners` in size, or there are none). Both of the first two
+    more off `corners` in size, or there are none). A reading whose tiles are
+    far from `corners`' in size (`GRID_FAR_SIZE`) must win by `GRID_FAR`: at
+    half the size, chance matches of sprites a quarter as large can add up
+    (th4_war_34, round 11). Both of the first two
     read the size from the field's outline, and on scenery where the bright
     ground is not the field they agree on the same wrong size
     (th13_war_322: tiles 17% too small in both)."""
@@ -627,7 +642,7 @@ def settle_grid(library: ExemplarLibrary, image: Image.Image, corners) -> tuple[
         why = (f"the buildings answer on no reading (at most {max(first, second):.1f}), and the lawn's outline "
                f"and the lattice of strong edges agree on it")
         how = "the lattice of strong edges over all tile sizes"
-    elif second <= GRID_GAIN * first:
+    elif second <= GRID_GAIN * first or (abs(np.ptp(best[:, 0]) / wide - 1) > GRID_FAR_SIZE and second <= GRID_FAR * first):
         return corners, None
     else:
         why = f"the buildings fit it better ({second:.1f} against {first:.1f})"
@@ -636,6 +651,26 @@ def settle_grid(library: ExemplarLibrary, image: Image.Image, corners) -> tuple[
     field = np.array([[0, 0], [N, 0], [N, N], [0, N]], dtype=np.float64)
     best = geometry.tile_to_pixel(field + np.array(move))
     return best, f"grid read again from {how}: tiles {np.ptp(best[:, 0]) / N:.1f} px wide instead of {wide / N:.1f}; {why}"
+
+
+def rescue_grid(library: ExemplarLibrary, image: Image.Image, corners) -> list[tuple[float, np.ndarray, str]]:
+    """Other readings of the grid (`grid.rescue_readings`) for a parse that
+    did not fit, the likeliest first: (how well the buildings stand on it,
+    corners in phase, where it came from), at most `RESCUE_TRIES`, only
+    those on which they stand `RESCUE_GAIN` times as well as on `corners`.
+    A detected grid can be confident (four plain edges) and wrong: the
+    buildings are the judge."""
+    corners = np.asarray(corners, dtype=np.float64)
+    _, first = library.stand(image, corners, every=RESCUE_EVERY)
+    own = np.ptp(corners[:, 0])
+    found = []
+    for c, how in rescue_readings(image, corners):
+        if abs(np.ptp(c[:, 0]) / own - 1) < 0.005 and np.abs(c.mean(axis=0) - corners.mean(axis=0)).max() < own / N / 2:
+            continue                                       # the grid already tried
+        phase, answer = library.stand(image, c, every=RESCUE_EVERY)
+        if answer >= RESCUE_GAIN * max(first, RESCUE_FLOOR):
+            found.append((answer, shift_corners(c, phase, library.frame), how))
+    return sorted(found, key=lambda f: -f[0])[:RESCUE_TRIES]
 
 
 def move_onto_field(library: ExemplarLibrary, image, corners) -> tuple[np.ndarray, str | None]:
@@ -664,7 +699,8 @@ def move_onto_field(library: ExemplarLibrary, image, corners) -> tuple[np.ndarra
 
 
 def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = None,
-                     thresholds: dict[int, float] | None = None, find_phase: bool = True) -> Decoded:
+                     thresholds: dict[int, float] | None = None, find_phase: bool = True,
+                     corners_given: bool = False) -> Decoded:
     """Screenshot + map corners -> layout that respects the town hall's caps.
     `th` fixes the town hall level; by default it is read from the picture.
 
@@ -678,15 +714,22 @@ def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = 
     unless `find_phase` is off): a grid half a tile off is moved before
     anything is matched, to the whole tile at which it frames the smooth
     field (`grid.whole_tiles`). Then its size and place are fitted to the
-    buildings (`ExemplarLibrary.fit_grid`). `Decoded.corners` is the outcome."""
+    buildings (`ExemplarLibrary.fit_grid`). `Decoded.corners` is the outcome.
+
+    `corners_given`: the corners are the user's (`--corners`, a label's). They are
+    refined within a tile (phase, size) but never moved by whole tiles: the
+    whole-tile readings (`grid.whole_tiles`, `move_onto_field`) are for a
+    detected grid, and on a base whose sprites the library lacks they can
+    move a right grid a dozen tiles (th14_war_246, round 11)."""
     thr = library.all_thresholds(thresholds)
     given = th is not None
     phase, given_corners, fitted, moved_on = (0, 0), np.asarray(corners, dtype=np.float64), None, None
     if find_phase:
-        phase, totals = settle_phase(library, image, corners)
+        phase, totals = settle_phase(library, image, corners, reread=not corners_given)
         corners = shift_corners(corners, phase, library.frame)
         corners, fitted = library.fit_grid(image, corners)
-        corners, moved_on = move_onto_field(library, image, corners)
+        if not corners_given:
+            corners, moved_on = move_onto_field(library, image, corners)
     sprites = {} if given else town_hall_sprites(library, image, corners)
     levels = [th] if given else town_hall_levels(library, image, corners, sprites=sprites)
     maps = library.match_groups(image, corners, allowed=allowed_at(levels))

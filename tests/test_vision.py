@@ -504,6 +504,51 @@ def _scene(corners, layout, seed=1):
     return Image.composite(picture, Image.fromarray(rng.integers(40, 200, (720, 1280, 3), dtype=np.uint8)), lawn)
 
 
+def test_a_parse_that_does_not_fit_is_tried_again_on_the_other_readings_of_the_grid(monkeypatch):
+    import clashrl.vision.pipeline as pipeline
+    import clashrl.vision.rules as rules
+    from types import SimpleNamespace
+    found, right, other = CORNERS, CORNERS * 1.05, CORNERS + 40.0
+    wells = {id(found): 10, id(right): 80, id(other): 30}
+    parsed = []
+
+    def parse(parser, image, c, th=None, **kw):
+        parsed.append(c)
+        return SimpleNamespace(well_matched=lambda: (wells[id(c)], 88), notes=[])
+
+    monkeypatch.setattr(pipeline, "parse_with_rules", parse)
+    monkeypatch.setattr(pipeline, "rescue_grid", lambda lib, image, c: [(9.0, other, "the lawn"), (8.0, right, "the lattice")])
+    fits = SimpleNamespace(well_matched=lambda: (70, 88), notes=[])
+    assert pipeline._rescue(None, None, found, None, fits) is fits and not parsed      # a parse that fits stays
+    lost = SimpleNamespace(well_matched=lambda: (10, 88), notes=[])
+    best = pipeline._rescue(None, None, found, None, lost)                           # 10 of 88: the others are tried
+    assert best.well_matched() == (80, 88) and best.notes[0].startswith("grid read again from the lattice")
+    wells[id(right)] = 18                                                             # a few more: chance, kept as it was
+    wells[id(other)] = 15
+    assert pipeline._rescue(None, None, found, None, lost) is lost
+
+    # the readings tried: those the buildings stand on twice as well, the best first, not the grid already used
+    stands = {id(found): 1.5, id(right): 13.0, id(other): 2.5}
+    lib = SimpleNamespace(frame=IsoFrame(), stand=lambda image, c, every=2: ((0, 0), stands[id(c)]))
+    monkeypatch.setattr(rules, "rescue_readings", lambda image, c: [(other, "a"), (found.copy(), "b"), (right, "c")])
+    monkeypatch.setattr(rules, "shift_corners", lambda c, phase, frame: c)
+    assert [how for _, _, how in rules.rescue_grid(lib, None, found)] == ["c"]
+
+
+def test_the_wide_lattice_scan_offers_the_true_tile_size_whatever_grid_it_starts_from():
+    from clashrl.basegen import generate_base
+    from clashrl.vision.grid import rescue_readings
+    layout = generate_base(9, np.random.default_rng(4))
+    corners = np.array([[640.0, 20.0], [1080.0, 350.0], [640.0, 680.0], [200.0, 350.0]])
+    picture = _scene(corners, layout)
+    field = np.array([[0, 0], [N, 0], [N, N], [0, N]], dtype=float)
+    moved = MapGeometry(corners).tile_to_pixel(field + np.array([5.0, 4.0]))
+    bad = moved.mean(axis=0) + (moved - moved.mean(axis=0)) * 0.95       # 5% small and 9 tiles low
+    readings = rescue_readings(picture, bad)
+    best = min(readings, key=lambda r: abs(np.ptp(r[0][:, 0]) / np.ptp(corners[:, 0]) - 1))[0]
+    assert abs(np.ptp(best[:, 0]) / np.ptp(corners[:, 0]) - 1) < 0.01
+
+
 def test_a_grid_of_the_wrong_size_is_fitted_to_the_buildings():
     from clashrl.basegen import generate_base
     layout = generate_base(5, np.random.default_rng(4))
@@ -546,6 +591,64 @@ def test_buildings_off_the_field_move_the_grid_by_whole_tiles():
     moved = MapGeometry(corners).tile_to_pixel(field + np.array([7.0, 0.0]))      # the first row now stands outside
     back, note = move_onto_field(lib, picture, moved)
     assert note and corner_error_tiles(back, corners) < 0.05
+
+
+def test_the_town_hall_14_labels_give_the_same_art_the_same_level():
+    labels = [l for l in load_labels(LABEL_DIR, require_image=False)
+              if l.image_name.startswith("th14_")]
+    assert len(labels) >= 6
+    levels: dict[str, set[int]] = {}
+    for label in labels:
+        assert check_layout(label.layout) == [], label.image_name
+        for p in label.layout:
+            levels.setdefault(p.name, set()).add(p.level)
+    assert {name: s for name, s in levels.items() if len(s) > 1} == {}
+    # the Town Hall 13 top art (bombs, giant bombs, hero hall, blacksmith, workshop) and TH14's new art
+    assert {name: levels[name].pop() for name in ("bomb", "giant_bomb", "hero_hall", "blacksmith", "workshop",
+                                                  "air_bomb", "spring_trap", "wall", "pet_house")} == \
+        {"bomb": 9, "giant_bomb": 7, "hero_hall": 7, "blacksmith": 6, "workshop": 5, "air_bomb": 9, "spring_trap": 9,
+         "wall": 15, "pet_house": 4}
+
+
+def test_a_grid_reading_far_off_in_size_must_win_clearly(monkeypatch):
+    import clashrl.vision.rules as rules
+    from types import SimpleNamespace
+    corners = CORNERS.copy()
+    middle = corners.mean(axis=0)
+    half = middle + (corners - middle) * 0.5                  # tiles half the size
+    near = middle + (corners - middle) * 1.05                 # tiles 5% larger
+    monkeypatch.setattr(rules, "lawn_grids", lambda image: [])
+    monkeypatch.setattr(rules, "whole_tiles", lambda image, c: (0, 0))
+    monkeypatch.setattr(rules, "shift_corners", lambda c, phase, frame: c)
+
+    def settle(reading, answer):
+        monkeypatch.setattr(rules, "lattice_grids", lambda image, c: [reading])
+        lib = SimpleNamespace(frame=IsoFrame(), stand=lambda image, c: ((0, 0), 4.0 if c is corners else answer))
+        return rules.settle_grid(lib, None, corners)
+
+    assert settle(half, 7.6)[1] is None                       # 1.9 times better: half-size chance matches
+    assert settle(half, 13.0)[1] is not None                  # 3.25 times: taken
+    assert settle(near, 7.6)[1] is not None                   # near in size, 1.4 times is enough
+
+
+def test_corners_that_are_given_are_refined_but_never_moved_by_whole_tiles():
+    from clashrl.vision.rules import parse_with_rules
+    catalog = building_catalog()
+    spots = [(x, y) for x in range(1, 40, 6) for y in range(1, 40, 6)]
+    layout = [Placement("cannon", x, y, 5) for x, y in spots]
+    corners = np.array([[640.0, 20.0], [1080.0, 350.0], [640.0, 680.0], [200.0, 350.0]])
+    picture = _scene(corners, layout)
+    lib = ExemplarLibrary(frame=IsoFrame(tile_w=16, tile_h=12))
+    lib.add(picture, corners, layout, catalog, source="seen.png")
+    field = np.array([[0, 0], [N, 0], [N, N], [0, N]], dtype=float)
+    moved = MapGeometry(corners).tile_to_pixel(field + np.array([7.0, 0.0]))      # whole tiles off the buildings
+    # a detected grid is moved back onto the buildings ...
+    assert corner_error_tiles(parse_with_rules(lib, picture, moved, th=5).corners, corners) < 0.2
+    # ... corners the user gives are not (th14_war_246: --corners ended up a dozen tiles away)
+    kept = parse_with_rules(lib, picture, moved, th=5, corners_given=True).corners
+    assert corner_error_tiles(kept, moved) < 0.5
+    result = parse_image(picture, lib, corners=moved, th=5)
+    assert result.grid is None and corner_error_tiles(result.corners, moved) < 0.5
 
 
 def test_sightings_that_look_alike_in_two_pictures_make_a_second_look():
@@ -967,6 +1070,12 @@ def test_town_hall_guess_stays_within_the_library_and_says_when_the_base_looks_h
     walls4 = [(x, y, 4, 0.9) for x in range(8, 33) for y in (10, 17, 30)]
     low = guess_town_hall(_maps(walls4, others[:2]), THR, library_top=7, known=[3, 4, 5, 6, 7])
     assert low.level == 4 and low.above is None
+    # a library that knows TH3 to TH14: a base of level 15 walls and TH14 defences is TH14, flagged as maybe TH15+
+    walls15 = [(x, y, 15, 0.9) for x in range(6, 38) for y in (8, 14, 20, 26, 32)]
+    top14 = [("cannon", 3, 10, 10, 20, 0.8), ("archer_tower", 3, 16, 10, 20, 0.8), ("scattershot", 3, 22, 10, 3, 0.8),
+             ("inferno_tower", 2, 28, 10, 8, 0.8)]
+    th14 = guess_town_hall(_maps(walls15, top14), THR, library_top=14, known=list(range(3, 15)))
+    assert th14.level == 14 and th14.above == 15 and "TH15 or higher, above TH14" in th14.text()
     # a town hall sprite is seen by its best match, or by how far that rises above its own background
     assert town_hall_seen({9: (0.65, 0.1)}) and town_hall_seen({8: (0.45, 0.3)})
     assert not town_hall_seen({9: (0.45, 0.1), 10: (0.3, 0.05)}) and not town_hall_seen({})
