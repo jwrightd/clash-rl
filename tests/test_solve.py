@@ -1839,3 +1839,21 @@ def test_mutations_hold_troops_back_for_a_cleanup_and_release_them():
             seen_release = True
             groups = kid
     assert seen_reserve and seen_release
+
+
+def test_refining_starts_with_some_plans_holding_troops_back():
+    layout = fixture("th5_turtle")
+    army, levels = defaults(layout)
+    tiles = S._Tiles(S.new_world(layout, army, levels, 0), army)
+    rng = np.random.default_rng(2)
+    groups = S._openers(army, levels, tiles, S.new_world(layout, army, levels, 0), rng)[0]
+    out = S._with_cleanup(groups, tiles, rng)
+    clean = [g for g in out if g.cleanup]
+    assert len(clean) == 1 and not stats.is_hero(clean[0].troop) and not tiles.zone[clean[0].troop].free
+    total = lambda gs, name: sum(g.n for g in gs if g.troop == name and g.ability is None)
+    assert all(total(out, n) == total(groups, n) for n in army)
+    start = min(g.tick for g in groups if g.ability is None)
+    assert 400 <= clean[0].tick - start <= 600
+    assert S._with_cleanup(out, tiles, rng) is None
+    plan = S.plan_from_events(army, levels, 0, S._decode(out, tiles))
+    assert sum(bool(d.get("cleanup")) for d in plan["deploys"]) == clean[0].n

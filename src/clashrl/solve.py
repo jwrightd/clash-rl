@@ -2719,6 +2719,33 @@ def _mutate(groups: list[Group], tiles: _Tiles, rng: np.random.Generator,
     return groups
 
 
+# Of the plans an army starts refining with (`solve`), the best this many
+# also go in with a cleanup (`_with_cleanup`): the race tries the armies side
+# by side and drops the weaker as it goes, so a change that pays off only
+# once the search has found it would come too late for most of them.
+CLEANUP_SEEDS = 4
+
+
+def _with_cleanup(groups: list[Group], tiles: _Tiles, rng: np.random.Generator) -> list[Group] | None:
+    """The plan with part of its biggest group of troops held back for a
+    cleanup drop (`Group.cleanup`): a quarter or so, from 40 to 60 s after
+    the first drop. None if it has a cleanup already or no group that can."""
+    if any(g.cleanup for g in groups):
+        return None
+    able = [i for i, g in enumerate(groups) if g.ability is None and g.n > 1 and g.troop != CASTLE
+            and not tiles.zone[g.troop].free and not stats.is_hero(g.troop) and not stats.troop(g.troop).siege]
+    if not able:
+        return None
+    i = max(able, key=lambda i: groups[i].n)
+    g = groups[i]
+    k = max(1, min(g.n - 1, int(round(g.n * float(rng.choice([0.15, 0.25, 0.35]))))))
+    start = min(o.tick for o in groups if o.ability is None)
+    out = list(groups)
+    out[i] = replace(g, n=g.n - k)
+    out.append(Group(g.troop, k, 0.0, 0.0, 0.0, 0.0, start + int(rng.integers(400, 601)), 2, cleanup=True))
+    return out
+
+
 def _crossover(a: list[Group], b: list[Group], army: dict[str, int],
                rng: np.random.Generator) -> list[Group]:
     """Each troop type's groups come from one parent or the other."""
@@ -4323,6 +4350,13 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
             return known
 
         tune = refine_s > 0 and refine_seeds > 0
+        seed_rng = np.random.default_rng([seed, 31])
+
+        def seeded(tr: _Try, plans: list) -> list:
+            """Plans to start refining an army with: these, and the best few
+            again with a cleanup (`CLEANUP_SEEDS`)."""
+            more = [_with_cleanup(g, tiles_of(tr), seed_rng) for g in plans[:CLEANUP_SEEDS]]
+            return list(plans) + [g for g in more if g is not None]
         race = _Race(ev, lambda i: scenario(i) if i else scenario(0)._replace(sim_seed=best.sim_seed), tiles_of, np.random.default_rng([seed, 5]),
                      vary if many and th is not None else None, RACE_FROM)
 
@@ -4358,7 +4392,7 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
                         left = left[:n]
                         if step == 0:
                             for k, tr in enumerate(left):
-                                race.families[k] = race.enter(tr, tr.population[:plans])
+                                race.families[k] = race.enter(tr, seeded(tr, tr.population[:plans]))
                                 for p in race.families[k]:
                                     p.family = k
                             on = [p for ps in race.families.values() for p in ps]
@@ -4426,7 +4460,8 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
             t_refine, before = _now(), race.evals
             if not race.ranked():
                 # One army only, or the armies had no trial.
-                race.families = {0: race.enter(tr, tr.population or [_groups_from_events(tr.events)])}
+                race.families = {0: race.enter(tr, seeded(tr, tr.population
+                                                          or [_groups_from_events(tr.events)]))}
                 race.play(race.families[0], race.block(refine_seeds), t_refine + refine_total,
                           before + max_evals if max_evals is not None else None)
             top = race.run(refine_total - (_now() - t_refine), None if max_evals is None else before + max_evals,
