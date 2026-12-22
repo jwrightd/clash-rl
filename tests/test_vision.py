@@ -618,6 +618,8 @@ def test_the_town_hall_15_labels_give_the_same_art_the_same_level():
     for label in labels:
         assert check_layout(label.layout) == [], label.image_name
         assert sum(p.name == "town_hall" and p.level == 15 for p in label.layout) == 1, label.image_name
+        # these bases build (nearly) all 325 walls; a label far short of that has left runs out
+        assert 290 <= sum(p.name == "wall" for p in label.layout) <= 325, label.image_name
         for p in label.layout:
             levels.setdefault(p.name, set()).add(p.level)
     # the bomb has two Town Hall 15 looks: the gold-rimmed disc (11) and the plainer box (10)
