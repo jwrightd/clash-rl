@@ -21,8 +21,8 @@
  "layout": [
   {
    "name": "town_hall",
-   "x": 17,
-   "y": 17,
+   "x": 18,
+   "y": 18,
    "level": 14
   },
   {
@@ -519,14 +519,14 @@
   },
   {
    "name": "air_sweeper",
-   "x": 20,
-   "y": 23,
+   "x": 21,
+   "y": 24,
    "level": 7
   },
   {
    "name": "air_sweeper",
-   "x": 23,
-   "y": 20,
+   "x": 24,
+   "y": 21,
    "level": 7
   },
   {
@@ -850,7 +850,7 @@
   {
    "name": "tornado_trap",
    "x": 22,
-   "y": 21,
+   "y": 22,
    "level": 3
   },
   {
@@ -2699,6 +2699,78 @@
    "name": "wall",
    "x": 39,
    "y": 32,
+   "level": 15
+  },
+  {
+   "name": "wall",
+   "x": 5,
+   "y": 26,
+   "level": 15
+  },
+  {
+   "name": "wall",
+   "x": 13,
+   "y": 24,
+   "level": 15
+  },
+  {
+   "name": "wall",
+   "x": 14,
+   "y": 38,
+   "level": 15
+  },
+  {
+   "name": "wall",
+   "x": 16,
+   "y": 22,
+   "level": 15
+  },
+  {
+   "name": "wall",
+   "x": 19,
+   "y": 30,
+   "level": 15
+  },
+  {
+   "name": "wall",
+   "x": 20,
+   "y": 23,
+   "level": 15
+  },
+  {
+   "name": "wall",
+   "x": 22,
+   "y": 16,
+   "level": 15
+  },
+  {
+   "name": "wall",
+   "x": 26,
+   "y": 5,
+   "level": 15
+  },
+  {
+   "name": "wall",
+   "x": 28,
+   "y": 28,
+   "level": 15
+  },
+  {
+   "name": "wall",
+   "x": 30,
+   "y": 19,
+   "level": 15
+  },
+  {
+   "name": "wall",
+   "x": 35,
+   "y": 14,
+   "level": 15
+  },
+  {
+   "name": "wall",
+   "x": 38,
+   "y": 14,
    "level": 15
   }
  ]
