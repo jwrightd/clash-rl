@@ -565,6 +565,27 @@ def test_the_town_hall_14_labels_give_the_same_art_the_same_level():
          "wall": 15, "pet_house": 4}
 
 
+def test_a_grid_reading_far_off_in_size_must_win_clearly(monkeypatch):
+    import clashrl.vision.rules as rules
+    from types import SimpleNamespace
+    corners = CORNERS.copy()
+    middle = corners.mean(axis=0)
+    half = middle + (corners - middle) * 0.5                  # tiles half the size
+    near = middle + (corners - middle) * 1.05                 # tiles 5% larger
+    monkeypatch.setattr(rules, "lawn_grids", lambda image: [])
+    monkeypatch.setattr(rules, "whole_tiles", lambda image, c: (0, 0))
+    monkeypatch.setattr(rules, "shift_corners", lambda c, phase, frame: c)
+
+    def settle(reading, answer):
+        monkeypatch.setattr(rules, "lattice_grids", lambda image, c: [reading])
+        lib = SimpleNamespace(frame=IsoFrame(), stand=lambda image, c: ((0, 0), 4.0 if c is corners else answer))
+        return rules.settle_grid(lib, None, corners)
+
+    assert settle(half, 7.6)[1] is None                       # 1.9 times better: half-size chance matches
+    assert settle(half, 13.0)[1] is not None                  # 3.25 times: taken
+    assert settle(near, 7.6)[1] is not None                   # near in size, 1.4 times is enough
+
+
 def test_corners_that_are_given_are_refined_but_never_moved_by_whole_tiles():
     from clashrl.vision.rules import parse_with_rules
     catalog = building_catalog()

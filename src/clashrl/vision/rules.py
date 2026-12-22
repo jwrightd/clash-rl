@@ -82,6 +82,9 @@ LOW_LEVEL_MOST = 0.1     # ... at most
 REREAD = 0.3             # a grid moved by more than this share of a tile has its whole tiles read again
 GRID_GAIN = 1.4          # a second reading of the grid is taken when the buildings answer this much better on it
 GRID_CLEAR = 2.0         # ... at once when they answer this much better
+GRID_FAR = 3.0           # ... but only when they answer this much better if its tiles differ in size by more than
+GRID_FAR_SIZE = 0.15     # this share (where such a reading was right: 12 times better and more; th4_war_34's half-size
+                         # lattice reading, wrong, 1.9 times: chance matches of sprites at half scale)
 GRID_SIZE = 0.005        # ... and none is looked at when the likeliest agrees in size this closely and in place to half a tile
 STAND_SILENT = 2.0       # below this on every reading the buildings say nothing (0.6-1.0 on Town Hall 14 pictures, whose
                          # sprites the library has none of; 3.4 and more where a reading won on the labelled pictures) ...
@@ -594,7 +597,10 @@ def settle_grid(library: ExemplarLibrary, image: Image.Image, corners) -> tuple[
 
     The lawn's readings are looked at only when the likeliest of them
     disagrees with `corners`; the lattice's always (they are a few percent or
-    more off `corners` in size, or there are none). Both of the first two
+    more off `corners` in size, or there are none). A reading whose tiles are
+    far from `corners`' in size (`GRID_FAR_SIZE`) must win by `GRID_FAR`: at
+    half the size, chance matches of sprites a quarter as large can add up
+    (th4_war_34, round 11). Both of the first two
     read the size from the field's outline, and on scenery where the bright
     ground is not the field they agree on the same wrong size
     (th13_war_322: tiles 17% too small in both)."""
@@ -628,7 +634,7 @@ def settle_grid(library: ExemplarLibrary, image: Image.Image, corners) -> tuple[
         why = (f"the buildings answer on no reading (at most {max(first, second):.1f}), and the lawn's outline "
                f"and the lattice of strong edges agree on it")
         how = "the lattice of strong edges over all tile sizes"
-    elif second <= GRID_GAIN * first:
+    elif second <= GRID_GAIN * first or (abs(np.ptp(best[:, 0]) / wide - 1) > GRID_FAR_SIZE and second <= GRID_FAR * first):
         return corners, None
     else:
         why = f"the buildings fit it better ({second:.1f} against {first:.1f})"
