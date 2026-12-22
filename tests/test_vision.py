@@ -548,6 +548,23 @@ def test_buildings_off_the_field_move_the_grid_by_whole_tiles():
     assert note and corner_error_tiles(back, corners) < 0.05
 
 
+def test_the_town_hall_14_labels_give_the_same_art_the_same_level():
+    labels = [l for l in load_labels(LABEL_DIR, require_image=False)
+              if l.image_name.startswith("th14_")]
+    assert len(labels) >= 6
+    levels: dict[str, set[int]] = {}
+    for label in labels:
+        assert check_layout(label.layout) == [], label.image_name
+        for p in label.layout:
+            levels.setdefault(p.name, set()).add(p.level)
+    assert {name: s for name, s in levels.items() if len(s) > 1} == {}
+    # the Town Hall 13 top art (bombs, giant bombs, hero hall, blacksmith, workshop) and TH14's new art
+    assert {name: levels[name].pop() for name in ("bomb", "giant_bomb", "hero_hall", "blacksmith", "workshop",
+                                                  "air_bomb", "spring_trap", "wall", "pet_house")} == \
+        {"bomb": 9, "giant_bomb": 7, "hero_hall": 7, "blacksmith": 6, "workshop": 5, "air_bomb": 9, "spring_trap": 9,
+         "wall": 15, "pet_house": 4}
+
+
 def test_corners_that_are_given_are_refined_but_never_moved_by_whole_tiles():
     from clashrl.vision.rules import parse_with_rules
     catalog = building_catalog()
@@ -987,6 +1004,12 @@ def test_town_hall_guess_stays_within_the_library_and_says_when_the_base_looks_h
     walls4 = [(x, y, 4, 0.9) for x in range(8, 33) for y in (10, 17, 30)]
     low = guess_town_hall(_maps(walls4, others[:2]), THR, library_top=7, known=[3, 4, 5, 6, 7])
     assert low.level == 4 and low.above is None
+    # a library that knows TH3 to TH14: a base of level 15 walls and TH14 defences is TH14, flagged as maybe TH15+
+    walls15 = [(x, y, 15, 0.9) for x in range(6, 38) for y in (8, 14, 20, 26, 32)]
+    top14 = [("cannon", 3, 10, 10, 20, 0.8), ("archer_tower", 3, 16, 10, 20, 0.8), ("scattershot", 3, 22, 10, 3, 0.8),
+             ("inferno_tower", 2, 28, 10, 8, 0.8)]
+    th14 = guess_town_hall(_maps(walls15, top14), THR, library_top=14, known=list(range(3, 15)))
+    assert th14.level == 14 and th14.above == 15 and "TH15 or higher, above TH14" in th14.text()
     # a town hall sprite is seen by its best match, or by how far that rises above its own background
     assert town_hall_seen({9: (0.65, 0.1)}) and town_hall_seen({8: (0.45, 0.3)})
     assert not town_hall_seen({9: (0.45, 0.1), 10: (0.3, 0.05)}) and not town_hall_seen({})
