@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import math
 from pathlib import Path
 
 import numpy as np
@@ -1758,3 +1759,83 @@ def test_restarts_keep_the_plan_that_holds_up_in_new_scenarios():
     one = S.solve(layout, method="search", max_evals=3, workers=1, refine_s=0, check_seeds=0, restarts=2)
     assert "restarts" not in one["solver"]
 
+
+
+def test_a_cleanup_drop_goes_next_to_what_still_stands():
+    layout = fixture("th5_turtle")
+    army, levels = defaults(layout)
+    troop = next(n for n in army if not stats.is_spell(n) and stats.troop(n).targets != "defenses")
+    w = S.new_world(layout, army, levels, 0)
+    # Everything down but the buildings of one corner.
+    scored = [b for b in w.buildings if not b.is_wall and not b.stats.is_trap and b.stats.hp > 0]
+    corner = min(scored, key=lambda b: b.x + b.y)
+    keep = {b.id for b in scored if abs(b.x - corner.x) + abs(b.y - corner.y) <= 6}
+    for b in scored:
+        if b.id not in keep:
+            b.hp = 0.0
+    x, y = S.cleanup_spot(w, troop)
+    assert w.can_deploy(troop, x, y)
+    near = min(math.hypot(x - (b.x + b.stats.size / 2), y - (b.y + b.stats.size / 2))
+               for b in scored if b.id in keep)
+    far = min(math.hypot(x - (b.x + b.stats.size / 2), y - (b.y + b.stats.size / 2))
+              for b in scored if b.id not in keep)
+    assert near < far
+    assert S.cleanup_spot(w, spells_in(army)[0]) is None if spells_in(army) else True
+
+
+def test_cleanup_drops_round_trip_through_plans_groups_and_replays():
+    layout = fixture("th5_turtle")
+    army, levels = defaults(layout)
+    tiles = S._Tiles(S.new_world(layout, army, levels, 0), army)
+    groups = S._random_groups(army, tiles, np.random.default_rng(3))
+    troop = next(g.troop for g in groups if g.ability is None and not tiles.zone[g.troop].free and g.n > 1)
+    i = next(i for i, g in enumerate(groups) if g.troop == troop and g.ability is None and g.n > 1)
+    groups[i] = S.replace(groups[i], n=groups[i].n - 1)
+    groups.append(S.Group(troop, 1, 0.0, 0.0, 0.0, 0.0, 400, 1, cleanup=True))
+    events = S._decode(groups, tiles)
+    assert sum(e[2] == S.CLEANUP for e in events) == 1
+    plan = S.plan_from_events(army, levels, 0, events)
+    clean = [d for d in plan["deploys"] if d.get("cleanup")]
+    assert clean == [{"t": clean[0]["t"], "troop": troop, "cleanup": True}] and "x" not in clean[0]
+    assert S._plan_events(json.loads(json.dumps(plan))) == list(S._plan_events(plan))
+    assert S._decode(S._groups_from_events(S._plan_events(plan)), tiles) == tuple(S._plan_events(plan))
+    assert any("still standing" in line for line in S.describe_plan(plan))
+    # A tap error moves the drop from wherever it goes, not to a fixed point.
+    jittered = [e for e in S.jitter(S._plan_events(plan), 5) if e[2] == S.CLEANUP]
+    assert len(jittered) == 1 and len(jittered[0][3]) == 2 and max(map(abs, jittered[0][3])) <= S.TAP_TILES
+    res = S.replay_plan(layout, plan, strict=True)
+    w = S.new_world(layout, army, levels, 0)
+    S._play(w, S._plan_events(plan))
+    if w.time > clean[0]["t"] + 0.5:
+        assert w.army_left.get(troop, 0) == 0     # the held-back one went in too
+    rec = S.record_plan(layout, plan)
+    assert rec["result"]["stars"] == res.stars and rec["result"]["destruction"] == res.destruction
+
+
+def test_mutations_hold_troops_back_for_a_cleanup_and_release_them():
+    layout = fixture("th5_turtle")
+    army, levels = defaults(layout)
+    tiles = S._Tiles(S.new_world(layout, army, levels, 0), army)
+    groups = S._random_groups(army, tiles, np.random.default_rng(1))
+    rng = np.random.default_rng(0)
+
+    def counts(gs):
+        out = {}
+        for g in gs:
+            if g.ability is None:
+                out[g.troop] = out.get(g.troop, 0) + g.n
+        return out
+
+    seen_reserve = seen_release = False
+    for _ in range(400):
+        kid = S._mutate(groups, tiles, rng)
+        assert counts(kid) == counts(groups)
+        clean = [g for g in kid if g.cleanup]
+        assert all(not stats.is_spell(g.troop) and not stats.is_hero(g.troop) for g in clean)
+        if clean and not any(g.cleanup for g in groups):
+            seen_reserve = True
+            groups = kid
+        elif any(g.cleanup for g in groups) and not clean:
+            seen_release = True
+            groups = kid
+    assert seen_reserve and seen_release

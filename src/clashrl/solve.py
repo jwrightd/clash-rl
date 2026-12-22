@@ -87,6 +87,16 @@ A drop the game refuses, because the point turned out to be too close to a
 building nobody could see, goes to the nearest point where it is allowed
 (what a person does when a tap is refused). `replay_plan(strict=True)` raises
 instead.
+
+A deploy may name no point but say "cleanup" instead:
+
+    {"t": 45.0, "troop": "electro_dragon", "cleanup": true}
+
+"At 45 s, drop it next to the biggest group of buildings still standing" (of
+defenses, for a unit that only goes for defenses), at the edge point nearest
+them (`cleanup_spot`). A person holds such troops back and looks at the base
+before dropping them; the point is worked out in each replay, so the same
+plan sends them wherever that attack left buildings up.
 """
 
 from __future__ import annotations
@@ -149,8 +159,7 @@ def make_plan(army: dict[str, int], troop_level: Levels, sim_seed: int,
         "army": {str(k): int(v) for k, v in army.items()},
         "troop_level": troop_level,
         "sim_seed": int(sim_seed),
-        "deploys": [{"t": _seconds(_tick(d["t"])), "troop": str(d["troop"]),
-                     "x": _coord(d["x"]), "y": _coord(d["y"])} for d in deploys],
+        "deploys": [_deploy_dict(d) for d in deploys],
     }
     abilities = [{"t": _seconds(_tick(a["t"])), "hero": str(a["hero"]),
                   "hp_below": round(float(a.get("hp_below", 0.0)), 3)} for a in abilities or ()]
@@ -168,6 +177,17 @@ def make_plan(army: dict[str, int], troop_level: Levels, sim_seed: int,
                                       "hp_below": round(float(castle_release.get("hp_below", 0.0)), 3)}
     plan["result"] = result
     return plan
+
+
+def _deploy_dict(d: dict) -> dict:
+    """A deploy in plain JSON types: a point, or "cleanup" (see the module's
+    docstring)."""
+    out = {"t": _seconds(_tick(d["t"])), "troop": str(d["troop"])}
+    if d.get("cleanup") or isinstance(d.get("x"), str):
+        out["cleanup"] = True
+    else:
+        out["x"], out["y"] = _coord(d["x"]), _coord(d["y"])
+    return out
 
 
 def _castle_list(items: Iterable | None) -> tuple:
@@ -248,14 +268,20 @@ def describe_plan(plan: dict) -> list[str]:
     while i < len(deploys):
         j = i
         while (j + 1 < len(deploys) and deploys[j + 1]["troop"] == deploys[i]["troop"]
+               and bool(deploys[j + 1].get("cleanup")) == bool(deploys[i].get("cleanup"))
                and _tick(deploys[j + 1]["t"]) - _tick(deploys[j]["t"]) <= 10):
             j += 1
         run = deploys[i:j + 1]
         first, last = run[0], run[-1]
-        tiles = [(d["x"], d["y"]) for d in run]
         when = f"{first['t']:6.1f}s"
         if len(run) > 1 and last["t"] > first["t"]:
             when += f" to {last['t']:.1f}s"
+        if first.get("cleanup"):
+            lines.append((first["t"], i, f"{when}  {len(run)}x {first['troop']} next to the biggest group "
+                                         "of buildings still standing (at the edge nearest them)"))
+            i = j + 1
+            continue
+        tiles = [(d["x"], d["y"]) for d in run]
         if len(set(tiles)) == 1:
             where = f"at ({first['x']}, {first['y']})"
         elif _on_a_line(tiles):
@@ -383,12 +409,16 @@ def _coord(v):
 # An event is one thing the attacker does, as the search and the replays pass
 # it around: a drop (tick, unit, x, y), or the use of a hero's ability
 # (tick, hero, None, share): at that tick, or sooner if his hit points fall
-# below that share of his full hit points.
+# below that share of his full hit points. A cleanup drop is (tick, unit,
+# CLEANUP, None): the point is worked out when it is due (`cleanup_spot`);
+# a tap error on it is (tick, unit, CLEANUP, (dx, dy)).
 Event = tuple
+CLEANUP = "cleanup"
 
 
 def _plan_events(plan: dict) -> list[Event]:
-    events = [(_tick(d["t"]), d["troop"], _coord(d["x"]), _coord(d["y"])) for d in plan["deploys"]]
+    events = [(_tick(d["t"]), d["troop"], CLEANUP, None) if d.get("cleanup") else
+              (_tick(d["t"]), d["troop"], _coord(d["x"]), _coord(d["y"])) for d in plan["deploys"]]
     events += [(_tick(a["t"]), a["hero"], None, float(a.get("hp_below", 0.0)))
                for a in plan.get("abilities", ())]
     rel = plan.get("castle_release")
@@ -400,7 +430,8 @@ def _plan_events(plan: dict) -> list[Event]:
 
 
 def _events_to_deploys(events: Iterable[Event]) -> list[dict]:
-    return [{"t": _seconds(tick), "troop": troop, "x": x, "y": y}
+    return [{"t": _seconds(tick), "troop": troop, "cleanup": True} if isinstance(x, str) else
+            {"t": _seconds(tick), "troop": troop, "x": x, "y": y}
             for tick, troop, x, y in events if x is not None]
 
 
@@ -434,6 +465,54 @@ def _drop(w: World, name: str, x, y) -> bool:
         return False
     spot = _nearest_allowed(w, name, x, y)
     return spot is not None and w.deploy(name, *spot)
+
+
+# Buildings this near one another count as one group for a cleanup drop
+# (`cleanup_spot`), in tiles.
+CLEANUP_GROUP = 8.0
+
+
+def cleanup_spot(w: World, name: str) -> tuple[float, float] | None:
+    """Where a person drops `name` to clean up: next to the biggest group of
+    buildings still standing (defenses only for a unit that goes for
+    defenses, while any stand), a group further from the edge counting for
+    less, at the allowed point nearest it. None if nothing stands or nothing
+    is allowed."""
+    stand = [b for b in w.buildings if b.hp > 0 and not b.is_wall and not b.stats.is_trap
+             and not b.hidden and b.stats.hp > 0]
+    if stats.is_spell(name) or not stand:
+        return None
+    if name != CASTLE and stats.troop(name).targets == "defenses":
+        stand = [b for b in stand if b.stats.is_defense] or stand
+    ok = np.argwhere(w.deploy_mask(name, ring=True)).astype(float) - RING + 0.5
+    if not len(ok):
+        return None
+    pts = np.array([(b.x + b.stats.size / 2, b.y + b.stats.size / 2) for b in stand])
+    near = ((pts[:, None, :] - pts[None, :, :]) ** 2).sum(-1) <= CLEANUP_GROUP ** 2
+    d2 = ((pts[:, None, :] - ok[None, :, :]) ** 2).sum(-1)
+    closest = d2.argmin(1)
+    gap = np.sqrt(d2[np.arange(len(pts)), closest])
+    k = int(np.argmax(near.sum(1) / (1.0 + gap)))
+    x, y = ok[closest[k]]
+    return float(x), float(y)
+
+
+def _deploy_event(w: World, name: str, x, y, strict: bool = False, index: int = 0, when: int = 0) -> bool:
+    """Carry out one drop of a plan: at its point, or for a cleanup drop
+    (`CLEANUP`) at `cleanup_spot` (plus its tap error, if any). A point the
+    game refuses goes to the nearest allowed one, or raises with `strict`."""
+    if isinstance(x, str):
+        spot = cleanup_spot(w, name)
+        if spot is None:
+            return False
+        dx, dy = y if y is not None else (0.0, 0.0)
+        return _drop(w, name, round(spot[0] + dx, 2), round(spot[1] + dy, 2))
+    if w.deploy(name, x, y):
+        return True
+    if strict:
+        raise ValueError(f"deploy #{index} ({name} at ({x}, {y}) at "
+                         f"{_seconds(when)}s) is not allowed")
+    return _drop(w, name, x, y)
 
 
 def _hero(w: World, name: str):
@@ -573,11 +652,7 @@ def _play(w: World, events: Iterable[Event], potential: dict | None = None,
     while not w.done:
         while i < n and drops[i][0] <= tick:
             when, name, x, y = drops[i]
-            if not w.deploy(name, x, y):
-                if strict:
-                    raise ValueError(f"deploy #{i} ({name} at ({x}, {y}) at "
-                                     f"{_seconds(when)}s) is not allowed")
-                _drop(w, name, x, y)
+            _deploy_event(w, name, x, y, strict, i, when)
             i += 1
         if waiting:
             waiting = _use_abilities(w, waiting, tick, heroes)
@@ -645,7 +720,7 @@ class PlanAgent:
             self._next, self._waiting, self._heroes = 0, list(self.abilities), {}
         while self._next < len(self.drops) and self.drops[self._next][0] <= now:
             _, troop, x, y = self.drops[self._next]
-            _drop(w, troop, x, y)
+            _deploy_event(w, troop, x, y)
             self._next += 1
         if self._waiting:
             self._waiting = _use_abilities(w, self._waiting, now, self._heroes)
@@ -1297,6 +1372,10 @@ def jitter(events: Iterable[Event], seed: int, tiles: float = TAP_TILES,
         if x is None:
             out.append((tick, name, x, y))
             continue
+        if isinstance(x, str):
+            # A cleanup drop: off by as much from wherever it goes.
+            out.append((tick, name, x, (round(float(dx), 2), round(float(dy), 2))))
+            continue
         fx = x + 0.5 if isinstance(x, (int, np.integer)) else float(x)
         fy = y + 0.5 if isinstance(y, (int, np.integer)) else float(y)
         out.append((tick, name, round(min(max(fx + dx, lo), hi), 2),
@@ -1721,7 +1800,11 @@ class Group:
     the edge of the base where the unit may be dropped.
 
     A group with `ability` set drops nothing: the hero `troop` uses his
-    ability at `tick`, or sooner if his hit points fall below that share."""
+    ability at `tick`, or sooner if his hit points fall below that share.
+
+    A `cleanup` group is held back and dropped at `tick` next to the biggest
+    group of buildings still standing then (`cleanup_spot`); its points are
+    not used."""
     troop: str
     n: int
     ax: float
@@ -1732,6 +1815,7 @@ class Group:
     gap: int = 1
     pinned: bool = False
     ability: float | None = None
+    cleanup: bool = False
 
 
 def _grow(mask: np.ndarray, r: int) -> np.ndarray:
@@ -1904,6 +1988,12 @@ def _decode(groups: list[Group], tiles: _Tiles) -> tuple[Event, ...]:
             g = groups[gi]
             i = sent[gi]
             if i < g.n and g.tick + i * g.gap <= now:
+                if g.cleanup:
+                    out.append((now - start, g.troop, CLEANUP, None))
+                    sent[gi] += 1
+                    left -= 1
+                    now += 1
+                    break
                 if (g.ax, g.ay) == (g.bx, g.by):
                     x, y = g.ax, g.ay
                 else:
@@ -1970,7 +2060,7 @@ def _with_castle(groups: list[Group], tiles: _Tiles) -> list[Group]:
     if not tiles.castle_drop or any(g.troop == CASTLE and g.ability is None for g in groups):
         return groups
     troops = [g for g in groups if g.ability is None and g.troop != CASTLE
-              and not tiles.zone[g.troop].free]
+              and not tiles.zone[g.troop].free and not g.cleanup]
     if troops:
         a = max(troops, key=lambda g: g.n * max(stats.troop(g.troop).housing, 1))
         x, y, tick = a.ax, a.ay, a.tick + 20
@@ -2418,6 +2508,13 @@ def _moved(g: Group, tiles: _Tiles, ax: float, ay: float) -> Group:
 
 _OPS = ["nudge", "nudge", "jump", "join", "stretch", "widen", "slide", "slide", "turn_all", "turn_some",
         "retime", "retime", "delay_rest", "gap", "split", "give", "merge", "swap_time"]
+# The changes to a cleanup group (`Group.cleanup`): its points mean nothing.
+_CLEANUP_OPS = ["retime", "retime", "gap", "split", "give", "merge", "release"]
+# How often a change holds some troops of a group back for a cleanup drop
+# ("reserve"), as entries in `_OPS`; and when it may be dropped, in ticks
+# after the first drop.
+_RESERVE = 2
+_RESERVE_AT = (200, 300, 400, 500, 600, 800, 1000, 1200)
 
 
 # Share of the changes that put a poison on the clan castle as the army
@@ -2464,7 +2561,7 @@ def _mutate(groups: list[Group], tiles: _Tiles, rng: np.random.Generator,
     poison can be put on the castle then (`_castle_poison`).
     """
     groups = list(groups)
-    ops = _OPS + (["help"] * 4 if standing else [])
+    ops = _OPS + (["help"] * 4 if standing else []) + ["reserve"] * _RESERVE
     for _ in range(1 + int(rng.random() < 0.3)):
         if castle_at is not None and tiles.poisons and rng.random() < _CASTLE_SHARE:
             groups = _castle_poison(groups, tiles, rng, castle_at)
@@ -2481,6 +2578,35 @@ def _mutate(groups: list[Group], tiles: _Tiles, rng: np.random.Generator,
             continue
         free = tiles.zone[g.troop].free
         op = rng.choice(ops + ["follow"] * 8) if track and g.troop in tiles.lasting else rng.choice(ops)
+        if g.cleanup:
+            op = rng.choice(_CLEANUP_OPS)
+        if op == "reserve":
+            # Hold some of the group back, to be dropped later next to what
+            # still stands then: the last few, or a share of a big group.
+            if free or g.troop == CASTLE or stats.is_hero(g.troop) or stats.troop(g.troop).siege:
+                continue
+            k = int(rng.integers(1, min(g.n, max(4, g.n // 3)) + 1))
+            start = min(o.tick for o in groups if o.ability is None)
+            when = start + int(rng.choice(_RESERVE_AT)) + int(rng.integers(0, 50))
+            groups[i] = replace(g, n=g.n - k)
+            groups.append(Group(g.troop, k, 0.0, 0.0, 0.0, 0.0, when, int(rng.choice([1, 2, 5])),
+                                cleanup=True))
+            groups = [o for o in groups if o.n > 0]
+            continue
+        if op == "release":
+            # Back into the attack: with another group of its kind, or where
+            # the biggest group of troops goes in.
+            same = [j for j, o in enumerate(groups) if o.troop == g.troop and j != i
+                    and o.ability is None and not o.cleanup]
+            if same:
+                j = int(rng.choice(same))
+                groups[j] = replace(groups[j], n=groups[j].n + g.n)
+                groups[i] = replace(g, n=0)
+                groups = [o for o in groups if o.n > 0]
+            else:
+                x, y = tiles.random(g.troop, rng)
+                groups[i] = replace(g, ax=x, ay=y, bx=x, by=y, cleanup=False, pinned=False)
+            continue
         if op == "follow":
             kind = tiles.lasting[g.troop]
             if kind in ("heal", "revive"):
@@ -2510,7 +2636,7 @@ def _mutate(groups: list[Group], tiles: _Tiles, rng: np.random.Generator,
             groups[i] = _moved(g, tiles, *tiles.random(g.troop, rng))
         elif op == "join":     # move it to where another group goes in
             o = groups[int(rng.integers(len(groups)))]
-            if o.ability is None:
+            if o.ability is None and not o.cleanup:
                 groups[i] = _moved(g, tiles, o.ax, o.ay)
         elif op == "stretch":  # point <-> line, or a different line
             if (g.ax, g.ay) != (g.bx, g.by) and rng.random() < 0.4:
@@ -2617,7 +2743,15 @@ def _groups_from_events(events: Iterable[Event]) -> list[Group]:
                                    ability=float(y or 0.0)))
             continue
         g = groups[-1] if groups else None
-        if (g is not None and g.troop == troop and (g.ax, g.ay) == (x, y) == (g.bx, g.by)
+        if isinstance(x, str):
+            if (g is not None and g.cleanup and g.troop == troop and (g.n == 1 or tick - last_tick == g.gap)
+                    and 1 <= tick - last_tick <= 10):
+                groups[-1] = replace(g, n=g.n + 1, gap=tick - last_tick)
+            else:
+                groups.append(Group(troop, 1, 0.0, 0.0, 0.0, 0.0, tick, 1, pinned=True, cleanup=True))
+            last_tick = tick
+            continue
+        if (g is not None and not g.cleanup and g.troop == troop and (g.ax, g.ay) == (x, y) == (g.bx, g.by)
                 and (g.n == 1 or tick - last_tick == g.gap) and 1 <= tick - last_tick <= 10):
             groups[-1] = replace(g, n=g.n + 1, gap=tick - last_tick)
         else:
@@ -2642,13 +2776,15 @@ def _refit(groups: list[Group], army: dict[str, int], tiles: _Tiles) -> list[Gro
         if n > 0:
             out.append(replace(g, n=n))
             have[g.troop] = have.get(g.troop, 0) + n
-    troops = [g for g in out if g.ability is None and g.troop != CASTLE and not tiles.zone[g.troop].free]
+    troops = [g for g in out if g.ability is None and g.troop != CASTLE and not tiles.zone[g.troop].free
+              and not g.cleanup]
     anchor = max(troops, key=lambda g: g.n * max(stats.troop(g.troop).housing, 1)) if troops else None
     for name, n in army.items():
         short = n - have.get(name, 0)
         if short <= 0:
             continue
-        same = [i for i, g in enumerate(out) if g.troop == name and g.ability is None]
+        same = [i for i, g in enumerate(out) if g.troop == name and g.ability is None and not g.cleanup] or \
+            [i for i, g in enumerate(out) if g.troop == name and g.ability is None]
         if same:
             i = max(same, key=lambda i: out[i].n)
             out[i] = replace(out[i], n=out[i].n + short)
