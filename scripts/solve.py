@@ -276,6 +276,7 @@ def run_solve(args, layout, name: str) -> None:
         seed=args.seed, init=args.init, device=args.device, refine_s=args.refine_seconds,
         check_seeds=args.check_seeds, choose_army=army is None, army_s=args.army_seconds,
         castle_troops=parse_castle(args.castle_troops), restarts=args.restarts,
+        cleanup=args.cleanup,
         log=print if args.verbose else None, **flags)
 
     info = plan["solver"]
@@ -456,6 +457,9 @@ def main(argv: list[str] | None = None) -> None:
                         "minutes instead of about 3) making the plan "
                         "more reliable and faster (0 = keep the first 3-star); it stops "
                         "early when the plan holds up in every scenario it is tried in")
+    p.add_argument("--cleanup", action="store_true",
+                   help="let the plan hold some troops back and drop them later next to whatever "
+                        "still stands, at the edge nearest it")
     p.add_argument("--restarts", type=int, default=None,
                    help="run the whole solve this many times on its own and keep the plan that "
                         "3-stars most often in new scenarios none of them saw (default: "

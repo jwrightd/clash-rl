@@ -2549,7 +2549,8 @@ def _castle_poison(groups: list[Group], tiles: _Tiles, rng: np.random.Generator,
 
 
 def _mutate(groups: list[Group], tiles: _Tiles, rng: np.random.Generator,
-            standing: tuple = (), track: tuple = (), castle_at: int | None = None) -> list[Group]:
+            standing: tuple = (), track: tuple = (), castle_at: int | None = None,
+            reserve: bool = False) -> list[Group]:
     """A copy of the plan with one change (sometimes two).
 
     `standing` are the centers of buildings the plan left standing; when
@@ -2558,10 +2559,11 @@ def _mutate(groups: list[Group], tiles: _Tiles, rng: np.random.Generator,
     every few seconds (`_where`); with it, a spell that lasts can be moved to
     where the army was, or was hurt, at some moment. `castle_at` is when the
     army first came inside the clan castle's trigger radius; with it, a
-    poison can be put on the castle then (`_castle_poison`).
+    poison can be put on the castle then (`_castle_poison`). With `reserve`,
+    another is to hold some troops back for a cleanup drop (`Group.cleanup`).
     """
     groups = list(groups)
-    ops = _OPS + (["help"] * 4 if standing else []) + ["reserve"] * _RESERVE
+    ops = _OPS + (["help"] * 4 if standing else []) + ["reserve"] * (_RESERVE if reserve else 0)
     for _ in range(1 + int(rng.random() < 0.3)):
         if castle_at is not None and tiles.poisons and rng.random() < _CASTLE_SHARE:
             groups = _castle_poison(groups, tiles, rng, castle_at)
@@ -2864,7 +2866,7 @@ def search(layout: list[Placement], army: dict[str, int], troop_level: Levels, *
            openers: bool = True, give_up: bool = False, evaluator: _Evaluator | None = None,
            on_progress: Callable[[float, int, list[Outcome]], None] | None = None,
            hero_modes: dict[str, str] | None = None,
-           castle_troops: Iterable | None = None,
+           castle_troops: Iterable | None = None, cleanup: bool = False,
            ) -> SearchResult:
     """Evolutionary search for a 3-star plan. No neural net.
 
@@ -3047,7 +3049,7 @@ def search(layout: list[Placement], army: dict[str, int], troop_level: Levels, *
                 if rng.random() < 0.2 and len(pop) > 1:
                     a = _crossover(a, pop[int(rng.integers(len(pop)))][1], {**army, CASTLE: 1}, rng)
                 cands.append(_mutate(a, tiles, rng, failed(parent[3]), parent[3][0].track,
-                                     reached(parent[3])))
+                                     reached(parent[3]), reserve=cleanup))
             done = run(cands)
         outcomes = best[2] if best else None
         redo = [j for j in range(n_sc) if j >= len(outcomes) or outcomes[j].cut] if best else []
@@ -3886,8 +3888,10 @@ class _Race:
     ARMY_SHARE = 0.12                      # of the copies that change the army too
 
     def __init__(self, ev: _Evaluator, scenario: Callable[[int], Scenario], tiles_of: Callable,
-                 rng: np.random.Generator, vary: Callable | None = None, first: int = 1):
+                 rng: np.random.Generator, vary: Callable | None = None, first: int = 1,
+                 cleanup: bool = False):
         self.ev, self.scenario, self.tiles_of, self.rng, self.vary = ev, scenario, tiles_of, rng, vary
+        self.cleanup = cleanup             # changes may hold troops back for a cleanup drop
         self.next = first                  # the next scenario nobody has run in
         self.families: dict[int, list[_Plan]] = {}
         self.dropped: list[_Plan] = []     # the best plan of each family that is out
@@ -3944,7 +3948,8 @@ class _Race:
                                     {**tr.army, CASTLE: 1}, rng)
             lost = [o for o in parent.outs if o.stars < 3]
             o = (lost or parent.outs)[int(rng.integers(len(lost or parent.outs)))]
-            groups = _mutate(groups, self.tiles_of(tr), rng, o.standing if lost else (), o.track, o.castle_at)
+            groups = _mutate(groups, self.tiles_of(tr), rng, o.standing if lost else (), o.track, o.castle_at,
+                             reserve=self.cleanup)
         new = self.enter(tr, [groups], parent.rate)
         for p in new:
             p.prior_runs = self.KID_PRIOR
@@ -4116,7 +4121,7 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
           unknown_castle: bool = False, tap_error: bool = False, choose_army: bool = False,
           army_s: float = ARMY_S, max_evals: int | None = None,
           castle_troops: list | str | None = "auto", pick_plans: int = 6, pick_seeds: int = 30,
-          missing_pieces: bool = False, restarts: int | None = None,
+          missing_pieces: bool = False, restarts: int | None = None, cleanup: bool = False,
           log: Callable[[str], None] | None = None, _attempt: int = 0) -> dict:
     """Find a plan that 3-stars `layout`. Returns a plan dict.
 
@@ -4177,6 +4182,10 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
     missing_pieces  the layout is a parse of a screenshot, which may have
                     missed buildings: search and refine on versions with what
                     it lacks put back at random (`sample_missing`)
+    cleanup         let plans hold some troops back and drop them later next
+                    to what still stands (`Group.cleanup`): the search and
+                    refining may make such drops, and each army starts
+                    refining with some (`CLEANUP_SEEDS`)
 
     choose_army  try the armies of `army_candidates` for about `army_s`
              seconds: a first look at each, as many simulated attacks for
@@ -4214,7 +4223,7 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
             refine_seeds=refine_seeds, hidden_traps=hidden_traps, hidden_teslas=hidden_teslas,
             unknown_castle=unknown_castle, tap_error=tap_error, choose_army=choose_army, army_s=army_s,
             castle_troops=castle_troops, pick_plans=pick_plans, pick_seeds=pick_seeds,
-            missing_pieces=missing_pieces, log=log), check_seeds)
+            missing_pieces=missing_pieces, cleanup=cleanup, log=log), check_seeds)
     if refine_s is None:
         refine_s = refine_time(th)
     if army is not None:
@@ -4293,7 +4302,7 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
                        max_evals=evals if max_evals is None else max_evals,
                        stop_when_solved=evals is None or max_evals is not None,
                        scenarios=[scenario(0)], seed=seed + int(again), evaluator=ev,
-                       hero_modes=tr.modes, castle_troops=tr.castle,
+                       hero_modes=tr.modes, castle_troops=tr.castle, cleanup=cleanup,
                        start_from=tr.population if again else None, openers=not again,
                        on_progress=lambda t, n, outs: say(
                            f"  search {tr.label:8s} {t:6.1f}s  {n:6d} attacks  best: "
@@ -4354,11 +4363,13 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
 
         def seeded(tr: _Try, plans: list) -> list:
             """Plans to start refining an army with: these, and the best few
-            again with a cleanup (`CLEANUP_SEEDS`)."""
+            again with a cleanup (`CLEANUP_SEEDS`) if `cleanup`."""
+            if not cleanup:
+                return list(plans)
             more = [_with_cleanup(g, tiles_of(tr), seed_rng) for g in plans[:CLEANUP_SEEDS]]
             return list(plans) + [g for g in more if g is not None]
         race = _Race(ev, lambda i: scenario(i) if i else scenario(0)._replace(sim_seed=best.sim_seed), tiles_of, np.random.default_rng([seed, 5]),
-                     vary if many and th is not None else None, RACE_FROM)
+                     vary if many and th is not None else None, RACE_FROM, cleanup=cleanup)
 
         def standing(tr: _Try) -> tuple:
             return (tr.found_at is not None, _plan_rank(tr.result) if tr.result else ())
@@ -4537,6 +4548,7 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
         "seconds_to_3_star": min((t.found_at for t in tries if t.found_at is not None), default=None),
         "hidden_traps": bool(hidden_traps), "hidden_teslas": hide,
         "unknown_castle": bool(fills), "tap_error": bool(tap_error), "missing_pieces": missing,
+        "cleanup": bool(cleanup),
         "army": tr.label + (f" +{tr.changes}" if tr.changes else ""),
         "armies": [{"label": t.label + (f" +{t.changes}" if t.changes else ""), "army": t.army,
                     "castle_troops": castle_text(t.castle), "pets": t.pets,

@@ -317,6 +317,9 @@ def main(argv: list[str] | None = None) -> int:
                    help=f"then spend up to this long making the plan more reliable (default {S.REFINE_S:g}, "
                         f"from town hall {S.REFINE_LONG_FROM} on {S.REFINE_LONG_S:g}: a solve then takes 5 to 6 "
                         "minutes instead of about 3)")
+    p.add_argument("--cleanup", action="store_true",
+                   help="let the plan hold some troops back and drop them later next to whatever "
+                        "still stands, at the edge nearest it")
     p.add_argument("--restarts", type=int, default=None,
                    help="run the whole solve this many times on its own and keep the plan that "
                         "3-stars most often in new scenarios none of them saw (default: "
@@ -479,7 +482,7 @@ def main(argv: list[str] | None = None) -> int:
                    unknown_castle=guess_castle, tap_error=not args.exact_taps,
                    choose_army=army is None, army_s=args.army_seconds,
                    castle_troops=cli.parse_castle(args.castle_troops), missing_pieces=bool(lacks),
-                   restarts=args.restarts,
+                   restarts=args.restarts, cleanup=args.cleanup,
                    log=print if args.verbose else None)
 
     # 4. The report.

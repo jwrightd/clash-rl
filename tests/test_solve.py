@@ -1828,7 +1828,7 @@ def test_mutations_hold_troops_back_for_a_cleanup_and_release_them():
 
     seen_reserve = seen_release = False
     for _ in range(400):
-        kid = S._mutate(groups, tiles, rng)
+        kid = S._mutate(groups, tiles, rng, reserve=True)
         assert counts(kid) == counts(groups)
         clean = [g for g in kid if g.cleanup]
         assert all(not stats.is_spell(g.troop) and not stats.is_hero(g.troop) for g in clean)
@@ -1857,3 +1857,23 @@ def test_refining_starts_with_some_plans_holding_troops_back():
     assert S._with_cleanup(out, tiles, rng) is None
     plan = S.plan_from_events(army, levels, 0, S._decode(out, tiles))
     assert sum(bool(d.get("cleanup")) for d in plan["deploys"]) == clean[0].n
+
+
+def test_mutations_hold_nothing_back_unless_asked():
+    layout = fixture("th5_turtle")
+    army, levels = defaults(layout)
+    tiles = S._Tiles(S.new_world(layout, army, levels, 0), army)
+    groups = S._random_groups(army, tiles, np.random.default_rng(1))
+    rng = np.random.default_rng(0)
+    for _ in range(300):
+        groups = S._mutate(groups, tiles, rng)
+        assert not any(g.cleanup for g in groups)
+
+
+def test_a_solve_with_cleanup_drops_replays_as_it_says():
+    layout = base(2, seed=1)
+    plan = S.solve(layout, method="search", max_evals=40, workers=1, refine_s=1.0, refine_seeds=2,
+                   check_seeds=0, cleanup=True)
+    assert plan["solver"]["cleanup"] is True
+    assert S.result_dict(S.replay_plan(layout, plan, strict=True)) == plan["result"]
+    json.dumps(plan)
