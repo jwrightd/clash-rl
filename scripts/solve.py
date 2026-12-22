@@ -33,7 +33,7 @@ little off. The report at the end checks all of these either way.
 
 From a screenshot instead of a layout file: scripts/attack.py. Both take
 their defaults from the solver (clashrl.solve: BUDGET_S, ARMY_S, REFINE_S,
-CHECK_SEEDS, WORKERS). A solve takes about 3 minutes, from town hall 16 on
+CHECK_SEEDS, WORKERS). A solve takes about 3 minutes, from town hall 13 on
 5 to 6 (REFINE_LONG_S: harder bases, slower to simulate). Every budget counts time the machine is awake: if a
 laptop sleeps in the middle, the report says how long, apart.
 
@@ -241,6 +241,11 @@ def print_solver(info: dict) -> None:
         print(f"picked plan {p['chosen'] + 1} of the best {p['plans']}: 3 stars in "
               f"{', '.join(str(n) for n in p['three_star_on'])} of {p['scenarios']} scenarios "
               f"none was tuned on ({p['seconds']:.1f}s)")
+    if info.get("restarts"):
+        r = info["restarts"]
+        print(f"{r['plans']} restarts (armies {', '.join(r['armies'])}): 3 stars in "
+              f"{', '.join(str(n) for n in r['three_star_on'])} of {r['scenarios']} new scenarios, "
+              f"restart {r['chosen'] + 1} kept")
     print_robustness(info)
     print(f"total time: {info['seconds']:.1f}s" + stages_text(info))
 
@@ -270,7 +275,8 @@ def run_solve(args, layout, name: str) -> None:
         budget_s=args.budget_minutes * 60, sim_seed=args.sim_seed, workers=args.workers,
         seed=args.seed, init=args.init, device=args.device, refine_s=args.refine_seconds,
         check_seeds=args.check_seeds, choose_army=army is None, army_s=args.army_seconds,
-        castle_troops=parse_castle(args.castle_troops), log=print if args.verbose else None, **flags)
+        castle_troops=parse_castle(args.castle_troops), restarts=args.restarts,
+        log=print if args.verbose else None, **flags)
 
     info = plan["solver"]
     print()
@@ -450,6 +456,10 @@ def main(argv: list[str] | None = None) -> None:
                         "minutes instead of about 3) making the plan "
                         "more reliable and faster (0 = keep the first 3-star); it stops "
                         "early when the plan holds up in every scenario it is tried in")
+    p.add_argument("--restarts", type=int, default=None,
+                   help="run the whole solve this many times on its own and keep the plan that "
+                        "3-stars most often in new scenarios none of them saw (default: "
+                        f"{S.RESTARTS}); each restart takes as long as a solve")
     p.add_argument("--check-seeds", type=int, default=S.CHECK_SEEDS,
                    help="replay the plan under this many other sim seeds and report the rate: "
                         "as the layout is, and with traps, hidden teslas, castle defenders "

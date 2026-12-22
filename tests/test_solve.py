@@ -1305,6 +1305,7 @@ def test_scripts_share_the_solver_defaults():
         assert seen["army_seconds"] == S.ARMY_S
         assert seen["check_seeds"] == S.CHECK_SEEDS
         assert seen["workers"] == S.WORKERS
+        assert seen["restarts"] is None             # the solver's own (`restarts_for`)
         assert seen["method"] == "search"
 
 
@@ -1674,9 +1675,9 @@ def test_big_ground_armies_bring_an_apprentice_warden():
     assert dict(S.army_candidates(19))["meteor"]["apprentice_warden"] == 3
 
 
-def test_refining_gets_longer_from_town_hall_16():
-    assert [S.refine_time(th) for th in (None, 9, 15)] == [S.REFINE_S] * 3
-    assert S.refine_time(16) == S.refine_time(19) == S.REFINE_LONG_S > S.REFINE_S
+def test_refining_gets_longer_from_town_hall_13():
+    assert [S.refine_time(th) for th in (None, 9, 12)] == [S.REFINE_S] * 3
+    assert S.refine_time(13) == S.refine_time(14) == S.refine_time(19) == S.REFINE_LONG_S > S.REFINE_S
 
 
 def test_what_a_parse_missed_is_put_back_within_the_caps():
@@ -1740,3 +1741,20 @@ def test_attack_script_tunes_against_missed_buildings_from_a_screenshot_only(tmp
     out = capsys.readouterr().out
     assert "the parse may have missed buildings" in out and "cannon" in out
     assert "buildings the parse may have missed put back at random" in out
+
+
+def test_restarts_keep_the_plan_that_holds_up_in_new_scenarios():
+    layout = fixture("th3_turtle")
+    plan = S.solve(layout, method="search", budget_s=4, refine_s=2, workers=1, restarts=2, check_seeds=2,
+                   hidden_traps=True, pick_plans=2, pick_seeds=2)
+    info = plan["solver"]
+    r = info["restarts"]
+    assert r["plans"] == 2 and len(r["three_star_on"]) == 2 and r["scenarios"] in (S.SELECT[0], sum(S.SELECT))
+    assert r["three_star_on"][r["chosen"]] == max(r["three_star_on"])
+    assert "restarts" in info["stages"] and info["robustness_everything"]["seeds"] == 2
+    assert sum(info["stages"].values()) <= info["seconds"] + 0.5
+    assert S.result_dict(S.replay_plan(layout, plan, strict=False)) == plan["result"]
+    # Repeatable runs (`max_evals`) and PPO stay one solve.
+    one = S.solve(layout, method="search", max_evals=3, workers=1, refine_s=0, check_seeds=0, restarts=2)
+    assert "restarts" not in one["solver"]
+

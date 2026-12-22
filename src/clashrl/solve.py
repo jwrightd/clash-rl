@@ -3568,9 +3568,15 @@ def mutate_army(army: dict[str, int], th_level: int, rng: np.random.Generator) -
 # processes (the machine is often shared: a few, not every core).
 BUDGET_S, ARMY_S, REFINE_S, CHECK_SEEDS, WORKERS = 120.0, 60.0, 90.0, 40, 4
 # From this town hall on refining gets longer by default (`refine_time`): the
-# bases are harder and attacks take about three times as long to simulate. A
-# solve then takes 5 to 6 minutes instead of about 3.
-REFINE_LONG_FROM, REFINE_LONG_S = 16, 240.0
+# bases are harder and, from town hall 16, attacks take about three times as
+# long to simulate. A solve then takes 5 to 6 minutes instead of about 3. On
+# real town hall 13 and 14 bases (ten, from labelled screenshots) 90 s of
+# refining left the plans short: the race's best plan 3-starred 60-75 % of
+# its runs on the harder ones, and the final plans 79 % of 100 unseen replays
+# with traps, teslas, castle and taps varied (the worse of two solves 75 %);
+# with 240 s, 89.5 % (the worse of two 86 %), and with the bases' real traps
+# 83 % -> 88 %.
+REFINE_LONG_FROM, REFINE_LONG_S = 13, 240.0
 
 
 def refine_time(th_level: int | None) -> float:
@@ -3604,6 +3610,24 @@ LAST = (3, 40)
 # 18 and no gain over the default pairs showed beyond the run-to-run noise
 # (a plan holds up best with the pets it was tuned with, whichever they are).
 PET_SHARE = 0.3
+
+# Restarts (`solve`'s restarts): the whole solve, the choice of army and the
+# refining, run this many times on its own (each with its own random seed and
+# its own scenarios), and the plan kept that 3-stars most often in scenarios
+# none of them was tuned or picked on. Two solves of one base end up far apart
+# (one 22/40, another 40/40), and a person gets one. On ten real town hall 13
+# and 14 bases (two solves each with 90 s of refining, 100 unseen replays
+# with everything varied) the plan kept this way 3-starred 83 % on average,
+# one solve 79 % and the worse of two 75 %; it kept the better plan of the
+# two 8 times in 10. Each restart takes as long as a solve, so by default
+# there is one: the same time spent refining (`REFINE_LONG_FROM`) gained more.
+RESTARTS = 1
+# Scenario numbers of the choice between restarts (with tap error, like the
+# pick's): the first `SELECT[0]` for each plan, `SELECT[1]` more when the two
+# best are within `SELECT_CLOSE` of each other in 3-star rate.
+SELECT_FROM, SELECT, SELECT_CLOSE = 5000, (40, 60), 0.1
+# Each restart's scenario numbers are this far from the last one's.
+ATTEMPT_SPAN = 100000
 
 
 @dataclass
@@ -3813,6 +3837,114 @@ class _Race:
         return self.ranked()[0] if self.ranked() else top
 
 
+def _final_checks(layout: list[Placement], plan: dict, th: int | None, missing: bool, check_seeds: int,
+                  ev: _Evaluator) -> dict[str, dict]:
+    """The checks `solve` reports on its final plan (`robustness_many`), on
+    sim seeds from the plan's own + 1000."""
+    first = int(plan["sim_seed"]) + 1000
+    traps = bool(th is not None and trap_caps(th))
+    teslas = bool(th is not None and hidden_caps(th))
+    castle = len(layout_castle_fills(layout, th)) > 1
+
+    kinds = {"robustness": {}}
+    if traps:
+        kinds["robustness_random_traps"] = {"random_traps": True}
+    if teslas:
+        kinds["robustness_random_hidden"] = {"random_hidden": True}
+    if castle:
+        kinds["robustness_castle"] = {"castles": True}
+    kinds["robustness_taps"] = {"tap_error": True}
+    if missing:
+        kinds["robustness_missing"] = {"missing": True}
+    kinds["robustness_everything"] = {"random_traps": traps, "random_hidden": teslas,
+                                      "castles": castle, "tap_error": True, "missing": missing}
+    if traps or teslas:
+        # The layout as it might have come out of its generator: its
+        # traps and hidden teslas placed again by the generators'
+        # rules, the rest as it is. A fairer "as in the layout" than
+        # the layout's one placement, which a plan can be unlucky on.
+        kinds["robustness_generated"] = {"random_traps": traps, "random_hidden": teslas,
+                                         "generated": True}
+    return robustness_many(layout, plan, kinds, check_seeds, first_seed=first, evaluator=ev)
+
+
+def restarts_for(th_level: int | None) -> int:
+    """How many times `solve` runs on its own by default at a town hall (`RESTARTS`)."""
+    return RESTARTS
+
+
+def _restarted(layout: list[Placement], restarts: int, kw: dict, check_seeds: int) -> dict:
+    """`solve` run `restarts` times, each with a seed and scenarios of its
+    own, keeping the plan that 3-stars most often in scenarios none of them
+    was tuned or picked on (`SELECT`); then the usual checks on it."""
+    say = kw.get("log") or (lambda msg: None)
+    t0, wall0 = _now(), time.time()
+    th = th_level_of(layout)
+    plans = []
+    for k in range(restarts):
+        say(f"restart {k + 1} of {restarts}")
+        plans.append(solve(layout, **{**kw, "seed": kw["seed"] + 7919 * k}, check_seeds=0,
+                           restarts=1, _attempt=k))
+    t_select = _now()
+    hide = bool(kw["hidden_teslas"] and th is not None and hidden_caps(th))
+    missing = bool(kw["missing_pieces"] and missing_caps(layout, th))
+    fills = layout_castle_fills(layout, th) if kw["unknown_castle"] else []
+    fills = fills if len(fills) > 1 else []
+    sim_seed = kw["sim_seed"]
+
+    def scenario(i: int) -> Scenario:
+        # As a solve's pick scenarios (`solve`'s scenario), numbers none of the restarts ran.
+        return Scenario(traps=sim_seed + 1 + i if kw["hidden_traps"] else None, sim_seed=sim_seed + i,
+                        hidden=sim_seed + 1 + i if hide else None,
+                        castle=i % len(fills) if fills else None, taps=sim_seed + i,
+                        missing=sim_seed + 1 + i if missing else None)
+
+    outs: list[list[Outcome]] = [[] for _ in plans]
+    with _Evaluator(layout, kw["workers"]) as ev:
+        done = 0
+        for n in SELECT:
+            on = [scenario(SELECT_FROM + done + j) for j in range(n)]
+            alive = list(range(len(plans)))
+            if done:
+                rates = sorted((sum(o.stars == 3 for o in os) / len(os) for os in outs), reverse=True)
+                if rates[0] - rates[1] > SELECT_CLOSE:
+                    break
+            tasks = [(tuple(_plan_events(plans[k])), (sc,), False,
+                      _army_key(plans[k]["army"], plans[k]["troop_level"], plans[k].get("hero_modes"),
+                                plans[k].get("castle_troops"), plans[k].get("pets")))
+                     for k in alive for sc in on]
+            for t, res in zip([k for k in alive for _ in on], ev.map(tasks)):
+                outs[t].append(res[0])
+            done += n
+
+        def merit(k: int) -> tuple:
+            return (sum(o.stars == 3 for o in outs[k]), sum(o.destruction for o in outs[k]))
+
+        best = max(range(len(plans)), key=merit)
+        plan = plans[best]
+        won = [sum(o.stars == 3 for o in os) for os in outs]
+        say(f"restarts: 3 stars in {won} of {done} new scenarios, restart {best + 1} kept")
+        t_checks = _now()
+        checks = _final_checks(layout, plan, th, missing, check_seeds, ev) if check_seeds > 0 else {}
+    info = plan["solver"]
+    info.update(checks)
+    stages: dict[str, float] = {}
+    for p in plans:
+        for name, v in p["solver"]["stages"].items():
+            stages[name] = round(stages.get(name, 0.0) + v, 2)
+    stages["restarts"] = round(t_checks - t_select, 2)
+    stages["checks"] = round(stages.get("checks", 0.0) + _now() - t_checks, 2)
+    info["restarts"] = {"plans": len(plans), "scenarios": done, "three_star_on": won, "chosen": best,
+                        "armies": [p["solver"]["army"] for p in plans],
+                        "found_3_star": [p["solver"]["found_3_star"] for p in plans]}
+    info["attempts"] = [a for p in plans for a in p["solver"]["attempts"]]
+    info["found_3_star"] = any(p["solver"]["found_3_star"] for p in plans)
+    info["seconds"] = _now() - t0
+    info["stages"] = stages
+    info["slept_s"] = round(max(time.time() - wall0 - (_now() - t0), 0.0), 1)
+    return plan
+
+
 def solve(layout: list[Placement], army: dict[str, int] | None = None,
           troop_level: Levels | None = None, method: str = "search", budget_s: float = BUDGET_S, *,
           sim_seed: int = 0, workers: int = WORKERS, seed: int = 0, init: str | None = None,
@@ -3821,7 +3953,8 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
           unknown_castle: bool = False, tap_error: bool = False, choose_army: bool = False,
           army_s: float = ARMY_S, max_evals: int | None = None,
           castle_troops: list | str | None = "auto", pick_plans: int = 6, pick_seeds: int = 30,
-          missing_pieces: bool = False, log: Callable[[str], None] | None = None) -> dict:
+          missing_pieces: bool = False, restarts: int | None = None,
+          log: Callable[[str], None] | None = None, _attempt: int = 0) -> dict:
     """Find a plan that 3-stars `layout`. Returns a plan dict.
 
     army     unit name -> count, spells and heroes included. Default: the
@@ -3896,6 +4029,12 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
              town hall allows; none below. The army's siege machine carries
              them (town hall 12 on), else they have a drop of their own.
 
+    restarts  run the whole solve (army, search, refining and pick) this
+             many times, each with a seed and scenarios of its own, and keep
+             the plan that 3-stars most often in new scenarios none of them
+             saw (`SELECT`). Default: `restarts_for` the town hall. Search
+             only, and not with `max_evals`.
+
     The returned plan always carries the result of replaying it on `layout`
     with `replay_plan`; check `plan["result"]["stars"]` to see whether it
     worked. Its "solver" entry says how it was found.
@@ -3903,6 +4042,16 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
     if method not in ("auto", "search", "ppo"):
         raise ValueError(f"unknown method {method!r}")
     th = th_level_of(layout)
+    if restarts is None:
+        restarts = restarts_for(th)
+    if restarts > 1 and method == "search" and max_evals is None and _attempt == 0:
+        return _restarted(layout, restarts, dict(
+            army=army, troop_level=troop_level, method=method, budget_s=budget_s, sim_seed=sim_seed,
+            workers=workers, seed=seed, init=init, device=device, refine_s=refine_s,
+            refine_seeds=refine_seeds, hidden_traps=hidden_traps, hidden_teslas=hidden_teslas,
+            unknown_castle=unknown_castle, tap_error=tap_error, choose_army=choose_army, army_s=army_s,
+            castle_troops=castle_troops, pick_plans=pick_plans, pick_seeds=pick_seeds,
+            missing_pieces=missing_pieces, log=log), check_seeds)
     if refine_s is None:
         refine_s = refine_time(th)
     if army is not None:
@@ -3953,13 +4102,15 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
     fills = fills if len(fills) > 1 else []
 
     def scenario(i: int) -> Scenario:
-        """The i-th world a plan is tuned on; 0 is the one it is found in."""
-        return Scenario(traps=sim_seed + 1 + i if hidden_traps else None,
-                        sim_seed=sim_seed + i,
-                        hidden=sim_seed + 1 + i if hide else None,
+        """The i-th world a plan is tuned on; 0 is the one it is found in.
+        A restart (`_attempt`) has worlds of its own, but the same first one."""
+        j = i + _attempt * ATTEMPT_SPAN if i else 0
+        return Scenario(traps=sim_seed + 1 + j if hidden_traps else None,
+                        sim_seed=sim_seed + j,
+                        hidden=sim_seed + 1 + j if hide else None,
                         castle=i % len(fills) if fills else None,
-                        taps=sim_seed + i if (tap_error and i > 0) or PICK_FROM <= i < RACE_FROM else None,
-                        missing=sim_seed + 1 + i if missing else None)
+                        taps=sim_seed + j if (tap_error and i > 0) or PICK_FROM <= i < RACE_FROM else None,
+                        missing=sim_seed + 1 + j if missing else None)
 
     attempts: list[dict] = []
     searched = 0.0      # seconds of searching so far (not counting the workers' start)
@@ -4201,31 +4352,7 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
                                 castle_troops=tr.castle, pets=pets or None)
         plan["result"] = result_dict(replay_plan(layout, plan, strict=False))
         if check_seeds > 0:
-            first = tr.sim_seed + 1000
-            traps = bool(th is not None and trap_caps(th))
-            teslas = bool(th is not None and hidden_caps(th))
-            castle = len(layout_castle_fills(layout, th)) > 1
-
-            kinds = {"robustness": {}}
-            if traps:
-                kinds["robustness_random_traps"] = {"random_traps": True}
-            if teslas:
-                kinds["robustness_random_hidden"] = {"random_hidden": True}
-            if castle:
-                kinds["robustness_castle"] = {"castles": True}
-            kinds["robustness_taps"] = {"tap_error": True}
-            if missing:
-                kinds["robustness_missing"] = {"missing": True}
-            kinds["robustness_everything"] = {"random_traps": traps, "random_hidden": teslas,
-                                              "castles": castle, "tap_error": True, "missing": missing}
-            if traps or teslas:
-                # The layout as it might have come out of its generator: its
-                # traps and hidden teslas placed again by the generators'
-                # rules, the rest as it is. A fairer "as in the layout" than
-                # the layout's one placement, which a plan can be unlucky on.
-                kinds["robustness_generated"] = {"random_traps": traps, "random_hidden": teslas,
-                                                 "generated": True}
-            checks.update(robustness_many(layout, plan, kinds, check_seeds, first_seed=first, evaluator=ev))
+            checks.update(_final_checks(layout, plan, th, missing, check_seeds, ev))
         stage_done("checks")
 
     plan["solver"] = {
