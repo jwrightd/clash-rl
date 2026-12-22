@@ -75,14 +75,14 @@
   },
   {
    "name": "scattershot",
-   "x": 12,
+   "x": 13,
    "y": 25,
    "level": 3
   },
   {
    "name": "scattershot",
    "x": 25,
-   "y": 12,
+   "y": 13,
    "level": 3
   },
   {
@@ -651,7 +651,7 @@
   },
   {
    "name": "helper_hut",
-   "x": 40,
+   "x": 41,
    "y": 35,
    "level": 1
   },

@@ -111,14 +111,14 @@
   },
   {
    "name": "archer_tower",
-   "x": 35,
-   "y": 25,
+   "x": 36,
+   "y": 26,
    "level": 20
   },
   {
    "name": "archer_tower",
-   "x": 35,
-   "y": 12,
+   "x": 36,
+   "y": 13,
    "level": 20
   },
   {
@@ -303,8 +303,8 @@
   },
   {
    "name": "gold_mine",
-   "x": 35,
-   "y": 39,
+   "x": 36,
+   "y": 40,
    "level": 16
   },
   {
@@ -394,7 +394,7 @@
   {
    "name": "mortar",
    "x": 35,
-   "y": 5,
+   "y": 6,
    "level": 14
   },
   {
@@ -2579,6 +2579,108 @@
    "name": "wall",
    "x": 39,
    "y": 33,
+   "level": 15
+  },
+  {
+   "name": "wall",
+   "x": 32,
+   "y": 4,
+   "level": 15
+  },
+  {
+   "name": "wall",
+   "x": 33,
+   "y": 4,
+   "level": 15
+  },
+  {
+   "name": "wall",
+   "x": 34,
+   "y": 4,
+   "level": 15
+  },
+  {
+   "name": "wall",
+   "x": 35,
+   "y": 4,
+   "level": 15
+  },
+  {
+   "name": "wall",
+   "x": 36,
+   "y": 4,
+   "level": 15
+  },
+  {
+   "name": "wall",
+   "x": 37,
+   "y": 4,
+   "level": 15
+  },
+  {
+   "name": "wall",
+   "x": 37,
+   "y": 5,
+   "level": 15
+  },
+  {
+   "name": "wall",
+   "x": 34,
+   "y": 16,
+   "level": 15
+  },
+  {
+   "name": "wall",
+   "x": 35,
+   "y": 16,
+   "level": 15
+  },
+  {
+   "name": "wall",
+   "x": 36,
+   "y": 16,
+   "level": 15
+  },
+  {
+   "name": "wall",
+   "x": 37,
+   "y": 16,
+   "level": 15
+  },
+  {
+   "name": "wall",
+   "x": 35,
+   "y": 25,
+   "level": 15
+  },
+  {
+   "name": "wall",
+   "x": 36,
+   "y": 25,
+   "level": 15
+  },
+  {
+   "name": "wall",
+   "x": 37,
+   "y": 25,
+   "level": 15
+  },
+  {
+   "name": "wall",
+   "x": 38,
+   "y": 25,
+   "level": 15
+  },
+  {
+   "name": "wall",
+   "x": 13,
+   "y": 5,
+   "level": 15
+  },
+  {
+   "name": "wall",
+   "x": 14,
+   "y": 5,
    "level": 15
   }
  ]
