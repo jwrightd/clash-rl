@@ -1089,6 +1089,99 @@ def sample_hidden(layout: list[Placement], seed: int, th_level: int | None = Non
             + [p for p, trap in zip(seen, is_trap) if trap])
 
 
+# A screenshot parser misses buildings: on twelve real town hall 10-13
+# screenshots, each parsed without its own examples (round 9), 57 buildings
+# other than walls were missed outright (not read as something else), about
+# five a base, defenses among them. A plan made on the parse alone may leave
+# such a building standing, or walk into its fire. So the solver can try
+# plans on versions of the base with what the parse lacks put back
+# (`sample_missing`): for each kind of building, as many as the town hall
+# allows less as many as were found, each with the chance below. On those
+# pictures 58 of the 81 pieces counted that way were really there (the rest:
+# buildings the bases did not have, or ones cut off by the picture's edge).
+# All 57 missed buildings stood on ground the parse left free of other
+# buildings (walls and traps aside); where on that ground was told no better
+# by a fit to eleven features (nearby buildings and walls, depth in the base,
+# the map's edge, a snug gap) than by a uniform draw, one base left out at a
+# time, so the draw is uniform.
+MISSING_SHARE = 0.7
+
+
+def missing_caps(layout: list[Placement], th_level: int | None = None) -> dict[str, tuple[int, int]]:
+    """Building name -> (how many the town hall allows beyond the ones in the
+    layout, at what level), for the kinds a screenshot shows and the
+    simulator models: no walls, traps, hidden buildings, hero banners or
+    town hall. The level is the highest of the ones found, else the town
+    hall's highest."""
+    from .layouts import building_caps, max_building_level
+    th = th_level if th_level is not None else th_level_of(layout)
+    try:
+        caps = building_caps(th) if th is not None else {}
+    except ValueError:
+        return {}
+    known = set(stats.building_names())
+    out = {}
+    for name, cap in sorted(caps.items()):
+        if name not in known or name in ("wall", "town_hall"):
+            continue
+        st = stats.building(name)
+        if st.is_wall or st.is_trap or st.hidden or st.category == "banner":
+            continue
+        found = [p.level for p in layout if p.name == name]
+        if int(cap) > len(found):
+            top = max(found) if found else (max_building_level(name, th) or 1)
+            out[name] = (int(cap) - len(found), max(1, min(int(top), stats.max_level("building", name))))
+    return out
+
+
+def sample_missing(layout: list[Placement], seed: int, th_level: int | None = None,
+                   share: float = MISSING_SHARE) -> list[Placement]:
+    """The layout with some of what a parse of it may have missed put back.
+
+    Each building `missing_caps` names is there with chance `share`, on a
+    spot drawn uniformly among the footprints that cover no other building
+    (walls, traps and hidden buildings there make way; hero banners do
+    not). Larger ones first.
+    The same seed gives the same layout."""
+    caps = missing_caps(layout, th_level)
+    if not caps:
+        return layout
+    rng = np.random.default_rng([int(seed), 6151])
+    solid = np.zeros((MAP_SIZE, MAP_SIZE), dtype=bool)
+    for p in layout:
+        st = stats.building(p.name, p.level)
+        if not (st.is_wall or st.is_trap or st.hidden):
+            solid[p.x:p.x + st.size, p.y:p.y + st.size] = True
+    added = []
+    order = sorted(caps.items(), key=lambda kv: (-stats.building(kv[0]).size, kv[0]))
+    for name, (count, level) in order:
+        size = stats.building(name, level).size
+        for _ in range(count):
+            if rng.random() >= share:
+                continue
+            free = _footprint_weights((~solid).astype(float), size) >= 1.0
+            spots = np.flatnonzero(free)
+            if not len(spots):
+                break
+            x, y = divmod(int(spots[int(rng.integers(len(spots)))]), MAP_SIZE)
+            added.append(Placement(name, x, y, level))
+            solid[x:x + size, y:y + size] = True
+    if not added:
+        return layout
+    taken = np.zeros((MAP_SIZE, MAP_SIZE), dtype=bool)
+    for p in added:
+        size = stats.building(p.name, p.level).size
+        taken[p.x:p.x + size, p.y:p.y + size] = True
+    kept = []
+    for p in layout:
+        size = stats.building(p.name, p.level).size
+        if not taken[p.x:p.x + size, p.y:p.y + size].any():
+            kept.append(p)
+    # Before the traps and hidden buildings, as in a layout file.
+    under = [stats.building(p.name, p.level).is_trap or stats.building(p.name, p.level).hidden for p in kept]
+    return ([p for p, u in zip(kept, under) if not u] + added + [p for p, u in zip(kept, under) if u])
+
+
 CASTLE = "clan_castle"   # the building whose `Placement.troops` are defending troops
 HERO_HALL = "hero_hall"  # where the defending heroes stand
 
@@ -1177,6 +1270,7 @@ class Scenario(NamedTuple):
     castle: int | None = None   # which set of castle defenders (`castle_fills`; 0 = empty)
     taps: int | None = None     # seed of the tap error on every drop (`jitter`)
     generated: int | None = None   # 1: traps and hidden buildings only the way the base generators place them
+    missing: int | None = None  # seed of what a parse may have missed, put back (`sample_missing`)
 
 
 def _scenario(sc) -> Scenario:
@@ -1381,9 +1475,15 @@ class _Sim:
     def layout_for(self, scenario) -> list[Placement]:
         """The base as it is in a scenario."""
         sc = _scenario(scenario)
-        key = (sc.traps, sc.hidden, sc.castle, sc.generated)
+        key = (sc.traps, sc.hidden, sc.castle, sc.generated, sc.missing)
         if key not in self._layouts:
             out = self.layout
+            if sc.traps is not None:
+                # First: hidden buildings kept off the layout's own traps
+                # would give away where those are.
+                out = strip_traps(out)
+            if sc.missing is not None:
+                out = sample_missing(out, sc.missing)
             if sc.hidden is not None:
                 out = sample_hidden(out, sc.hidden, generated=bool(sc.generated))
             if sc.traps is not None:
@@ -1514,7 +1614,7 @@ def wilson(wins: int, n: int, z: float = 1.645) -> tuple[float, float]:
 def robustness(layout: list[Placement], plan: dict, n_seeds: int = 20,
                workers: int = 1, first_seed: int = 1000, random_traps: bool = False, *,
                random_hidden: bool = False, castles: bool = False, tap_error: bool = False,
-               generated: bool = False, evaluator: _Evaluator | None = None) -> dict:
+               generated: bool = False, missing: bool = False, evaluator: _Evaluator | None = None) -> dict:
     """Replay the plan under `n_seeds` other sim seeds.
 
     The sim seed drives the random parts of the rules (what a wall costs a
@@ -1533,20 +1633,24 @@ def robustness(layout: list[Placement], plan: dict, n_seeds: int = 20,
                    way the base generators place them (`layouts.sample_traps`,
                    `layouts.sample_hidden`): for a fixture base, versions of
                    it as it might have come out of its generator
+    missing        what a parse of the base may have missed, put back at
+                   random (`sample_missing`)
     """
     return robustness_many(layout, plan, {"": dict(random_traps=random_traps, random_hidden=random_hidden,
                                                    castles=castles, tap_error=tap_error,
-                                                   generated=generated)},
+                                                   generated=generated, missing=missing)},
                            n_seeds, workers, first_seed, evaluator)[""]
 
 
 def robustness_many(layout: list[Placement], plan: dict, kinds: dict[str, dict], n_seeds: int = 20,
                     workers: int = 1, first_seed: int = 1000,
-                    evaluator: _Evaluator | None = None) -> dict[str, dict]:
+                    evaluator: _Evaluator | None = None, runs: dict[str, list] | None = None,
+                    ) -> dict[str, dict]:
     """`robustness` for several kinds of check at once (name -> its keyword
-    arguments: random_traps, random_hidden, castles, tap_error, generated), all of
+    arguments: random_traps, random_hidden, castles, tap_error, generated, missing), all of
     them sent to the workers together so that none waits for the slowest
-    run of another."""
+    run of another. With `runs`, the `Outcome` of every run is kept there,
+    by the name of the check."""
     events = tuple(_plan_events(plan))
     key = _army_key(plan["army"], plan["troop_level"], plan.get("hero_modes"), plan.get("castle_troops"),
                     plan.get("pets"))
@@ -1557,7 +1661,7 @@ def robustness_many(layout: list[Placement], plan: dict, kinds: dict[str, dict],
         every.append((name, what, fills, [
             Scenario(s if what.get("random_traps") else None, s, s if what.get("random_hidden") else None,
                      i % len(fills) if fills else None, s if what.get("tap_error") else None,
-                     1 if what.get("generated") else None)
+                     1 if what.get("generated") else None, s if what.get("missing") else None)
             for i, s in enumerate(seeds)]))
     ev = evaluator or _Evaluator(layout, min(workers, n_seeds * max(len(kinds), 1)))
     try:
@@ -1565,6 +1669,8 @@ def robustness_many(layout: list[Placement], plan: dict, kinds: dict[str, dict],
     finally:
         if evaluator is None:
             ev.close()
+    if runs is not None:
+        runs.update({name: outs[k * n_seeds:(k + 1) * n_seeds] for k, (name, *_) in enumerate(every)})
     return {name: _robustness_summary(outs[k * n_seeds:(k + 1) * n_seeds], what, fills)
             for k, (name, what, fills, _) in enumerate(every)}
 
@@ -1582,6 +1688,7 @@ def _robustness_summary(outs: list[Outcome], what: dict, fills: list) -> dict:
         "hidden": drawn if random_hidden else "layout",
         "castle": "fills" if fills else "layout",
         "taps": "off" if tap_error else "exact",
+        "missing": "random" if what.get("missing") else "none",
         "three_star_rate": wins / n_seeds,
         # Where the true rate lies (90 % Wilson interval): a rate from 20
         # runs is only good to about +-10 points.
@@ -3703,7 +3810,7 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
           unknown_castle: bool = False, tap_error: bool = False, choose_army: bool = False,
           army_s: float = ARMY_S, max_evals: int | None = None,
           castle_troops: list | str | None = "auto", pick_plans: int = 6, pick_seeds: int = 30,
-          log: Callable[[str], None] | None = None) -> dict:
+          missing_pieces: bool = False, log: Callable[[str], None] | None = None) -> dict:
     """Find a plan that 3-stars `layout`. Returns a plan dict.
 
     army     unit name -> count, spells and heroes included. Default: the
@@ -3760,6 +3867,9 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
                     empty and a few likely sets, in turn)
     tap_error       refine against taps that are a little off in place and
                     time (`jitter`), as a person's are
+    missing_pieces  the layout is a parse of a screenshot, which may have
+                    missed buildings: search and refine on versions with what
+                    it lacks put back at random (`sample_missing`)
 
     choose_army  try the armies of `army_candidates` for about `army_s`
              seconds: a first look at each, as many simulated attacks for
@@ -3827,6 +3937,7 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
 
     workers = max(int(workers), 1)
     hide = bool(hidden_teslas and th is not None and hidden_caps(th))
+    missing = bool(missing_pieces and missing_caps(layout, th))
     fills = layout_castle_fills(layout, th) if unknown_castle else []
     fills = fills if len(fills) > 1 else []
 
@@ -3836,14 +3947,16 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
                         sim_seed=sim_seed + i,
                         hidden=sim_seed + 1 + i if hide else None,
                         castle=i % len(fills) if fills else None,
-                        taps=sim_seed + i if (tap_error and i > 0) or PICK_FROM <= i < RACE_FROM else None)
+                        taps=sim_seed + i if (tap_error and i > 0) or PICK_FROM <= i < RACE_FROM else None,
+                        missing=sim_seed + 1 + i if missing else None)
 
     attempts: list[dict] = []
     searched = 0.0      # seconds of searching so far (not counting the workers' start)
     refine = None
     checks: dict[str, dict | None] = dict.fromkeys(
         ("robustness", "robustness_random_traps", "robustness_random_hidden",
-         "robustness_castle", "robustness_taps", "robustness_everything", "robustness_generated"))
+         "robustness_castle", "robustness_taps", "robustness_missing", "robustness_everything",
+         "robustness_generated"))
 
     with _Evaluator(layout, workers) as ev:
         stage_done("start")
@@ -4015,7 +4128,7 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
             back = [p for p in race.dropped if p.rate > top.rate - 0.1]
             back = sorted(back, key=lambda p: p.rate, reverse=True)[:max(pick_plans, 1) // 3]
             t_pick, cands = _now(), race.ranked()[:max(pick_plans, 1) - len(back)] + back
-            sure = not (hidden_traps or hide or fills)
+            sure = not (hidden_traps or hide or fills or missing)
             if sure:
                 # The base is known as it is: only plans that work there.
                 race.play(race.ranked(), [0])
@@ -4049,6 +4162,7 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
                       "trap_seeds": [sc.traps for sc in ran] if hidden_traps else None,
                       "hidden_seeds": [sc.hidden for sc in ran] if hide else None,
                       "castles": [sc.castle for sc in ran] if fills else None,
+                      "missing_seeds": [sc.missing for sc in ran] if missing else None,
                       "tap_seeds": [sc.taps for sc in ran] if tap_error else None,
                       "attacks_simulated": race.evals - before, "used": used, "three_star_on": top.wins}
             stage_done("pick")
@@ -4074,8 +4188,10 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
             if castle:
                 kinds["robustness_castle"] = {"castles": True}
             kinds["robustness_taps"] = {"tap_error": True}
+            if missing:
+                kinds["robustness_missing"] = {"missing": True}
             kinds["robustness_everything"] = {"random_traps": traps, "random_hidden": teslas,
-                                              "castles": castle, "tap_error": True}
+                                              "castles": castle, "tap_error": True, "missing": missing}
             if traps or teslas:
                 # The layout as it might have come out of its generator: its
                 # traps and hidden teslas placed again by the generators'
@@ -4096,7 +4212,7 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
         "found_3_star": any(t.found_at is not None for t in tries),
         "seconds_to_3_star": min((t.found_at for t in tries if t.found_at is not None), default=None),
         "hidden_traps": bool(hidden_traps), "hidden_teslas": hide,
-        "unknown_castle": bool(fills), "tap_error": bool(tap_error),
+        "unknown_castle": bool(fills), "tap_error": bool(tap_error), "missing_pieces": missing,
         "army": tr.label + (f" +{tr.changes}" if tr.changes else ""),
         "armies": [{"label": t.label + (f" +{t.changes}" if t.changes else ""), "army": t.army,
                     "castle_troops": castle_text(t.castle),

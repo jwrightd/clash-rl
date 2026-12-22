@@ -130,14 +130,16 @@ def unknowns(args) -> dict:
     return {"hidden_traps": every or args.hidden_traps,
             "hidden_teslas": every or args.hidden_teslas,
             "unknown_castle": every or args.unknown_castle,
-            "tap_error": args.tap_error}
+            "tap_error": args.tap_error,
+            "missing_pieces": getattr(args, "missing_pieces", False)}
 
 
 def unknowns_text(flags: dict) -> str:
     names = [text for key, text in (("hidden_traps", "traps"), ("hidden_teslas", "hidden teslas"),
                                     ("unknown_castle", "castle defenders")) if flags.get(key)]
     out = (", " + " and ".join(names) + " hidden from the solver") if names else ""
-    return out + (", tuned against tap error" if flags.get("tap_error") else "")
+    out += ", tuned against tap error" if flags.get("tap_error") else ""
+    return out + (", and against buildings a parse may have missed" if flags.get("missing_pieces") else "")
 
 
 def write_outputs(out: Path, layout, plan: dict, label: str) -> Path:
@@ -182,6 +184,7 @@ CHECKS = [
     ("robustness_random_hidden", "hidden teslas placed at random", "teslas"),
     ("robustness_castle", "castle empty and with likely defenders, in turn", "castle"),
     ("robustness_taps", f"every tap up to {S.TAP_TILES:g} tile and {S.TAP_SECONDS:g}s off", "taps"),
+    ("robustness_missing", "buildings the parse may have missed put back at random", "missed"),
     ("robustness_everything", "all of these at once", "all"),
     ("robustness_generated", "traps and hidden teslas placed again the way the base generators place them",
      "gen"),
@@ -227,7 +230,8 @@ def print_solver(info: dict) -> None:
         r = info["refine"]
         what = [text for key, text in (("trap_seeds", "trap placements"),
                                        ("hidden_seeds", "hidden tesla placements"),
-                                       ("castles", "castle defenders"), ("tap_seeds", "tap errors"))
+                                       ("castles", "castle defenders"), ("tap_seeds", "tap errors"),
+                                       ("missing_seeds", "missed buildings"))
                 if r.get(key)]
         what = ("random " + ", ".join(what) + " and sim seeds") if what else "sim seeds"
         print(f"refined for {r['seconds']:.1f}s: 3 stars in "
@@ -459,6 +463,10 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--unknown-castle", action="store_true",
                    help="nor what is in the clan castle: search against an empty castle "
                         "and a few likely sets of defenders")
+    p.add_argument("--missing-pieces", action="store_true",
+                   help="the layout is a parse of a screenshot, which may have missed buildings: "
+                        "tune against versions with what it lacks (beyond the town hall's "
+                        "limits) put back at random")
     p.add_argument("--hidden", action="store_true",
                    help="all three: plan with only what a screenshot shows")
     p.add_argument("--tap-error", action="store_true",
