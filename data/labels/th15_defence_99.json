@@ -154,7 +154,7 @@
   {
    "name": "air_bomb",
    "x": 22,
-   "y": 9,
+   "y": 10,
    "level": 9
   },
   {
@@ -477,13 +477,13 @@
   },
   {
    "name": "skeleton_trap",
-   "x": 19,
+   "x": 20,
    "y": 30,
    "level": 4
   },
   {
    "name": "air_bomb",
-   "x": 20,
+   "x": 21,
    "y": 30,
    "level": 9
   },
@@ -633,8 +633,8 @@
   },
   {
    "name": "archer_tower",
-   "x": 32,
-   "y": 32,
+   "x": 33,
+   "y": 33,
    "level": 21
   },
   {
@@ -664,7 +664,7 @@
   {
    "name": "elixir_collector",
    "x": 36,
-   "y": 37,
+   "y": 38,
    "level": 16
   },
   {
@@ -681,7 +681,7 @@
   },
   {
    "name": "barracks",
-   "x": 31,
+   "x": 32,
    "y": 0,
    "level": 17
   },

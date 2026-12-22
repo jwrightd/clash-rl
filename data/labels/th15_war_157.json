@@ -261,7 +261,7 @@
   },
   {
    "name": "cannon",
-   "x": 27,
+   "x": 28,
    "y": 37,
    "level": 21
   },
@@ -280,7 +280,7 @@
   {
    "name": "cannon",
    "x": 37,
-   "y": 27,
+   "y": 28,
    "level": 21
   },
   {
@@ -298,7 +298,7 @@
   {
    "name": "crafting_station",
    "x": 22,
-   "y": 16,
+   "y": 17,
    "level": 1
   },
   {
@@ -310,19 +310,19 @@
   {
    "name": "dark_elixir_drill",
    "x": 0,
-   "y": 24,
+   "y": 25,
    "level": 10
   },
   {
    "name": "dark_elixir_drill",
    "x": 0,
-   "y": 32,
+   "y": 33,
    "level": 10
   },
   {
    "name": "dark_elixir_drill",
    "x": 12,
-   "y": 40,
+   "y": 41,
    "level": 10
   },
   {
@@ -711,7 +711,7 @@
   },
   {
    "name": "skeleton_trap",
-   "x": 11,
+   "x": 12,
    "y": 9,
    "level": 4
   },
@@ -1318,12 +1318,6 @@
   {
    "name": "wall",
    "x": 12,
-   "y": 9,
-   "level": 16
-  },
-  {
-   "name": "wall",
-   "x": 12,
    "y": 10,
    "level": 16
   },
@@ -1750,12 +1744,6 @@
   {
    "name": "wall",
    "x": 22,
-   "y": 19,
-   "level": 16
-  },
-  {
-   "name": "wall",
-   "x": 22,
    "y": 25,
    "level": 16
   },
@@ -1763,12 +1751,6 @@
    "name": "wall",
    "x": 22,
    "y": 36,
-   "level": 16
-  },
-  {
-   "name": "wall",
-   "x": 23,
-   "y": 19,
    "level": 16
   },
   {
@@ -1871,12 +1853,6 @@
    "name": "wall",
    "x": 23,
    "y": 43,
-   "level": 16
-  },
-  {
-   "name": "wall",
-   "x": 24,
-   "y": 19,
    "level": 16
   },
   {

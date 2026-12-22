@@ -519,7 +519,7 @@
   },
   {
    "name": "skeleton_trap",
-   "x": 16,
+   "x": 17,
    "y": 33,
    "level": 4
   },
@@ -729,7 +729,7 @@
   },
   {
    "name": "skeleton_trap",
-   "x": 23,
+   "x": 24,
    "y": 33,
    "level": 4
   },
