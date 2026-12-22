@@ -548,6 +548,26 @@ def test_buildings_off_the_field_move_the_grid_by_whole_tiles():
     assert note and corner_error_tiles(back, corners) < 0.05
 
 
+def test_corners_that_are_given_are_refined_but_never_moved_by_whole_tiles():
+    from clashrl.vision.rules import parse_with_rules
+    catalog = building_catalog()
+    spots = [(x, y) for x in range(1, 40, 6) for y in range(1, 40, 6)]
+    layout = [Placement("cannon", x, y, 5) for x, y in spots]
+    corners = np.array([[640.0, 20.0], [1080.0, 350.0], [640.0, 680.0], [200.0, 350.0]])
+    picture = _scene(corners, layout)
+    lib = ExemplarLibrary(frame=IsoFrame(tile_w=16, tile_h=12))
+    lib.add(picture, corners, layout, catalog, source="seen.png")
+    field = np.array([[0, 0], [N, 0], [N, N], [0, N]], dtype=float)
+    moved = MapGeometry(corners).tile_to_pixel(field + np.array([7.0, 0.0]))      # whole tiles off the buildings
+    # a detected grid is moved back onto the buildings ...
+    assert corner_error_tiles(parse_with_rules(lib, picture, moved, th=5).corners, corners) < 0.2
+    # ... corners the user gives are not (th14_war_246: --corners ended up a dozen tiles away)
+    kept = parse_with_rules(lib, picture, moved, th=5, corners_given=True).corners
+    assert corner_error_tiles(kept, moved) < 0.5
+    result = parse_image(picture, lib, corners=moved, th=5)
+    assert result.grid is None and corner_error_tiles(result.corners, moved) < 0.5
+
+
 def test_sightings_that_look_alike_in_two_pictures_make_a_second_look():
     import clashrl.vision.exemplar as exemplar
 

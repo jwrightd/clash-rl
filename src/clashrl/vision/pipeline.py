@@ -218,7 +218,7 @@ def parse_image(image: Image.Image, parser, corners=None, th: int | None = None)
         settled = None
         if grid is not None:                      # a grid that was given is not second-guessed
             corners, settled = settle_grid(parser, image, corners)
-        dec = parse_with_rules(parser, image, corners, th=th)
+        dec = parse_with_rules(parser, image, corners, th=th, corners_given=grid is None)
         if tuple(dec.shift) != (0, 0):
             dec.notes.append(f"grid moved by {dec.shift[0]:+d}, {dec.shift[1]:+d} px of the {parser.frame.tile_w} x "
                              f"{parser.frame.tile_h} px tile frame to where the sprites match best")

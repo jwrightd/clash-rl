@@ -568,12 +568,13 @@ def allowed_at(levels: list[int] | None):
     return lambda name, level: any(r.allows(name, level) for r in rules)
 
 
-def settle_phase(library: ExemplarLibrary, image, corners) -> tuple[tuple[int, int], list[float]]:
+def settle_phase(library: ExemplarLibrary, image, corners, reread: bool = True) -> tuple[tuple[int, int], list[float]]:
     """`ExemplarLibrary.grid_phase`, with the whole tiles read again when the
-    grid moves far. Returns the move (frame pixels) and the totals."""
+    grid moves far (unless `reread` is off: then the grid moves by less than
+    a tile). Returns the move (frame pixels) and the totals."""
     phase, totals = library.grid_phase(image, corners)
     along = phase[0] / library.frame.tile_w, phase[1] / library.frame.tile_h
-    if abs(along[0]) + abs(along[1]) > REREAD and isinstance(image, Image.Image):
+    if reread and abs(along[0]) + abs(along[1]) > REREAD and isinstance(image, Image.Image):
         # the grid's whole tiles were read at quite another phase: read them again
         du, dv = whole_tiles(image, shift_corners(corners, phase, library.frame))
         hw, hh = library.frame.tile_w // 2, library.frame.tile_h // 2
@@ -664,7 +665,8 @@ def move_onto_field(library: ExemplarLibrary, image, corners) -> tuple[np.ndarra
 
 
 def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = None,
-                     thresholds: dict[int, float] | None = None, find_phase: bool = True) -> Decoded:
+                     thresholds: dict[int, float] | None = None, find_phase: bool = True,
+                     corners_given: bool = False) -> Decoded:
     """Screenshot + map corners -> layout that respects the town hall's caps.
     `th` fixes the town hall level; by default it is read from the picture.
 
@@ -678,15 +680,22 @@ def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = 
     unless `find_phase` is off): a grid half a tile off is moved before
     anything is matched, to the whole tile at which it frames the smooth
     field (`grid.whole_tiles`). Then its size and place are fitted to the
-    buildings (`ExemplarLibrary.fit_grid`). `Decoded.corners` is the outcome."""
+    buildings (`ExemplarLibrary.fit_grid`). `Decoded.corners` is the outcome.
+
+    `corners_given`: the corners are the user's (`--corners`, a label's). They are
+    refined within a tile (phase, size) but never moved by whole tiles: the
+    whole-tile readings (`grid.whole_tiles`, `move_onto_field`) are for a
+    detected grid, and on a base whose sprites the library lacks they can
+    move a right grid a dozen tiles (th14_war_246, round 11)."""
     thr = library.all_thresholds(thresholds)
     given = th is not None
     phase, given_corners, fitted, moved_on = (0, 0), np.asarray(corners, dtype=np.float64), None, None
     if find_phase:
-        phase, totals = settle_phase(library, image, corners)
+        phase, totals = settle_phase(library, image, corners, reread=not corners_given)
         corners = shift_corners(corners, phase, library.frame)
         corners, fitted = library.fit_grid(image, corners)
-        corners, moved_on = move_onto_field(library, image, corners)
+        if not corners_given:
+            corners, moved_on = move_onto_field(library, image, corners)
     sprites = {} if given else town_hall_sprites(library, image, corners)
     levels = [th] if given else town_hall_levels(library, image, corners, sprites=sprites)
     maps = library.match_groups(image, corners, allowed=allowed_at(levels))
