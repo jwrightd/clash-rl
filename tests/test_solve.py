@@ -547,10 +547,21 @@ def test_attack_script_stops_on_a_parse_that_missed_most_of_the_base(tmp_path, c
         def text(self):
             return "TH9 (confidence 0.70). Evidence: walls"
     no_th = [b for b in full if b.name != "town_hall"]
-    monkeypatch.setattr(attack, "parse_screenshot", lambda args, out: (no_th, [0.9] * len(no_th), Guess()))
+    monkeypatch.setattr(attack, "parse_screenshot",
+                        lambda args, out: (no_th, [0.9] * len(no_th), Guess(), 11, (60, 70)))
     assert attack.main([str(image), "--out", str(tmp_path / "o2")]) == 2
     out = capsys.readouterr().out
     assert "no town hall" in out and "TH9 (confidence 0.70)" in out and "--th 9" in out
+
+    # The same guess on a parse that does not fit the picture (a town hall 14
+    # read as TH10: 2 of 76 buildings matched well) is not offered as the level.
+    for well in ((2, 76), None):
+        monkeypatch.setattr(attack, "parse_screenshot",
+                            lambda args, out: (no_th, [0.9] * len(no_th), Guess(), 11, well))
+        assert attack.main([str(image), "--out", str(tmp_path / "o2b")]) == 2
+        out = capsys.readouterr().out
+        assert "--th 9" not in out and "does not fit the picture" in out and "level is unknown" in out
+        assert ("only 2 of the 76" in out) == (well is not None)
 
     # A base that may be above what the parser knows: its guess is not offered as the level to use.
     high = Guess()

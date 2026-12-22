@@ -200,6 +200,24 @@ def shortfalls(layout: list[Placement], th: int) -> list[tuple[str, int, int, bo
     return out
 
 
+# When no town hall is recognised, the parser's guess of its level is passed
+# on as "run again with --th N" only when at least this share of the
+# buildings a base of that level shows were matched well. The labelled
+# pictures have 76% and more; five town hall 14 pictures the round 9 parser
+# read as TH10 (four) or TH4 (one), with no town hall recognised, had 2 or 3
+# of 76 and 1 of 24: that hint would have sent a TH14 base in as a TH10.
+GUESS_BACKED = 0.4
+
+
+def guess_backed(well: tuple[int, int] | None) -> bool:
+    """Whether a town hall guess stands on enough well-matched buildings
+    (`GUESS_BACKED`); False when that is not known."""
+    if well is None:
+        return False
+    good, want = well
+    return want > 0 and good >= GUESS_BACKED * want
+
+
 def library_top(parser) -> int | None:
     """The highest town hall level the parser has labelled examples of
     (None when it cannot say)."""
@@ -210,8 +228,9 @@ def library_top(parser) -> int | None:
 
 def parse_screenshot(args, out: Path):
     """Screenshot -> (layout, score per building, town hall guess or None,
-    highest town hall level the parser has examples of or None); writes
-    overlay.png."""
+    highest town hall level the parser has examples of or None, (buildings
+    that match well, buildings a complete base of the town hall read
+    shows) or None); writes overlay.png."""
     # Imported here: the solver's worker processes import this file too, and
     # they have no use for the vision code.
     from PIL import Image
@@ -242,7 +261,7 @@ def parse_screenshot(args, out: Path):
                  scores=result.scores).save(out / "overlay.png")
     print(f"wrote {out / 'overlay.png'} (check it: the attack is planned on what is drawn there)")
     top = getattr(result.th_guess, "library_top", None) or library_top(parser)
-    return result.layout, result.scores, result.th_guess, top
+    return result.layout, result.scores, result.th_guess, top, getattr(result, "well_matched", None)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -322,9 +341,10 @@ def main(argv: list[str] | None = None) -> int:
         parsed = parse_screenshot(args, out)
         found, scores, guess = parsed[:3]
         top = parsed[3] if len(parsed) > 3 else getattr(guess, "library_top", None)
+        well = parsed[4] if len(parsed) > 4 else None
     else:
         print(f"layout: {source}")
-        found, scores, guess, top = cli.load_layout(source), None, None, None
+        found, scores, guess, top, well = cli.load_layout(source), None, None, None, None
     print(f"found {len(found)} buildings and traps: {summarize(found) or 'nothing'}")
     layout, changes = sanitize(found, scores)
     for line in changes:
@@ -349,8 +369,15 @@ def main(argv: list[str] | None = None) -> int:
             if guess.above is not None:
                 print(f"  The base may be above town hall {guess.library_top}, the highest the parser has "
                       "examples of, so what it read here cannot be trusted.")
-            elif guess.level is not None:
+            elif guess.level is not None and guess_backed(well):
                 print(f"  (or run again with --th {guess.level} if that guess looks right)")
+            elif guess.level is not None:
+                good, want = well if well is not None else (None, None)
+                print("  The parse does not fit the picture: "
+                      + (f"only {good} of the {want} buildings a TH{guess.level} base shows match well, "
+                         if well is not None else "it cannot say how many buildings match well, ")
+                      + "so the guess has nothing behind it and the town hall level is unknown. "
+                      "Check overlay.png; if you know the level, run again with --th N.")
         return 2
     if args.image:
         got, most = completeness(found, th)
