@@ -571,6 +571,15 @@ def test_attack_script_stops_on_a_parse_that_missed_most_of_the_base(tmp_path, c
     out = capsys.readouterr().out
     assert "above town hall 11" in out and "--th 11" not in out
 
+    # Counts that look above the library on a parse that does not fit the
+    # picture (a wrong grid) say nothing about the level.
+    monkeypatch.setattr(attack, "parse_screenshot",
+                        lambda args, out: (no_th, [0.9] * len(no_th), high, 11, (2, 87), True))
+    assert attack.main([str(image), "--out", str(tmp_path / "o4")]) == 2
+    out = capsys.readouterr().out
+    assert "above town hall 11" not in out and "--th 11" not in out
+    assert "does not fit the picture" in out and "level is unknown" in out
+
 
 def test_attack_script_notices_a_town_hall_read_too_high():
     attack = load_script("attack")

@@ -26,9 +26,9 @@ from PIL import Image
 from ..world import MAP_SIZE, Placement
 from .exemplar import ExemplarLibrary
 from .geometry import MapGeometry, shift_corners
-from .grid import GridEstimate, detect_grid
+from .grid import GridEstimate, detect_grid, lattice_support
 from .labels import load_labels
-from .rules import (GRID_DOUBT, TownHallGuess, check_layout, parse_with_rules, settle_grid, simulated)
+from .rules import (GRID_DOUBT, GRID_SUPPORT, TownHallGuess, check_layout, parse_with_rules, settle_grid, simulated)
 
 DEFAULT_LABELS = "data/labels"
 DEFAULT_EXEMPLARS = "models/exemplars.pt"
@@ -48,6 +48,8 @@ class ParseResult:
     problems: list[str] = field(default_factory=list)              # what `validate_layout` objects to ([] = loads as is)
     th_guess: TownHallGuess | None = None  # set when the town hall was looked for and not recognised (`th` is then this guess)
     well_matched: tuple[int, int] | None = None   # buildings seen well, of those a complete base has (`Decoded.well_matched`)
+    grid_support: float | None = None   # `grid.lattice_support` of the parse's grid; looked at only for a base that
+                                        # looks above the library and matches few buildings well
 
     @property
     def town_hall_recognised(self) -> bool:
@@ -58,19 +60,36 @@ class ParseResult:
         """Set (to the level the counts fit best) when the picture looks higher
         than every town hall level the parser has sprites of: its layout is
         then read with look-alikes of lower levels and should not be trusted
-        (scripts/attack.py stops on it)."""
-        return None if self.th_guess is None else self.th_guess.above
+        (scripts/attack.py stops on it). Not set when the parse is `in_doubt`:
+        counts read off a wrong grid say nothing about the level (on the three
+        Town Hall 13 pictures whose grid was read wrong in round 9 they all
+        looked like TH14 or above)."""
+        if self.th_guess is None or self.in_doubt:
+            return None
+        return self.th_guess.above
 
     @property
     def in_doubt(self) -> bool:
         """So few of the town hall's buildings match well that the layout is
         no reading of the picture: normally a wrong grid, which can look sure
         of itself (four plain edges) and still fill the map with weak matches.
-        (A base above the library is told apart by `above_library`.)"""
-        if self.well_matched is None or self.above_library is not None:
+
+        A base above the library also matches few of its buildings well (the
+        library has no sprites of their new levels): 2-10 of 87 on the
+        Town Hall 14 pictures, as few as on a wrong grid (2-8 of 87 on three
+        Town Hall 13 pictures, whose counts then looked like TH14 or above).
+        So for a base that looks above the library the grid must stand on
+        evidence the sprites do not give: the picture's strong edges must
+        fold at its size (`grid_support` of `GRID_SUPPORT` or more; 0.86-1.0
+        on Town Hall 14 grids that look right on the overlay, 0.07-0.30 on
+        the wrong grids)."""
+        if self.well_matched is None:
             return False
         good, want = self.well_matched
-        return good < GRID_DOUBT * want
+        if good >= GRID_DOUBT * want:
+            return False
+        looks_above = self.th_guess is not None and self.th_guess.above is not None
+        return not (looks_above and self.grid_support is not None and self.grid_support >= GRID_SUPPORT)
 
     @property
     def library_top(self) -> int | None:
@@ -92,6 +111,20 @@ class ParseResult:
 
     def warnings(self) -> list[str]:
         out = []
+        if self.in_doubt:
+            good, want = self.well_matched
+            if self.th_guess is None:
+                out.append(f"THE PARSE DOES NOT FIT THE PICTURE: only {good} of the {want} buildings a complete "
+                           f"TH{self.th} base shows match well. The grid was probably read wrong (or the picture is "
+                           f"not of a base, or mostly out of view), so do not trust the layout: check the overlay, "
+                           f"and pass --corners.")
+            else:
+                out.append(f"THE PARSE DOES NOT FIT THE PICTURE, AND THE TOWN HALL LEVEL IS UNKNOWN: no town hall "
+                           f"the parser knows was found, and only {good} of the {want} buildings a complete "
+                           f"TH{self.th} base (the level the counts point to) shows match well. The grid was "
+                           f"probably read wrong (or the picture is not of a base, or mostly out of view); counts "
+                           f"read off it say nothing about the level, whatever they look like. Do not trust the "
+                           f"layout or the level: check the overlay, and pass --corners (and --th if you know it).")
         if self.above_library is not None:
             out.append(f"TOWN HALL ABOVE WHAT THE PARSER KNOWS: no town hall the parser knows is in view and "
                        f"the rest of the base fits TH{self.library_top}, the highest level it has sprites of, or "
@@ -99,7 +132,7 @@ class ParseResult:
                        f"are read as lower levels' look-alikes or missed, so the layout is not a reading of "
                        f"this base; label a picture of its level first, or give --th if you know it is "
                        f"TH{self.library_top} or below.")
-        if self.th_guess is not None:
+        if self.th_guess is not None and not self.in_doubt:
             g = self.th_guess
             out.append("TOWN HALL NOT RECOGNISED: no town hall sprite in the picture matches one the parser knows "
                        "(a level it has no labelled picture of, or the town hall is out of view). "
@@ -111,11 +144,6 @@ class ParseResult:
         if self.grid is not None and not self.grid.confident:
             out.append("grid detection is not confident (weak grid pattern or no field edge in view): "
                        "check the overlay, or pass --corners")
-        if self.in_doubt:
-            good, want = self.well_matched
-            out.append(f"THE PARSE DOES NOT FIT THE PICTURE: only {good} of the {want} buildings a complete TH{self.th} "
-                       f"base shows match well. The grid was probably read wrong (or the picture is not of a base, or "
-                       f"mostly out of view), so do not trust the layout: check the overlay, and pass --corners.")
         if not self.layout:
             out.append("nothing was recognised")
         for name, (found, want) in sorted(self.shortfalls.items()):
@@ -129,9 +157,11 @@ class ParseResult:
         return {
             "town_hall": self.th,
             "town_hall_recognised": self.town_hall_recognised,
+            "town_hall_level_unknown": self.th_guess is not None and self.in_doubt,   # not recognised, and the parse does not fit
             "town_hall_guess": None if self.th_guess is None else self.th_guess.to_dict(),
             "above_library": self.above_library,
             "in_doubt": self.in_doubt,
+            "grid_support": None if self.grid_support is None else round(float(self.grid_support), 2),
             "well_matched": None if self.well_matched is None else
                             {"found": self.well_matched[0], "expected": self.well_matched[1]},
             "valid": self.valid,
@@ -194,10 +224,13 @@ def parse_image(image: Image.Image, parser, corners=None, th: int | None = None)
                              f"{parser.frame.tile_h} px tile frame to where the sprites match best")
         if settled:
             dec.notes.append(settled)
-        return ParseResult(dec.layout, dec.scores, dec.corners, grid,
-                           th=dec.rules.th, notes=dec.notes, shortfalls=dec.shortfalls, assumed=dec.assumed,
-                           level_flags=dec.level_flags, problems=check_layout(dec.layout),
-                           th_guess=dec.th_guess, well_matched=dec.well_matched())
+        result = ParseResult(dec.layout, dec.scores, dec.corners, grid,
+                             th=dec.rules.th, notes=dec.notes, shortfalls=dec.shortfalls, assumed=dec.assumed,
+                             level_flags=dec.level_flags, problems=check_layout(dec.layout),
+                             th_guess=dec.th_guess, well_matched=dec.well_matched())
+        if dec.th_guess is not None and dec.th_guess.above is not None:
+            result.grid_support = lattice_support(image, dec.corners)
+        return result
     layout, scores = parser.parse(image, corners)
     return ParseResult(layout, scores, corners, grid, problems=check_layout(layout))
 

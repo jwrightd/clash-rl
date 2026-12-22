@@ -32,6 +32,11 @@ base). It works from the tile grid itself, in four steps:
    in view unframed is not `confident`.
 5. The corners are tiles (0,0), (44,0), (44,44), (0,44) under that grid.
 
+Every step above reads the size near one estimate at a time (the comb's,
+the outline's). `lattice_grids` offers other readings from a scan of all
+tile sizes at once (`lattice_scan`), and `lawn_grids` from the lawn's
+outline; the buildings decide between them (`rules.settle_grid`).
+
 Zoomed-out pictures (the Town Hall 6 and 7 screenshots show the whole field)
 hold small sprites and a lot of straight scenery edges (paths, tree lines),
 and steps 1-2 can lock on to a multiple or a fraction of the tile there. So
@@ -635,6 +640,141 @@ def lawn_grids(image: Image.Image, aspect: float = 0.75) -> list[np.ndarray]:
         if all(abs(sizes[k] / size - 1.0) >= LAWN_APART for size in out):
             out.append(sizes[k])
     return [(centre + N * size * np.array([[0, -aspect], [1, 0], [0, aspect], [-1, 0]])) / sc for size in out]
+
+
+def _lawn_centre(work: Image.Image, aspect: float) -> np.ndarray | None:
+    """The centre (work pixels) of the lawn colour's outline, None when it is not clear."""
+    a, u, v, step, weakest = _whole_field(_lawn(work), aspect)
+    if not _clear_outline(step, weakest, LAWN_CONTRAST):
+        return None
+    return np.array([a * (u - v), a * aspect * (u + v + N)])
+
+
+# ------------------------------------------------------- the wide lattice scan
+
+SCAN_MIN = 0.04          # fold strength from which a size of the wide lattice scan is offered as a reading of the grid
+SCAN_APART = 0.04        # ... when it is this far (relative) from the grid's own size and from a sharper size offered
+SCAN_SHARE = 0.5         # ... and folds at least this share as sharply as the sharpest size
+SCAN_SIZES = 2           # sizes offered at most
+SCAN_STEP = 0.0025       # relative step of the scan (the fold's peak is about 2% wide), refined to a tenth of it
+
+
+def _strong_edges(gray: np.ndarray):
+    """Pixel positions and weights of the strongest 5% of the picture's edges."""
+    gy, gx = np.gradient(gray)
+    mag = np.hypot(gx, gy)
+    ys, xs = np.nonzero(mag > np.quantile(mag, 0.95))
+    w = mag[ys, xs]
+    return xs.astype(np.float64), ys.astype(np.float64), w / w.sum()
+
+
+def _lattice_folds(edges, a: float, aspect: float, centre: np.ndarray) -> tuple[complex, complex]:
+    """`_lattice_strength`'s two folds (along tile x and y) of `_strong_edges`, about `centre`."""
+    xs, ys, w = edges
+    px, py = xs - centre[0], ys - centre[1]
+    u, v = (px / a + py / (a * aspect)) / 2, (-px / a + py / (a * aspect)) / 2
+    return (w * np.exp(2j * np.pi * u)).sum(), (w * np.exp(2j * np.pi * v)).sum()
+
+
+def lattice_scan(gray: np.ndarray, aspect: float = 0.75) -> list[tuple[float, float]]:
+    """The tile widths (work pixels) at which the picture's strong edges fold
+    sharpest onto the tile lattice, over the whole range a layout screenshot's
+    tiles can have (`MIN_TILES_ACROSS` to 90 tiles across), sharpest first:
+    (tile width, fold strength) at each peak, refined.
+
+    The autocorrelation comb (`_tile_edge_length`) and the field's outline
+    are read near one size at a time; this looks at every size at once, and
+    the strength of a fold does not depend on where the grid lies. A multiple
+    of the tile folds no sharper than the tile (its lines miss most edges),
+    and the fractions of the tile lie below the range. On the 53 labelled
+    pictures the sharpest size is the tile to 0.7% in every Town Hall 7, 8,
+    12 and 13 one but th7_defence_250 (1.6%), with folds of 0.07-0.15; in
+    small or sparse bases (Town Hall 3-6, some 9-11) it can be a multiple or a
+    half of the tile, with folds of 0.03-0.09."""
+    edges = _strong_edges(gray)
+    ww = gray.shape[1]
+    sizes = np.exp(np.arange(np.log(ww / 90), np.log(ww / MIN_TILES_ACROSS), SCAN_STEP))
+    zero = np.zeros(2)
+    strength = lambda tw: min(abs(z) for z in _lattice_folds(edges, tw / 2, aspect, zero))
+    folds = np.array([strength(tw) for tw in sizes])
+    peaks = [i for i in range(1, len(folds) - 1) if folds[i] > folds[i - 1] and folds[i] >= folds[i + 1]]
+    out = []
+    for i in sorted(peaks, key=lambda i: -folds[i])[:4 * SCAN_SIZES]:
+        fine = sizes[i] * np.exp(np.arange(-SCAN_STEP, SCAN_STEP + 1e-9, SCAN_STEP / 10))
+        values = [strength(tw) for tw in fine]
+        k = int(np.argmax(values))
+        out.append((float(fine[k]), float(values[k])))
+    return sorted(out, key=lambda t: -t[1])
+
+
+SUPPORT_NEAR = 0.01      # relative size around a grid's own within which `lattice_support` looks for its fold
+
+
+def lattice_support(image: Image.Image, corners, aspect: float = 0.75) -> float:
+    """How well the picture's strong edges back a grid's tile size: their
+    fold within `SUPPORT_NEAR` of it, as a share of the fold at the sharpest
+    size over the whole range (`lattice_scan`). Near 1 when the grid has the
+    size the lattice prefers, a fifth to a third on the round 9 grids that
+    were 13-25% off. It does not depend on the sprites, so it still speaks
+    for a base whose buildings the library has no sprites of."""
+    work, sc = _work(image)
+    gray = np.asarray(work.convert("L").filter(ImageFilter.GaussianBlur(1.0)), dtype=np.float32)
+    peaks = lattice_scan(gray, aspect)
+    if not peaks or peaks[0][1] <= 0:
+        return 0.0
+    edges = _strong_edges(gray)
+    tw = float(np.ptp(np.asarray(corners, dtype=np.float64)[:, 0])) * sc / N
+    own = max(min(abs(z) for z in _lattice_folds(edges, tw * k / 2, aspect, np.zeros(2)))
+              for k in np.linspace(1 - SUPPORT_NEAR, 1 + SUPPORT_NEAR, 21))
+    return float(min(own / peaks[0][1], 1.0))
+
+
+def lattice_grids(image: Image.Image, corners, aspect: float = 0.75) -> list[np.ndarray]:
+    """Other readings of the grid from the wide lattice scan (`lattice_scan`):
+    the sharpest sizes that are `SCAN_APART` or more from the size of
+    `corners` (detect_grid's), with the tile lines where the fold puts them
+    and the field centred on the lawn's outline, or where `corners` centre
+    it when that is not clear. Corners in picture pixels; none when every
+    sharp size is about the grid's own.
+
+    `detect_grid` reads the size near the comb's and the field outline's,
+    and both go wrong in a crowded base on scenery whose bright ground is not
+    the field: in the Town Hall 13 war scenery the field's outer few tiles are
+    as dark as the rocks around it, so the lawn's outline and the field's
+    bright edges are 37-40 tiles wide, and fitting 44 tiles to them gave
+    tiles 13-17% too small (th13_war_318, th13_war_322); in th13_defence_152
+    the comb took 3/4 of the tile. The lattice folds sharply at the true
+    size in all three (0.11-0.15, 3-28 times as sharp as at the size found).
+    The sprites decide between the readings (`rules.settle_grid`): a wrong
+    sharp size (a multiple of the tile in a small base) wins nothing there."""
+    work, sc = _work(image)
+    gray = np.asarray(work.convert("L").filter(ImageFilter.GaussianBlur(1.0)), dtype=np.float32)
+    c = np.asarray(corners, dtype=np.float64) * sc
+    own = float(np.ptp(c[:, 0])) / N
+    peaks = lattice_scan(gray, aspect)
+    if not peaks:
+        return []
+    top = peaks[0][1]
+    chosen: list[float] = []
+    for tw, fold in peaks:
+        if fold < SCAN_MIN or fold < SCAN_SHARE * top or len(chosen) == SCAN_SIZES:
+            break
+        if abs(tw / own - 1.0) >= SCAN_APART and all(abs(tw / t - 1.0) >= SCAN_APART for t in chosen):
+            chosen.append(tw)
+    if not chosen:
+        return []
+    centre = _lawn_centre(work, aspect)
+    if centre is None:
+        centre = c.mean(axis=0)
+    edges = _strong_edges(gray)
+    out = []
+    for tw in chosen:
+        a, b = tw / 2, tw / 2 * aspect
+        zu, zv = _lattice_folds(edges, a, aspect, centre)
+        pu, pv = np.angle(zu) / (2 * np.pi), np.angle(zv) / (2 * np.pi)
+        mid = centre + pu * np.array([a, b]) + pv * np.array([-a, b])      # a tile corner: the field's centre
+        out.append((mid + N * a * np.array([[0, -aspect], [1, 0], [0, aspect], [-1, 0]])) / sc)
+    return out
 
 
 # --------------------------------------------------------------- top level

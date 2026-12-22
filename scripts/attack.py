@@ -230,7 +230,7 @@ def parse_screenshot(args, out: Path):
     """Screenshot -> (layout, score per building, town hall guess or None,
     highest town hall level the parser has examples of or None, (buildings
     that match well, buildings a complete base of the town hall read
-    shows) or None); writes overlay.png."""
+    shows) or None, whether the parse does not fit the picture); writes overlay.png."""
     # Imported here: the solver's worker processes import this file too, and
     # they have no use for the vision code.
     from PIL import Image
@@ -261,7 +261,8 @@ def parse_screenshot(args, out: Path):
                  scores=result.scores).save(out / "overlay.png")
     print(f"wrote {out / 'overlay.png'} (check it: the attack is planned on what is drawn there)")
     top = getattr(result.th_guess, "library_top", None) or library_top(parser)
-    return result.layout, result.scores, result.th_guess, top, getattr(result, "well_matched", None)
+    return (result.layout, result.scores, result.th_guess, top, getattr(result, "well_matched", None),
+            bool(getattr(result, "in_doubt", False)))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -342,9 +343,10 @@ def main(argv: list[str] | None = None) -> int:
         found, scores, guess = parsed[:3]
         top = parsed[3] if len(parsed) > 3 else getattr(guess, "library_top", None)
         well = parsed[4] if len(parsed) > 4 else None
+        doubt = parsed[5] if len(parsed) > 5 else False
     else:
         print(f"layout: {source}")
-        found, scores, guess, top, well = cli.load_layout(source), None, None, None, None
+        found, scores, guess, top, well, doubt = cli.load_layout(source), None, None, None, None, False
     print(f"found {len(found)} buildings and traps: {summarize(found) or 'nothing'}")
     layout, changes = sanitize(found, scores)
     for line in changes:
@@ -366,7 +368,9 @@ def main(argv: list[str] | None = None) -> int:
               f"simulator. Add it to {out / 'layout.json'} and run again with --layout.")
         if guess is not None:
             print(f"  best guess of its level: {guess.text()}")
-            if guess.above is not None:
+            # A parse that does not fit the picture (`ParseResult.in_doubt`, usually a
+            # wrong grid) says nothing about the level, however high its counts look.
+            if guess.above is not None and not doubt:
                 print(f"  The base may be above town hall {guess.library_top}, the highest the parser has "
                       "examples of, so what it read here cannot be trusted.")
             elif guess.level is not None and guess_backed(well):
