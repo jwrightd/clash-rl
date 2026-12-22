@@ -749,7 +749,7 @@
    "name": "bomb",
    "x": 20,
    "y": 32,
-   "level": 11
+   "level": 10
   },
   {
    "name": "army_camp",
@@ -791,13 +791,13 @@
    "name": "bomb",
    "x": 9,
    "y": 16,
-   "level": 10
+   "level": 11
   },
   {
    "name": "bomb",
    "x": 9,
    "y": 20,
-   "level": 10
+   "level": 11
   },
   {
    "name": "spring_trap",
