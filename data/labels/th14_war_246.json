@@ -407,13 +407,13 @@
    "name": "workshop",
    "x": 9,
    "y": 40,
-   "level": 6
+   "level": 5
   },
   {
    "name": "blacksmith",
    "x": 41,
    "y": 9,
-   "level": 7
+   "level": 6
   },
   {
    "name": "helper_hut",
@@ -557,7 +557,7 @@
    "name": "hero_hall",
    "x": 38,
    "y": 38,
-   "level": 8
+   "level": 7
   },
   {
    "name": "hidden_tesla",
@@ -602,12 +602,6 @@
    "level": 14
   },
   {
-   "name": "laboratory",
-   "x": 1,
-   "y": 1,
-   "level": 12
-  },
-  {
    "name": "army_camp",
    "x": 13,
    "y": 40,
@@ -623,43 +617,43 @@
    "name": "giant_bomb",
    "x": 8,
    "y": 11,
-   "level": 8
+   "level": 7
   },
   {
    "name": "giant_bomb",
    "x": 11,
    "y": 8,
-   "level": 8
+   "level": 7
   },
   {
    "name": "giant_bomb",
    "x": 9,
    "y": 14,
-   "level": 8
+   "level": 7
   },
   {
    "name": "giant_bomb",
    "x": 27,
    "y": 31,
-   "level": 8
+   "level": 7
   },
   {
    "name": "giant_bomb",
    "x": 31,
    "y": 27,
-   "level": 8
+   "level": 7
   },
   {
    "name": "giant_bomb",
    "x": 8,
    "y": 35,
-   "level": 8
+   "level": 7
   },
   {
    "name": "giant_bomb",
    "x": 35,
    "y": 8,
-   "level": 8
+   "level": 7
   },
   {
    "name": "seeking_air_mine",
@@ -731,43 +725,43 @@
    "name": "bomb",
    "x": 30,
    "y": 32,
-   "level": 10
+   "level": 9
   },
   {
    "name": "bomb",
    "x": 31,
    "y": 32,
-   "level": 10
+   "level": 9
   },
   {
    "name": "bomb",
    "x": 32,
    "y": 31,
-   "level": 10
+   "level": 9
   },
   {
    "name": "bomb",
    "x": 32,
    "y": 30,
-   "level": 10
+   "level": 9
   },
   {
    "name": "bomb",
    "x": 32,
    "y": 29,
-   "level": 10
+   "level": 9
   },
   {
    "name": "bomb",
    "x": 14,
    "y": 9,
-   "level": 10
+   "level": 9
   },
   {
    "name": "bomb",
    "x": 14,
    "y": 10,
-   "level": 10
+   "level": 9
   },
   {
    "name": "spring_trap",
@@ -856,7 +850,7 @@
   {
    "name": "tornado_trap",
    "x": 22,
-   "y": 22,
+   "y": 21,
    "level": 3
   },
   {

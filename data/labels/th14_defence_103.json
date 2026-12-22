@@ -515,19 +515,19 @@
    "name": "workshop",
    "x": 1,
    "y": 17,
-   "level": 6
+   "level": 5
   },
   {
    "name": "hero_hall",
    "x": 23,
    "y": 39,
-   "level": 8
+   "level": 7
   },
   {
    "name": "blacksmith",
    "x": 34,
    "y": 40,
-   "level": 7
+   "level": 6
   },
   {
    "name": "helper_hut",
@@ -581,25 +581,25 @@
    "name": "bomb",
    "x": 4,
    "y": 26,
-   "level": 10
+   "level": 9
   },
   {
    "name": "bomb",
    "x": 4,
    "y": 27,
-   "level": 10
+   "level": 9
   },
   {
    "name": "giant_bomb",
    "x": 4,
    "y": 22,
-   "level": 8
+   "level": 7
   },
   {
    "name": "giant_bomb",
    "x": 16,
    "y": 8,
-   "level": 8
+   "level": 7
   },
   {
    "name": "air_bomb",
@@ -647,7 +647,7 @@
    "name": "giant_bomb",
    "x": 15,
    "y": 38,
-   "level": 8
+   "level": 7
   },
   {
    "name": "spring_trap",
@@ -725,25 +725,25 @@
    "name": "giant_bomb",
    "x": 20,
    "y": 38,
-   "level": 8
+   "level": 7
   },
   {
    "name": "giant_bomb",
    "x": 29,
    "y": 3,
-   "level": 8
+   "level": 7
   },
   {
    "name": "bomb",
    "x": 30,
    "y": 10,
-   "level": 10
+   "level": 9
   },
   {
    "name": "bomb",
    "x": 30,
    "y": 11,
-   "level": 10
+   "level": 9
   },
   {
    "name": "spring_trap",
@@ -755,7 +755,7 @@
    "name": "bomb",
    "x": 33,
    "y": 13,
-   "level": 10
+   "level": 9
   },
   {
    "name": "spring_trap",
@@ -791,7 +791,7 @@
    "name": "giant_bomb",
    "x": 34,
    "y": 26,
-   "level": 8
+   "level": 7
   },
   {
    "name": "spring_trap",
@@ -815,7 +815,7 @@
    "name": "giant_bomb",
    "x": 39,
    "y": 13,
-   "level": 8
+   "level": 7
   },
   {
    "name": "army_camp",
