@@ -725,3 +725,14 @@ def test_sample_hidden_explains_generated_teslas():
         free = int((L._box_sum(taken, 2, 2, 0) == 0).sum())
         gain.append((hits / 60) / (5 / free))
     assert min(gain) > 2.0, gain
+
+
+def test_load_layout_reads_a_plain_list_and_a_label_file(tmp_path):
+    pieces = [{"name": "cannon", "x": 3, "y": 4, "level": 2}]
+    plain = tmp_path / "plain.json"
+    plain.write_text(json.dumps(pieces))
+    label = tmp_path / "label.json"
+    label.write_text(json.dumps({"image": "x.jpg", "corners": {}, "layout": pieces}))
+    for path in (plain, label):
+        (p,) = load_layout(path)
+        assert (p.name, p.x, p.y, p.level) == ("cannon", 3, 4, 2)

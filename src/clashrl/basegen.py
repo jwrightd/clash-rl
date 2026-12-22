@@ -246,4 +246,8 @@ def save_layout(layout: list[Placement], path: str | Path) -> None:
 
 
 def load_layout(path: str | Path) -> list[Placement]:
-    return [Placement(**d) for d in json.loads(Path(path).read_text())]
+    """A layout file: a list of placements, or a label file (a dict whose "layout" is that list)."""
+    data = json.loads(Path(path).read_text())
+    if isinstance(data, dict):
+        data = data["layout"]
+    return [Placement(**d) for d in data]
