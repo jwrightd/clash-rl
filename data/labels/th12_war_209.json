@@ -2,20 +2,20 @@
  "image": "th12_war_209.jpg",
  "corners": {
   "top": [
-   1312.12,
-   -73.81
+   1311.22,
+   -69.51
   ],
   "right": [
-   2274.35,
-   647.86
+   2270.05,
+   649.56
   ],
   "bottom": [
-   1312.12,
-   1369.53
+   1311.22,
+   1368.63
   ],
   "left": [
-   349.9,
-   647.86
+   352.5,
+   649.56
   ]
  },
  "layout": [
@@ -524,16 +524,16 @@
    "level": 14
   },
   {
-   "name": "dark_barracks",
+   "name": "hero_hall",
    "x": 35,
    "y": 39,
-   "level": 9
+   "level": 6
   },
   {
-   "name": "hero_hall",
+   "name": "dark_barracks",
    "x": 8,
    "y": 0,
-   "level": 6
+   "level": 9
   },
   {
    "name": "workshop",

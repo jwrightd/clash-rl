@@ -1274,10 +1274,10 @@
    "level": 2
   },
   {
-   "name": "dark_barracks",
+   "name": "hero_hall",
    "x": 22,
    "y": 36,
-   "level": 2
+   "level": 1
   },
   {
    "name": "gold_storage",
@@ -1352,10 +1352,10 @@
    "level": 2
   },
   {
-   "name": "hero_hall",
+   "name": "dark_barracks",
    "x": 18,
    "y": 36,
-   "level": 1
+   "level": 2
   },
   {
    "name": "builder_hut",
@@ -1482,6 +1482,12 @@
    "x": 26,
    "y": 16,
    "level": 1
+  },
+  {
+   "name": "wall",
+   "x": 24,
+   "y": 16,
+   "level": 7
   }
  ]
 }

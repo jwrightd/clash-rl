@@ -28,8 +28,7 @@ from .exemplar import ExemplarLibrary
 from .geometry import MapGeometry, shift_corners
 from .grid import GridEstimate, detect_grid
 from .labels import load_labels
-from .rules import (TownHallGuess, check_layout, parse_with_rules, settle_grid, simulated,
-                    to_simulator_footprints)
+from .rules import (GRID_DOUBT, TownHallGuess, check_layout, parse_with_rules, settle_grid, simulated)
 
 DEFAULT_LABELS = "data/labels"
 DEFAULT_EXEMPLARS = "models/exemplars.pt"
@@ -37,7 +36,7 @@ DEFAULT_EXEMPLARS = "models/exemplars.pt"
 
 @dataclass
 class ParseResult:
-    layout: list[Placement]          # at the simulator's footprints (the hero hall 4x4)
+    layout: list[Placement]
     scores: list[float]
     corners: np.ndarray              # the grid the layout is given in (refined by the matcher when it could)
     grid: GridEstimate | None        # what the grid detector found; None when the corners were given
@@ -47,8 +46,8 @@ class ParseResult:
     assumed: list[Placement] = field(default_factory=list)         # walls placed unseen, behind a taller sprite
     level_flags: dict[tuple[str, int, int], str] = field(default_factory=dict)   # (name, x, y) -> why the level is assumed
     problems: list[str] = field(default_factory=list)              # what `validate_layout` objects to ([] = loads as is)
-    seen: list[Placement] | None = None   # the layout at the sprites' footprints, as matched (None = same as layout)
     th_guess: TownHallGuess | None = None  # set when the town hall was looked for and not recognised (`th` is then this guess)
+    well_matched: tuple[int, int] | None = None   # buildings seen well, of those a complete base has (`Decoded.well_matched`)
 
     @property
     def town_hall_recognised(self) -> bool:
@@ -63,14 +62,19 @@ class ParseResult:
         return None if self.th_guess is None else self.th_guess.above
 
     @property
-    def library_top(self) -> int | None:
-        return None if self.th_guess is None else self.th_guess.library_top
+    def in_doubt(self) -> bool:
+        """So few of the town hall's buildings match well that the layout is
+        no reading of the picture: normally a wrong grid, which can look sure
+        of itself (four plain edges) and still fill the map with weak matches.
+        (A base above the library is told apart by `above_library`.)"""
+        if self.well_matched is None or self.above_library is not None:
+            return False
+        good, want = self.well_matched
+        return good < GRID_DOUBT * want
 
     @property
-    def sprites(self) -> list[Placement]:
-        """The layout as it stands in the picture (the hero hall's sprite on
-        3x3 tiles): what an overlay or a label should show."""
-        return self.layout if self.seen is None else self.seen
+    def library_top(self) -> int | None:
+        return None if self.th_guess is None else self.th_guess.library_top
 
     @property
     def valid(self) -> bool:
@@ -107,6 +111,11 @@ class ParseResult:
         if self.grid is not None and not self.grid.confident:
             out.append("grid detection is not confident (weak grid pattern or no field edge in view): "
                        "check the overlay, or pass --corners")
+        if self.in_doubt:
+            good, want = self.well_matched
+            out.append(f"THE PARSE DOES NOT FIT THE PICTURE: only {good} of the {want} buildings a complete TH{self.th} "
+                       f"base shows match well. The grid was probably read wrong (or the picture is not of a base, or "
+                       f"mostly out of view), so do not trust the layout: check the overlay, and pass --corners.")
         if not self.layout:
             out.append("nothing was recognised")
         for name, (found, want) in sorted(self.shortfalls.items()):
@@ -122,6 +131,9 @@ class ParseResult:
             "town_hall_recognised": self.town_hall_recognised,
             "town_hall_guess": None if self.th_guess is None else self.th_guess.to_dict(),
             "above_library": self.above_library,
+            "in_doubt": self.in_doubt,
+            "well_matched": None if self.well_matched is None else
+                            {"found": self.well_matched[0], "expected": self.well_matched[1]},
             "valid": self.valid,
             "problems": list(self.problems),
             "not_simulated": layout_to_json(self.unsimulated),
@@ -182,14 +194,12 @@ def parse_image(image: Image.Image, parser, corners=None, th: int | None = None)
                              f"{parser.frame.tile_h} px tile frame to where the sprites match best")
         if settled:
             dec.notes.append(settled)
-        layout, notes = to_simulator_footprints(dec.layout)
-        return ParseResult(layout, dec.scores, refine_corners(corners, dec.shift, parser.frame), grid,
-                           th=dec.rules.th, notes=dec.notes + notes, shortfalls=dec.shortfalls, assumed=dec.assumed,
-                           level_flags=dec.level_flags, problems=check_layout(dec.layout), seen=dec.layout,
-                           th_guess=dec.th_guess)
+        return ParseResult(dec.layout, dec.scores, dec.corners, grid,
+                           th=dec.rules.th, notes=dec.notes, shortfalls=dec.shortfalls, assumed=dec.assumed,
+                           level_flags=dec.level_flags, problems=check_layout(dec.layout),
+                           th_guess=dec.th_guess, well_matched=dec.well_matched())
     layout, scores = parser.parse(image, corners)
-    sim, notes = to_simulator_footprints(layout)
-    return ParseResult(sim, scores, corners, grid, notes=notes, problems=check_layout(layout), seen=layout)
+    return ParseResult(layout, scores, corners, grid, problems=check_layout(layout))
 
 
 def corner_error_tiles(corners, true_corners) -> float:

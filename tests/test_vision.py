@@ -360,15 +360,17 @@ def test_a_second_look_never_displaces_the_main_template(monkeypatch):
     import clashrl.vision.exemplar as exemplar
     lib = ExemplarLibrary()
     lib.keys[3] = [exemplar.ExemplarKey("cannon", 17, 0)] * 8
-    lib.crops[3] = torch.zeros(8, 3, 40)
-    lib.crops[3][6:] = 1.0                                 # two of the eight look different
+    lib.sources[3] = list("abcdefgh")
+    lib.crops[3] = torch.full((8, 3, 60), 0.3)
+    lib.crops[3][6:] = 0.8                                 # two of the eight look different
     for store in (lib.maps, lib.unhidden, lib.clear):
-        store[3] = torch.ones(8, 40)
+        store[3] = torch.ones(8, 60)
+    real = exemplar.build_template
 
-    def built(key, crops, *_):
-        few = len(crops) == 2                              # the main template is weak, the second look is not
-        return exemplar.Template(key, torch.arange(40), torch.full((3, 40), float(few)), torch.ones(40), len(crops),
-                                 0.2 if few else exemplar.MIN_SUPPORT / 2)
+    def built(key, crops, *rest):                          # the main template is weak, the second look is not
+        t = real(key, crops, *rest)
+        t.support = exemplar.MIN_SUPPORT / 2 if len(crops) == 8 else 0.2
+        return t
     monkeypatch.setattr(exemplar, "build_template", built)
     assert [t.sightings for t in lib.templates(3)] == [8, 2]
 
@@ -407,9 +409,117 @@ def test_only_a_good_match_stands_on_the_outermost_ring():
     rules = TownHallRules.for_level(9)
     base = [Candidate(0.9, "town_hall", 9, 20, 20, 4)]
     ring = [Candidate(0.8, "gold_mine", 12, 0, 10, 3), Candidate(0.5, "gold_mine", 12, 0, 20, 3),
-            Candidate(0.9, "wall", 9, 0, 30, 1), Candidate(0.5, "gold_mine", 12, 1, 25, 3)]
+            Candidate(0.9, "bomb", 6, 0, 30, 1), Candidate(0.55, "bomb", 6, 0, 32, 1), Candidate(0.55, "bomb", 6, 1, 34, 1),
+            Candidate(0.5, "gold_mine", 12, 1, 25, 3)]
     dec = decode_with_rules(base + ring, rules, THR)
-    assert sorted((p.x, p.y) for p in dec.layout if p.name != "town_hall") == [(0, 10), (1, 25)]
+    assert sorted((p.x, p.y) for p in dec.layout if p.name != "town_hall") == [(0, 10), (0, 30), (1, 25), (1, 34)]
+
+
+def test_an_edge_that_shows_is_not_made_doubtful_by_sharper_ones():
+    from clashrl.vision.grid import SMOOTH_CONTRAST, _clear_outline
+    assert _clear_outline(53.0, 21.0, SMOOTH_CONTRAST)            # one edge half hidden by buildings, the others sharp
+    assert not _clear_outline(30.0, 12.0, SMOOTH_CONTRAST)        # faint and uneven
+    assert not _clear_outline(20.0, 20.0, SMOOTH_CONTRAST)        # even, but no edge
+
+
+def test_a_grid_is_fitted_to_places_and_ignores_the_outliers():
+    from clashrl.vision.exemplar import fit_places
+    rng = np.random.default_rng(0)
+    at = rng.uniform(-500, 500, size=(30, 2))
+    places = at * 0.004 + (1.5, -0.8) + rng.normal(0, 0.2, size=at.shape)
+    places[:4] += 9.0                                             # look-alikes that match somewhere else
+    sx, sy, grow, kept = fit_places(at, places)
+    assert abs(sx - 1.5) < 0.2 and abs(sy + 0.8) < 0.2 and abs(grow - 0.004) < 0.0004 and kept == 26
+
+
+def _scene(corners, layout, seed=1):
+    """A game-like picture of `layout` with rough scenery around the field."""
+    from PIL import Image, ImageDraw
+    rng = np.random.default_rng(seed)
+    picture = synth.render(layout, corners, (1280, 720), rng, building_catalog(), game_ground=True).convert("RGB")
+    lawn = Image.new("L", picture.size)
+    ImageDraw.Draw(lawn).polygon([tuple(c) for c in corners], fill=255)
+    return Image.composite(picture, Image.fromarray(rng.integers(40, 200, (720, 1280, 3), dtype=np.uint8)), lawn)
+
+
+def test_a_grid_of_the_wrong_size_is_fitted_to_the_buildings():
+    from clashrl.basegen import generate_base
+    layout = generate_base(5, np.random.default_rng(4))
+    corners = np.array([[640.0, 20.0], [1080.0, 350.0], [640.0, 680.0], [200.0, 350.0]])
+    picture = _scene(corners, layout)
+    lib = ExemplarLibrary(frame=IsoFrame(tile_w=16, tile_h=12))
+    lib.add(picture, corners, layout, building_catalog(), source="seen.png")
+    centre = corners.mean(axis=0)
+    wide = centre + (corners - centre) * 1.012 + (2.0, 0.0)       # 1.2% too wide: a quarter of a tile out at the corners
+    fitted, info = lib.fit_grid(picture, wide)
+    assert corner_error_tiles(wide, corners) > 0.25 > 0.12 > corner_error_tiles(fitted, corners)
+    assert info["after"] > info["before"] and info["buildings"] >= 8
+
+
+def test_what_lies_outside_the_picture_is_not_part_of_a_template():
+    from clashrl.vision.exemplar import ExemplarKey, build_template
+    colours = torch.full((3, 3, 40), 0.5)
+    colours[:, :, 30:] = 0.0                                      # cut by the picture's edge in every sighting
+    colours[0, :, 20:] = 0.0                                      # ... and further in one of them
+    ones = torch.ones(3, 40)
+    template = build_template(ExemplarKey("cannon", 5, 0), colours, ones, ones, ones)
+    assert template.pixels.tolist() == list(range(30))
+    assert torch.allclose(template.colour, torch.tensor(0.5))
+
+
+def test_buildings_off_the_field_move_the_grid_by_whole_tiles():
+    from clashrl.vision.rules import move_onto_field
+    catalog = building_catalog()
+    spots = [(x, y) for x in range(1, 40, 6) for y in range(1, 40, 6)]
+    layout = [Placement("cannon", x, y, 5) for x, y in spots]
+    corners = np.array([[640.0, 20.0], [1080.0, 350.0], [640.0, 680.0], [200.0, 350.0]])
+    picture = _scene(corners, layout)
+    lib = ExemplarLibrary(frame=IsoFrame(tile_w=16, tile_h=12))
+    lib.add(picture, corners, layout, catalog, source="seen.png")
+    on, off = lib.beyond(picture, corners)
+    assert not off and len(on) >= 0.8 * len(spots)
+    same, note = move_onto_field(lib, picture, corners)
+    assert note is None and np.array_equal(same, corners)
+    field = np.array([[0, 0], [N, 0], [N, N], [0, N]], dtype=float)
+    moved = MapGeometry(corners).tile_to_pixel(field + np.array([7.0, 0.0]))      # the first row now stands outside
+    back, note = move_onto_field(lib, picture, moved)
+    assert note and corner_error_tiles(back, corners) < 0.05
+
+
+def test_sightings_that_look_alike_in_two_pictures_make_a_second_look():
+    import clashrl.vision.exemplar as exemplar
+
+    def looks(name, sources):
+        lib = ExemplarLibrary()
+        lib.keys[3] = [exemplar.ExemplarKey(name, 7, 0)] * 9
+        lib.sources[3] = ["a", "b", "c", "d", "e", "f"] + sources
+        crops = torch.full((9, 3, 60), 0.3)
+        crops[6:] = 0.8                                           # three of the nine look different
+        lib.crops[3] = crops
+        for store in (lib.maps, lib.unhidden, lib.clear):
+            store[3] = torch.ones(9, 60)
+        return [round(float(t.colour.mean()), 1) for t in lib.templates(3)]
+
+    assert looks("cannon", ["g", "g", "h"]) == [0.3, 0.8]
+    assert looks("cannon", ["g", "g", "g"]) == [0.3]              # one picture proves nothing
+    assert looks("wall", ["g", "g", "h"]) == [0.3]                # walls get no second look
+
+
+def test_a_parse_that_matches_next_to_nothing_well_is_in_doubt():
+    from clashrl.vision.rules import Decoded
+    rules = TownHallRules.for_level(6)
+    halls = [Placement("town_hall", 20, 20, 6)]
+    camps = [Placement(n, 1 + 4 * (i % 10), 1 + 5 * (i // 10), 1) for i, n in enumerate(
+        n for n in sorted(rules.caps) if n in building_catalog() and building_catalog().size(n) == 3
+        for _ in range(rules.expected(n)))]
+    layout = halls + camps
+    for score, doubt in ((0.8, False), (0.4, True)):
+        dec = Decoded(layout, [score] * len(layout), rules)
+        good, want = dec.well_matched()
+        assert good == (0 if doubt else len(layout)) and want >= len(layout)
+        result = ParseResult(layout, dec.scores, CORNERS, None, th=6, well_matched=dec.well_matched())
+        assert result.in_doubt is doubt
+        assert any("DOES NOT FIT" in w for w in result.warnings()) is doubt
 
 
 def test_levels_unlike_the_rest_of_the_picture_cost_a_little():
@@ -417,7 +527,7 @@ def test_levels_unlike_the_rest_of_the_picture_cost_a_little():
     walls = [(x, y, 13, 0.9) for x in range(4, 40) for y in (6, 12, 18, 24, 30)] + [(2, 2, 9, 0.6), (3, 9, 12, 0.6)]
     maps, rules = _maps(walls, []), TownHallRules.for_level(12)
     cost = unlikely_levels(maps, rules)
-    assert (cost("wall", 13), cost("wall", 12), cost("wall", 9)) == (0.0, 0.0, WALL_OTHER)
+    assert (cost("wall", 13), cost("wall", 12), cost("wall", 9)) == (0.0, WALL_OTHER, WALL_OTHER)
     assert cost("cannon", 17) == cost("cannon", 15) == 0.0 < cost("cannon", 14) < cost("cannon", 4) == LOW_LEVEL_MOST
     assert cost("town_hall", 12) == 0.0
     score = {(c.name, c.level): c.score for c in maps.candidates(0.3, rules.allows, cost)}
@@ -446,7 +556,7 @@ def test_decode_keeps_counts_and_levels_within_the_town_hall_limits():
 def test_a_weak_match_is_accepted_only_for_a_type_that_is_short_and_only_near_the_village():
     rules = TownHallRules.for_level(3)
     base = [Candidate(0.9, "town_hall", 3, 20, 20, 4), Candidate(0.8, "cannon", 4, 15, 20, 3)]
-    weak_near, weak_far = Candidate(0.36, "cannon", 4, 16, 23, 3), Candidate(0.40, "cannon", 4, 2, 40, 3)
+    weak_near, weak_far = Candidate(0.42, "cannon", 4, 16, 23, 3), Candidate(0.44, "cannon", 4, 2, 40, 3)
     dec = decode_with_rules(base + [weak_near, weak_far], rules, THR)
     cannons = sorted((p.x, p.y) for p in dec.layout if p.name == "cannon")
     assert cannons == [(15, 20), (16, 23)]                    # the far one scores higher but is on its own
@@ -553,7 +663,7 @@ def test_parse_result_reports_town_hall_validity_and_doubts():
 
 def test_buildings_the_simulator_lacks_are_parsed_but_kept_out_of_its_layout(monkeypatch):
     catalog = building_catalog()
-    assert catalog.size("hero_banner") == 2 and catalog.size("hero_hall") == 3
+    assert catalog.size("hero_banner") == 2
     rules = TownHallRules.for_level(7)
     assert rules.cap("hero_banner") == 1 and rules.max_level("hero_banner") == 1
     assert rules.expected("hero_banner") == 0 and TownHallRules.for_level(6).cap("hero_banner") == 0
@@ -595,7 +705,9 @@ def test_targets_round_trip():
     assert t["cls"].shape == (N, N) and int((t["cls"] > 0).sum()) == len(ex.layout)
     assert sorted(decode_targets(t["cls"], t["level"], catalog), key=lambda p: (p.x, p.y)) == \
         sorted((dataclasses.replace(p, mode=None) for p in ex.layout), key=lambda p: (p.x, p.y))  # targets carry no mode
-    assert float(t["occ"].sum()) == sum(catalog.size(p.name) ** 2 for p in ex.layout)
+    covered = {(p.x + i, p.y + j) for p in ex.layout
+               for i in range(catalog.size(p.name)) for j in range(catalog.size(p.name))}
+    assert float(t["occ"].sum()) == len(covered)
 
 
 def test_decode_grid_respects_footprints_levels_and_bounds():
@@ -660,15 +772,16 @@ def test_metrics():
     assert "walls only" in total.summary()
 
 
-def test_hero_hall_sprite_and_simulator_footprint_are_both_3x3():
-    # The simulator sizes the hero hall 3x3 too (three real town hall 7 bases put
-    # it in a three-tile gap), so handing a layout over changes nothing.
-    from clashrl.vision.rules import to_simulator_footprints
-    assert building_catalog().size("hero_hall") == 3 and building_catalog(simulator_sizes=True).size("hero_hall") == 3
-    layout = [Placement("town_hall", 30, 30, 7), Placement("hero_hall", 20, 20, 1),
-              Placement("army_camp", 16, 19, 5), Placement("cannon", 20, 17, 7)]
-    assert to_simulator_footprints(layout) == (layout, [])
-    assert not any("overlap" in p for p in check_layout(layout, 7))
+def test_the_hero_hall_stands_on_4x4_and_the_dark_barracks_on_3x3():
+    catalog = building_catalog()
+    assert catalog.size("hero_hall") == 4 and catalog.size("dark_barracks") == 3
+    for path in sorted(LABEL_DIR.glob("th*.json")):
+        label = load_label(path)
+        assert not footprints_overlap(label.layout, catalog), path.name
+        th = next(p.level for p in label.layout if p.name == "town_hall")
+        rules = TownHallRules.for_level(th)
+        for p in label.layout:
+            assert p.level <= rules.max_level(p.name), (path.name, p)
 
 
 def test_x_bow_and_inferno_modes_round_trip_and_are_read_from_their_own_templates(tmp_path):

@@ -407,7 +407,7 @@
  {"name": "squad_barracks", "x": 16, "y": 3, "level": 9},
  {"name": "blacksmith", "x": 19, "y": 38, "level": 9},
  {"name": "helper_hut", "x": 3, "y": 14, "level": 1},
- {"name": "hero_hall", "x": 13, "y": 38, "level": 10},
+ {"name": "hero_hall", "x": 12, "y": 38, "level": 10},
  {"name": "pet_house", "x": 32, "y": 36, "level": 10},
  {"name": "army_camp", "x": 39, "y": 30, "level": 12},
  {"name": "workshop", "x": 8, "y": 39, "level": 8},
@@ -439,7 +439,7 @@
  {"name": "air_bomb", "x": 35, "y": 29, "level": 11},
  {"name": "skeleton_trap", "x": 3, "y": 22, "level": 4, "mode": "ground"},
  {"name": "bomb", "x": 40, "y": 10, "level": 12},
- {"name": "spring_trap", "x": 12, "y": 38, "level": 11},
+ {"name": "spring_trap", "x": 11, "y": 38, "level": 11},
  {"name": "giant_bomb", "x": 27, "y": 7, "level": 10},
  {"name": "seeking_air_mine", "x": 38, "y": 37, "level": 6},
  {"name": "air_bomb", "x": 14, "y": 6, "level": 11},
@@ -463,8 +463,8 @@
  {"name": "spring_trap", "x": 9, "y": 38, "level": 11},
  {"name": "seeking_air_mine", "x": 31, "y": 8, "level": 6},
  {"name": "spring_trap", "x": 29, "y": 4, "level": 11},
- {"name": "hero_banner", "x": 13, "y": 41, "level": 1},
- {"name": "hero_banner", "x": 15, "y": 41, "level": 1},
+ {"name": "hero_banner", "x": 13, "y": 42, "level": 1},
+ {"name": "hero_banner", "x": 15, "y": 42, "level": 1},
  {"name": "hero_banner", "x": 17, "y": 41, "level": 1},
  {"name": "hero_banner", "x": 19, "y": 41, "level": 1}
 ]

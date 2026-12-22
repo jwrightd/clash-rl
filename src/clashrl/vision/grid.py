@@ -449,7 +449,8 @@ def _whole_field(rgb: np.ndarray, aspect: float) -> tuple[float, float, float, f
 
 SMOOTH_TEX = 4.5         # fine texture (grey levels) below which a pixel counts as smooth ground
 SMOOTH_CONTRAST = 25.0   # mean step in smooth share (percent) every outline edge must show ...
-SMOOTH_EVEN = 0.5       # ... with the weakest edge at least this share of the mean
+SMOOTH_EVEN = 0.5       # ... with the weakest edge at least this share of the mean ...
+EDGE_PLENTY = 1.5        # ... the mean counted as at most this many times the step asked for (`_clear_outline`)
 SMOOTH_RATIO = 1.015     # tile size / the smooth outline's (the outline comes out a little small: 1.004-1.044 on the labels)
 SMOOTH_TOL = 0.04        # ... and how far from that a tile size may be
 FOLD_CLEAR = 0.05        # fold strength from which the tile lines set the size and phase
@@ -464,6 +465,17 @@ def _smoothness(work: Image.Image) -> np.ndarray:
     scaled = Image.fromarray(np.clip(np.abs(fine) * 4.0, 0, 255).astype(np.uint8))      # quarter grey levels
     tex = np.asarray(scaled.filter(ImageFilter.GaussianBlur(1.5)), dtype=np.float32) / 4.0
     return np.where(tex < SMOOTH_TEX, 100.0, 0.0)
+
+
+def _clear_outline(mean: float, weakest: float, contrast: float) -> bool:
+    """Is a fitted outline (`_diamond_fit`'s mean and weakest edge step) the
+    field's? Every edge must show, the weakest at least `SMOOTH_EVEN` of the
+    mean. But an edge that is plain in itself is not made doubtful by sharper
+    ones: a row of buildings along one side of the field halves that edge's
+    step and leaves the others as they are (th12_defence_155: 21 of a mean of
+    53, and the picture was read at the wrong size). So a mean beyond
+    `EDGE_PLENTY` times `contrast` asks no more of the weakest edge."""
+    return mean >= contrast and weakest >= SMOOTH_EVEN * min(mean, EDGE_PLENTY * contrast)
 
 
 def _smooth_field(work: Image.Image, aspect: float, a: float, ux: float, uy: float, pattern, edges, sc: float):
@@ -484,7 +496,7 @@ def _smooth_field(work: Image.Image, aspect: float, a: float, ux: float, uy: flo
     smooth = _smoothness(work)
     info: dict = {"fits": None}
     sa, su, sv, sscore, sweak = _whole_field(smooth, aspect)
-    outline = sscore >= SMOOTH_CONTRAST and sweak >= SMOOTH_EVEN * sscore
+    outline = _clear_outline(sscore, sweak, SMOOTH_CONTRAST)
     info["outline"] = {"tile_w": 2 * sa / sc, "step": sscore, "weakest": sweak, "clear": bool(outline)}
     if not outline:
         return a, ux, uy, info                      # no smooth field stands out: nothing to check against
@@ -497,7 +509,7 @@ def _smooth_field(work: Image.Image, aspect: float, a: float, ux: float, uy: flo
         return here, best
 
     def good(f) -> bool:
-        return f[0] >= SMOOTH_CONTRAST and f[1] >= SMOOTH_EVEN * f[0] and f[0] >= SMOOTH_SHARE * sscore
+        return _clear_outline(f[0], f[1], SMOOTH_CONTRAST) and f[0] >= SMOOTH_SHARE * sscore
 
     here, best = fit(a, ux, uy)
     target = SMOOTH_RATIO * sa
@@ -545,9 +557,29 @@ def whole_tiles(image: Image.Image, corners: np.ndarray, reach: int = 1) -> tupl
     for field, contrast in ((_smoothness(work), SMOOTH_CONTRAST), (_lawn(work), LAWN_CONTRAST)):
         mean, weakest, u, v = _diamond_fit(*_samples(field, 2), a, b / a, 1, 2, near=(ux, uy),
                                            phase=(ux % 1.0, uy % 1.0), reach=reach)
-        if mean >= contrast and weakest >= SMOOTH_EVEN * mean:
+        if _clear_outline(mean, weakest, contrast):
             found.append((mean, int(round(u - ux)), int(round(v - uy))))
     return max(found)[1:] if found else (0, 0)
+
+
+def best_frame(image: Image.Image, corners: np.ndarray, moves: list[tuple[int, int]]) -> tuple[int, int]:
+    """Of several whole-tile moves of a grid, the one at which the field it
+    draws is framed best by the smooth ground and the lawn's colour together
+    (the nearest one, when neither says anything). A clearing in the forest
+    can be as smooth as the field, or as green, but it has no buildings on
+    it: `moves` are those at which the buildings found stand on the field."""
+    work, sc = _work(image)
+    c = np.asarray(corners, dtype=np.float64) * sc
+    a, b = float(np.ptp(c[:, 0])) / (2 * N), float(np.ptp(c[:, 1])) / (2 * N)
+    ux, uy = (c[0, 0] / a + c[0, 1] / b) / 2, (-c[0, 0] / a + c[0, 1] / b) / 2
+    samples = [_samples(m, 4) for m in (_smoothness(work), _lawn(work))]
+
+    def framed(move: tuple[int, int]) -> float:
+        near = ux + move[0], uy + move[1]
+        fits = [_diamond_fit(*m, a, b / a, 1, 4, near=near, phase=(ux % 1.0, uy % 1.0), reach=0) for m in samples]
+        return sum(max(f[0], 0.0) for f in fits)
+
+    return max(moves, key=lambda m: (round(framed(m), 1), -abs(m[0]) - abs(m[1])))
 
 
 # ------------------------------------------------------------ the lawn's colour
@@ -590,7 +622,7 @@ def lawn_grids(image: Image.Image, aspect: float = 0.75) -> list[np.ndarray]:
     (`rules.settle_grid`)."""
     work, sc = _work(image)
     a, u, v, step, weakest = _whole_field(_lawn(work), aspect)
-    if step < LAWN_CONTRAST or weakest < SMOOTH_EVEN * step:
+    if not _clear_outline(step, weakest, LAWN_CONTRAST):
         return []
     centre = np.array([a * (u - v), a * aspect * (u + v + N)])
     gray = np.asarray(work.convert("L").filter(ImageFilter.GaussianBlur(1.0)), dtype=np.float32)

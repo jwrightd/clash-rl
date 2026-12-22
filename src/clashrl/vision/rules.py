@@ -35,6 +35,7 @@ guessed: the town hall's maximum is used and the piece is listed in
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -45,8 +46,8 @@ from .. import layouts
 from ..world import MAP_SIZE, Placement
 from .catalog import building_catalog
 from .geometry import MapGeometry, shift_corners
-from .grid import lawn_grids, whole_tiles
-from .exemplar import (SIZE_BONUS, Candidate, ExemplarLibrary, MatchMaps, colour_signature, extract, ground_colours,
+from .grid import best_frame, lawn_grids, whole_tiles
+from .exemplar import (BEYOND, SIZE_BONUS, Candidate, ExemplarLibrary, MatchMaps, colour_signature, extract, ground_colours,
                        sprite_map)
 
 N = MAP_SIZE
@@ -56,25 +57,25 @@ N = MAP_SIZE
 # shared layout, and the hero hall only exists in recent game versions.
 OPTIONAL = frozenset({"builder_hut", "bob_hut", "hero_hall", "helper_hut", "blacksmith", "hero_banner",
                       "bomb", "spring_trap", "air_bomb", "giant_bomb", "seeking_air_mine", "skeleton_trap"})
-SECOND_PASS = 0.7        # threshold factor for a type that is short of its cap
+SECOND_PASS = 0.9        # threshold factor for a type that is short of its cap
 STRONG = 0.10            # margin above the threshold that makes a candidate "strong" evidence
 TH_WEIGHT = 3.0          # weight of the town hall sprite's score when choosing the level
 MISSING_BUILDING = 0.25  # cost of one expected building a level would leave missing
 MISSING_WALL = 0.02      # ... and of one wall piece
 WALL_OVER_CAP = 0.25     # weight of a strong wall candidate that only the count cap rejects
-WALL_SPREAD = 0.25       # a wall piece may score this much below the picture's typical wall piece
+WALL_SPREAD = 0.3        # a wall piece may score this much below the picture's typical wall piece
 REACH_OUT = 3            # a weak match, and any wall piece, is only believed this close (tiles) to the buildings found
 RUN_GAP = 2              # longest hidden gap in a straight wall run that is closed
 HALF_HIDDEN = 0.3        # wall score that closes a gap whose piece is hidden only at the foot
 TALL = frozenset({"air_bomb"})   # one-tile pieces that hide what stands behind them (balloons)
-EDGE = 1                 # tiles along the map's border where one-tile pieces are not placed. Labelled buildings do
-                         # stand on the outermost ring, but there trees, stumps and the war base's edge
+EDGE = 1                 # tiles along the map's border where a piece must match well to be placed. Buildings, traps and
+                         # walls do stand on the outermost ring, but there trees, stumps and the war base's edge
                          # decorations look like huts, mortars and walls: allowing the ring outright cost more
                          # than it gained ...
-EDGE_SCORE = 0.6         # ... so a building stands there only when it matches this well
+EDGE_SCORE = 0.6         # ... so a piece stands there only when it matches this well
 WALL_SAMPLE = 0.6        # share of the wall cap: how many of the best wall matches tell the picture's wall levels
 WALL_LEVEL_SHARE = 0.15  # ... a level is one of them when it leads at this share of those
-WALL_OTHER = 0.05        # taken off the score of walls of other levels, neighbouring ones excepted
+WALL_OTHER = 0.1         # taken off the score of walls of other levels
 LOW_LEVEL = 0.02         # taken off a building's score per level below the town hall's highest ...
 LOW_LEVEL_FREE = 2       # ... beyond the first two
 LOW_LEVEL_MOST = 0.1     # ... at most
@@ -82,6 +83,10 @@ REREAD = 0.3             # a grid moved by more than this share of a tile has it
 GRID_GAIN = 1.4          # a second reading of the grid is taken when the buildings answer this much better on it
 GRID_CLEAR = 2.0         # ... at once when they answer this much better
 GRID_SIZE = 0.005        # ... and none is looked at when the likeliest agrees in size this closely and in place to half a tile
+OFF_FIELD = 3            # buildings standing outside the grid's field from which it is moved by whole tiles
+WELL_MATCHED = 0.6       # a building is seen well when it scores this ...
+GRID_DOUBT = 0.4         # ... and the parse is in doubt when fewer than this share of those the town hall has are (on
+                         # the labelled pictures: 0.76 and more, 0.09 on a wrong grid)
 LEVEL_MARGIN = 0.05      # a level is "read" when it beats every other allowed level by this much
 TH_SPREAD = 0.2          # town hall levels whose sprite matches within this of the best one stay in question
 TH_SEEN = 0.6            # a town hall sprite is seen when its best match reaches this ...
@@ -103,48 +108,6 @@ def simulated(layout: list[Placement]) -> list[Placement]:
     """The placements the simulator can load (drops the vision catalog's own types)."""
     known = set(_simulator_names())
     return [p for p in layout if p.name in known]
-
-
-def to_simulator_footprints(layout: list[Placement]) -> tuple[list[Placement], list[str]]:
-    """The layout with every building whose sprite footprint differs from the
-    simulator's (the hero hall: 3x3 in the pictures, 4x4 in the simulator)
-    re-anchored to the simulator's size: of the anchors whose footprint
-    covers the sprite's, the one that overlaps the fewest other buildings
-    (ties: the one nearest the map's centre). Notes say where none fits."""
-    from .catalog import building_catalog
-    sprite, sim = building_catalog(), building_catalog(simulator_sizes=True)
-    odd = {n for n in sim.names if n in sprite and sim.size(n) != sprite.size(n)}
-    if not any(p.name in odd for p in layout):
-        return list(layout), []
-    occ = np.zeros((N, N), dtype=int)
-    for p in layout:
-        if p.name not in odd and p.name in sim:
-            s = sim.size(p.name)
-            occ[max(p.x, 0):p.x + s, max(p.y, 0):p.y + s] += 1
-    out, notes = [], []
-    for p in layout:
-        if p.name not in odd:
-            out.append(p)
-            continue
-        small, big = sprite.size(p.name), sim.size(p.name)
-        options = []
-        for ax in range(p.x - (big - small), p.x + 1):
-            for ay in range(p.y - (big - small), p.y + 1):
-                if 0 <= ax and 0 <= ay and ax + big <= N and ay + big <= N:
-                    clash = int(occ[ax:ax + big, ay:ay + big].sum())
-                    centre = abs(ax + big / 2 - N / 2) + abs(ay + big / 2 - N / 2)
-                    options.append((clash, centre, ax, ay))
-        if not options:
-            out.append(p)
-            continue
-        clash, _, ax, ay = min(options)
-        q = Placement(p.name, ax, ay, p.level, facing=p.facing, troops=p.troops, mode=p.mode)
-        occ[ax:ax + big, ay:ay + big] += 1
-        out.append(q)
-        if clash:
-            notes.append(f"{p.name} at ({p.x}, {p.y}): its sprite stands on {small}x{small} tiles; no "
-                         f"{big}x{big} footprint around it is free of other buildings")
-    return out, notes
 
 
 def _simulator_names() -> list[str]:
@@ -205,7 +168,8 @@ class Decoded:
     notes: list[str] = field(default_factory=list)          # how each unusual placement was decided
     assumed: list[Placement] = field(default_factory=list)  # pieces placed without having been seen
     level_flags: dict[tuple[str, int, int], str] = field(default_factory=dict)   # (name, x, y) -> why its level is not a reading
-    shift: tuple[int, int] = (0, 0)                         # offset of the picture found by matching, frame pixels
+    shift: tuple[int, int] = (0, 0)                         # how far matching moved the map's centre, frame pixels
+    corners: np.ndarray | None = field(default=None, repr=False)   # the grid the layout stands on, picture pixels
     maps: MatchMaps | None = field(default=None, repr=False)
     th_guess: "TownHallGuess | None" = None                 # set when the town hall was looked for and not recognised
     shortfalls: dict[str, tuple[int, int]] = field(default_factory=dict)   # name -> (found, expected)
@@ -213,6 +177,16 @@ class Decoded:
 
     def count(self, name: str) -> int:
         return sum(p.name == name for p in self.layout)
+
+    def well_matched(self) -> tuple[int, int]:
+        """How many of the buildings (2x2 and larger) a complete base of this
+        town hall shows were found with a good match, and how many there are
+        to find. On a right grid most are; on a wrong one next to none is,
+        however full the layout looks after the second pass."""
+        catalog = building_catalog()
+        want = {n: self.rules.expected(n) for n in {*self.rules.caps, "town_hall"} if n in catalog and catalog.size(n) > 1}
+        good = Counter(p.name for p, s in zip(self.layout, self.scores) if s >= WELL_MATCHED)
+        return sum(min(good[n], k) for n, k in want.items()), sum(want.values())
 
 
 def _free(occ: np.ndarray, c: Candidate) -> bool:
@@ -226,8 +200,9 @@ def unlikely_levels(maps: MatchMaps, rules: TownHallRules):
 
     Walls: a village's walls are of one level or two. Those that lead at the
     best-matching anchors (as many as `WALL_SAMPLE` of the wall cap) are the
-    picture's (with their neighbours, which can look the same); templates of
-    the others match the foot of a storage or a cannon as often as a wall.
+    picture's; templates of the others match the foot of a storage or a cannon
+    as often as a wall, and a neighbouring level that looks much the same
+    would lead at some of those anchors too.
 
     Everything else: a little per level below what the town hall allows, for
     the same reason (a level 2 bomb's few pixels fit many tiles)."""
@@ -242,7 +217,7 @@ def unlikely_levels(maps: MatchMaps, rules: TownHallRules):
 
     def discount(name: str, level: int) -> float:
         if name == "wall":
-            return WALL_OTHER if walls and min(abs(level - lv) for lv in walls) > 1 else 0.0
+            return WALL_OTHER if walls and level not in walls else 0.0
         if name == "town_hall" or rules.th is None or name not in rules.max_levels:
             return 0.0
         return min(LOW_LEVEL_MOST, LOW_LEVEL * max(0, rules.max_levels[name] - level - LOW_LEVEL_FREE))
@@ -270,7 +245,7 @@ def decode_with_rules(cands: list[Candidate], rules: TownHallRules, thresholds: 
 
     order = sorted((c for c in cands if rules.allows(c.name, c.level)
                     and (min(c.x, c.y, N - c.x - c.size, N - c.y - c.size) >= EDGE
-                         or (c.size >= 2 and c.score >= EDGE_SCORE))),
+                         or c.score >= EDGE_SCORE)),
                    key=lambda c: -(c.score + size_bonus * c.size))
     if rules.th is not None:                 # a village has exactly one town hall: place the best first
         halls = [c for c in order if c.name == "town_hall"]
@@ -633,6 +608,31 @@ def settle_grid(library: ExemplarLibrary, image: Image.Image, corners) -> tuple[
                   f"({second:.1f} against {first:.1f})")
 
 
+def move_onto_field(library: ExemplarLibrary, image, corners) -> tuple[np.ndarray, str | None]:
+    """A grid moved by whole tiles so that the buildings stand on its field.
+    The outline of the smooth ground can take a clearing in the forest for
+    part of the field (th13_war_320: the field 9 tiles along, half the base
+    outside it, and all four edges plain enough). Buildings settle that:
+    when `OFF_FIELD` or more stand outside, the field goes where it holds the
+    most of them, and among such places where the ground frames it best."""
+    if not isinstance(image, Image.Image):
+        return corners, None
+    on, off = library.beyond(image, corners)
+    if len(off) < OFF_FIELD:
+        return corners, None
+    xy = np.array([k[:2] for k in on + off])
+    reach = range(-BEYOND, BEYOND + 1)
+    held = {(du, dv): int(((xy >= (du, dv)) & (xy + 3 <= (du + N, dv + N))).all(axis=1).sum()) for du in reach for dv in reach}
+    most = max(held.values())
+    if most < len(on) + OFF_FIELD:
+        return corners, None
+    du, dv = best_frame(image, corners, [m for m, n in held.items() if n == most])
+    tiles = np.array([[0, 0], [N, 0], [N, N], [0, N]], dtype=np.float64)
+    return MapGeometry(corners).tile_to_pixel(tiles + (du, dv)), (
+        f"grid moved by whole tiles ({du:+d}, {dv:+d}): {len(off)} buildings stood outside its field, "
+        f"{len(xy) - most} do now")
+
+
 def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = None,
                      thresholds: dict[int, float] | None = None, find_phase: bool = True) -> Decoded:
     """Screenshot + map corners -> layout that respects the town hall's caps.
@@ -647,13 +647,16 @@ def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = 
     First the grid's phase within a tile is checked (`ExemplarLibrary.grid_phase`,
     unless `find_phase` is off): a grid half a tile off is moved before
     anything is matched, to the whole tile at which it frames the smooth
-    field (`grid.whole_tiles`). `Decoded.shift` includes that move."""
+    field (`grid.whole_tiles`). Then its size and place are fitted to the
+    buildings (`ExemplarLibrary.fit_grid`). `Decoded.corners` is the outcome."""
     thr = library.all_thresholds(thresholds)
     given = th is not None
-    phase = (0, 0)
+    phase, given_corners, fitted, moved_on = (0, 0), np.asarray(corners, dtype=np.float64), None, None
     if find_phase:
         phase, totals = settle_phase(library, image, corners)
         corners = shift_corners(corners, phase, library.frame)
+        corners, fitted = library.fit_grid(image, corners)
+        corners, moved_on = move_onto_field(library, image, corners)
     sprites = {} if given else town_hall_sprites(library, image, corners)
     levels = [th] if given else town_hall_levels(library, image, corners, sprites=sprites)
     maps = library.match_groups(image, corners, allowed=allowed_at(levels))
@@ -690,11 +693,18 @@ def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = 
             dec.shortfalls.pop("town_hall", None)
             dec.notes.insert(0, "town hall NOT RECOGNISED; best guess from the rest of the base: " + guess.text())
         report = {}
-    dec.maps, dec.shift = maps, (maps.shift[0] + phase[0], maps.shift[1] + phase[1])
+    dec.maps, dec.corners = maps, shift_corners(corners, maps.shift, library.frame)
+    moved = MapGeometry(given_corners).pixel_to_tile(dec.corners.mean(axis=0)) - N / 2      # of the map's centre
+    dec.shift = (int(round((moved[0] - moved[1]) * library.frame.tile_w / 2)),
+                 int(round((moved[0] + moved[1]) * library.frame.tile_h / 2)))
+    if fitted is not None and fitted["after"] > fitted["before"]:
+        dec.notes.insert(0, f"grid fitted to {fitted['buildings']} buildings: tiles {fitted['size'] - 1:+.2%} in size "
+                            f"(their matches rise from {fitted['before']:.1f} to {fitted['after']:.1f})")
     if phase != (0, 0):
         dec.notes.insert(0, f"grid moved ({phase[0]:+d}, {phase[1]:+d} px of the frame) before matching: "
-                            f"the sprites match far better there ({', '.join(f'{t:.0f}' for t in totals)} "
-                            f"for no move, a quarter tile each way and half a tile down)")
+                            f"the buildings match better there ({totals[1]:.1f} against {totals[0]:.1f})")
+    if moved_on:
+        dec.notes.insert(0, moved_on)
     judge_levels(dec, maps, library.sizes, library=library)
     read_modes(dec, library, maps)
     if report:
@@ -821,6 +831,5 @@ def judge_levels(dec: Decoded, maps: MatchMaps, sizes: dict[str, int], margin: f
 
 def check_layout(layout: list[Placement], th: int | None = None) -> list[str]:
     """`clashrl.layouts.validate_layout`'s problems for the part of a parsed
-    layout (sprite footprints, as decoded) the simulator knows (see
-    `simulated`), at the simulator's footprints (`to_simulator_footprints`)."""
-    return layouts.validate_layout(simulated(to_simulator_footprints(layout)[0]), th)
+    layout the simulator knows (see `simulated`)."""
+    return layouts.validate_layout(simulated(layout), th)

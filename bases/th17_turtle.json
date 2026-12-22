@@ -385,7 +385,7 @@
  {"name": "elixir_collector", "x": 13, "y": 6, "level": 17},
  {"name": "dark_elixir_drill", "x": 36, "y": 35, "level": 11},
  {"name": "gold_mine", "x": 8, "y": 37, "level": 17},
- {"name": "elixir_collector", "x": 3, "y": 29, "level": 17},
+ {"name": "elixir_collector", "x": 0, "y": 31, "level": 17},
  {"name": "dark_elixir_drill", "x": 31, "y": 5, "level": 11},
  {"name": "gold_mine", "x": 3, "y": 15, "level": 17},
  {"name": "elixir_collector", "x": 37, "y": 9, "level": 17},
@@ -406,7 +406,7 @@
  {"name": "squad_barracks", "x": 5, "y": 23, "level": 10},
  {"name": "blacksmith", "x": 20, "y": 5, "level": 10},
  {"name": "helper_hut", "x": 38, "y": 14, "level": 1},
- {"name": "hero_hall", "x": 3, "y": 26, "level": 11},
+ {"name": "hero_hall", "x": 2, "y": 26, "level": 11},
  {"name": "pet_house", "x": 27, "y": 3, "level": 11},
  {"name": "army_camp", "x": 15, "y": 1, "level": 13},
  {"name": "workshop", "x": 36, "y": 39, "level": 9},
@@ -465,8 +465,8 @@
  {"name": "seeking_air_mine", "x": 7, "y": 37, "level": 7},
  {"name": "spring_trap", "x": 3, "y": 35, "level": 12},
  {"name": "seeking_air_mine", "x": 40, "y": 28, "level": 7},
- {"name": "hero_banner", "x": 1, "y": 26, "level": 1},
- {"name": "hero_banner", "x": 1, "y": 28, "level": 1},
+ {"name": "hero_banner", "x": 0, "y": 25, "level": 1},
+ {"name": "hero_banner", "x": 0, "y": 29, "level": 1},
  {"name": "hero_banner", "x": 2, "y": 24, "level": 1},
- {"name": "hero_banner", "x": 0, "y": 24, "level": 1}
+ {"name": "hero_banner", "x": 3, "y": 30, "level": 1}
 ]

@@ -231,14 +231,14 @@
   },
   {
    "name": "air_bomb",
-   "x": 17,
-   "y": 23,
+   "x": 18,
+   "y": 24,
    "level": 2
   },
   {
    "name": "air_bomb",
-   "x": 23,
-   "y": 17,
+   "x": 24,
+   "y": 18,
    "level": 2
   },
   {
@@ -852,6 +852,18 @@
    "x": 19,
    "y": 23,
    "level": 5
+  },
+  {
+   "name": "spring_trap",
+   "x": 23,
+   "y": 17,
+   "level": 1
+  },
+  {
+   "name": "spring_trap",
+   "x": 17,
+   "y": 23,
+   "level": 1
   }
  ]
 }

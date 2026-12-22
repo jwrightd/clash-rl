@@ -420,7 +420,7 @@
  {"name": "air_bomb", "x": 34, "y": 26, "level": 5},
  {"name": "bomb", "x": 38, "y": 19, "level": 8},
  {"name": "spring_trap", "x": 19, "y": 10, "level": 6},
- {"name": "hero_banner", "x": 42, "y": 34, "level": 1},
+ {"name": "hero_banner", "x": 42, "y": 30, "level": 1},
  {"name": "hero_banner", "x": 41, "y": 32, "level": 1},
- {"name": "hero_banner", "x": 41, "y": 37, "level": 1}
+ {"name": "hero_banner", "x": 41, "y": 38, "level": 1}
 ]

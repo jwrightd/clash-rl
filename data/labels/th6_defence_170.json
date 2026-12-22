@@ -135,12 +135,6 @@
   },
   {
    "name": "wall",
-   "x": 14,
-   "y": 17,
-   "level": 6
-  },
-  {
-   "name": "wall",
    "x": 13,
    "y": 19,
    "level": 6
@@ -695,18 +689,6 @@
    "name": "wall",
    "x": 23,
    "y": 35,
-   "level": 6
-  },
-  {
-   "name": "wall",
-   "x": 31,
-   "y": 27,
-   "level": 6
-  },
-  {
-   "name": "wall",
-   "x": 32,
-   "y": 26,
    "level": 6
   },
   {
@@ -897,7 +879,7 @@
   },
   {
    "name": "elixir_collector",
-   "x": 9,
+   "x": 10,
    "y": 25,
    "level": 10
   },
@@ -947,7 +929,7 @@
    "name": "barracks",
    "x": 36,
    "y": 26,
-   "level": 7
+   "level": 8
   },
   {
    "name": "army_camp",
@@ -1080,6 +1062,12 @@
    "x": 26,
    "y": 22,
    "level": 2
+  },
+  {
+   "name": "wall",
+   "x": 18,
+   "y": 13,
+   "level": 6
   }
  ]
 }

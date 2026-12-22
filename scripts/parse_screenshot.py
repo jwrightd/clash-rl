@@ -96,7 +96,7 @@ def main(argv=None) -> int:
         g = result.grid
         print(f"grid: tile {g.tile_w:.1f} x {g.tile_h:.1f} px, field edges seen {g.info.get('edges_seen')}, "
               f"{'confident' if g.confident else 'NOT confident'}")
-    print(summarize(result.sprites))
+    print(summarize(result.layout))
     if result.above_library is not None:
         print(f"town hall: ABOVE WHAT THE PARSER KNOWS (looks like TH{result.above_library}; the parser has "
               f"sprites up to TH{result.library_top})")
@@ -125,7 +125,7 @@ def main(argv=None) -> int:
         print(f"against {Path(args.label).name}:")
         if result.grid is not None:
             print(f"grid error: {corner_error_tiles(result.corners, label.corners):.2f} tiles at worst")
-        score = score_layout(result.sprites, label.layout)
+        score = score_layout(result.layout, label.layout)
         print(score.summary())
         for kind, items in (("missed", score.missed), ("wrong or extra", score.extra)):
             if items:
@@ -143,10 +143,10 @@ def main(argv=None) -> int:
         Path(args.report).write_text(json.dumps(result.report(), indent=1) + "\n")
         print(f"report written to {args.report}")
     if args.save_label:
-        Label(name, result.corners, result.sprites).save(args.save_label)
+        Label(name, result.corners, result.layout).save(args.save_label)
         print(f"label written to {args.save_label}")
     if args.overlay:
-        draw_overlay(image, result.corners, result.sprites, title=name, scores=result.scores).save(args.overlay)
+        draw_overlay(image, result.corners, result.layout, title=name, scores=result.scores).save(args.overlay)
         print(f"overlay written to {args.overlay}")
     return 0
 

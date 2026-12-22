@@ -71,7 +71,7 @@ def _loo_one(name: str) -> dict:
     placed = {(p.name, p.x, p.y): p.level for p in dec.layout}
     return {
         "name": name, "th": dec.rules.th, "th_true": next((p.level for p in label.layout if p.name == "town_hall"), None),
-        "grid_error": corner_error_tiles(corners, label.corners), "score": score,
+        "grid_error": corner_error_tiles(dec.corners, label.corners), "score": score,
         "problems": check_layout(dec.layout), "shortfalls": dec.shortfalls,
         "assumed": len(dec.assumed), "assumed_right": sum(("wall", p.x, p.y) in truth for p in dec.assumed),
         "levels": levels, "flagged": len(flagged), "flagged_right": sum(placed[k] == truth[k] for k in flagged),

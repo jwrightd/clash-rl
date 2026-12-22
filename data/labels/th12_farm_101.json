@@ -530,16 +530,16 @@
    "level": 14
   },
   {
-   "name": "dark_barracks",
+   "name": "hero_hall",
    "x": 4,
    "y": 1,
-   "level": 9
+   "level": 6
   },
   {
-   "name": "hero_hall",
+   "name": "dark_barracks",
    "x": 26,
    "y": 35,
-   "level": 6
+   "level": 9
   },
   {
    "name": "workshop",
