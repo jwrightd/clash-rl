@@ -523,13 +523,21 @@ def test_attack_script_stops_on_a_parse_that_missed_most_of_the_base(tmp_path, c
     assert got >= 0.84 * most  # a whole base is far above the line
     # A parse that found only the town hall and a few buildings: the grid was read wrong.
     sparse = [b for b in full if b.name in ("town_hall", "cannon", "wall")]
-    assert attack.completeness(sparse, 10)[0] < 0.6 * most
+    assert attack.completeness(sparse, 10)[0] < attack.FOUND_SHARE * most
     image = tmp_path / "shot.png"
     image.write_bytes(b"")
     monkeypatch.setattr(attack, "parse_screenshot", lambda args, out: (sparse, [0.9] * len(sparse), None))
     assert attack.main([str(image), "--out", str(tmp_path / "o")]) == 2
     out = capsys.readouterr().out
     assert "STOPPED" in out and "--allow-partial" in out
+    # A wrong grid finds more, but still far too few.
+    kept = [b for b in full if b.name == "wall" or b.name == "town_hall"]
+    rest = [b for b in full if b not in kept and not stats.building(b.name, b.level).is_trap]
+    shifted = kept + rest[:int(0.72 * most)]
+    assert attack.completeness(shifted, 10)[0] < attack.FOUND_SHARE * most
+    monkeypatch.setattr(attack, "parse_screenshot", lambda args, out: (shifted, [0.9] * len(shifted), None))
+    assert attack.main([str(image), "--out", str(tmp_path / "o1")]) == 2
+    assert "STOPPED" in capsys.readouterr().out
 
     # No town hall recognised: the parser's best guess is passed on.
     class Guess:
@@ -539,10 +547,21 @@ def test_attack_script_stops_on_a_parse_that_missed_most_of_the_base(tmp_path, c
         def text(self):
             return "TH9 (confidence 0.70). Evidence: walls"
     no_th = [b for b in full if b.name != "town_hall"]
-    monkeypatch.setattr(attack, "parse_screenshot", lambda args, out: (no_th, [0.9] * len(no_th), Guess()))
+    monkeypatch.setattr(attack, "parse_screenshot",
+                        lambda args, out: (no_th, [0.9] * len(no_th), Guess(), 11, (60, 70)))
     assert attack.main([str(image), "--out", str(tmp_path / "o2")]) == 2
     out = capsys.readouterr().out
     assert "no town hall" in out and "TH9 (confidence 0.70)" in out and "--th 9" in out
+
+    # The same guess on a parse that does not fit the picture (a town hall 14
+    # read as TH10: 2 of 76 buildings matched well) is not offered as the level.
+    for well in ((2, 76), None):
+        monkeypatch.setattr(attack, "parse_screenshot",
+                            lambda args, out: (no_th, [0.9] * len(no_th), Guess(), 11, well))
+        assert attack.main([str(image), "--out", str(tmp_path / "o2b")]) == 2
+        out = capsys.readouterr().out
+        assert "--th 9" not in out and "does not fit the picture" in out and "level is unknown" in out
+        assert ("only 2 of the 76" in out) == (well is not None)
 
     # A base that may be above what the parser knows: its guess is not offered as the level to use.
     high = Guess()
@@ -769,6 +788,21 @@ def test_solve_never_looks_at_hidden_teslas_or_the_castle():
     moved = S.fill_castles(S.sample_hidden(layout, 99), 2)
     assert moved != layout
     assert S.solve(moved, army, **kwargs)["deploys"] == plan["deploys"]
+
+
+def test_random_versions_of_a_base_do_not_give_away_its_traps():
+    """Sampled hidden teslas used to keep off the tiles of the layout's own traps."""
+    layout = base(9)
+    moved = S.sample_traps(layout, 99)
+    assert S.strip_traps(moved) == S.strip_traps(layout) and moved != layout
+    a, b = S._Sim(layout), S._Sim(moved)
+    for i in range(1, 9):
+        sc = S.Scenario(traps=i, sim_seed=i, hidden=i, castle=0)
+        assert a.layout_for(sc) == b.layout_for(sc)
+    # With the traps known, the teslas do keep off them.
+    known = a.layout_for(S.Scenario(traps=None, sim_seed=1, hidden=1))
+    assert [p for p in known if S.stats.building(p.name, p.level).is_trap] \
+        == [p for p in layout if S.stats.building(p.name, p.level).is_trap]
 
 
 def test_solve_chooses_among_armies():
@@ -1513,8 +1547,9 @@ def test_generated_scenarios_place_traps_and_teslas_like_the_generators():
     sim = S._Sim(layout)
     for seed in (picks.index(False), 7):
         got = sim.layout_for(S.Scenario(seed, 0, seed, None, None, 1))
-        want = S.sample_traps(L.sample_hidden(S.strip_hidden(layout), 13, np.random.default_rng([seed, 7933])),
-                              seed, 13, generated=True)
+        seen = S.strip_hidden(S.strip_traps(layout))
+        want = S.sample_traps(L.sample_hidden(seen, 13, np.random.default_rng([seed, 7933])), seed, 13,
+                              generated=True)
         assert got == want
         assert L.validate_layout(got, 13) == []
     plan = random_plan(fixture("th7_turtle"), seed=2)
@@ -1624,3 +1659,66 @@ def test_big_ground_armies_bring_an_apprentice_warden():
 def test_refining_gets_longer_from_town_hall_16():
     assert [S.refine_time(th) for th in (None, 9, 15)] == [S.REFINE_S] * 3
     assert S.refine_time(16) == S.refine_time(19) == S.REFINE_LONG_S > S.REFINE_S
+
+
+def test_what_a_parse_missed_is_put_back_within_the_caps():
+    from clashrl.layouts import building_caps, validate_layout
+    full = fixture("th13_corner")
+    assert S.missing_caps(full, 13) == {} or all(
+        sum(p.name == name for p in full) < building_caps(13)[name] for name in S.missing_caps(full, 13))
+    gone = {i for i, p in enumerate(full) if p.name in ("cannon", "army_camp", "x_bow")}
+    parse = [p for i, p in enumerate(full) if i not in gone]
+    lacks = S.missing_caps(parse, 13)
+    for name in ("cannon", "army_camp", "x_bow"):
+        assert lacks[name][0] >= sum(p.name == name for p in full)
+    assert "wall" not in lacks and "hidden_tesla" not in lacks and "giant_bomb" not in lacks
+    # Found ones say the level.
+    assert lacks["army_camp"][1] == max(p.level for p in full if p.name == "army_camp")
+    counts = []
+    for seed in range(12):
+        got = S.sample_missing(parse, seed, 13)
+        assert got == S.sample_missing(parse, seed, 13)
+        assert validate_layout(got, 13) == []
+        added = [p for p in got if p not in parse]
+        assert {p.name for p in added} <= set(lacks)
+        # What the parse has is all still there, but for walls, traps and
+        # hidden buildings where a piece went.
+        def solid(layout):
+            return [p for p in layout if p.name != "wall" and not stats.building(p.name, p.level).is_trap
+                    and not stats.building(p.name, p.level).hidden]
+        assert solid(parse) == [p for p in solid(got) if p not in added]
+        counts.append(len(added))
+    expected = S.MISSING_SHARE * sum(n for n, _ in lacks.values())
+    assert 0.6 * expected < sum(counts) / len(counts) < 1.4 * expected
+    assert S.sample_missing(full, 1, 13, share=0.0) == full
+
+
+def test_solve_tunes_against_missed_buildings_only_when_asked():
+    layout = [p for p in fixture("th5_turtle") if p.name != "cannon"]
+    plan = S.solve(layout, S.full_army(5), budget_s=2, refine_s=2, check_seeds=2, workers=1,
+                   max_evals=30, missing_pieces=True)
+    info = plan["solver"]
+    assert info["missing_pieces"] and info["robustness_missing"]["missing"] == "random"
+    assert info["robustness_everything"]["missing"] == "random"
+    assert info["refine"] is None or info["refine"]["missing_seeds"] is not None
+    plain = S.solve(layout, S.full_army(5), budget_s=2, refine_s=0, check_seeds=2, workers=1, max_evals=30)
+    assert not plain["solver"]["missing_pieces"] and plain["solver"]["robustness_missing"] is None
+    # A replay with missing pieces is one on the base with them put back.
+    r = S.robustness(layout, plan, 2, missing=True, first_seed=5)
+    want = [S.replay_plan(S.sample_missing(layout, s), plan, sim_seed=s, strict=False).stars for s in (5, 6)]
+    assert r["stars"] == want
+
+
+def test_attack_script_tunes_against_missed_buildings_from_a_screenshot_only(tmp_path, capsys):
+    attack = load_script("attack")
+    layout = [p for p in fixture("th5_turtle") if p.name != "cannon"]
+    from clashrl.basegen import save_layout
+    save_layout(layout, tmp_path / "parse.json")
+    args = ["--layout", str(tmp_path / "parse.json"), "--army", "full", "--budget-minutes", "0.05",
+            "--refine-seconds", "1", "--check-seeds", "2", "--workers", "1"]
+    assert attack.main(args + ["--out", str(tmp_path / "a")]) == 0
+    assert "may have missed" not in capsys.readouterr().out
+    assert attack.main(args + ["--out", str(tmp_path / "b"), "--missing", "on"]) == 0
+    out = capsys.readouterr().out
+    assert "the parse may have missed buildings" in out and "cannon" in out
+    assert "buildings the parse may have missed put back at random" in out

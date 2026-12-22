@@ -17,7 +17,10 @@ What it does:
      castle, and a person's taps are never exact. So the search runs on
      random plausible trap and tesla placements, against an empty castle and
      a few likely sets of defenders, with taps that are a little off; never
-     on traps, teslas or castle troops written in the layout
+     on traps, teslas or castle troops written in the layout. The parser
+     misses a few buildings in most pictures, so from a screenshot it also
+     runs on versions of the base with what the town hall allows beyond what
+     was found put back at random (--missing)
   4. replays the plan under other sim seeds, with the layout as it is and
      with each of those things varied, and reports how often it still 3-stars
 
@@ -153,11 +156,20 @@ def completeness(layout: list[Placement], th: int) -> tuple[int, int]:
 
     Every labelled screenshot, fully built or not, has at least 84% of the
     town hall's buildings, so a parse far below that missed much of the base
-    (usually a wrong grid) and an attack planned on it says little."""
+    (usually a wrong grid) and an attack planned on it says little
+    (`FOUND_SHARE`)."""
     caps = building_caps(th)
     most = sum(n for name, n in caps.items() if name != "wall" and not _is_trap(name))
     found = sum(1 for b in layout if b.name != "wall" and not _is_trap(b.name))
     return found, most
+
+
+# attack.py stops on a parse with fewer of the town hall's buildings than
+# this share. The lowest of 53 labelled screenshots is 84%, the lowest of 12
+# leave-one-out parses of real town hall 10-13 pictures 88% (round 9). A
+# parse of a town hall 13 war base on a grid 9 tiles off that called itself
+# confident had 72% (and 1% of its buildings right); at 60% it went through.
+FOUND_SHARE = 0.75
 
 
 # A parse that leaves this many kinds of defense (the clan castle counts as
@@ -188,6 +200,24 @@ def shortfalls(layout: list[Placement], th: int) -> list[tuple[str, int, int, bo
     return out
 
 
+# When no town hall is recognised, the parser's guess of its level is passed
+# on as "run again with --th N" only when at least this share of the
+# buildings a base of that level shows were matched well. The labelled
+# pictures have 76% and more; five town hall 14 pictures the round 9 parser
+# read as TH10 (four) or TH4 (one), with no town hall recognised, had 2 or 3
+# of 76 and 1 of 24: that hint would have sent a TH14 base in as a TH10.
+GUESS_BACKED = 0.4
+
+
+def guess_backed(well: tuple[int, int] | None) -> bool:
+    """Whether a town hall guess stands on enough well-matched buildings
+    (`GUESS_BACKED`); False when that is not known."""
+    if well is None:
+        return False
+    good, want = well
+    return want > 0 and good >= GUESS_BACKED * want
+
+
 def library_top(parser) -> int | None:
     """The highest town hall level the parser has labelled examples of
     (None when it cannot say)."""
@@ -198,8 +228,9 @@ def library_top(parser) -> int | None:
 
 def parse_screenshot(args, out: Path):
     """Screenshot -> (layout, score per building, town hall guess or None,
-    highest town hall level the parser has examples of or None); writes
-    overlay.png."""
+    highest town hall level the parser has examples of or None, (buildings
+    that match well, buildings a complete base of the town hall read
+    shows) or None); writes overlay.png."""
     # Imported here: the solver's worker processes import this file too, and
     # they have no use for the vision code.
     from PIL import Image
@@ -230,7 +261,7 @@ def parse_screenshot(args, out: Path):
                  scores=result.scores).save(out / "overlay.png")
     print(f"wrote {out / 'overlay.png'} (check it: the attack is planned on what is drawn there)")
     top = getattr(result.th_guess, "library_top", None) or library_top(parser)
-    return result.layout, result.scores, result.th_guess, top
+    return result.layout, result.scores, result.th_guess, top, getattr(result, "well_matched", None)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -271,6 +302,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--castle-known", action="store_true",
                    help="plan against the clan castle as the layout has it (empty unless it "
                         "lists troops) instead of several possible sets of defenders")
+    p.add_argument("--missing", default="auto", choices=["auto", "on", "off"],
+                   help="tune against versions of the base with what the parse may have missed "
+                        "(the town hall allows more of a kind than were found) put back at "
+                        "random; auto (the default): on for a screenshot, off for --layout")
     p.add_argument("--exact-taps", action="store_true",
                    help="do not tune the plan against taps that are a little off")
     p.add_argument("--method", default="search", choices=["search", "ppo", "auto"],
@@ -306,9 +341,10 @@ def main(argv: list[str] | None = None) -> int:
         parsed = parse_screenshot(args, out)
         found, scores, guess = parsed[:3]
         top = parsed[3] if len(parsed) > 3 else getattr(guess, "library_top", None)
+        well = parsed[4] if len(parsed) > 4 else None
     else:
         print(f"layout: {source}")
-        found, scores, guess, top = cli.load_layout(source), None, None, None
+        found, scores, guess, top, well = cli.load_layout(source), None, None, None, None
     print(f"found {len(found)} buildings and traps: {summarize(found) or 'nothing'}")
     layout, changes = sanitize(found, scores)
     for line in changes:
@@ -333,12 +369,19 @@ def main(argv: list[str] | None = None) -> int:
             if guess.above is not None:
                 print(f"  The base may be above town hall {guess.library_top}, the highest the parser has "
                       "examples of, so what it read here cannot be trusted.")
-            elif guess.level is not None:
+            elif guess.level is not None and guess_backed(well):
                 print(f"  (or run again with --th {guess.level} if that guess looks right)")
+            elif guess.level is not None:
+                good, want = well if well is not None else (None, None)
+                print("  The parse does not fit the picture: "
+                      + (f"only {good} of the {want} buildings a TH{guess.level} base shows match well, "
+                         if well is not None else "it cannot say how many buildings match well, ")
+                      + "so the guess has nothing behind it and the town hall level is unknown. "
+                      "Check overlay.png; if you know the level, run again with --th N.")
         return 2
     if args.image:
         got, most = completeness(found, th)
-        if most and got < 0.6 * most:
+        if most and got < FOUND_SHARE * most:
             msg = (f"only {got} of the up to {most} buildings a TH{th} base has were found "
                    f"(walls and traps not counted); the grid was probably read wrong, so "
                    f"check {out / 'overlay.png'}")
@@ -412,6 +455,12 @@ def main(argv: list[str] | None = None) -> int:
     if guess_castle:
         print("the clan castle may hold defenders: planning against "
               + "; ".join(S.castle_text(fill) for fill in fills))
+    missing = args.missing == "on" or (args.missing == "auto" and args.image is not None)
+    lacks = S.missing_caps(layout, th) if missing else {}
+    if lacks:
+        print(f"the parse may have missed buildings: planning against versions with some of these "
+              f"put back at random ({S.MISSING_SHARE:.0%} each): "
+              + ", ".join(f"{n} {name}" for name, (n, _) in lacks.items()))
     if not args.exact_taps:
         print(f"taps are not exact: tuning against drops up to {S.TAP_TILES:g} tile and "
               f"{S.TAP_SECONDS:g}s off")
@@ -421,7 +470,7 @@ def main(argv: list[str] | None = None) -> int:
                    hidden_traps=hide_traps, hidden_teslas=hide_teslas,
                    unknown_castle=guess_castle, tap_error=not args.exact_taps,
                    choose_army=army is None, army_s=args.army_seconds,
-                   castle_troops=cli.parse_castle(args.castle_troops),
+                   castle_troops=cli.parse_castle(args.castle_troops), missing_pieces=bool(lacks),
                    log=print if args.verbose else None)
 
     # 4. The report.
