@@ -3599,6 +3599,10 @@ PICK_FROM, PICK_MORE, RACE_FROM = 2000, 3000, 10000
 LAST = (3, 40)
 # Of the changes to an army in refining (`_Race.ARMY_SHARE`), the share that
 # gives its heroes other pets (`stats.pet_pairings`) instead of other units.
+# It costs no time (the race keeps its budget). On six town hall 14 bases and
+# three higher ones, two default solves each, it chose other pets 3 times in
+# 18 and no gain over the default pairs showed beyond the run-to-run noise
+# (a plan holds up best with the pets it was tuned with, whichever they are).
 PET_SHARE = 0.3
 
 
