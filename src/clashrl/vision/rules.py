@@ -46,7 +46,7 @@ from .. import layouts
 from ..world import MAP_SIZE, Placement
 from .catalog import building_catalog
 from .geometry import MapGeometry, shift_corners
-from .grid import best_frame, lattice_grids, lawn_grids, whole_tiles
+from .grid import best_frame, lattice_grids, lattice_support, lawn_grids, whole_tiles
 from .exemplar import (BEYOND, SIZE_BONUS, Candidate, ExemplarLibrary, MatchMaps, colour_signature, extract, ground_colours,
                        sprite_map)
 
@@ -83,6 +83,9 @@ REREAD = 0.3             # a grid moved by more than this share of a tile has it
 GRID_GAIN = 1.4          # a second reading of the grid is taken when the buildings answer this much better on it
 GRID_CLEAR = 2.0         # ... at once when they answer this much better
 GRID_SIZE = 0.005        # ... and none is looked at when the likeliest agrees in size this closely and in place to half a tile
+STAND_SILENT = 2.0       # below this on every reading the buildings say nothing (0.6-1.0 on Town Hall 14 pictures, whose
+                         # sprites the library has none of; 3.4 and more where a reading won on the labelled pictures) ...
+GRID_AGREE = 0.01        # ... and a reading is taken only where the lawn's outline and the lattice agree on the size this closely
 OFF_FIELD = 3            # buildings standing outside the grid's field from which it is moved by whole tiles
 WELL_MATCHED = 0.6       # a building is seen well when it scores this ...
 GRID_DOUBT = 0.4         # ... and the parse is in doubt when fewer than this share of those the town hall has are (on
@@ -596,11 +599,12 @@ def settle_grid(library: ExemplarLibrary, image: Image.Image, corners) -> tuple[
     (th13_war_322: tiles 17% too small in both)."""
     corners = np.asarray(corners, dtype=np.float64)
     wide, tile = np.ptp(corners[:, 0]), np.ptp(corners[:, 1]) / N
-    lawn = lawn_grids(image)
+    lawn = outline = lawn_grids(image)
     if lawn and abs(np.ptp(lawn[0][:, 0]) / wide - 1) < GRID_SIZE and np.abs(lawn[0].mean(0) - corners.mean(0)).max() < tile / 2:
         lawn = []                                 # the likeliest agrees: one grid only; its phase is settled later
+    lattice = lattice_grids(image, corners)
     others = [("the lawn's outline and the lattice of strong edges", lawn),
-              ("the lattice of strong edges over all tile sizes", lattice_grids(image, corners))]
+              ("the lattice of strong edges over all tile sizes", lattice)]
     if not any(readings for _, readings in others):
         return corners, None
     _, first = library.stand(image, corners)
@@ -612,15 +616,26 @@ def settle_grid(library: ExemplarLibrary, image: Image.Image, corners) -> tuple[
             if answer >= GRID_CLEAR * first:
                 break
     second, _, how, best = max(found, key=lambda f: f[:2])
-    if second <= GRID_GAIN * first:
+    if max(first, second) < STAND_SILENT:
+        # The buildings say nothing on any reading: a base above the library, whose sprites it has none of. A
+        # ratio of such answers is noise (th14_war_246: 0.7 against 0.1 for a grid 2.5 times too large). The
+        # edges decide instead: a grid they do not back is replaced by a reading two sources agree on.
+        agreed = [c for c in lattice if any(abs(np.ptp(c[:, 0]) / np.ptp(o[:, 0]) - 1) < GRID_AGREE for o in outline)]
+        if not agreed or lattice_support(image, corners) >= GRID_SUPPORT:
+            return corners, None
+        best = agreed[0]
+        why = (f"the buildings answer on no reading (at most {max(first, second):.1f}), and the lawn's outline "
+               f"and the lattice of strong edges agree on it")
+        how = "the lattice of strong edges over all tile sizes"
+    elif second <= GRID_GAIN * first:
         return corners, None
+    else:
+        why = f"the buildings fit it better ({second:.1f} against {first:.1f})"
     move = whole_tiles(image, best)
     geometry = MapGeometry(best)
     field = np.array([[0, 0], [N, 0], [N, N], [0, N]], dtype=np.float64)
     best = geometry.tile_to_pixel(field + np.array(move))
-    return best, (f"grid read again from {how}: tiles "
-                  f"{np.ptp(best[:, 0]) / N:.1f} px wide instead of {wide / N:.1f}; the buildings fit it better "
-                  f"({second:.1f} against {first:.1f})")
+    return best, f"grid read again from {how}: tiles {np.ptp(best[:, 0]) / N:.1f} px wide instead of {wide / N:.1f}; {why}"
 
 
 def move_onto_field(library: ExemplarLibrary, image, corners) -> tuple[np.ndarray, str | None]:

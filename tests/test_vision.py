@@ -447,6 +447,26 @@ def test_a_grid_of_a_wrong_size_is_read_again_from_the_lattice(monkeypatch):
     assert np.abs(found - np.round(found)).max() < 0.2                 # right size and phase (whole tiles are read later)
 
 
+def test_when_the_buildings_say_nothing_the_grid_is_read_again_only_where_two_sources_agree(monkeypatch):
+    # a base above the library: its sprites match nowhere, so the ratio of the buildings' answers is noise
+    from types import SimpleNamespace
+    from clashrl.vision import rules as rules_module
+    from clashrl.vision.rules import settle_grid
+    ex = synth.make_example([5, 1], size=(1600, 900), game_view=True)
+    picture, corners = ex.image.convert("RGB"), ex.corners
+    centre = corners.mean(axis=0)
+    wrong = centre + (corners - centre) * 0.83
+    answers = iter([0.1, 0.9, 0.9, 0.9, 0.9] * 2)
+    silent = SimpleNamespace(frame=IsoFrame(tile_w=16, tile_h=12), stand=lambda image, c: ((0, 0), next(answers)))
+    monkeypatch.setattr(rules_module, "lawn_grids", lambda image: [centre + (corners - centre) * 1.003])
+    settled, note = settle_grid(silent, picture, wrong)
+    assert note and "answer on no reading" in note
+    assert abs(np.ptp(settled[:, 0]) / np.ptp(corners[:, 0]) - 1) < 0.01
+    monkeypatch.setattr(rules_module, "lawn_grids", lambda image: [centre + (corners - centre) * 1.1])
+    kept, note = settle_grid(silent, picture, wrong)                    # the lawn disagrees with the lattice: kept
+    assert note is None and np.array_equal(kept, wrong)
+
+
 def test_only_a_good_match_stands_on_the_outermost_ring():
     rules = TownHallRules.for_level(9)
     base = [Candidate(0.9, "town_hall", 9, 20, 20, 4)]
