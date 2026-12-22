@@ -610,6 +610,29 @@ def test_the_town_hall_14_labels_give_the_same_art_the_same_level():
          "wall": 15, "pet_house": 4}
 
 
+def test_the_town_hall_15_labels_give_the_same_art_the_same_level():
+    labels = [l for l in load_labels(LABEL_DIR, require_image=False)
+              if l.image_name.startswith("th15_")]
+    assert len(labels) >= 6
+    levels: dict[str, set[int]] = {}
+    for label in labels:
+        assert check_layout(label.layout) == [], label.image_name
+        assert sum(p.name == "town_hall" and p.level == 15 for p in label.layout) == 1, label.image_name
+        for p in label.layout:
+            levels.setdefault(p.name, set()).add(p.level)
+    # the bomb has two Town Hall 15 looks: the gold-rimmed disc (11) and the plainer box (10)
+    assert levels.pop("bomb") == {10, 11}
+    assert {name: s for name, s in levels.items() if len(s) > 1} == {}
+    # art unchanged from Town Hall 14 keeps the Town Hall 14 labels' level; new art has the Town Hall 15 top
+    unchanged = {"army_camp": 11, "workshop": 5, "hero_hall": 7, "blacksmith": 6, "pet_house": 4, "air_bomb": 9,
+                 "spring_trap": 9, "seeking_air_mine": 4, "skeleton_trap": 4, "dark_elixir_drill": 10,
+                 "gold_mine": 16, "elixir_collector": 16}
+    new = {"clan_castle": 11, "spell_tower": 3, "monolith": 2, "giant_bomb": 9, "wall": 16, "cannon": 21,
+           "archer_tower": 21, "inferno_tower": 9, "scattershot": 4, "barracks": 17}
+    assert {name: next(iter(levels[name])) for name in unchanged} == unchanged
+    assert {name: next(iter(levels[name])) for name in new} == new
+
+
 def test_a_grid_reading_far_off_in_size_must_win_clearly(monkeypatch):
     import clashrl.vision.rules as rules
     from types import SimpleNamespace
@@ -1076,6 +1099,13 @@ def test_town_hall_guess_stays_within_the_library_and_says_when_the_base_looks_h
              ("inferno_tower", 2, 28, 10, 8, 0.8)]
     th14 = guess_town_hall(_maps(walls15, top14), THR, library_top=14, known=list(range(3, 15)))
     assert th14.level == 14 and th14.above == 15 and "TH15 or higher, above TH14" in th14.text()
+    # ... and one that knows TH3 to TH15: level 16 walls and TH15 defences are TH15, and "above" now means TH16+
+    walls16 = [(x, y, 16, 0.9) for x in range(6, 38) for y in (8, 14, 20, 26, 32)]
+    top15 = [("cannon", 3, 10, 10, 21, 0.8), ("archer_tower", 3, 16, 10, 21, 0.8), ("scattershot", 3, 22, 10, 4, 0.8),
+             ("inferno_tower", 2, 28, 10, 9, 0.8), ("spell_tower", 2, 32, 10, 3, 0.8), ("monolith", 3, 34, 4, 2, 0.8)]
+    th15 = guess_town_hall(_maps(walls16, top15), THR, library_top=15, known=list(range(3, 16)))
+    assert th15.level == 15 and th15.above == 16 and "TH16 or higher, above TH15" in th15.text()
+    assert "spell_tower level 3 (TH15+)" in th15.text()
     # a town hall sprite is seen by its best match, or by how far that rises above its own background
     assert town_hall_seen({9: (0.65, 0.1)}) and town_hall_seen({8: (0.45, 0.3)})
     assert not town_hall_seen({9: (0.45, 0.1), 10: (0.3, 0.05)}) and not town_hall_seen({})
