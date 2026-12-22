@@ -23,13 +23,13 @@
    "name": "workshop",
    "x": 0,
    "y": 7,
-   "level": 7
+   "level": 5
   },
   {
    "name": "blacksmith",
    "x": 0,
    "y": 4,
-   "level": 8
+   "level": 6
   },
   {
    "name": "bob_hut",
@@ -569,7 +569,7 @@
    "name": "hero_hall",
    "x": 0,
    "y": 36,
-   "level": 9
+   "level": 7
   },
   {
    "name": "dark_elixir_storage",
@@ -761,19 +761,19 @@
    "name": "army_camp",
    "x": 0,
    "y": 16,
-   "level": 12
+   "level": 11
   },
   {
    "name": "army_camp",
    "x": 0,
    "y": 24,
-   "level": 12
+   "level": 11
   },
   {
    "name": "army_camp",
    "x": 0,
    "y": 30,
-   "level": 12
+   "level": 11
   },
   {
    "name": "dark_spell_factory",
