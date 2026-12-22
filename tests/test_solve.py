@@ -1675,9 +1675,9 @@ def test_big_ground_armies_bring_an_apprentice_warden():
     assert dict(S.army_candidates(19))["meteor"]["apprentice_warden"] == 3
 
 
-def test_refining_gets_longer_from_town_hall_16():
-    assert [S.refine_time(th) for th in (None, 9, 15)] == [S.REFINE_S] * 3
-    assert S.refine_time(16) == S.refine_time(19) == S.REFINE_LONG_S > S.REFINE_S
+def test_refining_gets_longer_from_town_hall_13():
+    assert [S.refine_time(th) for th in (None, 9, 12)] == [S.REFINE_S] * 3
+    assert S.refine_time(13) == S.refine_time(14) == S.refine_time(19) == S.REFINE_LONG_S > S.REFINE_S
 
 
 def test_what_a_parse_missed_is_put_back_within_the_caps():

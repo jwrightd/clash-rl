@@ -33,7 +33,7 @@ little off. The report at the end checks all of these either way.
 
 From a screenshot instead of a layout file: scripts/attack.py. Both take
 their defaults from the solver (clashrl.solve: BUDGET_S, ARMY_S, REFINE_S,
-CHECK_SEEDS, WORKERS). A solve takes about 3 minutes, from town hall 16 on
+CHECK_SEEDS, WORKERS). A solve takes about 3 minutes, from town hall 13 on
 5 to 6 (REFINE_LONG_S: harder bases, slower to simulate). Every budget counts time the machine is awake: if a
 laptop sleeps in the middle, the report says how long, apart.
 

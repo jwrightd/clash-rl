@@ -3568,9 +3568,15 @@ def mutate_army(army: dict[str, int], th_level: int, rng: np.random.Generator) -
 # processes (the machine is often shared: a few, not every core).
 BUDGET_S, ARMY_S, REFINE_S, CHECK_SEEDS, WORKERS = 120.0, 60.0, 90.0, 40, 4
 # From this town hall on refining gets longer by default (`refine_time`): the
-# bases are harder and attacks take about three times as long to simulate. A
-# solve then takes 5 to 6 minutes instead of about 3.
-REFINE_LONG_FROM, REFINE_LONG_S = 16, 240.0
+# bases are harder and, from town hall 16, attacks take about three times as
+# long to simulate. A solve then takes 5 to 6 minutes instead of about 3. On
+# real town hall 13 and 14 bases (ten, from labelled screenshots) 90 s of
+# refining left the plans short: the race's best plan 3-starred 60-75 % of
+# its runs on the harder ones, and the final plans 79 % of 100 unseen replays
+# with traps, teslas, castle and taps varied (the worse of two solves 75 %);
+# with 240 s, 89.5 % (the worse of two 86 %), and with the bases' real traps
+# 83 % -> 88 %.
+REFINE_LONG_FROM, REFINE_LONG_S = 13, 240.0
 
 
 def refine_time(th_level: int | None) -> float:
