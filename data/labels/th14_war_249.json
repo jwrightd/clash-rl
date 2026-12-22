@@ -641,37 +641,37 @@
    "name": "spring_trap",
    "x": 17,
    "y": 38,
-   "level": 8
+   "level": 9
   },
   {
    "name": "spring_trap",
    "x": 38,
    "y": 17,
-   "level": 8
+   "level": 9
   },
   {
    "name": "spring_trap",
    "x": 18,
    "y": 31,
-   "level": 8
+   "level": 9
   },
   {
    "name": "spring_trap",
    "x": 31,
    "y": 18,
-   "level": 8
+   "level": 9
   },
   {
    "name": "spring_trap",
    "x": 9,
    "y": 34,
-   "level": 8
+   "level": 9
   },
   {
    "name": "spring_trap",
    "x": 34,
    "y": 9,
-   "level": 8
+   "level": 9
   },
   {
    "name": "skeleton_trap",
@@ -725,25 +725,25 @@
    "name": "air_bomb",
    "x": 22,
    "y": 25,
-   "level": 8
+   "level": 9
   },
   {
    "name": "air_bomb",
    "x": 25,
    "y": 22,
-   "level": 8
+   "level": 9
   },
   {
    "name": "air_bomb",
    "x": 24,
    "y": 27,
-   "level": 8
+   "level": 9
   },
   {
    "name": "air_bomb",
    "x": 27,
    "y": 24,
-   "level": 8
+   "level": 9
   },
   {
    "name": "tornado_trap",
@@ -779,19 +779,19 @@
    "name": "air_bomb",
    "x": 13,
    "y": 15,
-   "level": 8
+   "level": 9
   },
   {
    "name": "air_bomb",
    "x": 14,
    "y": 19,
-   "level": 8
+   "level": 9
   },
   {
    "name": "air_bomb",
    "x": 19,
    "y": 14,
-   "level": 8
+   "level": 9
   },
   {
    "name": "seeking_air_mine",

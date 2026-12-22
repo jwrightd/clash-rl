@@ -659,43 +659,43 @@
    "name": "air_bomb",
    "x": 22,
    "y": 24,
-   "level": 8
+   "level": 9
   },
   {
    "name": "air_bomb",
    "x": 24,
    "y": 22,
-   "level": 8
+   "level": 9
   },
   {
    "name": "air_bomb",
    "x": 20,
    "y": 23,
-   "level": 8
+   "level": 9
   },
   {
    "name": "air_bomb",
    "x": 20,
    "y": 22,
-   "level": 8
+   "level": 9
   },
   {
    "name": "air_bomb",
    "x": 21,
    "y": 20,
-   "level": 8
+   "level": 9
   },
   {
    "name": "air_bomb",
    "x": 22,
    "y": 19,
-   "level": 8
+   "level": 9
   },
   {
    "name": "air_bomb",
    "x": 23,
    "y": 20,
-   "level": 8
+   "level": 9
   },
   {
    "name": "giant_bomb",
@@ -785,49 +785,49 @@
    "name": "spring_trap",
    "x": 9,
    "y": 20,
-   "level": 8
+   "level": 9
   },
   {
    "name": "spring_trap",
    "x": 8,
    "y": 30,
-   "level": 8
+   "level": 9
   },
   {
    "name": "spring_trap",
    "x": 22,
    "y": 31,
-   "level": 8
+   "level": 9
   },
   {
    "name": "spring_trap",
    "x": 12,
    "y": 9,
-   "level": 8
+   "level": 9
   },
   {
    "name": "spring_trap",
    "x": 8,
    "y": 28,
-   "level": 8
+   "level": 9
   },
   {
    "name": "spring_trap",
    "x": 12,
    "y": 25,
-   "level": 8
+   "level": 9
   },
   {
    "name": "spring_trap",
    "x": 5,
    "y": 35,
-   "level": 8
+   "level": 9
   },
   {
    "name": "spring_trap",
    "x": 14,
    "y": 8,
-   "level": 8
+   "level": 9
   },
   {
    "name": "skeleton_trap",

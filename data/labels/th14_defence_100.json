@@ -593,43 +593,43 @@
    "name": "air_bomb",
    "x": 19,
    "y": 21,
-   "level": 8
+   "level": 9
   },
   {
    "name": "air_bomb",
    "x": 19,
    "y": 22,
-   "level": 8
+   "level": 9
   },
   {
    "name": "air_bomb",
    "x": 20,
    "y": 24,
-   "level": 8
+   "level": 9
   },
   {
    "name": "air_bomb",
    "x": 21,
    "y": 19,
-   "level": 8
+   "level": 9
   },
   {
    "name": "air_bomb",
    "x": 21,
    "y": 24,
-   "level": 8
+   "level": 9
   },
   {
    "name": "air_bomb",
    "x": 22,
    "y": 19,
-   "level": 8
+   "level": 9
   },
   {
    "name": "air_bomb",
    "x": 24,
    "y": 20,
-   "level": 8
+   "level": 9
   },
   {
    "name": "bomb",
@@ -797,49 +797,49 @@
    "name": "spring_trap",
    "x": 10,
    "y": 23,
-   "level": 8
+   "level": 9
   },
   {
    "name": "spring_trap",
    "x": 18,
    "y": 30,
-   "level": 8
+   "level": 9
   },
   {
    "name": "spring_trap",
    "x": 23,
    "y": 10,
-   "level": 8
+   "level": 9
   },
   {
    "name": "spring_trap",
    "x": 30,
    "y": 18,
-   "level": 8
+   "level": 9
   },
   {
    "name": "spring_trap",
    "x": 30,
    "y": 32,
-   "level": 8
+   "level": 9
   },
   {
    "name": "spring_trap",
    "x": 32,
    "y": 30,
-   "level": 8
+   "level": 9
   },
   {
    "name": "spring_trap",
    "x": 31,
    "y": 37,
-   "level": 8
+   "level": 9
   },
   {
    "name": "spring_trap",
    "x": 37,
    "y": 31,
-   "level": 8
+   "level": 9
   },
   {
    "name": "dark_barracks",
