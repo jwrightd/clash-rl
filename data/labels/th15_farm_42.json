@@ -149,25 +149,25 @@
    "name": "army_camp",
    "x": 25,
    "y": 1,
-   "level": 12
+   "level": 11
   },
   {
    "name": "army_camp",
    "x": 39,
    "y": 19,
-   "level": 12
+   "level": 11
   },
   {
    "name": "army_camp",
    "x": 1,
    "y": 25,
-   "level": 12
+   "level": 11
   },
   {
    "name": "army_camp",
    "x": 18,
    "y": 39,
-   "level": 12
+   "level": 11
   },
   {
    "name": "barracks",
@@ -443,43 +443,43 @@
    "name": "giant_bomb",
    "x": 13,
    "y": 7,
-   "level": 7
+   "level": 9
   },
   {
    "name": "giant_bomb",
    "x": 23,
    "y": 7,
-   "level": 7
+   "level": 9
   },
   {
    "name": "giant_bomb",
    "x": 7,
    "y": 13,
-   "level": 7
+   "level": 9
   },
   {
    "name": "giant_bomb",
    "x": 34,
    "y": 19,
-   "level": 7
+   "level": 9
   },
   {
    "name": "giant_bomb",
    "x": 7,
    "y": 23,
-   "level": 7
+   "level": 9
   },
   {
    "name": "giant_bomb",
    "x": 35,
    "y": 33,
-   "level": 7
+   "level": 9
   },
   {
    "name": "giant_bomb",
    "x": 19,
    "y": 34,
-   "level": 7
+   "level": 9
   },
   {
    "name": "gold_mine",
@@ -659,7 +659,7 @@
    "name": "pet_house",
    "x": 40,
    "y": 11,
-   "level": 8
+   "level": 4
   },
   {
    "name": "scattershot",
@@ -779,7 +779,7 @@
    "name": "spring_trap",
    "x": 34,
    "y": 22,
-   "level": 10
+   "level": 9
   },
   {
    "name": "spring_trap",
@@ -791,7 +791,7 @@
    "name": "spring_trap",
    "x": 22,
    "y": 34,
-   "level": 10
+   "level": 9
   },
   {
    "name": "tornado_trap",
@@ -839,7 +839,7 @@
    "name": "workshop",
    "x": 21,
    "y": 1,
-   "level": 7
+   "level": 5
   },
   {
    "name": "x_bow",

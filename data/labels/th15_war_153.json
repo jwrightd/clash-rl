@@ -23,43 +23,43 @@
    "name": "air_bomb",
    "x": 18,
    "y": 23,
-   "level": 10
+   "level": 9
   },
   {
    "name": "air_bomb",
    "x": 18,
    "y": 25,
-   "level": 10
+   "level": 9
   },
   {
    "name": "air_bomb",
    "x": 19,
    "y": 19,
-   "level": 10
+   "level": 9
   },
   {
    "name": "air_bomb",
    "x": 21,
    "y": 23,
-   "level": 10
+   "level": 9
   },
   {
    "name": "air_bomb",
    "x": 23,
    "y": 18,
-   "level": 10
+   "level": 9
   },
   {
    "name": "air_bomb",
    "x": 23,
    "y": 21,
-   "level": 10
+   "level": 9
   },
   {
    "name": "air_bomb",
    "x": 25,
    "y": 18,
-   "level": 10
+   "level": 9
   },
   {
    "name": "air_defense",
@@ -305,13 +305,13 @@
    "name": "dark_elixir_drill",
    "x": 1,
    "y": 10,
-   "level": 8
+   "level": 10
   },
   {
    "name": "dark_elixir_drill",
    "x": 10,
    "y": 1,
-   "level": 8
+   "level": 10
   },
   {
    "name": "dark_elixir_drill",
@@ -605,7 +605,7 @@
    "name": "monolith",
    "x": 31,
    "y": 31,
-   "level": 1
+   "level": 2
   },
   {
    "name": "mortar",
@@ -623,7 +623,7 @@
    "name": "pet_house",
    "x": 30,
    "y": 39,
-   "level": 8
+   "level": 4
   },
   {
    "name": "scattershot",
@@ -641,49 +641,49 @@
    "name": "seeking_air_mine",
    "x": 12,
    "y": 12,
-   "level": 5
+   "level": 4
   },
   {
    "name": "seeking_air_mine",
    "x": 23,
    "y": 10,
-   "level": 5
+   "level": 4
   },
   {
    "name": "seeking_air_mine",
    "x": 24,
    "y": 28,
-   "level": 5
+   "level": 4
   },
   {
    "name": "seeking_air_mine",
    "x": 28,
    "y": 24,
-   "level": 5
+   "level": 4
   },
   {
    "name": "seeking_air_mine",
    "x": 33,
    "y": 9,
-   "level": 5
+   "level": 4
   },
   {
    "name": "seeking_air_mine",
    "x": 34,
    "y": 33,
-   "level": 5
+   "level": 4
   },
   {
    "name": "seeking_air_mine",
    "x": 9,
    "y": 23,
-   "level": 5
+   "level": 4
   },
   {
    "name": "seeking_air_mine",
    "x": 9,
    "y": 33,
-   "level": 5
+   "level": 4
   },
   {
    "name": "skeleton_trap",
@@ -707,49 +707,49 @@
    "name": "spell_tower",
    "x": 15,
    "y": 25,
-   "level": 1
+   "level": 3
   },
   {
    "name": "spell_tower",
    "x": 25,
    "y": 15,
-   "level": 1
+   "level": 3
   },
   {
    "name": "spring_trap",
    "x": 13,
    "y": 7,
-   "level": 10
+   "level": 9
   },
   {
    "name": "spring_trap",
    "x": 27,
    "y": 34,
-   "level": 10
+   "level": 9
   },
   {
    "name": "spring_trap",
    "x": 34,
    "y": 27,
-   "level": 10
+   "level": 9
   },
   {
    "name": "spring_trap",
    "x": 34,
    "y": 9,
-   "level": 10
+   "level": 9
   },
   {
    "name": "spring_trap",
    "x": 7,
    "y": 13,
-   "level": 10
+   "level": 9
   },
   {
    "name": "spring_trap",
    "x": 9,
    "y": 34,
-   "level": 10
+   "level": 9
   },
   {
    "name": "town_hall",
