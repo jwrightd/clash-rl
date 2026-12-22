@@ -405,6 +405,48 @@ def test_the_grid_the_buildings_stand_on_is_chosen(monkeypatch):
     assert note is None and np.array_equal(kept, corners)
 
 
+def test_the_lattice_scan_finds_the_tile_over_the_whole_range():
+    from clashrl.vision.grid import lattice_scan
+    # edges on an iso lattice of tiles 40 px wide: the sharpest size is the tile, not a multiple of it
+    h, w, tw, aspect = 720, 1280, 40.0, 0.75
+    ys, xs = np.mgrid[0:h, 0:w].astype(float)
+    px, py = xs - 611.0, ys - 337.0
+    a, b = tw / 2, tw / 2 * aspect
+    u, v = (px / a + py / b) / 2, (-px / a + py / b) / 2
+    lines = (np.abs(u - np.round(u)) < 0.04) | (np.abs(v - np.round(v)) < 0.04)
+    gray = np.where(lines, 1.0, 0.0) + 0.02 * np.random.default_rng(0).standard_normal((h, w))
+    peaks = lattice_scan(gray, aspect)
+    assert peaks[0][0] == pytest.approx(tw, rel=0.003)
+    assert all(fold <= peaks[0][1] for _, fold in peaks)
+
+
+def test_a_grid_of_a_wrong_size_is_read_again_from_the_lattice(monkeypatch):
+    # the lawn's outline can agree with a wrong grid (in the Town Hall 13 war scenery the field's outer tiles are
+    # as dark as the rocks: both read the bright ground as the field, tiles 17% too small); the wide lattice scan
+    # offers the right size, and the buildings take it
+    from clashrl.vision import rules as rules_module
+    from clashrl.vision.grid import SCAN_APART, lattice_grids
+    from clashrl.vision.rules import settle_grid
+    ex = synth.make_example([5, 1], size=(1600, 900), game_view=True)
+    picture, corners = ex.image.convert("RGB"), ex.corners
+    wide = np.ptp(corners[:, 0])
+    centre = corners.mean(axis=0)
+    wrong = centre + (corners - centre) * 0.83
+    readings = lattice_grids(picture, wrong)
+    assert readings and abs(np.ptp(readings[0][:, 0]) / wide - 1) < 0.01
+    lines = MapGeometry(readings[0]).pixel_to_tile(corners)            # in phase: the true corners are tile corners
+    assert np.abs(lines - np.round(lines)).max() < 0.15
+    assert all(abs(np.ptp(r[:, 0]) / wide - 1) >= SCAN_APART for r in lattice_grids(picture, corners))
+    lib = ExemplarLibrary(frame=IsoFrame(tile_w=16, tile_h=12))
+    lib.add(picture, corners, ex.layout, building_catalog(), source="seen.png")
+    monkeypatch.setattr(rules_module, "lawn_grids", lambda image: [wrong])      # agrees with the wrong grid
+    settled, note = settle_grid(lib, picture, wrong)
+    assert note and "lattice" in note
+    assert abs(np.ptp(settled[:, 0]) / wide - 1) < 0.01
+    found = MapGeometry(settled).pixel_to_tile(corners)
+    assert np.abs(found - np.round(found)).max() < 0.2                 # right size and phase (whole tiles are read later)
+
+
 def test_only_a_good_match_stands_on_the_outermost_ring():
     rules = TownHallRules.for_level(9)
     base = [Candidate(0.9, "town_hall", 9, 20, 20, 4)]
@@ -520,6 +562,40 @@ def test_a_parse_that_matches_next_to_nothing_well_is_in_doubt():
         result = ParseResult(layout, dec.scores, CORNERS, None, th=6, well_matched=dec.well_matched())
         assert result.in_doubt is doubt
         assert any("DOES NOT FIT" in w for w in result.warnings()) is doubt
+
+
+def test_a_parse_that_does_not_fit_is_in_doubt_even_when_it_looks_above_the_library():
+    from clashrl.vision.rules import TownHallGuess
+    # a wrong grid's counts can point above the library (three Town Hall 13 pictures read as "TH14 or above"). A base
+    # above the library also matches few buildings well, so there the grid must be backed by the picture's edges:
+    # without that the level is unknown, not higher
+    guess = TownHallGuess(13, 1.0, 13, ["counts"], library_top=13, above=14)
+    layout = [Placement("cannon", 10, 12, 6)]
+    for well, support, doubt in (((3, 87), None, True), ((3, 87), 0.2, True), ((3, 87), 0.95, False),
+                                 ((70, 87), None, False)):
+        result = ParseResult(layout, [0.8], CORNERS, None, th=13, th_guess=guess, well_matched=well,
+                             grid_support=support)
+        warnings = result.warnings()
+        assert result.in_doubt is doubt
+        assert result.above_library == (None if doubt else 14)        # a base that fits is still flagged above
+        assert any(w.startswith("TOWN HALL ABOVE") for w in warnings) is not doubt
+        assert any("DOES NOT FIT" in w and "TOWN HALL LEVEL IS UNKNOWN" in w for w in warnings) is doubt
+        if doubt:
+            assert not any("TH14" in w for w in warnings)              # no claim of a higher town hall
+        report = json.loads(json.dumps(result.report()))
+        assert report["in_doubt"] is doubt and report["town_hall_level_unknown"] is doubt
+    # a recognised town hall is never "unknown", only in doubt, whatever the edges say
+    result = ParseResult(layout, [0.8], CORNERS, None, th=13, well_matched=(3, 87), grid_support=1.0)
+    assert result.in_doubt and not result.report()["town_hall_level_unknown"]
+    assert any(w.startswith("THE PARSE DOES NOT FIT THE PICTURE: only 3") for w in result.warnings())
+
+
+def test_lattice_support_tells_a_grid_of_the_right_size_from_a_wrong_one():
+    from clashrl.vision.grid import lattice_support
+    ex = synth.make_example([5, 1], size=(1600, 900), game_view=True)
+    centre = ex.corners.mean(axis=0)
+    assert lattice_support(ex.image, ex.corners) > 0.9
+    assert lattice_support(ex.image, centre + (ex.corners - centre) * 0.83) < 0.6
 
 
 def test_levels_unlike_the_rest_of_the_picture_cost_a_little():

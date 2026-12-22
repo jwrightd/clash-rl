@@ -100,7 +100,12 @@ def main(argv=None) -> int:
     if result.above_library is not None:
         print(f"town hall: ABOVE WHAT THE PARSER KNOWS (looks like TH{result.above_library}; the parser has "
               f"sprites up to TH{result.library_top})")
-    if result.th_guess is not None:
+    if result.in_doubt:
+        good, want = result.well_matched
+        print(f"THE PARSE DOES NOT FIT THE PICTURE: {good} of {want} buildings match well (see the warnings)")
+    if result.th_guess is not None and result.in_doubt:
+        print("town hall: NOT RECOGNISED, level unknown (the parse does not fit the picture)")
+    elif result.th_guess is not None:
         g = result.th_guess
         print("town hall: NOT RECOGNISED" + (f"; best guess TH{g.level} (confidence {g.confidence:.2f}, "
                                              f"from the rest of the base; see the warning below)"
