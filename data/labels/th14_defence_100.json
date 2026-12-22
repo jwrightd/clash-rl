@@ -470,10 +470,10 @@
    "level": 9
   },
   {
-   "name": "pet_house",
+   "name": "laboratory",
    "x": 33,
    "y": 34,
-   "level": 4
+   "level": 12
   },
   {
    "name": "elixir_storage",
@@ -530,10 +530,10 @@
    "level": 5
   },
   {
-   "name": "laboratory",
+   "name": "dark_spell_factory",
    "x": 41,
    "y": 31,
-   "level": 12
+   "level": 7
   },
   {
    "name": "hero_banner",

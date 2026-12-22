@@ -554,10 +554,10 @@
    "level": 5
   },
   {
-   "name": "laboratory",
+   "name": "dark_spell_factory",
    "x": 21,
    "y": 40,
-   "level": 12
+   "level": 7
   },
   {
    "name": "hero_hall",

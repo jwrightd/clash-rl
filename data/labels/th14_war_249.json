@@ -167,43 +167,43 @@
    "name": "giant_bomb",
    "x": 3,
    "y": 21,
-   "level": 8
+   "level": 7
   },
   {
    "name": "giant_bomb",
    "x": 7,
    "y": 39,
-   "level": 8
+   "level": 7
   },
   {
    "name": "giant_bomb",
    "x": 39,
    "y": 7,
-   "level": 8
+   "level": 7
   },
   {
    "name": "giant_bomb",
    "x": 12,
    "y": 30,
-   "level": 8
+   "level": 7
   },
   {
    "name": "giant_bomb",
    "x": 30,
    "y": 12,
-   "level": 8
+   "level": 7
   },
   {
    "name": "giant_bomb",
    "x": 15,
    "y": 29,
-   "level": 8
+   "level": 7
   },
   {
    "name": "giant_bomb",
    "x": 29,
    "y": 15,
-   "level": 8
+   "level": 7
   },
   {
    "name": "elixir_storage",
@@ -635,7 +635,7 @@
    "name": "hero_hall",
    "x": 40,
    "y": 25,
-   "level": 8
+   "level": 7
   },
   {
    "name": "spring_trap",
