@@ -707,6 +707,47 @@ def lattice_scan(gray: np.ndarray, aspect: float = 0.75) -> list[tuple[float, fl
     return sorted(out, key=lambda t: -t[1])
 
 
+RESCUE_PEAKS = 6         # sizes of the wide lattice scan offered when a parse does not fit (`rescue_readings`) ...
+RESCUE_RANGE = (0.5, 2.0)   # ... within this range of the grid's own size
+
+
+def rescue_readings(image: Image.Image, corners, aspect: float = 0.75) -> list[tuple[np.ndarray, str]]:
+    """Every reading of the grid worth a try when the parse on `corners`
+    does not fit the picture: the sharpest sizes of the wide lattice scan
+    (`RESCUE_PEAKS`, near the grid's own size too), each with the tile lines
+    where the fold puts them and the field centred on the lawn's outline and,
+    when that is elsewhere, on `corners`' centre; and the lawn's readings
+    (`lawn_grids`). (corners in picture pixels, where it came from).
+
+    `detect_grid` can be confident and still wrong: a ring of walls or a
+    lava border read as the field's edges gives a tile a few percent off and
+    a field many tiles out of place (one corner off the picture). Only the
+    sprites can tell; `rules.rescue_grid` asks them. The whole tiles are
+    settled after that, by the buildings (`rules.move_onto_field`)."""
+    work, sc = _work(image)
+    gray = np.asarray(work.convert("L").filter(ImageFilter.GaussianBlur(1.0)), dtype=np.float32)
+    c = np.asarray(corners, dtype=np.float64) * sc
+    own = float(np.ptp(c[:, 0])) / N
+    centres = [c.mean(axis=0)]
+    lawn = _lawn_centre(work, aspect)
+    if lawn is not None and np.abs(lawn - centres[0]).max() > own / 2:
+        centres.insert(0, lawn)
+    edges = _strong_edges(gray)
+    out = []
+    peaks = [tw for tw, fold in lattice_scan(gray, aspect) if RESCUE_RANGE[0] <= tw / own <= RESCUE_RANGE[1]]
+    for tw in peaks[:RESCUE_PEAKS]:
+        a, b = tw / 2, tw / 2 * aspect
+        for k, centre in enumerate(centres):
+            zu, zv = _lattice_folds(edges, a, aspect, centre)
+            pu, pv = np.angle(zu) / (2 * np.pi), np.angle(zv) / (2 * np.pi)
+            mid = centre + pu * np.array([a, b]) + pv * np.array([-a, b])
+            where = "the lawn's outline" if k == 0 and lawn is not None and len(centres) == 2 else "the grid found"
+            out.append(((mid + N * a * np.array([[0, -aspect], [1, 0], [0, aspect], [-1, 0]])) / sc,
+                        f"the lattice of strong edges (tiles {tw / sc:.1f} px), centred on {where}"))
+    out += [(g, "the lawn's outline and the lattice of strong edges") for g in lawn_grids(image, aspect)]
+    return out
+
+
 SUPPORT_NEAR = 0.01      # relative size around a grid's own within which `lattice_support` looks for its fold
 
 

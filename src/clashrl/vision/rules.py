@@ -46,7 +46,7 @@ from .. import layouts
 from ..world import MAP_SIZE, Placement
 from .catalog import building_catalog
 from .geometry import MapGeometry, shift_corners
-from .grid import best_frame, lattice_grids, lattice_support, lawn_grids, whole_tiles
+from .grid import best_frame, lattice_grids, lattice_support, lawn_grids, rescue_readings, whole_tiles
 from .exemplar import (BEYOND, SIZE_BONUS, Candidate, ExemplarLibrary, MatchMaps, colour_signature, extract, ground_colours,
                        sprite_map)
 
@@ -93,6 +93,14 @@ OFF_FIELD = 3            # buildings standing outside the grid's field from whic
 WELL_MATCHED = 0.6       # a building is seen well when it scores this ...
 GRID_DOUBT = 0.4         # ... and the parse is in doubt when fewer than this share of those the town hall has are (on
                          # the labelled pictures: 0.76 and more, 0.09 on a wrong grid)
+RESCUE_SHARE = 0.6       # a parse on a detected grid with fewer well-matched buildings than this share tries other
+                         # readings of the grid (`rescue_grid`; 0.76 and more on right grids of the labelled pictures)
+RESCUE_GAIN = 2.0        # ... those on which the buildings stand this much better than on the grid used ...
+RESCUE_FLOOR = 1.0       # ... (counted from at least this: 0-2 on wrong grids, 10 and more on right ones)
+RESCUE_TRIES = 2         # ... the best this many of them, each parsed in full ...
+RESCUE_BETTER = 1.5      # ... and one is taken when it has this many times as many well-matched buildings
+RESCUE_MORE = 10         # ... and this many more
+RESCUE_EVERY = 4         # anchors step of the quick look at each reading (`ExemplarLibrary.stand`)
 GRID_SUPPORT = 0.6       # ... unless the base looks above the library and the picture's strong edges back the grid's size
                          # this well (`grid.lattice_support`: 0.86-1.0 on right grids, 0.07-0.30 on wrong ones)
 LEVEL_MARGIN = 0.05      # a level is "read" when it beats every other allowed level by this much
@@ -643,6 +651,26 @@ def settle_grid(library: ExemplarLibrary, image: Image.Image, corners) -> tuple[
     field = np.array([[0, 0], [N, 0], [N, N], [0, N]], dtype=np.float64)
     best = geometry.tile_to_pixel(field + np.array(move))
     return best, f"grid read again from {how}: tiles {np.ptp(best[:, 0]) / N:.1f} px wide instead of {wide / N:.1f}; {why}"
+
+
+def rescue_grid(library: ExemplarLibrary, image: Image.Image, corners) -> list[tuple[float, np.ndarray, str]]:
+    """Other readings of the grid (`grid.rescue_readings`) for a parse that
+    did not fit, the likeliest first: (how well the buildings stand on it,
+    corners in phase, where it came from), at most `RESCUE_TRIES`, only
+    those on which they stand `RESCUE_GAIN` times as well as on `corners`.
+    A detected grid can be confident (four plain edges) and wrong: the
+    buildings are the judge."""
+    corners = np.asarray(corners, dtype=np.float64)
+    _, first = library.stand(image, corners, every=RESCUE_EVERY)
+    own = np.ptp(corners[:, 0])
+    found = []
+    for c, how in rescue_readings(image, corners):
+        if abs(np.ptp(c[:, 0]) / own - 1) < 0.005 and np.abs(c.mean(axis=0) - corners.mean(axis=0)).max() < own / N / 2:
+            continue                                       # the grid already tried
+        phase, answer = library.stand(image, c, every=RESCUE_EVERY)
+        if answer >= RESCUE_GAIN * max(first, RESCUE_FLOOR):
+            found.append((answer, shift_corners(c, phase, library.frame), how))
+    return sorted(found, key=lambda f: -f[0])[:RESCUE_TRIES]
 
 
 def move_onto_field(library: ExemplarLibrary, image, corners) -> tuple[np.ndarray, str | None]:

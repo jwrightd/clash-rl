@@ -504,6 +504,51 @@ def _scene(corners, layout, seed=1):
     return Image.composite(picture, Image.fromarray(rng.integers(40, 200, (720, 1280, 3), dtype=np.uint8)), lawn)
 
 
+def test_a_parse_that_does_not_fit_is_tried_again_on_the_other_readings_of_the_grid(monkeypatch):
+    import clashrl.vision.pipeline as pipeline
+    import clashrl.vision.rules as rules
+    from types import SimpleNamespace
+    found, right, other = CORNERS, CORNERS * 1.05, CORNERS + 40.0
+    wells = {id(found): 10, id(right): 80, id(other): 30}
+    parsed = []
+
+    def parse(parser, image, c, th=None, **kw):
+        parsed.append(c)
+        return SimpleNamespace(well_matched=lambda: (wells[id(c)], 88), notes=[])
+
+    monkeypatch.setattr(pipeline, "parse_with_rules", parse)
+    monkeypatch.setattr(pipeline, "rescue_grid", lambda lib, image, c: [(9.0, other, "the lawn"), (8.0, right, "the lattice")])
+    fits = SimpleNamespace(well_matched=lambda: (70, 88), notes=[])
+    assert pipeline._rescue(None, None, found, None, fits) is fits and not parsed      # a parse that fits stays
+    lost = SimpleNamespace(well_matched=lambda: (10, 88), notes=[])
+    best = pipeline._rescue(None, None, found, None, lost)                           # 10 of 88: the others are tried
+    assert best.well_matched() == (80, 88) and best.notes[0].startswith("grid read again from the lattice")
+    wells[id(right)] = 18                                                             # a few more: chance, kept as it was
+    wells[id(other)] = 15
+    assert pipeline._rescue(None, None, found, None, lost) is lost
+
+    # the readings tried: those the buildings stand on twice as well, the best first, not the grid already used
+    stands = {id(found): 1.5, id(right): 13.0, id(other): 2.5}
+    lib = SimpleNamespace(frame=IsoFrame(), stand=lambda image, c, every=2: ((0, 0), stands[id(c)]))
+    monkeypatch.setattr(rules, "rescue_readings", lambda image, c: [(other, "a"), (found.copy(), "b"), (right, "c")])
+    monkeypatch.setattr(rules, "shift_corners", lambda c, phase, frame: c)
+    assert [how for _, _, how in rules.rescue_grid(lib, None, found)] == ["c"]
+
+
+def test_the_wide_lattice_scan_offers_the_true_tile_size_whatever_grid_it_starts_from():
+    from clashrl.basegen import generate_base
+    from clashrl.vision.grid import rescue_readings
+    layout = generate_base(9, np.random.default_rng(4))
+    corners = np.array([[640.0, 20.0], [1080.0, 350.0], [640.0, 680.0], [200.0, 350.0]])
+    picture = _scene(corners, layout)
+    field = np.array([[0, 0], [N, 0], [N, N], [0, N]], dtype=float)
+    moved = MapGeometry(corners).tile_to_pixel(field + np.array([5.0, 4.0]))
+    bad = moved.mean(axis=0) + (moved - moved.mean(axis=0)) * 0.95       # 5% small and 9 tiles low
+    readings = rescue_readings(picture, bad)
+    best = min(readings, key=lambda r: abs(np.ptp(r[0][:, 0]) / np.ptp(corners[:, 0]) - 1))[0]
+    assert abs(np.ptp(best[:, 0]) / np.ptp(corners[:, 0]) - 1) < 0.01
+
+
 def test_a_grid_of_the_wrong_size_is_fitted_to_the_buildings():
     from clashrl.basegen import generate_base
     layout = generate_base(5, np.random.default_rng(4))
