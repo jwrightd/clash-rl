@@ -4757,6 +4757,51 @@ def test_pets_come_down_with_their_heroes():
         th14_world([], {"barbarian_king": 1}, pets={"barbarian_king": "dragon"})
 
 
+def test_a_pet_that_walls_stop_does_not_follow_a_hero_that_flies():
+    # Which pets walls stop: the yak (and the town hall 15+ walkers); not the
+    # owl (flies), L.A.S.S.I and the unicorn (jump walls) or diggy (burrows).
+    assert [p for p in stats.pet_names() if stats.pet_walled(p)] == \
+        ["mighty_yak", "frosty", "poison_lizard", "spirit_fox"]
+    assert stats.hero_flies("minion_prince") and stats.hero_flies("dragon_duke")
+    assert not stats.hero_flies("grand_warden") and stats.hero_flies("grand_warden", {"grand_warden": "air"})
+    # No king: the recommended pairs would leave the yak to the minion prince.
+    # It goes to a hero that walks instead (the champion: the queen keeps her
+    # unicorn, and L.A.S.S.I jumps the walls under the prince).
+    air = ["grand_warden", "minion_prince", "archer_queen", "royal_champion"]
+    assert stats.default_pets(14, air, {"grand_warden": "air"}) == {
+        "grand_warden": "electro_owl", "minion_prince": "lassi", "archer_queen": "unicorn",
+        "royal_champion": "mighty_yak"}
+    assert stats.default_pets(14, air) == stats.default_pets(14, air, {"grand_warden": "air"})
+    # Three heroes, four pets: the yak stays home rather than fly with one.
+    assert stats.default_pets(14, ["minion_prince", "grand_warden", "archer_queen"], {"grand_warden": "air"}) \
+        == {"minion_prince": "lassi", "grand_warden": "electro_owl", "archer_queen": "unicorn"}
+    # Only fliers: the yak goes to one of them all the same (a pet for every hero first).
+    assert sorted(stats.default_pets(14, ["minion_prince", "grand_warden"], {"grand_warden": "air"}).values()) \
+        == ["electro_owl", "lassi"]
+    assert sorted(stats.default_pets(14, ["minion_prince", "grand_warden", "dragon_duke"],
+                                     {"grand_warden": "air"}).values()) == ["electro_owl", "lassi", "unicorn"]
+    # With the king, nothing changes: the recommended pairs, the prince the pet left.
+    assert stats.default_pets(14, ["grand_warden", "barbarian_king", "minion_prince", "archer_queen"]) == {
+        "grand_warden": "electro_owl", "barbarian_king": "mighty_yak", "archer_queen": "unicorn",
+        "minion_prince": "lassi"}
+    # More heroes than pets: the first in order without a recommended pet goes without.
+    five = ["barbarian_king", "archer_queen", "grand_warden", "royal_champion", "minion_prince"]
+    assert "minion_prince" not in stats.default_pets(14, five) and len(stats.default_pets(14, five)) == 4
+    # The world gives the pets by the heroes' modes.
+    w = th14_world([], {h: 1 for h in air}, hero_modes={"grand_warden": "air"})
+    assert w.pets["minion_prince"] == "lassi" and w.pets["royal_champion"] == "mighty_yak"
+    # The pairings refining tries: the default first, then swaps and trades
+    # for spare pets, none with more walled pets behind fliers than it has.
+    opts = stats.pet_pairings(15, air, {"grand_warden": "air"})
+    assert opts[0] == stats.default_pets(15, air, {"grand_warden": "air"})
+    assert len(opts) == len({tuple(sorted(o.items())) for o in opts}) > 5
+    assert any(o["minion_prince"] == "diggy" for o in opts)
+    for o in opts:
+        assert len(set(o.values())) == len(o)
+        assert not any(stats.pet_walled(p) for h, p in o.items() if stats.hero_flies(h, {"grand_warden": "air"}))
+    assert stats.pet_pairings(13, air) == [{}]
+
+
 def test_env_and_generator_at_town_hall_14():
     layout = generate_base(14, np.random.default_rng(1))
     names = Counter(p.name for p in layout)

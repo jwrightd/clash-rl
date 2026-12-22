@@ -1151,8 +1151,17 @@ Simplified or assumed (UNVERIFIED unless a source is named):
 - Pets: which pet goes with which hero by default (`stats.default_pets`):
   king and mighty yak, queen and unicorn, warden and electro owl, champion
   and L.A.S.S.I, each pairing one the pet's own wiki page recommends; the
-  player chooses in the game. The owl's chain reaches 3 tiles (the electro
-  dragon's). The yak's second hit 1.6 s after the first is not modelled (2.1 s
+  player chooses in the game. A pet that walls stop (one that neither
+  flies, jumps walls nor burrows: the yak, and from town hall 15 frosty, the
+  poison lizard and the spirit fox) does not go with a hero that flies (the
+  minion prince, the Dragon Duke, the warden in air mode) when another
+  sharing gives every hero a pet: that comes before a recommended pair, so
+  with no king the yak goes with the champion and L.A.S.S.I with the prince
+  (it was the other way round, and the yak walked behind the prince hitting
+  buildings, 22 tiles back in one replay). An assumption, from what the
+  sim's pets do. When the solver chooses the army, refining also tries a few
+  other pairings (`stats.pet_pairings`). The owl's chain reaches 3 tiles
+  (the electro dragon's). The yak's second hit 1.6 s after the first is not modelled (2.1 s
   between all hits after the first). A spring trap sees a pet as 20 housing
   space (the wiki gives 20 only for the unicorn and the recall spell). A
   recall spell does not take pets (the wiki: it does); a pet left on the

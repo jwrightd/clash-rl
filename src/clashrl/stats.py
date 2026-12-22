@@ -656,25 +656,83 @@ _PET_PAIRS = {"barbarian_king": "mighty_yak", "archer_queen": "unicorn",
               "dragon_duke": "phoenix"}
 
 
-def default_pets(th: int, heroes) -> dict[str, str]:
-    """Which pet goes with which hero when the attacker does not say: each
-    hero (in the order given) takes the pet its wiki page recommends if the
-    town hall has it and no one took it, then the heroes still without one
-    take the pets left, in the order the data lists them. An assumption: the
-    player chooses."""
+def hero_flies(name: str, modes: dict[str, str] | None = None) -> bool:
+    """Whether a hero flies on attack: the Minion Prince and the Dragon Duke
+    always, the Grand Warden in his air mode."""
+    return bool(_load("troops.toml").get(name, {}).get("flying")) or (modes or {}).get(name) == "air"
+
+
+def pet_walled(name: str) -> bool:
+    """A pet that walks and is stopped by walls (it neither flies, jumps
+    walls nor burrows): the mighty yak, frosty, the poison lizard, the spirit
+    fox. Behind a hero that flies it is left on the far side of every wall."""
+    raw = _load("troops.toml").get(name, {})
+    return not (raw.get("flying") or raw.get("jumps_walls") or raw.get("burrows"))
+
+
+def default_pets(th: int, heroes, modes: dict[str, str] | None = None) -> dict[str, str]:
+    """Which pet goes with which hero when the attacker does not say. Of all
+    the ways to share out the pets the town hall has, the one that gives a
+    pet to as many heroes as it can; then puts a pet that walls stop
+    (`pet_walled`) with a hero that flies (`hero_flies`, `modes` the heroes'
+    modes) as few times as it can; then keeps as many of the pairs
+    the pets' wiki pages recommend (`_PET_PAIRS`) as it can; then gives the
+    heroes, in the order given, the pets first in the data. So with no hero
+    that flies each takes his recommended pet and the others the pets left
+    in data order. An assumption: the player chooses."""
+    heroes = tuple(dict.fromkeys(h for h in heroes if is_hero(h)))
+    fly = tuple(h for h in heroes if hero_flies(h, modes))
+    return dict(_default_pets(int(th), heroes, fly))
+
+
+def _pairing_cost(pairs, fly) -> tuple:
+    """How a pairing (a hero -> pet dict) ranks in `default_pets`: lower is
+    better, by the rules there in order (the data-order tie-break aside)."""
+    return (-len(pairs), sum(1 for h, p in pairs.items() if h in fly and pet_walled(p)),
+            -sum(1 for h, p in pairs.items() if _PET_PAIRS.get(h) == p))
+
+
+@cache
+def _default_pets(th: int, heroes: tuple, fly: tuple) -> tuple:
+    from itertools import permutations
     pets = [p for p in pet_names() if pet_level_at_th(p, th) > 0]
-    heroes = [h for h in heroes if is_hero(h)]
-    out: dict[str, str] = {}
-    for h in heroes:
-        want = _PET_PAIRS.get(h)
-        if want in pets and want not in out.values():
-            out[h] = want
-    for h in heroes:
-        if h not in out:
-            left = [p for p in pets if p not in out.values()]
-            if left:
-                out[h] = left[0]
-    return out
+    if not heroes or not pets:
+        return ()
+    order = {p: i for i, p in enumerate(pets)}
+    slots = pets + [None] * max(len(heroes) - len(pets), 0)
+    best, best_key = None, None
+    for pick in permutations(slots, len(heroes)):
+        pairs = {h: p for h, p in zip(heroes, pick) if p is not None}
+        key = _pairing_cost(pairs, fly) + (tuple(len(pets) if p is None else order[p] for p in pick),)
+        if best_key is None or key < best_key:
+            best, best_key = pairs, key
+    return tuple(best.items())
+
+
+def pet_pairings(th: int, heroes, modes: dict[str, str] | None = None) -> list[dict[str, str]]:
+    """The pairings worth trying besides `default_pets` (first in the list):
+    that one with two heroes' pets swapped, or one hero's pet traded for a
+    pet nobody brings; never one with more pets that walls stop behind
+    heroes that fly than `default_pets` has."""
+    heroes = [h for h in dict.fromkeys(heroes) if is_hero(h)]
+    first = default_pets(th, heroes, modes)
+    fly = {h for h in heroes if hero_flies(h, modes)}
+    spare = [p for p in pet_names() if pet_level_at_th(p, th) > 0 and p not in first.values()]
+    out = [first]
+    with_pet = [h for h in heroes if h in first]
+    for i, a in enumerate(with_pet):
+        for b in with_pet[i + 1:]:
+            out.append({**first, a: first[b], b: first[a]})
+        for p in spare:
+            out.append({**first, a: p})
+    worst = _pairing_cost(first, fly)[1]
+    seen, keep = set(), []
+    for pairs in out:
+        k = tuple(sorted(pairs.items()))
+        if k not in seen and _pairing_cost(pairs, fly)[1] <= worst:
+            seen.add(k)
+            keep.append(pairs)
+    return keep
 
 
 def summoned_names() -> list[str]:

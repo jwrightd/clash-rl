@@ -640,8 +640,8 @@ class World:
         {"barbarian_king": "mighty_yak"}; a pet comes down with its hero, at
         the level `troop_levels` gives (else the highest at the attacker's
         town hall). Left out, each hero of the army takes the pet
-        `stats.default_pets` gives him (none below town hall 14); {} brings
-        none."""
+        `stats.default_pets` gives him in his mode (none below town hall
+        14); {} brings none."""
         self.rng = np.random.default_rng(seed)
         # Random choices the rules call for (wall cost noise, pauses). Separate
         # from `rng` so they do not depend on how many troops were deployed.
@@ -891,7 +891,8 @@ class World:
         self._castles = [b for b in self.buildings if b.garrison]   # with troops still inside
         # MISC-11: the pet each hero brings.
         if pets is None:
-            pets = stats.default_pets(attacker_th or 0, [n for n, k in army.items() if k > 0])
+            pets = stats.default_pets(attacker_th or 0, [n for n, k in army.items() if k > 0],
+                                      self.hero_modes)
         for hero, pet in pets.items():
             if not stats.is_hero(hero):
                 raise ValueError(f"{hero!r} is not a hero")

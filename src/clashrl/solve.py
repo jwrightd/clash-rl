@@ -3597,6 +3597,13 @@ CASTLE_TROOPS_FROM = 10
 PICK_FROM, PICK_MORE, RACE_FROM = 2000, 3000, 10000
 # The best few of the pick get this many runs more.
 LAST = (3, 40)
+# Of the changes to an army in refining (`_Race.ARMY_SHARE`), the share that
+# gives its heroes other pets (`stats.pet_pairings`) instead of other units.
+# It costs no time (the race keeps its budget). On six town hall 14 bases and
+# three higher ones, two default solves each, it chose other pets 3 times in
+# 18 and no gain over the default pairs showed beyond the run-to-run noise
+# (a plan holds up best with the pets it was tuned with, whichever they are).
+PET_SHARE = 0.3
 
 
 @dataclass
@@ -3614,6 +3621,7 @@ class _Try:
     held: list | None = None          # its best plan's 3-star runs and runs in the trial and the race
     changes: int = 0                  # army mutations away from a candidate
     castle: list = field(default_factory=list)   # its clan castle troops, [name, level]
+    pets: dict | None = None          # hero -> pet; None: `stats.default_pets`
 
     @property
     def modes(self) -> dict[str, str]:
@@ -3622,7 +3630,10 @@ class _Try:
 
     @property
     def key(self) -> tuple:
-        return _army_key(self.army, self.levels, self.modes, self.castle)
+        return _army_key(self.army, self.levels, self.modes, self.castle, self.pets)
+
+    def heroes(self) -> list[str]:
+        return [h for h, n in self.army.items() if n > 0 and stats.is_hero(h)]
 
 
 def _worth(o: Outcome) -> float:
@@ -3990,22 +4001,37 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
 
         def tiles_of(tr: _Try) -> _Tiles:
             """The drop points of an army on the base as the attacker sees it."""
-            if tr.key not in tiles_by:
-                tiles_by[tr.key] = _Tiles(new_world(ev.sim.seen(scenario(0)), tr.army, tr.levels, sim_seed,
-                                                    tr.modes, tr.castle), tr.army, open_only=hide)
-            return tiles_by[tr.key]
+            key = tr.key[:4]         # the pets change no drop point
+            if key not in tiles_by:
+                tiles_by[key] = _Tiles(new_world(ev.sim.seen(scenario(0)), tr.army, tr.levels, sim_seed,
+                                                 tr.modes, tr.castle), tr.army, open_only=hide)
+            return tiles_by[key]
 
         army_rng = np.random.default_rng([seed, 77])
 
         def vary(tr: _Try) -> _Try | None:
-            """The army with a small change, as an army of its own."""
-            units = mutate_army(tr.army, th, army_rng)
-            if units is None:
-                return None
-            known = next((t for t in tries if t.army == units), None)
+            """The army with a small change, as an army of its own: some of
+            its units, or (`PET_SHARE` of the time) its heroes' pets
+            (`stats.pet_pairings`)."""
+            units, pets = tr.army, tr.pets
+            options = stats.pet_pairings(th, tr.heroes(), tr.modes) if PET_SHARE > 0 else []
+            if len(options) > 1 and army_rng.random() < PET_SHARE:
+                now = options[0] if pets is None else pets
+                others = [p for p in options if p != now]
+                pick = others[int(army_rng.integers(len(others)))]
+                pets = None if pick == options[0] else pick
+            else:
+                units = mutate_army(tr.army, th, army_rng)
+                if units is None:
+                    return None
+                if pets is not None and sorted(pets) != sorted(h for h, n in units.items()
+                                                               if n > 0 and stats.is_hero(h)):
+                    pets = None      # a hero came or went: the default pets again
+            known = next((t for t in tries if t.army == units and t.pets == pets), None)
             if known is None:
                 known = _Try(tr.label, units, levels_of(units), sim_seed=tr.sim_seed, found_by=tr.found_by,
-                             found_at=tr.found_at, changes=tr.changes + 1, castle=castle_of(units))
+                             found_at=tr.found_at, changes=tr.changes + 1, castle=castle_of(units),
+                             pets=pets)
                 tries.append(known)
             return known
 
@@ -4167,9 +4193,9 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
                       "attacks_simulated": race.evals - before, "used": used, "three_star_on": top.wins}
             stage_done("pick")
 
-        # The pets the heroes brought in every attack tried (the default
-        # pairs, town hall 14 on), written down so a person knows them.
-        pets = dict(getattr(new_world(layout, tr.army, tr.levels, tr.sim_seed, tr.modes, tr.castle),
+        # The pets the heroes brought (town hall 14 on: the default pairs,
+        # or the ones refining changed to), written down so a person knows them.
+        pets = dict(getattr(new_world(layout, tr.army, tr.levels, tr.sim_seed, tr.modes, tr.castle, tr.pets),
                             "pets", None) or {})
         plan = plan_from_events(tr.army, tr.levels, tr.sim_seed, events, hero_modes=tr.modes,
                                 castle_troops=tr.castle, pets=pets or None)
@@ -4215,7 +4241,7 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
         "unknown_castle": bool(fills), "tap_error": bool(tap_error), "missing_pieces": missing,
         "army": tr.label + (f" +{tr.changes}" if tr.changes else ""),
         "armies": [{"label": t.label + (f" +{t.changes}" if t.changes else ""), "army": t.army,
-                    "castle_troops": castle_text(t.castle),
+                    "castle_troops": castle_text(t.castle), "pets": t.pets,
                     "seconds_to_3_star": t.found_at,
                     "held_up_in": t.held} for t in tries if t.changes == 0 or t is tr] if many else None,
         "attempts": attempts, "refine": refine, "pick": pick, **checks,

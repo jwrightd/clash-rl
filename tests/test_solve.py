@@ -1333,6 +1333,15 @@ def test_town_hall_14_plans_name_the_pets_and_replay_with_them():
     w = S.new_world(layout, plan["army"], plan["troop_level"], 0, pets={})
     assert w.pets == {}
     assert S._army_key(plan["army"], 1, pets=plan["pets"]) != S._army_key(plan["army"], 1)
+    # An army the solver tries keeps its pets in its key; the default ones
+    # (None) give the same world as `stats.default_pets` in the heroes' modes.
+    edrag = dict(S.army_candidates(14))["edrag"]
+    tr = S._Try("edrag", edrag, 1)
+    assert tr.key[4] is None and tr.modes == {"grand_warden": "air"}
+    w = S.new_world(layout, edrag, 1, 0, tr.modes)
+    assert w.pets == stats.default_pets(14, tr.heroes(), tr.modes) and w.pets["royal_champion"] == "mighty_yak"
+    swap = S._Try("edrag", edrag, 1, pets=stats.pet_pairings(14, tr.heroes(), tr.modes)[1])
+    assert swap.key != tr.key and swap.key[:4] == tr.key[:4]
     assert other["pets"] == {}
 
 
