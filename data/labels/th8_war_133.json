@@ -242,10 +242,10 @@
    "level": 4
   },
   {
-   "name": "dark_barracks",
+   "name": "hero_hall",
    "x": 34,
    "y": 34,
-   "level": 4
+   "level": 2
   },
   {
    "name": "dark_elixir_drill",
@@ -404,10 +404,10 @@
    "level": 1
   },
   {
-   "name": "hero_hall",
+   "name": "dark_barracks",
    "x": 34,
    "y": 25,
-   "level": 2
+   "level": 4
   },
   {
    "name": "hidden_tesla",
@@ -471,8 +471,8 @@
   },
   {
    "name": "skeleton_trap",
-   "x": 16,
-   "y": 19,
+   "x": 18,
+   "y": 16,
    "level": 2
   },
   {

@@ -531,12 +531,6 @@
   },
   {
    "name": "wall",
-   "x": 24,
-   "y": 23,
-   "level": 6
-  },
-  {
-   "name": "wall",
    "x": 28,
    "y": 19,
    "level": 6
@@ -561,12 +555,6 @@
   },
   {
    "name": "wall",
-   "x": 25,
-   "y": 23,
-   "level": 6
-  },
-  {
-   "name": "wall",
    "x": 29,
    "y": 19,
    "level": 6
@@ -587,12 +575,6 @@
    "name": "wall",
    "x": 18,
    "y": 31,
-   "level": 6
-  },
-  {
-   "name": "wall",
-   "x": 26,
-   "y": 23,
    "level": 6
   },
   {
@@ -953,7 +935,7 @@
    "name": "barracks",
    "x": 27,
    "y": 32,
-   "level": 7
+   "level": 8
   },
   {
    "name": "army_camp",
@@ -1080,6 +1062,24 @@
    "x": 27,
    "y": 20,
    "level": 2
+  },
+  {
+   "name": "wall",
+   "x": 24,
+   "y": 27,
+   "level": 6
+  },
+  {
+   "name": "wall",
+   "x": 31,
+   "y": 26,
+   "level": 6
+  },
+  {
+   "name": "wall",
+   "x": 14,
+   "y": 22,
+   "level": 6
   }
  ]
 }

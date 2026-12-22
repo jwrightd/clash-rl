@@ -953,7 +953,7 @@
    "name": "barracks",
    "x": 11,
    "y": 30,
-   "level": 6
+   "level": 8
   },
   {
    "name": "army_camp",
@@ -1088,7 +1088,7 @@
    "level": 2
   },
   {
-   "name": "helper_hut",
+   "name": "hero_hall",
    "x": 8,
    "y": 8,
    "level": 1

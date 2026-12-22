@@ -911,7 +911,7 @@
    "name": "barracks",
    "x": 21,
    "y": 32,
-   "level": 7
+   "level": 8
   },
   {
    "name": "army_camp",
@@ -1044,6 +1044,48 @@
    "x": 34,
    "y": 27,
    "level": 2
+  },
+  {
+   "name": "wall",
+   "x": 16,
+   "y": 16,
+   "level": 6
+  },
+  {
+   "name": "wall",
+   "x": 16,
+   "y": 17,
+   "level": 6
+  },
+  {
+   "name": "wall",
+   "x": 17,
+   "y": 16,
+   "level": 6
+  },
+  {
+   "name": "wall",
+   "x": 27,
+   "y": 30,
+   "level": 6
+  },
+  {
+   "name": "wall",
+   "x": 28,
+   "y": 30,
+   "level": 6
+  },
+  {
+   "name": "wall",
+   "x": 30,
+   "y": 27,
+   "level": 6
+  },
+  {
+   "name": "wall",
+   "x": 30,
+   "y": 28,
+   "level": 6
   }
  ]
 }
