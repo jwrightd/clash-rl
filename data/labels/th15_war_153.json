@@ -2760,6 +2760,36 @@
    "x": 38,
    "y": 38,
    "level": 16
+  },
+  {
+   "name": "bomb",
+   "x": 12,
+   "y": 34,
+   "level": 11
+  },
+  {
+   "name": "bomb",
+   "x": 7,
+   "y": 9,
+   "level": 11
+  },
+  {
+   "name": "bomb",
+   "x": 34,
+   "y": 12,
+   "level": 11
+  },
+  {
+   "name": "skeleton_trap",
+   "x": 34,
+   "y": 31,
+   "level": 4
+  },
+  {
+   "name": "spring_trap",
+   "x": 33,
+   "y": 34,
+   "level": 9
   }
  ]
 }

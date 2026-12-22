@@ -1383,12 +1383,6 @@
   },
   {
    "name": "wall",
-   "x": 28,
-   "y": 15,
-   "level": 16
-  },
-  {
-   "name": "wall",
    "x": 31,
    "y": 15,
    "level": 16
@@ -2664,6 +2658,54 @@
    "x": 29,
    "y": 40,
    "level": 16
+  },
+  {
+   "name": "bomb",
+   "x": 21,
+   "y": 25,
+   "level": 11
+  },
+  {
+   "name": "bomb",
+   "x": 23,
+   "y": 26,
+   "level": 11
+  },
+  {
+   "name": "bomb",
+   "x": 19,
+   "y": 12,
+   "level": 10
+  },
+  {
+   "name": "bomb",
+   "x": 16,
+   "y": 26,
+   "level": 10
+  },
+  {
+   "name": "giant_bomb",
+   "x": 15,
+   "y": 13,
+   "level": 9
+  },
+  {
+   "name": "hidden_tesla",
+   "x": 16,
+   "y": 24,
+   "level": 14
+  },
+  {
+   "name": "spring_trap",
+   "x": 21,
+   "y": 12,
+   "level": 9
+  },
+  {
+   "name": "scattershot",
+   "x": 11,
+   "y": 20,
+   "level": 4
   }
  ]
 }
