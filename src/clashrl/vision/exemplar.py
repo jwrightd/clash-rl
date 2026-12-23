@@ -56,6 +56,7 @@ import torch
 from ..world import MAP_SIZE, Placement
 from .catalog import Catalog, building_catalog
 from .geometry import IsoFrame, MapGeometry, to_iso_frame, to_tensor
+from .shading import unshaded
 
 N = MAP_SIZE
 NEIGHBOURS = ((1, 0), (0, 1), (-1, 0), (0, -1))
@@ -278,8 +279,12 @@ ROUGH = 4                # both passes look at every 4th of their pixels first .
 ROUGH_PIXELS = 24        # ... where that leaves at least this many ...
 ROUGH_SLACK = 0.12       # ... and go on where the quick look comes this close to the score that matters
 IMPROVE_SLACK = 0.06     # ... or, a couple of pixels off, this close to what the anchor scored in place
+EVIDENCE_NEAR = 0.1      # `ExemplarLibrary.evidence` judges a piece by its templates that score within this of the best
+SPRITE_WEIGHT = 0.3      # template pixels of this weight or more are surely the sprite's own (`ExemplarLibrary.evidence`)
 PART_IN_VIEW = 0.5       # an anchor is scored when at least this share of its crop lies in the picture
 MIN_IN_VIEW = 0.7        # ... and a template only when this share of its weight does
+LITTLE_IN_VIEW = 0.2     # a building with less in view than that is still scored when this share of its crop is in the picture
+MIN_LITTLE = 0.3         # ... and this share of the template's weight; such a match is marked (`MatchMaps.part`)
 ALIGN_ROUNDS = 3         # times the labelled pictures are re-aligned to each other when a library is built
 ALIGN_ANCHORS = 150      # best matches per footprint size that vote on a picture's offset
 OWN_SHARE = 4            # ... judged by templates of which the picture itself supplied at most 1/OWN_SHARE
@@ -344,24 +349,35 @@ class Template:
                                              self.weight[::stride].contiguous(), self.sightings, self.support)
         return self._sampled[stride]
 
-    def score(self, crops: torch.Tensor, inside: torch.Tensor | None = None) -> torch.Tensor:
+    def match(self, crops: torch.Tensor) -> torch.Tensor:
+        """How well each of the crops (n, 3, d) reproduces each pixel of this
+        template: (n, k) in 0..1, the colour difference after the best blend
+        towards white, through a Gaussian tolerance."""
+        diff = crops[:, :, self.pixels] - self.colour[None]              # (n, 3, k)
+        white = 1.0 - self.colour                                          # (3, k)
+        a = ((diff * white[None]).sum(1) / (white ** 2).sum(0).clamp_min(1e-4)[None]).clamp_(0.0, WHITE_MAX)
+        r2 = ((diff - a[:, None, :] * white[None]) ** 2).sum(1)
+        return torch.exp(-r2 / (2 * MATCH_SIGMA ** 2)) * (1.0 - WHITE_COST * a / WHITE_MAX)
+
+    def in_view(self, inside: torch.Tensor) -> torch.Tensor:
+        """The share of this template's weight on pixels inside the picture, per crop (`inside`: (n, d))."""
+        return (self.weight[None] * inside[:, self.pixels]).sum(1) / self.weight.sum().clamp_min(1e-6)
+
+    def score(self, crops: torch.Tensor, inside: torch.Tensor | None = None, least: float | None = None) -> torch.Tensor:
         """Share (0..1) of this template that each of the crops (n, 3, d)
         reproduces. Per pixel: the colour difference after the best blend
         towards white, through a Gaussian tolerance. `inside` (n, d) marks
         the pixels that lie in the picture: a sprite at the picture's edge is
         judged by the part of it that is in view, and not at all (-1) when
-        less than `MIN_IN_VIEW` of the template's weight is."""
-        diff = crops[:, :, self.pixels] - self.colour[None]              # (n, 3, k)
-        white = 1.0 - self.colour                                          # (3, k)
-        a = ((diff * white[None]).sum(1) / (white ** 2).sum(0).clamp_min(1e-4)[None]).clamp_(0.0, WHITE_MAX)
-        r2 = ((diff - a[:, None, :] * white[None]) ** 2).sum(1)
-        k = torch.exp(-r2 / (2 * MATCH_SIGMA ** 2)) * (1.0 - WHITE_COST * a / WHITE_MAX)
+        less than `least` (`MIN_IN_VIEW`) of the template's weight is."""
+        k = self.match(crops)
         total = self.weight.sum().clamp_min(1e-6)
         if inside is None:
             return (k * self.weight[None]).sum(1) / total
         weight = self.weight[None] * inside[:, self.pixels]
         in_view = weight.sum(1)
-        return torch.where(in_view >= MIN_IN_VIEW * total, (k * weight).sum(1) / in_view.clamp_min(1e-6),
+        least = MIN_IN_VIEW if least is None else least
+        return torch.where(in_view >= least * total, (k * weight).sum(1) / in_view.clamp_min(1e-6),
                            torch.full_like(in_view, -1.0))
 
 
@@ -465,6 +481,7 @@ class Candidate:
     x: int
     y: int
     size: int
+    part: float = 1.0     # below MIN_IN_VIEW: the picture's edge leaves that share of the sprite to judge by
 
 
 @dataclass
@@ -485,13 +502,14 @@ class ExemplarLibrary:
     grids: dict[str, np.ndarray] = field(default_factory=dict, compare=False)   # corners each picture was cut at (`from_labels`)
     _templates: dict[int, list[Template]] = field(default_factory=dict, repr=False, compare=False)
     _signatures: dict[str, dict[int, torch.Tensor]] = field(default_factory=dict, repr=False, compare=False)
+    _shown: dict[int, dict[str, set[int]]] | None = field(default=None, repr=False, compare=False)
 
     DEFAULT_THRESHOLDS = {1: 0.5, 2: 0.5, 3: 0.45, 4: 0.45}
 
     # ------------------------------------------------------------ building
 
     def _frame_image(self, image, corners) -> torch.Tensor:
-        img = to_iso_frame(image, MapGeometry(corners), self.frame)
+        img = to_iso_frame(unshaded(image), MapGeometry(corners), self.frame)
         return torch.nn.functional.avg_pool2d(img[None], 3, stride=1, padding=1)[0]
 
     def add(self, image, corners, layout: list[Placement], catalog: Catalog | None = None,
@@ -536,6 +554,7 @@ class ExemplarLibrary:
                 store[size] = rows if prev is None else torch.cat([prev, rows])
         self._templates.clear()
         self._signatures.clear()
+        self._shown = None
 
     @classmethod
     def from_labels(cls, labels, catalog: Catalog | None = None, frame: IsoFrame | None = None,
@@ -720,6 +739,30 @@ class ExemplarLibrary:
                    unhidden={int(s): t.float() for s, t in d["unhidden"].items()},
                    thresholds={int(s): float(t) for s, t in d["thresholds"].items()})
 
+    def levels_shown(self, th: int | None) -> dict[str, set[int]]:
+        """The levels of every piece in the library's pictures of town hall
+        `th` (a picture's town hall is the one labelled in it): name ->
+        levels. Empty when the library has no picture of that town hall.
+
+        A piece whose art does not change at a town hall keeps its old level
+        in the labels (seeking air mines are level 4 in every Town Hall 14
+        and 15 label, though Town Hall 15 allows 5), so what the labelled
+        pictures of a town hall show is a better guess at a level that could
+        not be read than the town hall's maximum (`rules.judge_levels`)."""
+        if self._shown is None:
+            hall: dict[str, int] = {}
+            for keys, sources in zip(self.keys.values(), self.sources.values()):
+                for key, source in zip(keys, sources):
+                    if key.name == "town_hall":
+                        hall[source] = key.level
+            shown: dict[int, dict[str, set[int]]] = {}
+            for keys, sources in zip(self.keys.values(), self.sources.values()):
+                for key, source in zip(keys, sources):
+                    if source in hall:
+                        shown.setdefault(hall[source], {}).setdefault(key.name, set()).add(key.level)
+            self._shown = shown
+        return self._shown.get(th, {}) if th is not None else {}
+
     def colour_signatures(self, name: str) -> dict[int, torch.Tensor]:
         """Per level of `name` (one-tile pieces: walls), the colour signature
         (`colour_signature`) of all its sightings together."""
@@ -839,8 +882,14 @@ class ExemplarLibrary:
         that offset (after a second coarse pass there), and the promising
         ones a couple of pixels off in each direction as well. Anchors cut
         by the picture's edge are always scored in full. The rest keep their
-        coarse score: they lie far below anything the decoder accepts."""
-        src = to_tensor(image)
+        coarse score: they lie far below anything the decoder accepts.
+
+        The picture is matched with the shading along its top and bottom
+        edges taken out (`shading.unshaded`). A building the picture's edge
+        leaves less than `MIN_IN_VIEW` of (down to `MIN_LITTLE` of a
+        template, `LITTLE_IN_VIEW` of its crop) is scored on what shows, and
+        `MatchMaps.part` says how little that was."""
+        src = unshaded(image)
         src = torch.cat([src, torch.ones_like(src[:1])])           # 4th channel: "inside the picture"
         img = to_iso_frame(src, MapGeometry(corners), self.frame)
         img, inside = img[:3], img[3:]
@@ -859,14 +908,14 @@ class ExemplarLibrary:
             xs, ys = gx.ravel(), gy.ravel()
             view = extract(inside, self.frame, size, xs, ys)[:, 0].mean(dim=1).numpy()
             seen = np.nonzero(view > PART_IN_VIEW)[0]
-            work[size] = (templates, tgroup, groups, xs, ys, seen, view > 0.995)
+            work[size] = (templates, tgroup, groups, xs, ys, seen, view > 0.995, view)
 
         def score(size: int, sel: np.ndarray, shift, best: torch.Tensor | None = None,
                   pairs: np.ndarray | None = None, stride: int = 1, improve: bool = False) -> torch.Tensor:
             """Raise `best` (anchors, groups) to the scores of the anchors
             `sel` at `shift`; with `pairs` (anchors, groups) only where it is
             set, and with `improve` only where a quick look comes close to it."""
-            templates, tgroup, groups, xs, ys, _, whole = work[size]
+            templates, tgroup, groups, xs, ys, _, whole, _ = work[size]
             best = torch.full((len(xs), len(groups)), -1.0) if best is None else best
             for part in (sel[whole[sel]], sel[~whole[sel]]):          # wholly in the picture; cut by its edge
                 cut = len(part) > 0 and not whole[part[0]]
@@ -905,7 +954,7 @@ class ExemplarLibrary:
                        for size, (sel, pairs) in top.items() if len(sel))
 
         out.shift = self._best_shift(total) if align else (0, 0)
-        for size, (templates, tgroup, groups, xs, ys, seen, whole) in work.items():
+        for size, (templates, tgroup, groups, xs, ys, seen, whole, view) in work.items():
             if out.shift != (0, 0):          # a sprite a few pixels off its template scores far lower
                 coarse[size] = score(size, seen, out.shift, stride=COARSE_STRIDE)
             pairs = (coarse[size] >= FINE_FLOOR).numpy()
@@ -919,16 +968,36 @@ class ExemplarLibrary:
             near = np.nonzero(pairs.any(axis=1))[0]
             for dx, dy in SHIFTS:
                 score(size, near, (out.shift[0] + dx, out.shift[1] + dy), best, pairs, improve=True)
+            part = None
+            if size > 1:
+                # Buildings with little in view (a third of the sprite, a fifth of the crop): scored on what is in
+                # view, and marked so the decoder believes only a very good match (`rules.PART_SCORE`).
+                little = np.nonzero((view > LITTLE_IN_VIEW) & ~whole)[0]
+                little = little[(best[little] < 0).any(dim=1).numpy()] if len(little) else little
+                if len(little):
+                    part = torch.ones(tuple(best.shape))
+                    for shift in [out.shift] + [(out.shift[0] + dx, out.shift[1] + dy) for dx, dy in SHIFTS]:
+                        crops = extract(img, self.frame, size, xs[little], ys[little], shift)
+                        mask = (extract(inside, self.frame, size, xs[little], ys[little], shift)[:, 0] > 0.995).float()
+                        for t, g in zip(templates, tgroup):
+                            new = t.score(crops, mask, least=MIN_LITTLE)
+                            new = torch.where(part[little, g] < 1.0, new, torch.where(best[little, g] < 0, new, torch.tensor(-1.0)))
+                            better = new > best[little, g]
+                            best[little, g] = torch.where(better, new, best[little, g])
+                            part[little, g] = torch.where(better, t.in_view(mask).clamp_max(MIN_IN_VIEW - 0.01), part[little, g])
             score_map = np.full((N, N, len(groups)), -1.0, dtype=np.float32)
             score_map[xs, ys] = best.numpy()
             out.groups[size], out.scores[size] = groups, score_map
-        out.frame_img = img
+            if part is not None:
+                out.part[size] = np.ones((N, N, len(groups)), dtype=np.float32)
+                out.part[size][xs, ys] = part.numpy()
+        out.frame_img, out.inside = img, inside
         return out
 
     def _prober(self, image, corners, allowed=None):
         """A function (footprint size, frame shifts, pixel stride, every how
         many anchors) -> per shift, how well the picture answers there."""
-        src = to_tensor(image)
+        src = unshaded(image)
         src = torch.cat([src, torch.ones_like(src[:1])])
         img = to_iso_frame(src, MapGeometry(corners), self.frame)
         img, inside = img[:3], img[3:]
@@ -1034,7 +1103,7 @@ class ExemplarLibrary:
         or not they stand on the 44 x 44 field it puts there: (x, y, score) of
         those wholly on the field, and of those that are not. A building off
         the field means the grid is whole tiles out of place."""
-        src = to_tensor(image)
+        src = unshaded(image)
         src = torch.cat([src, torch.ones_like(src[:1])])
         templates = [t for t in self.templates(3) if t.sightings >= 3]
         tiles = np.array([[0, 0], [N, 0], [N, N], [0, N]], dtype=np.float64)
@@ -1092,7 +1161,7 @@ class ExemplarLibrary:
         if 3 not in self.keys:
             return start, info
         templates = [t for t in self.templates(3) if allowed is None or allowed(t.key.name, t.key.level)]
-        src = to_tensor(image)
+        src = unshaded(image)
         src = torch.cat([src, torch.ones_like(src[:1])])
         n = N - 2
         gx, gy = np.meshgrid(np.arange(n), np.arange(n), indexing="ij")
@@ -1178,6 +1247,94 @@ class ExemplarLibrary:
                 out[i] = (ranked[0], f"{ranked[0]} ({per[ranked[0]]:.2f} against {per[ranked[1]]:.2f})")
         return out
 
+    def bare_ground(self, maps: "MatchMaps", layout: list[Placement], catalog: Catalog | None = None) -> torch.Tensor | None:
+        """(1, H, W) over the picture in the library's frame: 0 where it shows
+        bare ground (`ground_colours` of the picture with `layout` on it), 1
+        where something stands (`sprite_map`). None without the picture."""
+        if maps.frame_img is None:
+            return None
+        return sprite_map(maps.frame_img, ground_colours(maps.frame_img, self.frame, layout, catalog or building_catalog()))
+
+    def evidence(self, maps: "MatchMaps", layout: list[Placement], catalog: Catalog | None = None,
+                 sprites: torch.Tensor | None = None, known: dict | None = None) -> dict[int, tuple[float, float]]:
+        """What a placed piece's match really rests on. Index in `layout` ->
+        (on ground, behind):
+
+        * on ground: the share of its match (a template's matching pixels,
+          by weight; the least over the templates of its name that match
+          within `EVIDENCE_NEAR` of the best, whatever their level) that
+          lies where this picture shows bare ground (`sprites`: the
+          `bare_ground` of a layout; of `layout` if not given). A template
+          whose colours are close to this picture's ground (a sandy training
+          yard on dry grass, a trap labelled on the dark dirt of a war base's
+          border) matches an empty tile well; such a match shows the ground.
+        * behind: the share of its template (by weight) that lies on the
+          sprite of a building of `layout` standing in front of it (that
+          building's own template pixels of weight `SPRITE_WEIGHT` or more).
+          A wall "seen" there is the top of the tower in front, or a
+          collector's pipes.
+
+        Pieces the library has no template of are left out. `known`: a
+        dict the caller keeps between calls on one picture with the same
+        `sprites`; pieces judged before (by name and place) are not matched again."""
+        catalog = catalog or building_catalog()
+        known = {} if known is None else known
+        img = maps.frame_img
+        if img is None:
+            return {}
+        _, fh, fw = img.shape
+        inside = maps.inside if maps.inside is not None else torch.ones_like(img[:1])
+        full = torch.cat([img, self.bare_ground(maps, layout, catalog) if sprites is None else sprites, inside])
+        # 1. per piece: the reading (a template of its name, any level) that lies least on bare ground, among those
+        #    that match about as well as the best. A wall of one level can match the ground beside a wall of another.
+        seen: dict[int, tuple[Template, torch.Tensor, float]] = {}
+        by_name: dict[str, list[int]] = {}
+        for i, p in enumerate(layout):
+            if (p.name, p.x, p.y) in known:
+                seen[i] = known[(p.name, p.x, p.y)]
+            elif self.sizes.get(p.name) in self.keys:
+                by_name.setdefault(p.name, []).append(i)
+        for name, idx in by_name.items():
+            size = self.sizes[name]
+            templates = [t for t in self.templates(size) if t.key.name == name]
+            if not templates:
+                continue
+            crops = extract(full, self.frame, size, [layout[i].x for i in idx], [layout[i].y for i in idx], maps.shift)
+            ground = 1.0 - crops[:, 3]                                                   # (n, d)
+            score, share = [], []
+            for t in templates:
+                hit = t.weight[None] * crops[:, 4][:, t.pixels] * t.match(crops[:, :3])  # (n, k)
+                total = (t.weight[None] * crops[:, 4][:, t.pixels]).sum(1).clamp_min(1e-6)
+                score.append(hit.sum(1) / total)
+                share.append((hit * ground[:, t.pixels]).sum(1) / hit.sum(1).clamp_min(1e-6))
+            score, share = torch.stack(score), torch.stack(share)                        # (templates, n)
+            share = torch.where(score >= score.max(dim=0).values[None] - EVIDENCE_NEAR, share, torch.tensor(2.0))
+            least, arg = share.min(dim=0)
+            for j, i in enumerate(idx):
+                t = templates[int(arg[j])]
+                seen[i] = known[(name, layout[i].x, layout[i].y)] = (t, crops[j, 4][t.pixels], float(least[j]))
+        # 2. the front-most building sprite on every pixel of the frame, and how much of each piece lies behind one
+        depth = np.full((fh, fw), -1.0, dtype=np.float32)
+        where = {}
+        for i, (t, _, _) in seen.items():
+            p, size = layout[i], self.sizes[layout[i].name]
+            mi, mj = _mask_index(size, self.frame)
+            left, upper = _anchor_origin(self.frame, size, np.array([p.x]), np.array([p.y]))
+            pixels = t.pixels.numpy()
+            rows = np.clip(upper[0] + mi[pixels] + int(maps.shift[1]), 0, fh - 1)
+            cols = np.clip(left[0] + mj[pixels] + int(maps.shift[0]), 0, fw - 1)
+            where[i] = (rows, cols, p.x + p.y + size)
+            if size > 1:
+                own = (t.weight >= SPRITE_WEIGHT).numpy()
+                np.maximum.at(depth, (rows[own], cols[own]), p.x + p.y + size)
+        out = {}
+        for i, (t, in_view, on_ground) in seen.items():
+            rows, cols, front = where[i]
+            w = t.weight * in_view
+            hidden = torch.as_tensor(depth[rows, cols] > front)
+            out[i] = (on_ground, float((w * hidden).sum() / w.sum().clamp_min(1e-6)))
+        return out
+
     def candidates(self, image, corners, floor: float = 0.3) -> list[Candidate]:
         return self.match_groups(image, corners).candidates(floor)
 
@@ -1204,6 +1361,10 @@ class MatchMaps:
     scores: dict[int, np.ndarray] = field(default_factory=dict)     # (44, 44, groups) indexed [x, y, g]; -1 = not scored
     shift: tuple[int, int] = (0, 0)                                  # offset of the picture found by matching, frame pixels
     frame_img: torch.Tensor | None = field(default=None, repr=False)  # the picture in the library's frame (smoothed)
+    inside: torch.Tensor | None = field(default=None, repr=False)     # (1, H, W) of that frame: 1 = inside the picture
+    part: dict[int, np.ndarray] = field(default_factory=dict)        # per size, where the picture's edge leaves little of a
+                                                                     # building: [x, y, g] the share of the template in view
+                                                                     # (below MIN_IN_VIEW there; 1 elsewhere)
 
     def levels(self, name: str) -> list[int]:
         return sorted({lv for groups in self.groups.values() for n, lv in groups if n == name})
@@ -1225,8 +1386,11 @@ class MatchMaps:
                 if discount is not None:
                     sub = sub - np.array([discount(name, groups[g][1]) for g in gs], dtype=sub.dtype)
                 best, arg = sub.max(axis=2), sub.argmax(axis=2)
+                part = self.part.get(size)
                 for x, y in zip(*np.nonzero(best >= floor)):
-                    cands.append(Candidate(float(best[x, y]), name, groups[gs[int(arg[x, y])]][1], int(x), int(y), size))
+                    g = gs[int(arg[x, y])]
+                    cands.append(Candidate(float(best[x, y]), name, groups[g][1], int(x), int(y), size,
+                                           1.0 if part is None else float(part[x, y, g])))
         return cands
 
 

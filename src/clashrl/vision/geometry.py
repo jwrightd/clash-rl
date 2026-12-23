@@ -131,6 +131,28 @@ class MapGeometry:
         return MapGeometry(self.corners * np.array([sx, sx if sy is None else sy]))
 
 
+def tiles_in_view(corners, width: int, height: int, samples: int = 4) -> np.ndarray:
+    """(44, 44) array, [x, y]: the share (0..1) of each tile's ground that
+    lies inside a `width` x `height` picture whose map corners are `corners`.
+
+    Layout screenshots are wider than tall and the map's diamond is taller
+    than the picture, so the tiles around the map's top corner (0, 0) and
+    bottom corner (43, 43) are usually cut off: whatever stands there cannot
+    be seen, and a parse says nothing about it. A sprite rises above its
+    tiles, so a building on tiles that are in view at the picture's top edge
+    may still show only its foot."""
+    geom = MapGeometry(corners)
+    sub = (np.arange(samples) + 0.5) / samples
+    gx, gy = np.meshgrid(np.arange(MAP_SIZE), np.arange(MAP_SIZE), indexing="ij")
+    share = np.zeros((MAP_SIZE, MAP_SIZE))
+    for a in sub:
+        for b in sub:
+            p = geom.tile_to_pixel(np.stack([gx + a, gy + b], axis=-1).reshape(-1, 2).astype(np.float64))
+            inside = (p[:, 0] >= 0) & (p[:, 0] < width) & (p[:, 1] >= 0) & (p[:, 1] < height)
+            share += inside.reshape(MAP_SIZE, MAP_SIZE)
+    return share / samples ** 2
+
+
 # --------------------------------------------------------------- resampling
 
 def to_tensor(image) -> torch.Tensor:

@@ -22,7 +22,10 @@ Options:
     --th N           town hall level, instead of reading it from the picture
     --report FILE    write what the parser was unsure about as JSON: town hall
                      level, validation problems, missing buildings, walls
-                     assumed behind taller sprites, levels that were assumed
+                     assumed behind taller sprites, levels that were assumed,
+                     and the tiles the picture does not show ("out_of_view":
+                     a wide screenshot cuts off the map's top and bottom
+                     corners; what stands there is not in the layout)
 
 The layout respects the game's limits for its town hall level (counts and
 levels), and the script says whether `clashrl.layouts.validate_layout`
