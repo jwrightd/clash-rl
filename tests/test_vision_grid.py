@@ -1,0 +1,284 @@
+"""Grid detection where the ground says little about the field: a base that
+fills the 44x44 field on ground that runs on beyond it (the sceneries of
+Town Hall 13 and above), and things that repeat at another pitch than the
+tiles'.
+
+The drawn pictures below are not what the game looks like; they hold what
+the detector reads: a lattice of straight edges on tile lines, smooth bright
+ground, rough dark land. The tests on real screenshots skip when the
+picture is not there."""
+
+from pathlib import Path
+
+import numpy as np
+import pytest
+from PIL import Image, ImageDraw, ImageFilter
+
+from clashrl.vision.geometry import MapGeometry
+from clashrl.vision.grid import (CONTENT_OVERHANG, GridEstimate, _content_move, _content_span, _Lattice,
+                                 _size_verdict, _work, detect_grid, holds_base)
+from clashrl.vision.labels import load_label
+from clashrl.vision.pipeline import corner_error_tiles
+from clashrl.vision.rules import move_onto_field
+from clashrl.world import MAP_SIZE
+
+N = MAP_SIZE
+ASPECT = 0.75
+SAND, LAND = (214, 190, 138), (52, 84, 44)
+
+
+def field_corners(size: tuple[int, int], tile: float, shift: tuple[float, float] = (0.0, 0.0)) -> np.ndarray:
+    """Corners (top, right, bottom, left) of a field with tiles `tile` pixels
+    wide, its middle `shift` pixels from the picture's."""
+    cx, cy = size[0] / 2 + shift[0], size[1] / 2 + shift[1]
+    a, b = tile / 2, tile / 2 * ASPECT
+    return np.array([[cx, cy - N * b], [cx + N * a, cy], [cx, cy + N * b], [cx - N * a, cy]])
+
+
+def drawn_base(tile: float = 42.0, size: tuple[int, int] = (2600, 1200), ground: float = 1.2,
+               decoy: float | None = None, seed: int = 0, shift: tuple[float, float] = (0.0, 0.0)):
+    """A picture of a base that fills the field, and the field's corners.
+
+    Rough dark land; on it smooth bright ground of one colour with the
+    field, a round diamond `ground` times as wide as the field (so the ground has an
+    edge, but not at the field's; at 1 the ground is the field itself); on
+    the field walls along its outer tiles and buildings all over it, each a
+    dark footprint with a box that stands up from it.
+    `decoy` adds rows of posts in the land, `decoy` tiles apart along the
+    tile directions: a lattice at another pitch than the tiles'."""
+    rng = np.random.default_rng(seed)
+    w, h = size
+    corners = field_corners(size, tile, shift)
+    geom = MapGeometry(corners)
+    px = lambda tiles: [tuple(p) for p in geom.tile_to_pixel(np.asarray(tiles, dtype=float))]
+
+    rough = rng.normal(0.0, 1.0, size=(h // 6, w // 6)).astype(np.float32)
+    rough = np.asarray(Image.fromarray(rough).resize((w, h), Image.BILINEAR))
+    land = np.clip(np.array(LAND, dtype=np.float32)[None, None] * (1 + 0.3 * rough[:, :, None]), 0, 255)
+    img = Image.fromarray(land.astype(np.uint8))
+    d = ImageDraw.Draw(img)
+
+    if decoy is not None:
+        for x in np.arange(-30.0, N + 30.0, decoy):
+            for y in np.arange(-30.0, N + 30.0, decoy):
+                if -0.3 * N < x < 1.3 * N and -0.3 * N < y < 1.3 * N:
+                    continue
+                d.polygon(px([(x, y), (x + 1, y), (x + 1, y + 1), (x, y + 1)]), fill=(24, 40, 30))
+
+    if ground > 1:                                         # a diamond with round sides and a soft rim, as around an arena
+        turn = np.linspace(0.0, 2 * np.pi, 400)
+        bulge = lambda v: np.sign(v) * np.abs(v) ** (2 / 1.4)
+        centre, half = corners.mean(axis=0), ground * N * tile / 2
+        sand = Image.new("L", size, 0)
+        ImageDraw.Draw(sand).polygon([(centre[0] + half * bulge(np.cos(t)), centre[1] + half * ASPECT * bulge(np.sin(t)))
+                                      for t in turn], fill=255)
+        img.paste(Image.new("RGB", size, SAND), mask=sand.filter(ImageFilter.GaussianBlur(tile / 4)))
+    else:
+        d.polygon(px([(0, 0), (N, 0), (N, N), (0, N)]), fill=SAND)
+
+    def building(x: int, y: int, s: int, height: float, colour):
+        if s > 1:                                          # a building's footprint is marked on the ground, a wall's is not
+            d.polygon(px([(x, y), (x + s, y), (x + s, y + s), (x, y + s)]), fill=tuple(int(c * 0.6) for c in SAND))
+        i = 0.32 if s == 1 else 0.06                       # a wall is narrower than its tile
+        base = np.array(px([(x + i, y + i), (x + s - i, y + i), (x + s - i, y + s - i), (x + i, y + s - i)]))
+        top = base - np.array([0.0, height * tile * ASPECT])
+        for k in ((1, 2), (2, 3)):                         # the two faces towards the camera
+            d.polygon([tuple(base[k[0]]), tuple(base[k[1]]), tuple(top[k[1]]), tuple(top[k[0]])],
+                      fill=tuple(int(c * (0.55 if k[0] == 1 else 0.7)) for c in colour))
+        d.polygon([tuple(p) for p in top], fill=colour)
+
+    taken = np.zeros((N, N), dtype=bool)
+    items = []
+    for k in range(N):                                     # a wall on the field's outer tiles
+        for x, y in ((k, 0), (k, N - 1), (0, k), (N - 1, k)):
+            if not taken[x, y]:
+                taken[x, y] = True
+                items.append((x, y, 1, 0.2, (120, 116, 110)))
+    for _ in range(4000):
+        s = int(rng.choice([2, 3, 3, 4]))
+        x, y = (int(v) for v in rng.integers(1, N - s, size=2))
+        if taken[x:x + s, y:y + s].any():
+            continue
+        taken[x:x + s, y:y + s] = True
+        colour = tuple(int(v) for v in rng.integers(70, 230, size=3))
+        items.append((x, y, s, float(rng.uniform(0.3, 1.3)), colour))
+    for x, y, s, height, colour in sorted(items, key=lambda t: t[0] + t[1] + t[2]):   # back to front
+        building(x, y, s, height, colour)
+    return img.filter(ImageFilter.GaussianBlur(0.6)), corners
+
+
+def lattice_of(image: Image.Image) -> tuple[_Lattice, float]:
+    """The lattice of a picture as `detect_grid` reads it, and the scale of its working copy."""
+    work, scale = _work(image)
+    gray = np.asarray(work.convert("L").filter(ImageFilter.GaussianBlur(1.0)), dtype=np.float32)
+    rgb = np.asarray(work.filter(ImageFilter.GaussianBlur(1.2)), dtype=np.float32)
+    return _Lattice(gray, rgb, ASPECT), scale
+
+
+# ------------------------------------------------------------ the tile size
+
+def test_the_lattice_names_the_tile_size_beside_a_lattice_at_another_pitch():
+    image, _ = drawn_base(tile=42.0, decoy=1.37)
+    lattice, scale = lattice_of(image)
+    found = lattice.named()
+    assert found is not None
+    assert abs(found[0] / scale / 42.0 - 1) < 0.01
+
+
+@pytest.mark.parametrize("wrong", [0.78, 0.9, 1.12, 1.3])
+def test_a_grid_of_a_size_nothing_stands_on_gives_way_to_the_size_the_lattice_names(wrong):
+    image, _ = drawn_base(tile=42.0)
+    lattice, scale = lattice_of(image)
+    verdict = _size_verdict(lattice, 42.0 * scale * wrong)
+    assert verdict["replace"]
+    assert abs(verdict["named"] / scale / 42.0 - 1) < 0.01
+
+
+@pytest.mark.parametrize("related", [1.0, 2.0])
+def test_the_lattice_leaves_the_tile_and_its_double_alone(related):
+    # The lattice cannot tell a tile from two tiles (edges on tile lines are
+    # on every second line's fold too): a grid at a simply related size that
+    # has a line of its own keeps its size. The small bases of Town Hall 3
+    # to 5 need this the other way round: their lattice is sharpest at half
+    # a tile.
+    image, _ = drawn_base(tile=42.0)
+    lattice, scale = lattice_of(image)
+    assert not _size_verdict(lattice, 42.0 * scale * related)["replace"]
+
+
+def test_a_grid_near_double_the_tile_keeps_its_octave_where_the_ground_has_that_size():
+    # A grid at double the tile, 4% small. The lattice cannot tell the tile
+    # from its double; an outline of the ground at the double's size can.
+    image, _ = drawn_base(tile=42.0)
+    lattice, scale = lattice_of(image)
+    grid = 2 * 42.0 * scale * 0.96
+    verdict = _size_verdict(lattice, grid, outlines=lambda: [grid])
+    assert verdict["replace"] and abs(verdict["named"] / scale / 84.0 - 1) < 0.01
+    verdict = _size_verdict(lattice, grid, outlines=lambda: [42.0 * scale * 1.2])
+    assert verdict["replace"] and abs(verdict["named"] / scale / 42.0 - 1) < 0.01
+
+
+# ------------------------------------------------------- where the base ends
+
+def test_the_base_says_where_the_field_ends():
+    image, corners = drawn_base(tile=42.0)
+    lattice, scale = lattice_of(image)
+    a = 42.0 * scale / 2
+    geom = MapGeometry(corners * scale)
+    for off in ((0, 0), (3, 0), (-2, 4), (0, -5)):
+        origin = geom.tile_to_pixel(np.array([[float(off[0]), float(off[1])]]))[0]
+        ux, uy = (origin[0] / a + origin[1] / (a * ASPECT)) / 2, (-origin[0] / a + origin[1] / (a * ASPECT)) / 2
+        spans = _content_span(lattice.strong, _work(image)[0].size[::-1], a, ASPECT, ux, uy)
+        for axis in (0, 1):
+            first, end, _, end_seen = spans[axis]
+            assert end_seen and end == N - off[axis]           # the far end: where the base stops
+            assert -CONTENT_OVERHANG <= first + off[axis] <= 0   # the near end: sprites lean out over it
+
+
+def test_only_a_base_longer_than_the_field_pins_it():
+    assert _content_move((-2, N, True, True)) == (0, True)
+    assert _content_move((-2, N + 3, True, True)) == (0, False)        # longer than a base with its overhang: not a base
+    assert _content_move((1, N + 3, True, True)) == (3, True)
+    assert _content_move((0, N, True, True)) == (0, False)             # may stop a tile short and lean out by one
+    assert _content_move((-1, N - 1, True, True)) == (0, False)
+    assert _content_move((8, N + 2, True, True)) == (2, False)         # a small base only has to lie on the field
+    assert _content_move((8, N - 6, True, True)) == (0, False)
+    assert _content_move((-2, N, True, False)) == (0, False)           # the end is at the picture's edge: unknown
+    assert _content_move(None) == (0, False)
+
+
+FIELD = np.array([[0, 0], [N, 0], [N, N], [0, N]], dtype=float)
+
+
+def test_a_field_holds_the_base_or_leaves_its_end_outside():
+    image, corners = drawn_base(tile=42.0, ground=1.2, seed=1)
+    geom = MapGeometry(corners)
+    assert holds_base(image, corners)
+    assert holds_base(image, geom.tile_to_pixel(FIELD + (1.0, -1.0)))
+    for move in ((6.0, 0.0), (0.0, -7.0), (-5.0, 4.0), (11.0, 12.0)):
+        assert not holds_base(image, geom.tile_to_pixel(FIELD + move))
+
+
+class Sightings:
+    """Stands in for the exemplar library: buildings seen on and off the field, wherever the grid lies."""
+
+    def __init__(self, on, off):
+        self.on, self.off = on, off
+
+    def beyond(self, image, corners):
+        return self.on, self.off
+
+
+def test_buildings_seen_beyond_a_field_that_holds_the_base_do_not_move_it():
+    # Sprites the library does not know are matched wherever something looks
+    # alike (th18_war_216: a grid a third of a tile out was moved 12 tiles
+    # for five such matches). The base says where it ends: a move that would
+    # leave it outside the field is not made.
+    image, corners = drawn_base(tile=42.0, ground=1.2, seed=1)
+    seen = Sightings(on=[(32, 0, 0.9), (32, 41, 0.9), (20, 20, 0.9)], off=[(-9, y, 0.9) for y in (4, 14, 24, 34)])
+    same, note = move_onto_field(seen, image, corners)
+    assert note is None and np.array_equal(same, corners)
+    # the same sightings do move a grid whose field leaves the base outside
+    away = MapGeometry(corners).tile_to_pixel(FIELD + (9.0, 0.0))
+    back, note = move_onto_field(seen, image, away)
+    assert note and corner_error_tiles(back, corners) < 0.05
+
+
+# ------------------------------------------------------------ the whole way
+
+@pytest.mark.parametrize("tile, ground, shift, seed", [
+    (42.0, 1.2, (60.0, -25.0), 1), (42.0, 1.3, (-40.0, 30.0), 1), (46.0, 1.2, (-80.0, 10.0), 3),
+    (38.0, 1.15, (30.0, 40.0), 4), (42.0, 1.0, (0.0, 0.0), 1)])
+def test_a_base_on_ground_wider_than_the_field_is_found(tile, ground, shift, seed):
+    # The ground's outline is 1.4 times the field's size here and its tile
+    # pattern says 1.2 to 1.5 times the tile: the grid used to be read off
+    # those, 5 to 13 tiles out.
+    image, corners = drawn_base(tile=tile, ground=ground, shift=shift, seed=seed)
+    grid = detect_grid(image)
+    assert corner_error_tiles(grid.corners, corners) < 0.35, grid.info
+    assert abs(grid.tile_w / tile - 1) < 0.006
+
+
+@pytest.mark.parametrize("tile, ground, seed", [(42.0, 1.2, 0), (40.0, 1.25, 2)])
+def test_a_base_beside_a_lattice_at_another_pitch_is_found(tile, ground, seed):
+    image, corners = drawn_base(tile=tile, ground=ground, decoy=1.37, seed=seed)
+    grid = detect_grid(image)
+    assert corner_error_tiles(grid.corners, corners) < 0.35, grid.info
+
+
+def test_a_grid_at_a_size_nothing_stands_on_is_not_confident():
+    info = {"smooth": {"fits": True}, "lattice_size": {"backed": False}}
+    grid = GridEstimate(np.zeros((4, 2)), 40.0, 0.75, 0.5, 0.5, (True, True), info)
+    assert not grid.confident
+    info["lattice_size"]["backed"] = True
+    assert grid.confident
+    info["placed"] = {"sure": False}
+    assert not grid.confident
+
+
+# ------------------------------------------------------------ real pictures
+
+ROOT = Path(__file__).resolve().parents[1]
+SCREENSHOTS = ROOT / "data" / "screenshots"
+LABELS = ROOT / "data" / "labels"
+
+# Pictures the detector read 1 to 23 tiles off, sure of itself in half of
+# them: the ground of their scenery runs on beyond the field, or is not
+# smooth, and its outline set the grid's size and place.
+WIDE_GROUND = ["th13_war_320", "th14_defence_100", "th14_defence_103", "th14_war_246", "th15_defence_101",
+               "th15_defence_99", "th15_war_155",
+               "th16_defence_86", "th16_farm_34", "th16_war_146", "th17_defence_89", "th17_defence_90", "th17_farm_41",
+               "th17_war_208", "th18_war_216", "th18_defence_102", "th18_war_215", "th18_defence_103", "th18_war_214",
+               "th18_war_213"]
+# Pictures of the same sceneries it read right: they stay right.
+RIGHT_BEFORE = ["th13_farm_83", "th13_war_321", "th14_farm_55", "th14_war_247", "th15_farm_42", "th15_war_153",
+                "th16_war_144", "th16_war_145", "th17_war_206", "th17_war_207"]
+
+
+@pytest.mark.parametrize("name", WIDE_GROUND + RIGHT_BEFORE)
+def test_grid_on_labelled_screenshots_of_big_bases(name):
+    path, label = SCREENSHOTS / f"{name}.jpg", LABELS / f"{name}.json"
+    if not path.exists() or not label.exists():
+        pytest.skip("screenshot or its label not available")
+    grid = detect_grid(Image.open(path))
+    assert corner_error_tiles(grid.corners, load_label(label).corners) < 0.5

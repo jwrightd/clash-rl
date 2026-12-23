@@ -46,7 +46,8 @@ from .. import layouts
 from ..world import MAP_SIZE, Placement
 from .catalog import building_catalog
 from .geometry import MapGeometry, shift_corners
-from .grid import best_frame, lattice_grids, lattice_support, lawn_grids, rescue_readings, rim_tiles, whole_tiles
+from .grid import (best_frame, holds_base, lattice_grids, lattice_support, lawn_grids, rescue_readings, rim_tiles,
+                   whole_tiles)
 from .exemplar import (BEYOND, SIZE_BONUS, Candidate, ExemplarLibrary, MatchMaps, colour_signature, extract, ground_colours,
                        sprite_map)
 
@@ -693,7 +694,10 @@ def move_onto_field(library: ExemplarLibrary, image, corners) -> tuple[np.ndarra
         return corners, None
     du, dv = best_frame(image, corners, [m for m, n in held.items() if n == most])
     tiles = np.array([[0, 0], [N, 0], [N, N], [0, N]], dtype=np.float64)
-    return MapGeometry(corners).tile_to_pixel(tiles + (du, dv)), (
+    moved = MapGeometry(corners).tile_to_pixel(tiles + (du, dv))
+    if holds_base(image, corners) and not holds_base(image, moved):
+        return corners, None            # the move would leave the base itself outside: those were not its buildings
+    return moved, (
         f"grid moved by whole tiles ({du:+d}, {dv:+d}): {len(off)} buildings stood outside its field, "
         f"{len(xy) - most} do now")
 
