@@ -131,7 +131,7 @@
    "name": "blacksmith",
    "x": 6,
    "y": 3,
-   "level": 10
+   "level": 9
   },
   {
    "name": "bob_hut",
@@ -245,7 +245,7 @@
    "name": "dark_barracks",
    "x": 6,
    "y": 0,
-   "level": 13
+   "level": 12
   },
   {
    "name": "dark_elixir_drill",
@@ -509,7 +509,7 @@
    "name": "hero_hall",
    "x": 5,
    "y": 6,
-   "level": 11
+   "level": 10
   },
   {
    "name": "hidden_tesla",
@@ -725,7 +725,7 @@
    "name": "spell_factory",
    "x": 23,
    "y": 0,
-   "level": 10
+   "level": 9
   },
   {
    "name": "spell_tower",
@@ -2783,7 +2783,7 @@
    "name": "workshop",
    "x": 5,
    "y": 35,
-   "level": 9
+   "level": 8
   },
   {
    "name": "x_bow",
