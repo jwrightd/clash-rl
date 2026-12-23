@@ -159,6 +159,12 @@
   },
   {
    "name": "bomb",
+   "x": 27,
+   "y": 40,
+   "level": 13
+  },
+  {
+   "name": "bomb",
    "x": 40,
    "y": 24,
    "level": 13
@@ -633,6 +639,12 @@
   },
   {
    "name": "seeking_air_mine",
+   "x": 13,
+   "y": 32,
+   "level": 7
+  },
+  {
+   "name": "seeking_air_mine",
    "x": 16,
    "y": 9,
    "level": 7
@@ -719,6 +731,12 @@
    "name": "spring_trap",
    "x": 16,
    "y": 2,
+   "level": 9
+  },
+  {
+   "name": "spring_trap",
+   "x": 27,
+   "y": 41,
    "level": 9
   },
   {

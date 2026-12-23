@@ -423,6 +423,12 @@
   },
   {
    "name": "gold_mine",
+   "x": 2,
+   "y": 1,
+   "level": 16
+  },
+  {
+   "name": "gold_mine",
    "x": 9,
    "y": 0,
    "level": 16

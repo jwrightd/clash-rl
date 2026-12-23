@@ -2720,6 +2720,12 @@
    "level": 16
   },
   {
+   "name": "workshop",
+   "x": 1,
+   "y": 2,
+   "level": 8
+  },
+  {
    "name": "x_bow",
    "x": 9,
    "y": 28,

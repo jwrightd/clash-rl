@@ -730,6 +730,12 @@
   {
    "name": "spring_trap",
    "x": 11,
+   "y": 23,
+   "level": 9
+  },
+  {
+   "name": "spring_trap",
+   "x": 11,
    "y": 26,
    "level": 9
   },
@@ -2080,12 +2086,6 @@
   {
    "name": "wall",
    "x": 26,
-   "y": 18,
-   "level": 17
-  },
-  {
-   "name": "wall",
-   "x": 26,
    "y": 23,
    "level": 17
   },
@@ -2754,12 +2754,6 @@
    "x": 31,
    "y": 14,
    "level": 11
-  },
-  {
-   "name": "spring_trap",
-   "x": 11,
-   "y": 23,
-   "level": 9
   }
  ]
 }
