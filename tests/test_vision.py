@@ -635,6 +635,48 @@ def test_the_town_hall_15_labels_give_the_same_art_the_same_level():
     assert {name: next(iter(levels[name])) for name in new} == new
 
 
+def test_the_town_hall_16_labels_give_the_same_art_the_same_level():
+    labels = [l for l in load_labels(LABEL_DIR, require_image=False)
+              if l.image_name.startswith("th16_")]
+    assert len(labels) >= 6
+    levels: dict[str, set[int]] = {}
+    for label in labels:
+        assert check_layout(label.layout) == [], label.image_name
+        assert sum(p.name == "town_hall" and p.level == 16 for p in label.layout) == 1, label.image_name
+        assert 290 <= sum(p.name == "wall" for p in label.layout) <= 325, label.image_name
+        by_name: dict[str, list[int]] = {}
+        for p in label.layout:
+            levels.setdefault(p.name, set()).add(p.level)
+            by_name.setdefault(p.name, []).append(p.level)
+        # every base shows some traps in older art: four air bombs with orange-red balloons (8, as at Town Hall 13)
+        # beside three crimson ones (9), two hex-patterned bombs (9) beside gold-rimmed discs (11), and one giant
+        # bomb with a small banded bomb in front (7, as at Town Hall 13 and 14) beside the plain ones (9)
+        assert sorted(by_name["air_bomb"]) == [8, 8, 8, 8, 9, 9, 9], label.image_name
+        assert by_name["bomb"].count(9) == 2 and set(by_name["bomb"]) == {9, 11}, label.image_name
+        assert by_name["giant_bomb"].count(7) == 1 and set(by_name["giant_bomb"]) == {7, 9}, label.image_name
+        # the merged defenses are new at Town Hall 16: two of each, and four archer towers and three cannons left
+        assert [sum(p.name == n for p in label.layout) for n in
+                ("multi_archer_tower", "ricochet_cannon", "archer_tower", "cannon")] == [2, 2, 4, 3], label.image_name
+    # kinds with more than one look in these pictures, one level per look
+    looks = {"air_bomb": {8, 9}, "bomb": {9, 11}, "giant_bomb": {7, 9},
+             "barracks": {17, 18},             # the red roof of the Town Hall 15 labels, and the new grey stone one
+             "dark_barracks": {10, 11},        # the pink gem of the Town Hall 13 labels, the gold crest of Town Hall 14
+             "squad_barracks": {3, 4, 6}}      # helmet, helmet under ice, bare dummy: as in the Town Hall 10-13 labels
+    assert {name: s for name, s in levels.items() if len(s) > 1} == looks
+    # art unchanged from Town Hall 15 keeps the Town Hall 15 labels' level; new art has the Town Hall 16 top.
+    # The dark spell factory has a new look in three pictures, but the game data stops at level 8.
+    unchanged = {"army_camp": 11, "blacksmith": 6, "spring_trap": 9, "seeking_air_mine": 4, "skeleton_trap": 4,
+                 "dark_elixir_drill": 10, "gold_mine": 16, "elixir_collector": 16, "cannon": 21, "archer_tower": 21,
+                 "spell_tower": 3, "air_sweeper": 7, "tornado_trap": 3, "dark_spell_factory": 8}
+    new = {"town_hall": 16, "wall": 17, "multi_archer_tower": 2, "ricochet_cannon": 2, "clan_castle": 12,
+           "monolith": 3, "eagle_artillery": 7, "inferno_tower": 10, "scattershot": 5, "x_bow": 11, "air_defense": 14,
+           "wizard_tower": 16, "mortar": 16, "hidden_tesla": 15, "bomb_tower": 11, "builder_hut": 6,
+           "gold_storage": 17, "elixir_storage": 17, "dark_elixir_storage": 11, "laboratory": 14, "spell_factory": 9,
+           "pet_house": 10, "hero_hall": 10, "workshop": 8}
+    assert {name: next(iter(levels[name])) for name in unchanged} == unchanged
+    assert {name: next(iter(levels[name])) for name in new} == new
+
+
 def test_a_grid_reading_far_off_in_size_must_win_clearly(monkeypatch):
     import clashrl.vision.rules as rules
     from types import SimpleNamespace
