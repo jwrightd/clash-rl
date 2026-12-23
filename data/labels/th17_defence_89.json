@@ -33,6 +33,12 @@
   },
   {
    "name": "air_bomb",
+   "x": 12,
+   "y": 28,
+   "level": 12
+  },
+  {
+   "name": "air_bomb",
    "x": 21,
    "y": 24,
    "level": 12
@@ -40,7 +46,19 @@
   {
    "name": "air_bomb",
    "x": 31,
+   "y": 15,
+   "level": 12
+  },
+  {
+   "name": "air_bomb",
+   "x": 31,
    "y": 29,
+   "level": 12
+  },
+  {
+   "name": "air_bomb",
+   "x": 33,
+   "y": 11,
    "level": 12
   },
   {
@@ -198,6 +216,12 @@
    "x": 23,
    "y": 28,
    "level": 1
+  },
+  {
+   "name": "dark_barracks",
+   "x": 41,
+   "y": 35,
+   "level": 13
   },
   {
    "name": "dark_elixir_drill",
@@ -642,6 +666,24 @@
    "x": 34,
    "y": 27,
    "level": 7
+  },
+  {
+   "name": "skeleton_trap",
+   "x": 17,
+   "y": 9,
+   "level": 4
+  },
+  {
+   "name": "skeleton_trap",
+   "x": 26,
+   "y": 34,
+   "level": 4
+  },
+  {
+   "name": "skeleton_trap",
+   "x": 34,
+   "y": 26,
+   "level": 4
   },
   {
    "name": "spell_tower",
@@ -2691,7 +2733,7 @@
   },
   {
    "name": "workshop",
-   "x": 28,
+   "x": 29,
    "y": 40,
    "level": 9
   },

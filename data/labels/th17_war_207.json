@@ -731,7 +731,7 @@
    "name": "spell_factory",
    "x": 8,
    "y": 41,
-   "level": 10
+   "level": 9
   },
   {
    "name": "spell_tower",
@@ -749,43 +749,43 @@
    "name": "spring_trap",
    "x": 19,
    "y": 39,
-   "level": 12
+   "level": 9
   },
   {
    "name": "spring_trap",
    "x": 22,
    "y": 37,
-   "level": 12
+   "level": 9
   },
   {
    "name": "spring_trap",
    "x": 25,
    "y": 38,
-   "level": 12
+   "level": 9
   },
   {
    "name": "spring_trap",
    "x": 36,
    "y": 40,
-   "level": 12
+   "level": 9
   },
   {
    "name": "spring_trap",
    "x": 37,
    "y": 22,
-   "level": 12
+   "level": 9
   },
   {
    "name": "spring_trap",
    "x": 39,
    "y": 26,
-   "level": 12
+   "level": 9
   },
   {
    "name": "spring_trap",
    "x": 39,
    "y": 29,
-   "level": 12
+   "level": 9
   },
   {
    "name": "tornado_trap",
