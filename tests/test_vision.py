@@ -603,10 +603,11 @@ def test_the_town_hall_14_labels_give_the_same_art_the_same_level():
         for p in label.layout:
             levels.setdefault(p.name, set()).add(p.level)
     assert {name: s for name, s in levels.items() if len(s) > 1} == {}
-    # the Town Hall 13 top art (bombs, giant bombs, hero hall, blacksmith, workshop) and TH14's new art
+    # the Town Hall 13 top art (bombs, giant bombs, hero hall, blacksmith) and TH14's new art; the workshop
+    # shows its newest machine on the crane, another one at each of Town Hall 13 to 16 (levels 5 to 8)
     assert {name: levels[name].pop() for name in ("bomb", "giant_bomb", "hero_hall", "blacksmith", "workshop",
                                                   "air_bomb", "spring_trap", "wall", "pet_house")} == \
-        {"bomb": 9, "giant_bomb": 7, "hero_hall": 7, "blacksmith": 6, "workshop": 5, "air_bomb": 9, "spring_trap": 9,
+        {"bomb": 9, "giant_bomb": 7, "hero_hall": 7, "blacksmith": 6, "workshop": 6, "air_bomb": 9, "spring_trap": 9,
          "wall": 15, "pet_house": 4}
 
 
@@ -622,15 +623,14 @@ def test_the_town_hall_15_labels_give_the_same_art_the_same_level():
         assert 290 <= sum(p.name == "wall" for p in label.layout) <= 325, label.image_name
         for p in label.layout:
             levels.setdefault(p.name, set()).add(p.level)
-    # the bomb has two Town Hall 15 looks: the gold-rimmed disc (11) and the plainer box (10)
-    assert levels.pop("bomb") == {10, 11}
+    # one bomb look, the gold-rimmed disc (11): behind a giant bomb's barrels its rim is hidden, the art is the same
     assert {name: s for name, s in levels.items() if len(s) > 1} == {}
     # art unchanged from Town Hall 14 keeps the Town Hall 14 labels' level; new art has the Town Hall 15 top
-    unchanged = {"army_camp": 11, "workshop": 5, "hero_hall": 7, "blacksmith": 6, "pet_house": 4, "air_bomb": 9,
+    unchanged = {"army_camp": 11, "hero_hall": 7, "blacksmith": 6, "pet_house": 4, "air_bomb": 9,
                  "spring_trap": 9, "seeking_air_mine": 4, "skeleton_trap": 4, "dark_elixir_drill": 10,
                  "gold_mine": 16, "elixir_collector": 16}
     new = {"clan_castle": 11, "spell_tower": 3, "monolith": 2, "giant_bomb": 9, "wall": 16, "cannon": 21,
-           "archer_tower": 21, "inferno_tower": 9, "scattershot": 4, "barracks": 17}
+           "archer_tower": 21, "inferno_tower": 9, "scattershot": 4, "barracks": 17, "bomb": 11, "workshop": 7}
     assert {name: next(iter(levels[name])) for name in unchanged} == unchanged
     assert {name: next(iter(levels[name])) for name in new} == new
 
