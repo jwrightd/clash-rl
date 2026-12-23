@@ -93,7 +93,10 @@ HIDDEN_FAINT = 0.35      # ... or something like a wall shows there after all (i
 ON_GROUND = 0.9          # a building or trap whose match lies this much on the picture's bare ground is not there
                          # (TH11-15 labels: 10 placed pieces, none of them right: a training yard on dry grass,
                          # a skeleton trap on the dark border; right ones reach 0.84)
-ON_GROUND_WALL = 0.6     # ... a wall piece (TH11-15 labels: 6 right and 39 wrong at 0.6 or more)
+ON_GROUND_WALL = 0.6     # ... a wall piece (TH11-15 labels: 6 right and 39 wrong at 0.6 or more) ...
+ON_GROUND_OVER = 0.35    # ... when that is also this much above what the picture's wall pieces usually show: where the
+                         # walls have a colour of the ground themselves (dark walls on a war base's dark earth) every
+                         # piece lies half "on ground" (a Town Hall 9 picture: median 0.37, 13 right pieces over 0.6)
 TRAP_BEHIND = 0.5        # a one-tile trap whose sprite lies this much behind a building in front is that building
                          # (TH11-15 labels: 9 placed, none right)
 SEEN_ROUNDS = 8          # times at most the layout is decoded again without the pieces found not to be there
@@ -415,8 +418,9 @@ def not_seen(dec: Decoded, library: ExemplarLibrary, maps: MatchMaps, sprites=No
     (`ExemplarLibrary.evidence`), (name, x, y) -> why:
 
     * a building or trap whose match lies on bare ground (`ON_GROUND`), and
-      a wall piece (`ON_GROUND_WALL`): the template's colours are close to
-      this picture's ground, so it matched an empty tile;
+      a wall piece (`ON_GROUND_WALL`, and `ON_GROUND_OVER` more than the
+      picture's wall pieces usually do): the template's colours are close
+      to this picture's ground, so it matched an empty tile;
     * a one-tile trap seen on the sprite of a building in front (`TRAP_BEHIND`);
     * a wall piece assumed in a gap of a run that no sprite in front hides
       (`HIDDEN_BEHIND`) and where nothing like a wall shows (`HIDDEN_FAINT`):
@@ -426,7 +430,11 @@ def not_seen(dec: Decoded, library: ExemplarLibrary, maps: MatchMaps, sprites=No
     that of `dec.layout` if not given. `known`: see `ExemplarLibrary.evidence`."""
     assumed = {(p.x, p.y) for p in dec.assumed}
     out = {}
-    for i, (ground, behind) in library.evidence(maps, dec.layout, sprites=sprites, known=known).items():
+    evidence = library.evidence(maps, dec.layout, sprites=sprites, known=known)
+    walls = [ground for i, (ground, _) in evidence.items()
+             if dec.layout[i].name == "wall" and (dec.layout[i].x, dec.layout[i].y) not in assumed]
+    wall_ground = max(ON_GROUND_WALL, float(np.median(walls)) + ON_GROUND_OVER) if walls else ON_GROUND_WALL
+    for i, (ground, behind) in evidence.items():
         p = dec.layout[i]
         if p.name == "town_hall":
             continue
@@ -435,7 +443,7 @@ def not_seen(dec: Decoded, library: ExemplarLibrary, maps: MatchMaps, sprites=No
             faint = max(level_scores(maps, "wall", p.x, p.y, 1, dec.rules.allows).values(), default=0.0)
             if behind < HIDDEN_BEHIND and faint < HIDDEN_FAINT:
                 why = f"assumed in a gap, but no sprite in front hides it ({behind:.0%} of it) and no wall shows ({faint:.2f})"
-        elif ground >= (ON_GROUND_WALL if p.name == "wall" else ON_GROUND):
+        elif ground >= (wall_ground if p.name == "wall" else ON_GROUND):
             why = f"{ground:.0%} of its match is bare ground"
         elif p.name != "wall" and library.sizes.get(p.name, 1) == 1 and behind >= TRAP_BEHIND:
             why = f"{behind:.0%} of it lies on the sprite of the building in front"

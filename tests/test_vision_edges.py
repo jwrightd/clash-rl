@@ -15,7 +15,7 @@ from clashrl.vision.exemplar import MIN_IN_VIEW, Candidate, ExemplarLibrary, Mat
 from clashrl.vision.geometry import IsoFrame, MapGeometry, tiles_in_view
 from clashrl.vision.pipeline import ParseResult, parse_image
 from clashrl.vision.shading import USUAL, edge_shading, fit_ramp, ramp, row_gain, unshaded
-from clashrl.vision.rules import (HIDDEN_BEHIND, HIDDEN_FAINT, ON_GROUND, ON_GROUND_WALL, PART_SCORE, TRAP_BEHIND,
+from clashrl.vision.rules import (HIDDEN_BEHIND, HIDDEN_FAINT, ON_GROUND, ON_GROUND_OVER, ON_GROUND_WALL, PART_SCORE, TRAP_BEHIND,
                                   TownHallRules, decode_seen, decode_with_rules, judge_levels, not_seen)
 from clashrl.world import MAP_SIZE, Placement
 
@@ -352,6 +352,22 @@ def test_a_match_that_is_bare_ground_is_left_out_and_the_next_best_reading_gets_
     assert any(n.startswith("1 wall pieces left out") and n.endswith("5,26") for n in dec.notes)
     assert library.grounds == 1                       # the ground is judged once: what is left out does not become ground
     assert set(not_seen(plain, library, maps)) == {("cannon", 2, 30), ("wall", 5, 26), ("bomb", 18, 25)}
+
+
+def test_walls_that_have_a_colour_of_the_ground_are_not_all_taken_for_ground():
+    rules = TownHallRules.for_level(4)
+    walls = [(x, 26, 4, 0.8) for x in range(13, 25)] + [(5, 26, 4, 0.75)]
+    maps = _maps(walls, halls=[(30, 30, 4, 0.9)], others=[("cannon", 3, 10, 20, 5, 0.80), ("cannon", 3, 2, 30, 5, 0.60)])
+    plain = decode_with_rules(maps.candidates(0.405, rules.allows), rules, THR)
+    assert sum(p.name == "wall" for p in plain.layout) == 13
+    # green walls on a lawn: a third of each piece lies "on ground"; two thirds says nothing, all of it does
+    dark = {("wall", x, 26): (0.4, 0.0) for x in range(13, 25)}
+    library = _Library({**dark, ("wall", 14, 26): (0.65, 0.0), ("wall", 5, 26): (0.8, 0.0)})
+    assert ON_GROUND_WALL <= 0.65 < 0.4 + ON_GROUND_OVER <= 0.8
+    assert set(not_seen(plain, library, maps)) == {("wall", 5, 26)}
+    # ... where the picture's walls stand clear of its ground, two thirds on ground is ground
+    library = _Library({("wall", 14, 26): (0.65, 0.0), ("wall", 5, 26): (0.8, 0.0)})
+    assert set(not_seen(plain, library, maps)) == {("wall", 5, 26), ("wall", 14, 26)}
 
 
 def test_a_wall_is_assumed_in_a_gap_only_where_a_sprite_hides_it_or_a_wall_shows_faintly():
