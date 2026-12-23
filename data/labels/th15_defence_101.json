@@ -521,7 +521,7 @@
    "name": "workshop",
    "x": 33,
    "y": 18,
-   "level": 5
+   "level": 7
   },
   {
    "name": "spell_tower",
@@ -641,13 +641,13 @@
    "name": "bomb",
    "x": 8,
    "y": 10,
-   "level": 10
+   "level": 11
   },
   {
    "name": "bomb",
    "x": 10,
    "y": 8,
-   "level": 10
+   "level": 11
   },
   {
    "name": "giant_bomb",
