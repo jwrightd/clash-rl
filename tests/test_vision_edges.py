@@ -15,7 +15,8 @@ from clashrl.vision.exemplar import MIN_IN_VIEW, Candidate, ExemplarLibrary, Mat
 from clashrl.vision.geometry import IsoFrame, MapGeometry, tiles_in_view
 from clashrl.vision.pipeline import ParseResult, parse_image
 from clashrl.vision.shading import USUAL, edge_shading, fit_ramp, ramp, row_gain, unshaded
-from clashrl.vision.rules import (HIDDEN_BEHIND, HIDDEN_FAINT, ON_GROUND, ON_GROUND_OVER, ON_GROUND_WALL, PART_SCORE, TRAP_BEHIND,
+from clashrl.vision.rules import (HIDDEN_BEHIND, HIDDEN_FAINT, ON_GROUND, ON_GROUND_OVER, ON_GROUND_WALL, PART_SCORE, STANDS_OUT, TRAP_BEHIND,
+                                  WALL_GROUND_MOST,
                                   TownHallRules, decode_seen, decode_with_rules, judge_levels, not_seen)
 from clashrl.world import MAP_SIZE, Placement
 
@@ -352,6 +353,38 @@ def test_a_match_that_is_bare_ground_is_left_out_and_the_next_best_reading_gets_
     assert any(n.startswith("1 wall pieces left out") and n.endswith("5,26") for n in dec.notes)
     assert library.grounds == 1                       # the ground is judged once: what is left out does not become ground
     assert set(not_seen(plain, library, maps)) == {("cannon", 2, 30), ("wall", 5, 26), ("bomb", 18, 25)}
+
+
+def test_where_the_ground_has_the_walls_colour_no_wall_is_left_out_for_lying_on_it():
+    """th18_war_213: dark walls on the dark earth of a war base. The check took 118 wall pieces for bare ground, 85
+    of them labelled walls in plain view, and let 80 pieces pass that the label does not have."""
+    rules = TownHallRules.for_level(4)
+    maps = _maps([(x, 26, 4, 0.8) for x in range(10, 30)], halls=[(30, 30, 4, 0.9)], others=[("cannon", 3, 10, 20, 5, 0.80)])
+    on_ground = lambda xs: _Library({("wall", x, 26): (0.9, 0.0) for x in xs})
+    dec = decode_seen(on_ground(range(10, 14)), maps, rules, THR, 0.405)            # four of twenty: a fifth
+    assert sum(p.name == "wall" for p in dec.layout) == 16 and len(dec.left_out) == 4
+    dec = decode_seen(on_ground(range(10, 15)), maps, rules, THR, 0.405)            # five: more than a fifth
+    assert sum(p.name == "wall" for p in dec.layout) == 20 and dec.left_out == {}
+    assert any(n.startswith("walls: 5 of the 20 wall pieces seen match what this picture's ground looks like") for n in dec.notes)
+    assert WALL_GROUND_MOST == 0.2
+
+
+def test_a_trap_that_stands_out_from_the_free_tiles_is_not_taken_for_ground():
+    """th18_defence_103: seven spring traps, wooden boards on a cream chequered ground, were "bare ground" to the
+    ground's colours and matched at 0.70-0.96 where 99% of the free tiles gave 0.50 or less; in th18_war_214 sixteen
+    "spring traps" of 0.78-0.81 lay on bare sand that the free tiles matched just as well."""
+    rules = TownHallRules.for_level(4)                                   # two bombs
+    pair, cannon = [("bomb", 1, 20, 20, 2, 0.85), ("bomb", 1, 25, 20, 2, 0.82)], [("cannon", 3, 30, 10, 5, 0.80)]
+    library = _Library({("bomb", 20, 20): (0.95, 0.0), ("bomb", 25, 20): (0.95, 0.0)})
+    for ground, there in ((0.30, True), (0.78, False)):                  # what the picture's free tiles give a bomb
+        free = [("bomb", 1, x, y, 2, ground) for x in range(12) for y in range(12)]
+        dec = decode_seen(library, _maps(halls=[(30, 30, 4, 0.9)], others=free + pair + cannon), rules, THR, 0.405)
+        assert ({(20, 20), (25, 20)} <= {(p.x, p.y) for p in dec.layout if p.name == "bomb"}) == there
+        assert any("bomb at (20, 20): matched, but left out: 95% of its match is bare ground" in n for n in dec.notes) != there
+    assert 0.82 >= 0.30 + STANDS_OUT and 0.85 < 0.78 + STANDS_OUT
+    # too few free tiles to say what the ground gives: bare ground is bare ground
+    dec = decode_seen(library, _maps(halls=[(30, 30, 4, 0.9)], others=pair + cannon), rules, THR, 0.405)
+    assert not any(p.name == "bomb" for p in dec.layout)
 
 
 def test_walls_that_have_a_colour_of_the_ground_are_not_all_taken_for_ground():

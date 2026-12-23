@@ -1402,3 +1402,86 @@ def test_town_hall_18_rules_bring_the_super_wizard_tower_and_the_revenge_tower()
     # the same candidates at Town Hall 17: five wizard towers and neither of the new towers
     old = decode_with_rules(cands, th17, THR)
     assert sorted({p.name for p in old.layout}) == ["wizard_tower"] and len(old.layout) == 5
+
+
+def test_a_base_half_way_through_its_wall_upgrades_keeps_both_wall_levels():
+    from clashrl.vision.exemplar import _anchor_origin, _mask_index, colour_signature
+    from clashrl.vision.rules import Decoded, two_wall_levels
+    frame = IsoFrame(tile_w=16, tile_h=12)
+    gold, dark, lawn = (0.85, 0.65, 0.15), (0.2, 0.2, 0.3), (0.45, 0.65, 0.25)
+    mi, mj = _mask_index(1, frame)
+    tiles = [(x, y) for y in (10, 14, 18, 22, 26) for x in range(8, 36)]
+
+    def picture(colour_at):                    # a lawn with a block of one colour on every wall tile
+        img = torch.tensor(lawn).view(3, 1, 1).repeat(1, frame.height, frame.width)
+        for x, y in tiles:
+            left, upper = _anchor_origin(frame, 1, np.array([x]), np.array([y]))
+            img[:, upper[0] + mi, left[0] + mj] = torch.tensor(colour_at(x, y)).view(3, 1)
+        return img
+
+    class Library:                             # what the level judging asks a library for
+        def colour_signatures(self, name):
+            plain = lambda colour: colour_signature(torch.tensor(colour).view(1, 3, 1).repeat(4, 1, len(mi)),
+                                                    torch.ones(4, len(mi)))
+            return {18: plain(gold), 19: plain(dark)}
+
+        def levels_shown(self, th):
+            return {}
+
+    Library.frame = frame
+    rules = TownHallRules.for_level(18)
+
+    def base(is_gold, looks_gold):
+        """Walls whose templates say level 18 where `is_gold` and 19 elsewhere, drawn gold where `looks_gold`."""
+        maps = _maps([(x, y, lv, 0.9 if (lv == 18) == is_gold(x, y) else 0.7) for x, y in tiles for lv in (18, 19)])
+        maps.frame_img = picture(lambda x, y: gold if looks_gold(x, y) else dark)
+        return Decoded([Placement("wall", x, y, 19) for x, y in tiles], [0.9] * len(tiles), rules), maps
+
+    lower = lambda x, y: y > 20                # two rows of five: 40% of the pieces
+    dec, maps = base(lower, lower)
+    both, weighed = two_wall_levels(dec, maps, Library())
+    assert both == {t: 18 if lower(*t) else 19 for t in tiles}
+    assert weighed["shares"] == {19: pytest.approx(0.6), 18: pytest.approx(0.4)} and weighed["apart"] > 1.0
+    for hidden in (Placement("wall", 20, 23, 19), Placement("wall", 20, 11, 18)):   # not seen: as the pieces beside them
+        dec.layout.append(hidden), dec.scores.append(0.0), dec.assumed.append(hidden)
+    judge_levels(dec, maps, {"wall": 1}, library=Library())
+    assert {p.level for p in dec.layout if lower(p.x, p.y)} == {18}
+    assert {p.level for p in dec.layout if not lower(p.x, p.y)} == {19}
+    assert any(n.startswith("walls: two levels in this picture") and "57 of level 18, 85 of level 19" in n for n in dec.notes)
+    assert check_layout(dec.layout + [Placement("town_hall", 2, 2, 18)]) == []
+    # the sprites alone do not make a second level: pieces that read as another level but show the colours of
+    # the rest (level 9 on the Town Hall 14 and 17 pictures) stay what the picture is
+    dec, maps = base(lower, lambda x, y: False)
+    both, weighed = two_wall_levels(dec, maps, Library())
+    assert both == {} and weighed["shares"][18] == pytest.approx(0.4) and weighed["apart"] < 0.01
+    judge_levels(dec, maps, {"wall": 1}, library=Library())
+    assert {p.level for p in dec.layout} == {19}
+    assert any(n.startswith("walls: level 19 for the whole picture") and "L18 40%" in n for n in dec.notes)
+    # ... nor do a few pieces of another colour (a tenth here): one piece's reading is not sure enough
+    few = lambda x, y: y > 20 and x < 15
+    dec, maps = base(few, few)
+    assert two_wall_levels(dec, maps, Library())[0] == {}
+    # ... and a base of one level stays one
+    dec, maps = base(lambda x, y: False, lambda x, y: False)
+    assert two_wall_levels(dec, maps, Library()) == ({}, {"shares": {19: 1.0}, "apart": 0.0})
+
+
+def test_a_phase_found_far_off_is_taken_at_its_nearest_place():
+    """th18_war_213: the grid found was a third of a tile off along x, the scan of the phase named the same phase
+    two thirds of a tile the other way, the dark war scenery had no outline to read the whole tiles from, and every
+    piece of a base that fills the field came out one tile off."""
+    from clashrl.vision.rules import settle_phase
+
+    class Library:
+        frame = IsoFrame(tile_w=32, tile_h=24)     # one tile along x is (16, 12) px of this frame, along y (-16, 12)
+
+        def __init__(self, phase):
+            self.phase = phase
+
+        def grid_phase(self, image, corners):
+            return self.phase, [0.1, 1.9]
+
+    assert settle_phase(Library((-13, -6)), None, None) == ((3, 6), [0.1, 1.9])
+    assert settle_phase(Library((14, -5)), None, None)[0] == (-2, 7)
+    for near in ((3, 6), (0, 0), (-16, 0), (0, 12), (5, -4)):      # at most half a tile each way: left as found
+        assert settle_phase(Library(near), None, None)[0] == near
