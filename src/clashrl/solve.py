@@ -104,6 +104,8 @@ from __future__ import annotations
 import json
 import math
 import multiprocessing as mp
+import multiprocessing.connection as mp_connection
+import os
 import time
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -3734,7 +3736,8 @@ def mutate_army(army: dict[str, int], th_level: int, rng: np.random.Generator) -
 BUDGET_S, ARMY_S, REFINE_S, CHECK_SEEDS, WORKERS = 120.0, 60.0, 90.0, 40, 4
 # From this town hall on refining gets longer by default (`refine_time`): the
 # bases are harder and, from town hall 16, attacks take about three times as
-# long to simulate. A solve then takes 5 to 6 minutes instead of about 3. On
+# long to simulate. One solve then takes 5 to 6 minutes instead of about 3
+# (and a default solve, with its last stage, about 9: `FINISH_S`). On
 # real town hall 13 and 14 bases (ten, from labelled screenshots) 90 s of
 # refining left the plans short: the race's best plan 3-starred 60-75 % of
 # its runs on the harder ones, and the final plans 79 % of 100 unseen replays
@@ -3784,13 +3787,44 @@ PET_SHARE = 0.3
 # and 14 bases (two solves each with 90 s of refining, 100 unseen replays
 # with everything varied) the plan kept this way 3-starred 83 % on average,
 # one solve 79 % and the worse of two 75 %; it kept the better plan of the
-# two 8 times in 10. Each restart takes as long as a solve, so by default
-# there is one: the same time spent refining (`REFINE_LONG_FROM`) gained more.
+# two 8 times in 10. Each restart takes as long as a solve, so one after the
+# other they are not worth it: the same time spent refining
+# (`REFINE_LONG_FROM`) gained more. Below that town hall there is one.
 RESTARTS = 1
+# From the town hall where refining runs long (`REFINE_LONG_FROM`) a default
+# solve restarts up to this many times, as many as the machine can run side
+# by side (`restarts_for`): each restart is a process of its own with its own
+# workers, so on a machine with the cores two cost the time of one. One
+# solve of a real town hall 14 base is a draw: four solves of each of four
+# parsed bases 3-starred the true base 53 to 91, 63 to 91, 86 to 96 and 48 to
+# 78 times in 100, and (with twelve more solves) three quarters of the
+# spread within a base was between plans grown from the same army. Two
+# solves and the last stage (`FINISH_S`) on the same bases and seeds: 79 to
+# 93, 96 to 100, 92 to 98 and 56 to 96.
+RESTARTS_LONG = 2
 # Scenario numbers of the choice between restarts (with tap error, like the
-# pick's): the first `SELECT[0]` for each plan, `SELECT[1]` more when the two
-# best are within `SELECT_CLOSE` of each other in 3-star rate.
-SELECT_FROM, SELECT, SELECT_CLOSE = 5000, (40, 60), 0.1
+# pick's): the first `SELECT[0]` for each plan, `SELECT[1]` more for those
+# within `SELECT_CLOSE` of the best in 3-star rate. Sixteen plans of four
+# parsed town hall 14 bases (four solves each), each run in 300 such
+# scenarios and 100 times on the true base: the plan kept of three by 40
+# scenarios 3-starred the true base 83.0 % of the time on average, by 100
+# 84.3 %, by 200 85.0 % (one solve 76.4 %, the best of the three 87.4 %).
+SELECT_FROM, SELECT, SELECT_CLOSE = 5000, (100, 100), 0.1
+# The last stage of a solve (`_finish`), from the town hall where refining
+# runs long: the plans its restarts ended with are refined on for this long
+# in one race with the workers of all of them, their armies as they are,
+# cleanup drops allowed. Its scenario numbers are those of a restart far
+# beyond the real ones (`FINISH_ATTEMPT`). Measured as two solves with three
+# workers each and 200 s of last stage with six (the same work as 150 s with
+# the eight of a default solve), 100 replays on the true base with traps,
+# teslas, castle and taps varied: on four parsed town hall 14 bases, four
+# seeds each, 87.6 % 3 stars on average where one solve gave 76.4 % (the
+# worst of the sixteen 56 % for 48 %); on three true town hall 14 layouts,
+# two seeds each, 89.7 % for 73.3 % (worst 81 % for 39 %). The last stage
+# kept the first solve's plan 13 times in 22 and the second's 9 times. What
+# is left is the parse: on the one base still unsteady (56 to 96) the plans
+# 3-star the parsed layout 80 to 94 times in 100.
+FINISH_S, FINISH_ATTEMPT = 150.0, 1000
 # Each restart's scenario numbers are this far from the last one's.
 ATTEMPT_SPAN = 100000
 
@@ -4036,24 +4070,101 @@ def _final_checks(layout: list[Placement], plan: dict, th: int | None, missing: 
     return robustness_many(layout, plan, kinds, check_seeds, first_seed=first, evaluator=ev)
 
 
-def restarts_for(th_level: int | None) -> int:
-    """How many times `solve` runs on its own by default at a town hall (`RESTARTS`)."""
-    return RESTARTS
+def _cores() -> int:
+    return os.cpu_count() or 1
 
 
-def _restarted(layout: list[Placement], restarts: int, kw: dict, check_seeds: int) -> dict:
-    """`solve` run `restarts` times, each with a seed and scenarios of its
-    own, keeping the plan that 3-stars most often in scenarios none of them
-    was tuned or picked on (`SELECT`); then the usual checks on it."""
+def restarts_for(th_level: int | None, workers: int = WORKERS) -> int:
+    """How many times `solve` runs on its own by default at a town hall:
+    once below `REFINE_LONG_FROM`; from there on as many times as the
+    machine can run side by side with `workers` processes each, up to
+    `RESTARTS_LONG`, so they cost no time."""
+    if th_level is None or th_level < REFINE_LONG_FROM:
+        return RESTARTS
+    return max(min(RESTARTS_LONG, _cores() // max(int(workers), 1)), RESTARTS)
+
+
+def finish_time(th_level: int | None) -> float:
+    """Seconds a solve spends by default on its last stage (`_finish`):
+    `FINISH_S` from the town hall where refining runs long, none below."""
+    return FINISH_S if th_level is not None and th_level >= REFINE_LONG_FROM else 0.0
+
+
+def _one(layout: list[Placement], kw: dict, k: int) -> tuple[dict, dict]:
+    """Restart k of a solve: a solve with the seed `seed + 7919 k` and
+    scenarios of its own, without checks or a last stage. Returns the plan
+    and what `_keep` held at the end."""
+    keep: dict = {}
+    plan = solve(layout, **{**kw, "seed": kw["seed"] + 7919 * k}, check_seeds=0, restarts=1, finish_s=0,
+                 _attempt=k, _keep=keep)
+    return plan, keep
+
+
+def _restart_main(conn, layout: list[Placement], kw: dict, k: int, talk: bool) -> None:
+    """One restart in a process of its own (`_solves`): what it has to say
+    and then its plan go down the pipe."""
+    try:
+        log = (lambda msg: conn.send(("say", msg))) if talk else None
+        conn.send(("plan", _one(layout, {**kw, "log": log}, k)))
+    except BaseException as e:      # the parent says what went wrong
+        conn.send(("error", f"{type(e).__name__}: {e}"))
+    finally:
+        conn.close()
+
+
+def _solves(layout: list[Placement], restarts: int, kw: dict, side_by_side: int) -> list[tuple[dict, dict]]:
+    """The restarts of a solve (`_one`): (plan, what `_keep` held) of each.
+    Up to `side_by_side` run at a time, each in a process of its own with
+    its own workers; one at a time they run here."""
     say = kw.get("log") or (lambda msg: None)
-    t0, wall0 = _now(), time.time()
+    out: list = [None] * restarts
+    if side_by_side <= 1:
+        for k in range(restarts):
+            if restarts > 1:
+                say(f"restart {k + 1} of {restarts}")
+            out[k] = _one(layout, kw, k)
+        return out
+    ctx = mp.get_context("spawn")
+    todo, live = list(range(restarts)), {}
+    try:
+        while todo or live:
+            while todo and len(live) < side_by_side:
+                k = todo.pop(0)
+                here, there = ctx.Pipe(duplex=False)
+                proc = ctx.Process(target=_restart_main,
+                                   args=(there, layout, {**kw, "log": None}, k, kw.get("log") is not None))
+                proc.start()
+                there.close()
+                live[here] = (k, proc)
+                say(f"restart {k + 1} of {restarts} started")
+            for conn in mp_connection.wait(list(live)):
+                k, proc = live[conn]
+                try:
+                    kind, what = conn.recv()
+                except EOFError:
+                    kind, what = "error", "it ended without a plan"
+                if kind == "say":
+                    say(f"[{k + 1}] {what}")
+                    continue
+                del live[conn]
+                conn.close()
+                proc.join()
+                if kind == "error":
+                    raise RuntimeError(f"restart {k + 1} of {restarts}: {what}")
+                out[k] = what
+    finally:
+        for _, proc in live.values():
+            proc.terminate()
+    return out
+
+
+def _select(layout: list[Placement], plans: list[dict], kw: dict, ev: _Evaluator) -> tuple[int, list[int], int]:
+    """Which of the plans (one of each restart) 3-stars most often in new
+    scenarios none of them was tuned or picked on: every plan in the first
+    `SELECT[0]`, then those still within reach of the best (`SELECT_CLOSE`)
+    in `SELECT[1]` more. Returns (the best, 3-star runs of each, the most
+    scenarios a plan ran in)."""
     th = th_level_of(layout)
-    plans = []
-    for k in range(restarts):
-        say(f"restart {k + 1} of {restarts}")
-        plans.append(solve(layout, **{**kw, "seed": kw["seed"] + 7919 * k}, check_seeds=0,
-                           restarts=1, _attempt=k))
-    t_select = _now()
     hide = bool(kw["hidden_teslas"] and th is not None and hidden_caps(th))
     missing = bool(kw["missing_pieces"] and missing_caps(layout, th))
     fills = layout_castle_fills(layout, th) if kw["unknown_castle"] else []
@@ -4067,48 +4178,113 @@ def _restarted(layout: list[Placement], restarts: int, kw: dict, check_seeds: in
                         castle=i % len(fills) if fills else None, taps=sim_seed + i,
                         missing=sim_seed + 1 + i if missing else None)
 
+    def rate(k: int) -> float:
+        return sum(o.stars == 3 for o in outs[k]) / max(len(outs[k]), 1)
+
     outs: list[list[Outcome]] = [[] for _ in plans]
-    with _Evaluator(layout, kw["workers"]) as ev:
-        done = 0
-        for n in SELECT:
-            on = [scenario(SELECT_FROM + done + j) for j in range(n)]
-            alive = list(range(len(plans)))
-            if done:
-                rates = sorted((sum(o.stars == 3 for o in os) / len(os) for os in outs), reverse=True)
-                if rates[0] - rates[1] > SELECT_CLOSE:
-                    break
-            tasks = [(tuple(_plan_events(plans[k])), (sc,), False,
-                      _army_key(plans[k]["army"], plans[k]["troop_level"], plans[k].get("hero_modes"),
-                                plans[k].get("castle_troops"), plans[k].get("pets")))
-                     for k in alive for sc in on]
-            for t, res in zip([k for k in alive for _ in on], ev.map(tasks)):
-                outs[t].append(res[0])
-            done += n
+    alive, done = list(range(len(plans))), 0
+    for n in SELECT:
+        if done:
+            # Whoever is this far behind the best after the first round stays behind.
+            alive = [k for k in alive if rate(k) >= max(map(rate, alive)) - SELECT_CLOSE]
+            if len(alive) < 2:
+                break
+        on = [scenario(SELECT_FROM + done + j) for j in range(n)]
+        tasks = [(tuple(_plan_events(plans[k])), (sc,), False,
+                  _army_key(plans[k]["army"], plans[k]["troop_level"], plans[k].get("hero_modes"),
+                            plans[k].get("castle_troops"), plans[k].get("pets")))
+                 for k in alive for sc in on]
+        for t, res in zip([k for k in alive for _ in on], ev.map(tasks)):
+            outs[t].append(res[0])
+        done += n
+    best = max(alive, key=lambda k: (sum(o.stars == 3 for o in outs[k]), sum(o.destruction for o in outs[k])))
+    return best, [sum(o.stars == 3 for o in os_) for os_ in outs], done
 
-        def merit(k: int) -> tuple:
-            return (sum(o.stars == 3 for o in outs[k]), sum(o.destruction for o in outs[k]))
 
-        best = max(range(len(plans)), key=merit)
-        plan = plans[best]
-        won = [sum(o.stars == 3 for o in os) for os in outs]
-        say(f"restarts: 3 stars in {won} of {done} new scenarios, restart {best + 1} kept")
-        t_checks = _now()
-        checks = _final_checks(layout, plan, th, missing, check_seeds, ev) if check_seeds > 0 else {}
+def _finish(layout: list[Placement], starts: list[list[dict]], kw: dict, seconds: float,
+            cleanup: bool = True) -> tuple[dict, dict]:
+    """The last stage of a solve: the plans its restarts ended with refined
+    on for `seconds`, their armies as they are. One race (`_Race`) in which
+    every restart is a family that starts from the plans its pick ended with
+    (`starts`: what `_keep` held for each, the kept plan first), in
+    scenarios none of them has seen; the families drop out as in any race
+    until one is left, and a pick like a solve's ends it, with the plan the
+    last family started from in it. With `cleanup`, changes may hold troops
+    back for a cleanup drop (`Group.cleanup`). Returns the plan it ends with
+    and its `_keep`, whose "family" says which restart it came from."""
+    keep: dict = {}
+    first = starts[0][0]
+    out = solve(layout, **{**kw, "army": first["army"], "troop_level": first["levels"],
+                           "castle_troops": first["castle"], "choose_army": False, "refine_s": seconds,
+                           "cleanup": cleanup},
+                check_seeds=0, restarts=1, finish_s=0, _attempt=FINISH_ATTEMPT, _keep=keep, _start=starts)
+    return out, keep
+
+
+def _restarted(layout: list[Placement], restarts: int, kw: dict, check_seeds: int, finish_s: float) -> dict:
+    """A solve with restarts or a last stage: `restarts` solves (`_solves`,
+    side by side where the machine has the cores), each with a seed and
+    scenarios of its own; then the last stage (`_finish`), which refines
+    their plans on in one race with all the workers and keeps one; without
+    it, the plan kept that 3-stars most often in scenarios none of them was
+    tuned or picked on (`_select`); then the usual checks."""
+    say = kw.get("log") or (lambda msg: None)
+    t0, wall0 = _now(), time.time()
+    th = th_level_of(layout)
+    workers = max(int(kw["workers"]), 1)
+    side_by_side = max(min(restarts, _cores() // workers), 1)
+    done = _solves(layout, restarts, kw, side_by_side)
+    plans = [plan for plan, _ in done]
+    t_solved = _now()
+    missing = bool(kw["missing_pieces"] and missing_caps(layout, th))
+    starts = [(k, keep["plans"]) for k, (_, keep) in enumerate(done) if keep.get("plans")]
+    best, won, seen, finish = 0, None, None, None
+    if finish_s > 0 and starts and kw["refine_seeds"] > 0:
+        better, kept = _finish(layout, [plans_ for _, plans_ in starts],
+                               {**kw, "workers": workers * side_by_side}, finish_s)
+        best = starts[kept.get("family", 0)][0]
+        f = better["solver"]
+        finish = {"seconds": _now() - t_solved,
+                  "changed": any(better.get(name) != plans[best].get(name)
+                                 for name in ("deploys", "abilities", "castle_release")),
+                  "workers": workers * side_by_side,
+                  "attacks_simulated": f["refine"]["attacks_simulated"],
+                  "three_star_on": f["refine"]["three_star_on"],
+                  "scenarios": len(f["refine"]["sim_seeds"]), "pick": f["pick"]}
+        say(f"last stage: {finish['attacks_simulated']} attacks more"
+            + (f", restart {best + 1} kept" if len(plans) > 1 else "") + ", the plan "
+            + ("changed" if finish["changed"] else "stayed as it was"))
+        info = plans[best]["solver"]
+        info["cleanup"], info["solved"] = f["cleanup"], better["result"]["stars"] == 3
+        better["solver"] = info
+        plans[best] = better
+    elif len(plans) > 1:
+        with _Evaluator(layout, workers * side_by_side) as ev:
+            best, won, seen = _select(layout, plans, kw, ev)
+        say(f"restarts: 3 stars in {won} of up to {seen} new scenarios, restart {best + 1} kept")
+    plan = plans[best]
+    t_checks = _now()
     info = plan["solver"]
-    info.update(checks)
-    stages: dict[str, float] = {}
-    for p in plans:
-        for name, v in p["solver"]["stages"].items():
-            stages[name] = round(stages.get(name, 0.0) + v, 2)
-    stages["restarts"] = round(t_checks - t_select, 2)
-    stages["checks"] = round(stages.get("checks", 0.0) + _now() - t_checks, 2)
-    info["restarts"] = {"plans": len(plans), "scenarios": done, "three_star_on": won, "chosen": best,
-                        "armies": [p["solver"]["army"] for p in plans],
-                        "found_3_star": [p["solver"]["found_3_star"] for p in plans]}
-    info["attempts"] = [a for p in plans for a in p["solver"]["attempts"]]
-    info["found_3_star"] = any(p["solver"]["found_3_star"] for p in plans)
+    if check_seeds > 0:
+        with _Evaluator(layout, workers) as ev:
+            info.update(_final_checks(layout, plan, th, missing, check_seeds, ev))
+    if len(plans) > 1:
+        info["restarts"] = {"plans": len(plans), "scenarios": seen, "three_star_on": won, "chosen": best,
+                            "side_by_side": side_by_side,
+                            "armies": [p["solver"]["army"] for p in plans],
+                            "found_3_star": [p["solver"]["found_3_star"] for p in plans],
+                            "seconds": [round(p["solver"]["seconds"], 1) for p in plans]}
+        info["attempts"] = [a for p in plans for a in p["solver"]["attempts"]]
+        info["found_3_star"] = any(p["solver"]["found_3_star"] for p in plans)
+        # By the clock: restarts side by side take as long as the longest of them.
+        info["stages"] = {"solves": round(t_solved - t0, 2)}
+    if finish is not None:
+        info["finish"] = finish
+    checked = info["stages"].pop("checks", 0.0)        # the checks come last, after the last stage
+    if finish is not None or len(plans) > 1:
+        info["stages"]["finish" if finish is not None else "restarts"] = round(t_checks - t_solved, 2)
+    info["stages"]["checks"] = round(checked + _now() - t_checks, 2)
     info["seconds"] = _now() - t0
-    info["stages"] = stages
     info["slept_s"] = round(max(time.time() - wall0 - (_now() - t0), 0.0), 1)
     return plan
 
@@ -4122,7 +4298,9 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
           army_s: float = ARMY_S, max_evals: int | None = None,
           castle_troops: list | str | None = "auto", pick_plans: int = 6, pick_seeds: int = 30,
           missing_pieces: bool = False, restarts: int | None = None, cleanup: bool = False,
-          log: Callable[[str], None] | None = None, _attempt: int = 0) -> dict:
+          finish_s: float | None = None,
+          log: Callable[[str], None] | None = None, _attempt: int = 0,
+          _keep: dict | None = None, _start: list[list[dict]] | None = None) -> dict:
     """Find a plan that 3-stars `layout`. Returns a plan dict.
 
     army     unit name -> count, spells and heroes included. Default: the
@@ -4204,8 +4382,18 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
     restarts  run the whole solve (army, search, refining and pick) this
              many times, each with a seed and scenarios of its own, and keep
              the plan that 3-stars most often in new scenarios none of them
-             saw (`SELECT`). Default: `restarts_for` the town hall. Search
-             only, and not with `max_evals`.
+             saw (`SELECT`). As many as the machine has cores for run side
+             by side, each a process of its own with `workers` workers
+             (cores // workers at a time); the rest wait their turn. Default:
+             `restarts_for` the town hall and the workers: one below town
+             hall 13, from there two if they run side by side.
+             Search only, and not with `max_evals`.
+    finish_s  the last stage of a solve: seconds the plans its restarts
+             ended with (or its own, without restarts) are refined on in
+             one race with the workers of all of them, their armies as they
+             are and cleanup drops allowed, down to one plan (`_finish`).
+             Default: `finish_time` (150 s from town hall 13 on, none
+             below). 0 to skip. Search only, and not with `max_evals`.
 
     The returned plan always carries the result of replaying it on `layout`
     with `replay_plan`; check `plan["result"]["stars"]` to see whether it
@@ -4215,15 +4403,18 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
         raise ValueError(f"unknown method {method!r}")
     th = th_level_of(layout)
     if restarts is None:
-        restarts = restarts_for(th)
-    if restarts > 1 and method == "search" and max_evals is None and _attempt == 0:
+        restarts = restarts_for(th, workers)
+    if finish_s is None:
+        finish_s = finish_time(th)
+    if ((restarts > 1 or finish_s > 0) and method == "search" and max_evals is None and _attempt == 0
+            and _start is None):
         return _restarted(layout, restarts, dict(
             army=army, troop_level=troop_level, method=method, budget_s=budget_s, sim_seed=sim_seed,
             workers=workers, seed=seed, init=init, device=device, refine_s=refine_s,
             refine_seeds=refine_seeds, hidden_traps=hidden_traps, hidden_teslas=hidden_teslas,
             unknown_castle=unknown_castle, tap_error=tap_error, choose_army=choose_army, army_s=army_s,
             castle_troops=castle_troops, pick_plans=pick_plans, pick_seeds=pick_seeds,
-            missing_pieces=missing_pieces, cleanup=cleanup, log=log), check_seeds)
+            missing_pieces=missing_pieces, cleanup=cleanup, log=log), check_seeds, finish_s)
     if refine_s is None:
         refine_s = refine_time(th)
     if army is not None:
@@ -4256,7 +4447,12 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
         return castle_for(units, th)
 
     tries = [_Try(label, units, levels_of(units), castle=castle_of(units)) for label, units in candidates]
-    many = len(tries) > 1
+    if _start:
+        # Going on from the plans solves ended with (`_finish`): an army for
+        # each of them, as it was.
+        tries = [_Try(f[0]["label"], dict(f[0]["army"]), f[0]["levels"], castle=[list(c) for c in f[0]["castle"]],
+                      pets=f[0]["pets"]) for f in _start]
+    many = len(tries) > 1 and not _start
     say = log or (lambda msg: None)
     t0, wall0 = _now(), time.time()
     stages: dict[str, float] = {}     # seconds per stage, in order
@@ -4375,7 +4571,13 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
             return (tr.found_at is not None, _plan_rank(tr.result) if tr.result else ())
 
         best = tries[0]
-        if method in ("auto", "search"):
+        if _start:
+            for t, fam in zip(tries, _start):
+                t.events, t.sim_seed, t.found_at = list(fam[0]["events"]), sim_seed, 0.0
+                t.population = [list(p["groups"]) for p in fam
+                                if (p["army"], p["castle"], p["pets"]) == (t.army, t.castle, t.pets)]
+            stage_done("search")
+        elif method in ("auto", "search"):
             if not many:
                 find(best, budget_s if method == "search" else budget_s / 2)
             else:
@@ -4467,9 +4669,19 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
         # long either way and the time goes where it helps most.
         spare = max(army_s - stages.get("armies", army_s), 0.0) if many and max_evals is None else 0.0
         refine_total = refine_s + spare if refine_s > 0 else 0.0
+        origins: list[_Plan] = []
         if tr.found_at is not None and tune:
             t_refine, before = _now(), race.evals
-            if not race.ranked():
+            if _start:
+                # A family for every solve, the plan it kept first.
+                for k, (t, fam) in enumerate(zip(tries, _start)):
+                    race.families[k] = race.enter(t, seeded(t, t.population), fam[0]["rate"])
+                    for p in race.families[k]:
+                        p.family = k
+                    origins += race.families[k][:1]
+                race.play([p for ps in race.families.values() for p in ps], race.block(refine_seeds),
+                          t_refine + refine_total)
+            elif not race.ranked():
                 # One army only, or the armies had no trial.
                 race.families = {0: race.enter(tr, seeded(tr, tr.population
                                                           or [_groups_from_events(tr.events)]))}
@@ -4487,6 +4699,8 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
             back = [p for p in race.dropped if p.rate > top.rate - 0.1]
             back = sorted(back, key=lambda p: p.rate, reverse=True)[:max(pick_plans, 1) // 3]
             t_pick, cands = _now(), race.ranked()[:max(pick_plans, 1) - len(back)] + back
+            # The plan the best family started from stays in the pick.
+            cands += [p for p in origins if p.family == top.family and p.outs and p not in cands]
             sure = not (hidden_traps or hide or fills or missing)
             if sure:
                 # The base is known as it is: only plans that work there.
@@ -4516,6 +4730,16 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
                 top.tr.found_at = top.tr.found_at if top.tr.found_at is not None else tr.found_at
                 tr, events = top.tr, list(top.events)
                 tr.held = [top.wins, len(top.outs)]
+                if _keep is not None:
+                    # The kept plan first, then the others of the pick, best first: as the
+                    # groups the search works on, for whoever goes on from here (`_restarted`).
+                    order = [top] + sorted((p for p in cands if p is not top), key=lambda p: p.rate, reverse=True)
+                    _keep["family"] = top.family
+                    _keep["plans"] = [{"groups": list(p.groups), "events": tuple(p.events), "army": dict(p.tr.army),
+                                       "levels": p.tr.levels, "castle": [list(c) for c in p.tr.castle],
+                                       "pets": p.tr.pets, "wins": p.wins,
+                                       "label": p.tr.label + (f" +{p.tr.changes}" if p.tr.changes else ""),
+                                       "runs": len(p.outs), "rate": p.rate} for p in order]
             ran = [scenario(i) for i in top.on]
             refine = {"seconds": t_pick - t_refine, "sim_seeds": [sc.sim_seed for sc in ran],
                       "trap_seeds": [sc.traps for sc in ran] if hidden_traps else None,

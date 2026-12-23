@@ -315,15 +315,22 @@ def main(argv: list[str] | None = None) -> int:
                    help="time limit for finding a 3-star plan")
     p.add_argument("--refine-seconds", type=float, default=None,
                    help=f"then spend up to this long making the plan more reliable (default {S.REFINE_S:g}, "
-                        f"from town hall {S.REFINE_LONG_FROM} on {S.REFINE_LONG_S:g}: a solve then takes 5 to 6 "
+                        f"from town hall {S.REFINE_LONG_FROM} on {S.REFINE_LONG_S:g}: with the last stage a solve then takes about 9 "
                         "minutes instead of about 3)")
     p.add_argument("--cleanup", action="store_true",
                    help="let the plan hold some troops back and drop them later next to whatever "
                         "still stands, at the edge nearest it")
     p.add_argument("--restarts", type=int, default=None,
                    help="run the whole solve this many times on its own and keep the plan that "
-                        "3-stars most often in new scenarios none of them saw (default: "
-                        f"{S.RESTARTS}); each restart takes as long as a solve")
+                        "3-stars most often in new scenarios none of them saw. Default: "
+                        f"{S.RESTARTS}; from town hall {S.REFINE_LONG_FROM} on up to {S.RESTARTS_LONG}, as many as "
+                        "the machine can run side by side with --workers processes each (cores / "
+                        "workers), which costs no time. More than that run one after the other")
+    p.add_argument("--finish-seconds", type=float, default=None,
+                   help="the last stage: refine the plans the restarts ended with (or the one plan) for "
+                        "this long in one race with all their workers, armies as they are and cleanup "
+                        f"drops allowed, down to one plan (default: {S.FINISH_S:g} from town hall "
+                        f"{S.REFINE_LONG_FROM} on, none below; 0 to skip)")
     p.add_argument("--check-seeds", type=int, default=S.CHECK_SEEDS,
                    help="replay the plan under this many other sim seeds and report the rate "
                         "(and a 90%% interval for it)")
@@ -482,7 +489,7 @@ def main(argv: list[str] | None = None) -> int:
                    unknown_castle=guess_castle, tap_error=not args.exact_taps,
                    choose_army=army is None, army_s=args.army_seconds,
                    castle_troops=cli.parse_castle(args.castle_troops), missing_pieces=bool(lacks),
-                   restarts=args.restarts, cleanup=args.cleanup,
+                   restarts=args.restarts, finish_s=args.finish_seconds, cleanup=args.cleanup,
                    log=print if args.verbose else None)
 
     # 4. The report.

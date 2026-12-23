@@ -1744,7 +1744,8 @@ def test_attack_script_tunes_against_missed_buildings_from_a_screenshot_only(tmp
     assert "buildings the parse may have missed put back at random" in out
 
 
-def test_restarts_keep_the_plan_that_holds_up_in_new_scenarios():
+def test_restarts_keep_the_plan_that_holds_up_in_new_scenarios(monkeypatch):
+    monkeypatch.setattr(S, "SELECT", (8, 8))
     layout = fixture("th3_turtle")
     plan = S.solve(layout, method="search", budget_s=4, refine_s=2, workers=1, restarts=2, check_seeds=2,
                    hidden_traps=True, pick_plans=2, pick_seeds=2)
@@ -1753,12 +1754,113 @@ def test_restarts_keep_the_plan_that_holds_up_in_new_scenarios():
     assert r["plans"] == 2 and len(r["three_star_on"]) == 2 and r["scenarios"] in (S.SELECT[0], sum(S.SELECT))
     assert r["three_star_on"][r["chosen"]] == max(r["three_star_on"])
     assert "restarts" in info["stages"] and info["robustness_everything"]["seeds"] == 2
+    assert "finish" not in info                 # no last stage by default at this town hall
     assert sum(info["stages"].values()) <= info["seconds"] + 0.5
     assert S.result_dict(S.replay_plan(layout, plan, strict=False)) == plan["result"]
     # Repeatable runs (`max_evals`) and PPO stay one solve.
     one = S.solve(layout, method="search", max_evals=3, workers=1, refine_s=0, check_seeds=0, restarts=2)
     assert "restarts" not in one["solver"]
 
+
+def test_restarts_run_side_by_side_where_the_machine_has_the_cores(monkeypatch):
+    # By default one solve below the town hall where refining runs long; from
+    # there as many as fit side by side with the workers each has, up to two.
+    monkeypatch.setattr(S, "_cores", lambda: 14)
+    assert S.restarts_for(12) == 1 and S.restarts_for(None) == 1
+    assert S.restarts_for(S.REFINE_LONG_FROM) == S.restarts_for(17) == S.RESTARTS_LONG == 2
+    assert S.restarts_for(14, workers=7) == 2 and S.restarts_for(14, workers=8) == 1
+    monkeypatch.setattr(S, "_cores", lambda: 4)
+    assert S.restarts_for(14) == 1 and S.restarts_for(14, workers=2) == 2 and S.restarts_for(14, workers=1) == 2
+    # The last stage is part of a solve from the same town hall on.
+    assert S.finish_time(12) == S.finish_time(None) == 0 and S.finish_time(13) == S.finish_time(17) == S.FINISH_S
+
+    # Two restarts with a worker each on two cores: each in a process of its
+    # own, and what they say comes back with the restart's number.
+    monkeypatch.setattr(S, "_cores", lambda: 2)
+    monkeypatch.setattr(S, "SELECT", (8, 8))
+    layout, said = fixture("th3_turtle"), []
+    plan = S.solve(layout, method="search", budget_s=3, refine_s=1, workers=1, restarts=2, check_seeds=0,
+                   hidden_traps=True, pick_plans=2, pick_seeds=2, log=said.append)
+    r = plan["solver"]["restarts"]
+    assert r["side_by_side"] == 2 and r["plans"] == 2 and len(r["seconds"]) == 2
+    assert any(line.startswith("[1] ") for line in said) and any(line.startswith("[2] ") for line in said)
+    assert S.result_dict(S.replay_plan(layout, plan, strict=False)) == plan["result"]
+
+
+def _restart_kw(**more) -> dict:
+    """What `solve` hands `_restarted`, for a quick solve of a small base."""
+    kw = dict(army=None, troop_level=None, method="search", budget_s=3, sim_seed=0, workers=1, seed=0,
+              init=None, device="auto", refine_s=1, refine_seeds=6, hidden_traps=True, hidden_teslas=False,
+              unknown_castle=False, tap_error=True, choose_army=False, army_s=S.ARMY_S, castle_troops="auto",
+              pick_plans=3, pick_seeds=3, missing_pieces=False, cleanup=False, log=None)
+    kw.update(more)
+    return kw
+
+
+def test_a_restart_that_fails_says_which_one():
+    with pytest.raises(RuntimeError, match="restart [12] of 2: ValueError: unknown method"):
+        S._solves(fixture("th3_turtle"), 2, _restart_kw(method="nope"), 2)
+
+
+def test_the_choice_between_restarts_drops_a_plan_that_is_far_behind(monkeypatch):
+    monkeypatch.setattr(S, "SELECT", (10, 6))
+    layout = fixture("th5_turtle")
+    kw = _restart_kw()
+    (good, keep), = S._solves(layout, 1, kw, 1)
+    # The same plan with most of its drops left out does not 3-star.
+    bad = dict(good, deploys=good["deploys"][:2], abilities=[])
+    with S._Evaluator(layout, 1) as ev:
+        best, won, seen = S._select(layout, [bad, good, good], kw, ev)
+    assert best == 1 and seen == 16                      # two alike went on to the second round
+    assert won[1] == won[2] > won[0] and won[0] <= 10
+    with S._Evaluator(layout, 1) as ev:
+        assert S._select(layout, [good, bad], kw, ev)[::2] == (0, 10)    # no second round for one plan
+
+
+def test_the_last_stage_races_the_plans_the_restarts_ended_with():
+    layout = fixture("th3_turtle")
+    kw = _restart_kw()
+    (plan, keep), (other, keep2) = S._solves(layout, 2, kw, 1)
+    first = keep["plans"][0]
+    assert tuple(S._plan_events(plan)) == first["events"] and first["label"] == plan["solver"]["army"]
+    assert all(p["runs"] > 0 and 0 <= p["rate"] <= 1 for p in keep["plans"])
+    assert "finish" not in plan["solver"]
+    better, kept = S._finish(layout, [keep["plans"]], kw, 2.0)
+    info = better["solver"]
+    # The army as it was, scenarios of its own, and the plan it started from in the pick.
+    assert better["army"] == plan["army"] and better["troop_level"] == plan["troop_level"]
+    assert info["army"] == plan["solver"]["army"] and info["cleanup"] and not info["attempts"]
+    assert min(info["refine"]["sim_seeds"]) >= S.FINISH_ATTEMPT * S.ATTEMPT_SPAN
+    assert kept["family"] == 0 and first["events"] in [p["events"] for p in kept["plans"]]
+    assert S.result_dict(S.replay_plan(layout, better, strict=False)) == better["result"]
+    # Two solves' plans: a family each, and the plan it ends with says whose it was.
+    better, kept = S._finish(layout, [keep["plans"], keep2["plans"]], kw, 2.0)
+    assert kept["family"] in (0, 1)
+    assert [keep, keep2][kept["family"]]["plans"][0]["events"] in [p["events"] for p in kept["plans"]]
+    assert S.result_dict(S.replay_plan(layout, better, strict=False)) == better["result"]
+
+
+def test_a_solve_with_a_last_stage_reports_it():
+    layout = fixture("th3_turtle")
+    one = S.solve(layout, method="search", budget_s=2, refine_s=1, workers=1, restarts=1, check_seeds=2,
+                  hidden_traps=True, tap_error=True, pick_plans=3, pick_seeds=3, finish_s=1)
+    info = one["solver"]
+    f = info["finish"]
+    assert f["attacks_simulated"] > 0 and isinstance(f["changed"], bool) and f["scenarios"] > 0
+    assert list(info["stages"]) == ["start", "search", "refine", "pick", "finish", "checks"]
+    assert "restarts" not in info and info["robustness_everything"]["seeds"] == 2
+    assert sum(info["stages"].values()) <= info["seconds"] + 0.5
+    assert info["solved"] == (one["result"]["stars"] == 3)
+    assert S.result_dict(S.replay_plan(layout, one, strict=False)) == one["result"]
+    # With restarts the last stage chooses between them: no other choice is made.
+    two = S.solve(layout, method="search", budget_s=2, refine_s=1, workers=1, restarts=2, check_seeds=0,
+                  hidden_traps=True, tap_error=True, pick_plans=3, pick_seeds=3, finish_s=1)
+    info = two["solver"]
+    r = info["restarts"]
+    assert info["finish"]["attacks_simulated"] > 0 and info["finish"]["workers"] >= 1
+    assert r["plans"] == 2 and r["chosen"] in (0, 1) and r["three_star_on"] is None
+    assert list(info["stages"]) == ["solves", "finish", "checks"]
+    assert S.result_dict(S.replay_plan(layout, two, strict=False)) == two["result"]
 
 
 def test_a_cleanup_drop_goes_next_to_what_still_stands():
