@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import math
 from pathlib import Path
 
 import numpy as np
@@ -1743,7 +1744,8 @@ def test_attack_script_tunes_against_missed_buildings_from_a_screenshot_only(tmp
     assert "buildings the parse may have missed put back at random" in out
 
 
-def test_restarts_keep_the_plan_that_holds_up_in_new_scenarios():
+def test_restarts_keep_the_plan_that_holds_up_in_new_scenarios(monkeypatch):
+    monkeypatch.setattr(S, "SELECT", (8, 8))
     layout = fixture("th3_turtle")
     plan = S.solve(layout, method="search", budget_s=4, refine_s=2, workers=1, restarts=2, check_seeds=2,
                    hidden_traps=True, pick_plans=2, pick_seeds=2)
@@ -1752,9 +1754,228 @@ def test_restarts_keep_the_plan_that_holds_up_in_new_scenarios():
     assert r["plans"] == 2 and len(r["three_star_on"]) == 2 and r["scenarios"] in (S.SELECT[0], sum(S.SELECT))
     assert r["three_star_on"][r["chosen"]] == max(r["three_star_on"])
     assert "restarts" in info["stages"] and info["robustness_everything"]["seeds"] == 2
+    assert "finish" not in info                 # no last stage by default at this town hall
     assert sum(info["stages"].values()) <= info["seconds"] + 0.5
     assert S.result_dict(S.replay_plan(layout, plan, strict=False)) == plan["result"]
     # Repeatable runs (`max_evals`) and PPO stay one solve.
     one = S.solve(layout, method="search", max_evals=3, workers=1, refine_s=0, check_seeds=0, restarts=2)
     assert "restarts" not in one["solver"]
 
+
+def test_restarts_run_side_by_side_where_the_machine_has_the_cores(monkeypatch):
+    # By default one solve below the town hall where refining runs long; from
+    # there as many as fit side by side with the workers each has, up to two.
+    monkeypatch.setattr(S, "_cores", lambda: 14)
+    assert S.restarts_for(12) == 1 and S.restarts_for(None) == 1
+    assert S.restarts_for(S.REFINE_LONG_FROM) == S.restarts_for(17) == S.RESTARTS_LONG == 2
+    assert S.restarts_for(14, workers=7) == 2 and S.restarts_for(14, workers=8) == 1
+    monkeypatch.setattr(S, "_cores", lambda: 4)
+    assert S.restarts_for(14) == 1 and S.restarts_for(14, workers=2) == 2 and S.restarts_for(14, workers=1) == 2
+    # The last stage is part of a solve from the same town hall on.
+    assert S.finish_time(12) == S.finish_time(None) == 0 and S.finish_time(13) == S.finish_time(17) == S.FINISH_S
+
+    # Two restarts with a worker each on two cores: each in a process of its
+    # own, and what they say comes back with the restart's number.
+    monkeypatch.setattr(S, "_cores", lambda: 2)
+    monkeypatch.setattr(S, "SELECT", (8, 8))
+    layout, said = fixture("th3_turtle"), []
+    plan = S.solve(layout, method="search", budget_s=3, refine_s=1, workers=1, restarts=2, check_seeds=0,
+                   hidden_traps=True, pick_plans=2, pick_seeds=2, log=said.append)
+    r = plan["solver"]["restarts"]
+    assert r["side_by_side"] == 2 and r["plans"] == 2 and len(r["seconds"]) == 2
+    assert any(line.startswith("[1] ") for line in said) and any(line.startswith("[2] ") for line in said)
+    assert S.result_dict(S.replay_plan(layout, plan, strict=False)) == plan["result"]
+
+
+def _restart_kw(**more) -> dict:
+    """What `solve` hands `_restarted`, for a quick solve of a small base."""
+    kw = dict(army=None, troop_level=None, method="search", budget_s=3, sim_seed=0, workers=1, seed=0,
+              init=None, device="auto", refine_s=1, refine_seeds=6, hidden_traps=True, hidden_teslas=False,
+              unknown_castle=False, tap_error=True, choose_army=False, army_s=S.ARMY_S, castle_troops="auto",
+              pick_plans=3, pick_seeds=3, missing_pieces=False, cleanup=False, log=None)
+    kw.update(more)
+    return kw
+
+
+def test_a_restart_that_fails_says_which_one():
+    with pytest.raises(RuntimeError, match="restart [12] of 2: ValueError: unknown method"):
+        S._solves(fixture("th3_turtle"), 2, _restart_kw(method="nope"), 2)
+
+
+def test_the_choice_between_restarts_drops_a_plan_that_is_far_behind(monkeypatch):
+    monkeypatch.setattr(S, "SELECT", (10, 6))
+    layout = fixture("th5_turtle")
+    kw = _restart_kw()
+    (good, keep), = S._solves(layout, 1, kw, 1)
+    # The same plan with most of its drops left out does not 3-star.
+    bad = dict(good, deploys=good["deploys"][:2], abilities=[])
+    with S._Evaluator(layout, 1) as ev:
+        best, won, seen = S._select(layout, [bad, good, good], kw, ev)
+    assert best == 1 and seen == 16                      # two alike went on to the second round
+    assert won[1] == won[2] > won[0] and won[0] <= 10
+    with S._Evaluator(layout, 1) as ev:
+        assert S._select(layout, [good, bad], kw, ev)[::2] == (0, 10)    # no second round for one plan
+
+
+def test_the_last_stage_races_the_plans_the_restarts_ended_with():
+    layout = fixture("th3_turtle")
+    kw = _restart_kw()
+    (plan, keep), (other, keep2) = S._solves(layout, 2, kw, 1)
+    first = keep["plans"][0]
+    assert tuple(S._plan_events(plan)) == first["events"] and first["label"] == plan["solver"]["army"]
+    assert all(p["runs"] > 0 and 0 <= p["rate"] <= 1 for p in keep["plans"])
+    assert "finish" not in plan["solver"]
+    better, kept = S._finish(layout, [keep["plans"]], kw, 2.0)
+    info = better["solver"]
+    # The army as it was, scenarios of its own, and the plan it started from in the pick.
+    assert better["army"] == plan["army"] and better["troop_level"] == plan["troop_level"]
+    assert info["army"] == plan["solver"]["army"] and info["cleanup"] and not info["attempts"]
+    assert min(info["refine"]["sim_seeds"]) >= S.FINISH_ATTEMPT * S.ATTEMPT_SPAN
+    assert kept["family"] == 0 and first["events"] in [p["events"] for p in kept["plans"]]
+    assert S.result_dict(S.replay_plan(layout, better, strict=False)) == better["result"]
+    # Two solves' plans: a family each, and the plan it ends with says whose it was.
+    better, kept = S._finish(layout, [keep["plans"], keep2["plans"]], kw, 2.0)
+    assert kept["family"] in (0, 1)
+    assert [keep, keep2][kept["family"]]["plans"][0]["events"] in [p["events"] for p in kept["plans"]]
+    assert S.result_dict(S.replay_plan(layout, better, strict=False)) == better["result"]
+
+
+def test_a_solve_with_a_last_stage_reports_it():
+    layout = fixture("th3_turtle")
+    one = S.solve(layout, method="search", budget_s=2, refine_s=1, workers=1, restarts=1, check_seeds=2,
+                  hidden_traps=True, tap_error=True, pick_plans=3, pick_seeds=3, finish_s=1)
+    info = one["solver"]
+    f = info["finish"]
+    assert f["attacks_simulated"] > 0 and isinstance(f["changed"], bool) and f["scenarios"] > 0
+    assert list(info["stages"]) == ["start", "search", "refine", "pick", "finish", "checks"]
+    assert "restarts" not in info and info["robustness_everything"]["seeds"] == 2
+    assert sum(info["stages"].values()) <= info["seconds"] + 0.5
+    assert info["solved"] == (one["result"]["stars"] == 3)
+    assert S.result_dict(S.replay_plan(layout, one, strict=False)) == one["result"]
+    # With restarts the last stage chooses between them: no other choice is made.
+    two = S.solve(layout, method="search", budget_s=2, refine_s=1, workers=1, restarts=2, check_seeds=0,
+                  hidden_traps=True, tap_error=True, pick_plans=3, pick_seeds=3, finish_s=1)
+    info = two["solver"]
+    r = info["restarts"]
+    assert info["finish"]["attacks_simulated"] > 0 and info["finish"]["workers"] >= 1
+    assert r["plans"] == 2 and r["chosen"] in (0, 1) and r["three_star_on"] is None
+    assert list(info["stages"]) == ["solves", "finish", "checks"]
+    assert S.result_dict(S.replay_plan(layout, two, strict=False)) == two["result"]
+
+
+def test_a_cleanup_drop_goes_next_to_what_still_stands():
+    layout = fixture("th5_turtle")
+    army, levels = defaults(layout)
+    troop = next(n for n in army if not stats.is_spell(n) and stats.troop(n).targets != "defenses")
+    w = S.new_world(layout, army, levels, 0)
+    # Everything down but the buildings of one corner.
+    scored = [b for b in w.buildings if not b.is_wall and not b.stats.is_trap and b.stats.hp > 0]
+    corner = min(scored, key=lambda b: b.x + b.y)
+    keep = {b.id for b in scored if abs(b.x - corner.x) + abs(b.y - corner.y) <= 6}
+    for b in scored:
+        if b.id not in keep:
+            b.hp = 0.0
+    x, y = S.cleanup_spot(w, troop)
+    assert w.can_deploy(troop, x, y)
+    near = min(math.hypot(x - (b.x + b.stats.size / 2), y - (b.y + b.stats.size / 2))
+               for b in scored if b.id in keep)
+    far = min(math.hypot(x - (b.x + b.stats.size / 2), y - (b.y + b.stats.size / 2))
+              for b in scored if b.id not in keep)
+    assert near < far
+    assert S.cleanup_spot(w, spells_in(army)[0]) is None if spells_in(army) else True
+
+
+def test_cleanup_drops_round_trip_through_plans_groups_and_replays():
+    layout = fixture("th5_turtle")
+    army, levels = defaults(layout)
+    tiles = S._Tiles(S.new_world(layout, army, levels, 0), army)
+    groups = S._random_groups(army, tiles, np.random.default_rng(3))
+    troop = next(g.troop for g in groups if g.ability is None and not tiles.zone[g.troop].free and g.n > 1)
+    i = next(i for i, g in enumerate(groups) if g.troop == troop and g.ability is None and g.n > 1)
+    groups[i] = S.replace(groups[i], n=groups[i].n - 1)
+    groups.append(S.Group(troop, 1, 0.0, 0.0, 0.0, 0.0, 400, 1, cleanup=True))
+    events = S._decode(groups, tiles)
+    assert sum(e[2] == S.CLEANUP for e in events) == 1
+    plan = S.plan_from_events(army, levels, 0, events)
+    clean = [d for d in plan["deploys"] if d.get("cleanup")]
+    assert clean == [{"t": clean[0]["t"], "troop": troop, "cleanup": True}] and "x" not in clean[0]
+    assert S._plan_events(json.loads(json.dumps(plan))) == list(S._plan_events(plan))
+    assert S._decode(S._groups_from_events(S._plan_events(plan)), tiles) == tuple(S._plan_events(plan))
+    assert any("still standing" in line for line in S.describe_plan(plan))
+    # A tap error moves the drop from wherever it goes, not to a fixed point.
+    jittered = [e for e in S.jitter(S._plan_events(plan), 5) if e[2] == S.CLEANUP]
+    assert len(jittered) == 1 and len(jittered[0][3]) == 2 and max(map(abs, jittered[0][3])) <= S.TAP_TILES
+    res = S.replay_plan(layout, plan, strict=True)
+    w = S.new_world(layout, army, levels, 0)
+    S._play(w, S._plan_events(plan))
+    if w.time > clean[0]["t"] + 0.5:
+        assert w.army_left.get(troop, 0) == 0     # the held-back one went in too
+    rec = S.record_plan(layout, plan)
+    assert rec["result"]["stars"] == res.stars and rec["result"]["destruction"] == res.destruction
+
+
+def test_mutations_hold_troops_back_for_a_cleanup_and_release_them():
+    layout = fixture("th5_turtle")
+    army, levels = defaults(layout)
+    tiles = S._Tiles(S.new_world(layout, army, levels, 0), army)
+    groups = S._random_groups(army, tiles, np.random.default_rng(1))
+    rng = np.random.default_rng(0)
+
+    def counts(gs):
+        out = {}
+        for g in gs:
+            if g.ability is None:
+                out[g.troop] = out.get(g.troop, 0) + g.n
+        return out
+
+    seen_reserve = seen_release = False
+    for _ in range(400):
+        kid = S._mutate(groups, tiles, rng, reserve=True)
+        assert counts(kid) == counts(groups)
+        clean = [g for g in kid if g.cleanup]
+        assert all(not stats.is_spell(g.troop) and not stats.is_hero(g.troop) for g in clean)
+        if clean and not any(g.cleanup for g in groups):
+            seen_reserve = True
+            groups = kid
+        elif any(g.cleanup for g in groups) and not clean:
+            seen_release = True
+            groups = kid
+    assert seen_reserve and seen_release
+
+
+def test_refining_starts_with_some_plans_holding_troops_back():
+    layout = fixture("th5_turtle")
+    army, levels = defaults(layout)
+    tiles = S._Tiles(S.new_world(layout, army, levels, 0), army)
+    rng = np.random.default_rng(2)
+    groups = S._openers(army, levels, tiles, S.new_world(layout, army, levels, 0), rng)[0]
+    out = S._with_cleanup(groups, tiles, rng)
+    clean = [g for g in out if g.cleanup]
+    assert len(clean) == 1 and not stats.is_hero(clean[0].troop) and not tiles.zone[clean[0].troop].free
+    total = lambda gs, name: sum(g.n for g in gs if g.troop == name and g.ability is None)
+    assert all(total(out, n) == total(groups, n) for n in army)
+    start = min(g.tick for g in groups if g.ability is None)
+    assert 400 <= clean[0].tick - start <= 600
+    assert S._with_cleanup(out, tiles, rng) is None
+    plan = S.plan_from_events(army, levels, 0, S._decode(out, tiles))
+    assert sum(bool(d.get("cleanup")) for d in plan["deploys"]) == clean[0].n
+
+
+def test_mutations_hold_nothing_back_unless_asked():
+    layout = fixture("th5_turtle")
+    army, levels = defaults(layout)
+    tiles = S._Tiles(S.new_world(layout, army, levels, 0), army)
+    groups = S._random_groups(army, tiles, np.random.default_rng(1))
+    rng = np.random.default_rng(0)
+    for _ in range(300):
+        groups = S._mutate(groups, tiles, rng)
+        assert not any(g.cleanup for g in groups)
+
+
+def test_a_solve_with_cleanup_drops_replays_as_it_says():
+    layout = base(2, seed=1)
+    plan = S.solve(layout, method="search", max_evals=40, workers=1, refine_s=1.0, refine_seeds=2,
+                   check_seeds=0, cleanup=True)
+    assert plan["solver"]["cleanup"] is True
+    assert S.result_dict(S.replay_plan(layout, plan, strict=True)) == plan["result"]
+    json.dumps(plan)
