@@ -701,19 +701,37 @@ def town_hall_sprites(library: ExemplarLibrary, image, corners) -> dict[int, tup
     """Per town hall level the library has a sprite of: its best match in
     the picture and how far that rises above the same template's 99th
     percentile at anchors more than 4 tiles away (a template that matches
-    a little everywhere is not seen just because its best is fair)."""
-    maps = library.match_groups(image, corners, allowed=lambda name, level: name == "town_hall")
-    per: dict[int, tuple[float, float]] = {}
+    a little everywhere is not seen just because its best is fair).
+
+    The picture is matched at the small offset its best matches vote for
+    (`ExemplarLibrary.match_groups`). Here only town hall templates vote:
+    one real sprite at most, among the chance matches of every other
+    level's. Where those outvote it the offset is noise and takes the
+    picture off the sprite (th18_war_209 and th18_war_211: a town hall in
+    plain view, 0.67 and 0.66 in place, below 0.3 at the offset voted for).
+    So when no town hall is seen at that offset, the picture is looked at in
+    place as well, and each level keeps the better of its two matches."""
     xx, yy = np.meshgrid(np.arange(N), np.arange(N), indexing="ij")
-    for size, groups in maps.groups.items():
-        for g, (name, level) in enumerate(groups):
-            s = maps.scores[size][:, :, g]
-            bx, by = np.unravel_index(int(s.argmax()), s.shape)
-            rest = s[((np.abs(xx - bx) > 4) | (np.abs(yy - by) > 4)) & (s > -1)]
-            background = float(np.quantile(rest, 0.99)) if rest.size else 0.0
-            best = float(s.max())
-            if best > per.get(level, (-1.0, 0.0))[0]:
-                per[level] = (best, best - background)
+
+    def look(align: bool) -> dict[int, tuple[float, float]]:
+        maps = library.match_groups(image, corners, align=align, allowed=lambda name, level: name == "town_hall")
+        per: dict[int, tuple[float, float]] = {}
+        for size, groups in maps.groups.items():
+            for g, (name, level) in enumerate(groups):
+                s = maps.scores[size][:, :, g]
+                bx, by = np.unravel_index(int(s.argmax()), s.shape)
+                rest = s[((np.abs(xx - bx) > 4) | (np.abs(yy - by) > 4)) & (s > -1)]
+                background = float(np.quantile(rest, 0.99)) if rest.size else 0.0
+                best = float(s.max())
+                if best > per.get(level, (-1.0, 0.0))[0]:
+                    per[level] = (best, best - background)
+        return per
+
+    per = look(True)
+    if not town_hall_seen(per):
+        for level, found in look(False).items():
+            if found[0] > per.get(level, (-1.0, 0.0))[0]:
+                per[level] = found
     return per
 
 
@@ -868,8 +886,14 @@ def move_onto_field(library: ExemplarLibrary, image, corners) -> tuple[np.ndarra
     du, dv = best_frame(image, corners, [m for m, n in held.items() if n == most])
     tiles = np.array([[0, 0], [N, 0], [N, N], [0, N]], dtype=np.float64)
     moved = MapGeometry(corners).tile_to_pixel(tiles + (du, dv))
-    if holds_base(image, corners) and not holds_base(image, moved):
-        return corners, None            # the move would leave the base itself outside: those were not its buildings
+    here = np.array([k[:2] for k in on]).reshape(-1, 2)
+    kept = int(((here >= (du, dv)) & (here + 3 <= (du + N, dv + N))).all(axis=1).sum())
+    if holds_base(image, corners) and not holds_base(image, moved) and not kept == len(on) > len(off):
+        # The move would leave the base itself outside: those were not its buildings. Unless it takes none of the
+        # buildings on the field off it and they outnumber those beyond: then the buildings show where the base
+        # ends, and what the strong edges found past the moved field's lower edges is scenery (th18_defence_101:
+        # a base two tiles and one beyond the field's upper edges, trees along the lower ones).
+        return corners, None
     return moved, (
         f"grid moved by whole tiles ({du:+d}, {dv:+d}): {len(off)} buildings stood outside its field, "
         f"{len(xy) - most} do now")
