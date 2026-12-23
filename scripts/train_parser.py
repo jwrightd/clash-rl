@@ -34,7 +34,7 @@ from clashrl.vision.grid import detect_grid
 from clashrl.vision.labels import load_labels
 from clashrl.vision.metrics import LayoutScore, score_layout
 from clashrl.vision.model import Detector, DetectorConfig, train
-from clashrl.vision.pipeline import corner_error_tiles, grid_checkpoint_errors
+from clashrl.vision.pipeline import _rescue, corner_error_tiles, grid_checkpoint_errors
 from clashrl.world import Placement
 from clashrl.vision.rules import LEVEL_MARGIN, check_layout, level_scores, parse_with_rules, settle_grid
 
@@ -50,13 +50,15 @@ def _loo_init(library_path: str, labels_dir: str, images: str) -> None:
 
 def _loo_one(name: str) -> dict:
     """Parse one labelled screenshot without its own exemplars (grid found
-    automatically, town hall level read from the picture) and score it."""
+    automatically, town hall level read from the picture) and score it. The
+    steps are `pipeline.parse_image`'s, the second try of a parse that does
+    not fit on other readings of the grid included."""
     label, library = _LOO["labels"][name], _LOO["library"].without(name)
     start = time.time()
     image = label.load_image()
     grid = detect_grid(image)
     corners, settled = settle_grid(library, image, grid.corners)
-    dec = parse_with_rules(library, image, corners)
+    dec = _rescue(library, image, corners, None, parse_with_rules(library, image, corners))
     if settled:
         dec.notes.append(settled)
     score = score_layout(dec.layout, label.layout)
