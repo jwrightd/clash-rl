@@ -245,6 +245,20 @@ def test_a_match_on_little_of_a_building_must_be_very_good():
     assert sorted((p.x, p.y) for p in dec.layout if p.name == "gold_mine") == [(2, 4), (2, 12), (12, 2)]
 
 
+def test_a_squad_barracks_is_not_looked_for_as_if_every_base_had_one():
+    # few layouts show one: a faint look-alike is not taken for it, a real one is, and none is no shortfall
+    rules = TownHallRules.for_level(12)
+    assert rules.cap("squad_barracks") == 1 and rules.expected("squad_barracks") == 0
+    base = [Candidate(0.9, "town_hall", 12, 20, 20, 4)]
+    faint = decode_with_rules(base + [Candidate(0.43, "squad_barracks", 5, 23, 17, 3)], rules, THR)
+    assert not faint.count("squad_barracks") and "squad_barracks" not in faint.shortfalls
+    seen = decode_with_rules(base + [Candidate(0.7, "squad_barracks", 5, 23, 17, 3)], rules, THR)
+    assert seen.count("squad_barracks") == 1
+    # a laboratory, which every base has, is still taken on a weak match and missed when there is none
+    weak = decode_with_rules(base + [Candidate(0.43, "laboratory", 10, 23, 17, 3)], rules, THR)
+    assert weak.count("laboratory") == 1 and faint.shortfalls["laboratory"] == (0, 1)
+
+
 # ------------------------------------------------- levels that are not read
 
 def test_a_level_that_cannot_be_read_is_the_highest_the_librarys_pictures_of_that_town_hall_show():

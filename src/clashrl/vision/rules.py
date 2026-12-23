@@ -70,8 +70,11 @@ N = MAP_SIZE
 
 # Types a complete base does not have to show at its cap: most villages own
 # fewer builder huts than the game's limit, traps are often left out of a
-# shared layout, and the hero hall only exists in recent game versions.
-OPTIONAL = frozenset({"builder_hut", "bob_hut", "hero_hall", "helper_hut", "blacksmith", "hero_banner",
+# shared layout, the hero hall only exists in recent game versions, and few
+# layouts show a squad barracks (7 of the 37 labelled pictures of Town Hall 8
+# and up; none at Town Hall 14 and 15): looked for as if it had to be there,
+# it was "found" on a patch of grass in six of them.
+OPTIONAL = frozenset({"builder_hut", "bob_hut", "hero_hall", "helper_hut", "blacksmith", "hero_banner", "squad_barracks",
                       "bomb", "spring_trap", "air_bomb", "giant_bomb", "seeking_air_mine", "skeleton_trap"})
 SECOND_PASS = 0.9        # threshold factor for a type that is short of its cap
 STRONG = 0.10            # margin above the threshold that makes a candidate "strong" evidence
@@ -103,9 +106,11 @@ EDGE_SCORE = 0.6         # ... so a piece stands there only when it matches this
 FOOTPRINT_BONUS = 0.08   # decoding head start per tile of footprint side: a building's match is spread over many
                          # more pixels than a wall's or a trap's, so the same score says more (0.04, the matcher's
                          # own `SIZE_BONUS`, left crafting stations and corner buildings to walls and bombs at 0.5-0.66)
-PART_SCORE = 0.8         # a building the picture's edge leaves little of (`MatchMaps.part`) is believed when it matches
-                         # this well (on the Town Hall 11-15 labels such buildings match 0.84-0.95 where they are,
-                         # look-alikes on a sliver 0.76 at most, one tile beside the real one 0.80)
+PART_SCORE = 0.74        # a building the picture's edge leaves little of (`MatchMaps.part`) is believed when it matches
+                         # this well (on the labelled pictures such buildings match 0.75-0.95 where they are, bar one
+                         # with a third in view at 0.67; look-alikes on a sliver 0.72 at most. Three placed above it
+                         # are not in the labels: an elixir collector that is plainly there, a collector whose label
+                         # lies one tile off, and a mortar read at 0.94 from the foot of something else)
 WALL_SAMPLE = 0.6        # share of the wall cap: how many of the best wall matches tell the picture's wall levels
 WALL_LEVEL_SHARE = 0.15  # ... a level is one of them when it leads at this share of those
 WALL_OTHER = 0.1         # taken off the score of walls of other levels
