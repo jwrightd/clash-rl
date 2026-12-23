@@ -1171,10 +1171,13 @@ def test_the_town_hall_17_labels_give_the_same_art_the_same_level():
     # pool (10); the dark barracks' lava bowl (12, the Town Hall 15 art) and skull disc (13)
     assert levels.pop("spell_factory") == {9, 10}
     assert levels.pop("dark_barracks") == {12, 13}
+    # the spring trap's board has a blue-grey frame (9, as in the older labels; a trap under upgrade, a gold
+    # coil in a rope fence, is still a spring trap at the board's level) and, on one trap of one base, the
+    # gold frame that is everywhere in the Town Hall 18 pictures (12, the Town Hall 17 top)
+    assert levels.pop("spring_trap") == {9, 12}
     assert {name: s for name, s in levels.items() if len(s) > 1} == {}
-    # art unchanged from older labels keeps their level (a spring trap under upgrade, a gold coil in a rope
-    # fence, is still a spring trap at the board's level); new art has the Town Hall 17 top
-    unchanged = {"spring_trap": 9, "gold_mine": 16, "elixir_collector": 16, "dark_elixir_drill": 10, "blacksmith": 6,
+    # art unchanged from older labels keeps their level; new art has the Town Hall 17 top
+    unchanged = {"gold_mine": 16, "elixir_collector": 16, "dark_elixir_drill": 10, "blacksmith": 6,
                  "skeleton_trap": 4, "tornado_trap": 3, "archer_tower": 21, "air_sweeper": 7,
                  "dark_spell_factory": 8, "helper_hut": 1, "crafting_station": 1, "hero_banner": 1, "bob_hut": 1}
     new = {"workshop": 9, "hero_hall": 11, "barracks": 19, "air_bomb": 12, "seeking_air_mine": 7, "bomb": 13,
@@ -1183,3 +1186,55 @@ def test_the_town_hall_17_labels_give_the_same_art_the_same_level():
            "ricochet_cannon": 3, "firespitter": 2, "multi_gear_tower": 2, "giga_bomb": 3}
     assert {name: next(iter(levels[name])) for name in unchanged} == unchanged
     assert {name: next(iter(levels[name])) for name in new} == new
+
+
+def test_the_town_hall_18_labels_give_the_same_art_the_same_level():
+    from clashrl.layouts import max_building_level
+    labels = [l for l in load_labels(LABEL_DIR, require_image=False)
+              if l.image_name.startswith("th18_")]
+    assert len(labels) >= 6
+    levels: dict[str, set[int]] = {}
+    for label in labels:
+        assert check_layout(label.layout) == [], label.image_name
+        assert sum(p.name == "town_hall" and p.level == 18 for p in label.layout) == 1, label.image_name
+        # these bases build (nearly) all 325 walls; a label far short of that has left runs out
+        assert 310 <= sum(p.name == "wall" for p in label.layout) <= 325, label.image_name
+        # the two towers Town Hall 18 brings stand once and twice on every base, beside the tower of Town Hall 17
+        count = {name: sum(p.name == name for p in label.layout)
+                 for name in ("revenge_tower", "multi_gear_tower", "super_wizard_tower")}
+        assert count == {"revenge_tower": 1, "multi_gear_tower": 1, "super_wizard_tower": 2}, label.image_name
+        for p in label.layout:
+            levels.setdefault(p.name, set()).add(p.level)
+    # a kind with two looks has two levels. Four of the six bases still stand on Town Hall 17 art (and older
+    # traps), two are rebuilt: the look an older label shows keeps that label's level, the other is the next.
+    two_looks = {
+        "wall": {18, 19},              # gold dome and gold stripe (the Town Hall 17 wall); dark studded block
+        "mortar": {17, 18},            # dark teal and yellow (Town Hall 17); blue bowl
+        "hidden_tesla": {16, 17},      # stone ball (Town Hall 17); blue ball
+        "bomb_tower": {12, 13},        # dark (Town Hall 17); beige and blue
+        "spell_factory": {9, 10},      # blue swirl; green pool
+        "bomb": {11, 13},              # navy disc with a gold rim (Town Hall 15, 16); scaly dome (Town Hall 17)
+        "giant_bomb": {9, 11},         # orange barrels round a black bomb; red dynamite bundle
+        "air_bomb": {8, 12},           # orange balloons on a wooden box (Town Hall 16); crimson pair
+        "seeking_air_mine": {4, 7},    # wood plank base (Town Hall 15, 16); gold spiked base (Town Hall 17)
+        "skeleton_trap": {4, 5},       # brown coffin with a white skull; dark coffin with a gold emblem
+        "spring_trap": {12, 13},       # wood board in a gold frame (Town Hall 17 top); stone slab with gold trim
+        "revenge_tower": {1, 2},       # low dark dome on bare rock; taller two-tier barrels over a blue glow
+    }
+    assert {name: s for name, s in levels.items() if len(s) > 1} == two_looks
+    # art unchanged from older labels keeps their level
+    unchanged = {"gold_mine": 16, "elixir_collector": 16, "dark_elixir_drill": 10, "blacksmith": 6,
+                 "squad_barracks": 6, "hero_hall": 11, "barracks": 19, "dark_barracks": 13, "workshop": 9,
+                 "dark_spell_factory": 8, "spell_tower": 4, "tornado_trap": 3, "archer_tower": 21,
+                 "wizard_tower": 17, "air_sweeper": 7, "helper_hut": 1, "crafting_station": 1, "hero_banner": 1,
+                 "bob_hut": 1}
+    # new art has the Town Hall 18 top (the three towers above the Town Hall 17 art of the multi-gear tower)
+    new = {"town_hall": 18, "air_defense": 16, "x_bow": 13, "inferno_tower": 12, "scattershot": 7, "monolith": 5,
+           "multi_archer_tower": 4, "ricochet_cannon": 4, "firespitter": 3, "multi_gear_tower": 3,
+           "super_wizard_tower": 2, "giga_bomb": 4, "elixir_storage": 19, "gold_storage": 19,
+           "dark_elixir_storage": 13, "clan_castle": 14, "builder_hut": 8, "army_camp": 14, "pet_house": 12,
+           "laboratory": 16}
+    assert {name: next(iter(levels[name])) for name in unchanged} == unchanged
+    assert {name: next(iter(levels[name])) for name in new} == new
+    assert set(levels) == set(two_looks) | set(unchanged) | set(new)
+    assert all(level == max_building_level(name, 18) for name, level in new.items())
