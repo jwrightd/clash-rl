@@ -143,7 +143,7 @@
    "name": "blacksmith",
    "x": 20,
    "y": 41,
-   "level": 9
+   "level": 6
   },
   {
    "name": "bob_hut",
@@ -251,19 +251,19 @@
    "name": "dark_elixir_drill",
    "x": 22,
    "y": 37,
-   "level": 11
+   "level": 10
   },
   {
    "name": "dark_elixir_drill",
    "x": 37,
    "y": 17,
-   "level": 11
+   "level": 10
   },
   {
    "name": "dark_elixir_drill",
    "x": 37,
    "y": 22,
-   "level": 11
+   "level": 10
   },
   {
    "name": "dark_elixir_storage",
@@ -281,43 +281,43 @@
    "name": "elixir_collector",
    "x": 0,
    "y": 14,
-   "level": 17
+   "level": 16
   },
   {
    "name": "elixir_collector",
    "x": 0,
    "y": 34,
-   "level": 17
+   "level": 16
   },
   {
    "name": "elixir_collector",
    "x": 0,
    "y": 38,
-   "level": 17
+   "level": 16
   },
   {
    "name": "elixir_collector",
    "x": 15,
    "y": 41,
-   "level": 17
+   "level": 16
   },
   {
    "name": "elixir_collector",
    "x": 17,
    "y": 0,
-   "level": 17
+   "level": 16
   },
   {
    "name": "elixir_collector",
    "x": 27,
    "y": 0,
-   "level": 17
+   "level": 16
   },
   {
    "name": "elixir_collector",
    "x": 38,
    "y": 27,
-   "level": 17
+   "level": 16
   },
   {
    "name": "elixir_storage",
@@ -347,13 +347,13 @@
    "name": "firespitter",
    "x": 9,
    "y": 18,
-   "level": 2
+   "level": 3
   },
   {
    "name": "firespitter",
    "x": 18,
    "y": 9,
-   "level": 2
+   "level": 3
   },
   {
    "name": "giant_bomb",
@@ -407,49 +407,49 @@
    "name": "giga_bomb",
    "x": 19,
    "y": 13,
-   "level": 3
+   "level": 4
   },
   {
    "name": "gold_mine",
    "x": 0,
    "y": 9,
-   "level": 17
+   "level": 16
   },
   {
    "name": "gold_mine",
    "x": 9,
    "y": 0,
-   "level": 17
+   "level": 16
   },
   {
    "name": "gold_mine",
    "x": 27,
    "y": 38,
-   "level": 17
+   "level": 16
   },
   {
    "name": "gold_mine",
    "x": 32,
    "y": 0,
-   "level": 17
+   "level": 16
   },
   {
    "name": "gold_mine",
    "x": 37,
    "y": 0,
-   "level": 17
+   "level": 16
   },
   {
    "name": "gold_mine",
    "x": 40,
    "y": 35,
-   "level": 17
+   "level": 16
   },
   {
    "name": "gold_mine",
    "x": 41,
    "y": 16,
-   "level": 17
+   "level": 16
   },
   {
    "name": "gold_storage",
@@ -665,19 +665,19 @@
    "name": "seeking_air_mine",
    "x": 11,
    "y": 9,
-   "level": 7
+   "level": 4
   },
   {
    "name": "seeking_air_mine",
    "x": 12,
    "y": 28,
-   "level": 7
+   "level": 4
   },
   {
    "name": "seeking_air_mine",
    "x": 15,
    "y": 23,
-   "level": 7
+   "level": 4
   },
   {
    "name": "seeking_air_mine",
@@ -689,31 +689,31 @@
    "name": "seeking_air_mine",
    "x": 23,
    "y": 15,
-   "level": 7
+   "level": 4
   },
   {
    "name": "seeking_air_mine",
    "x": 23,
    "y": 25,
-   "level": 7
+   "level": 4
   },
   {
    "name": "seeking_air_mine",
    "x": 25,
    "y": 10,
-   "level": 7
+   "level": 4
   },
   {
    "name": "seeking_air_mine",
    "x": 25,
    "y": 23,
-   "level": 7
+   "level": 4
   },
   {
    "name": "seeking_air_mine",
    "x": 36,
    "y": 22,
-   "level": 7
+   "level": 4
   },
   {
    "name": "skeleton_trap",
@@ -755,55 +755,61 @@
    "name": "spring_trap",
    "x": 3,
    "y": 10,
-   "level": 9
+   "level": 12
   },
   {
    "name": "spring_trap",
    "x": 4,
    "y": 4,
-   "level": 9
+   "level": 12
   },
   {
    "name": "spring_trap",
    "x": 10,
    "y": 3,
-   "level": 9
+   "level": 12
   },
   {
    "name": "spring_trap",
    "x": 12,
    "y": 8,
-   "level": 9
+   "level": 12
   },
   {
    "name": "spring_trap",
    "x": 13,
    "y": 20,
-   "level": 9
+   "level": 12
   },
   {
    "name": "spring_trap",
    "x": 24,
    "y": 34,
-   "level": 9
+   "level": 12
   },
   {
    "name": "spring_trap",
    "x": 25,
    "y": 28,
-   "level": 9
+   "level": 12
   },
   {
    "name": "spring_trap",
    "x": 28,
    "y": 25,
-   "level": 9
+   "level": 12
   },
   {
    "name": "spring_trap",
    "x": 36,
    "y": 20,
-   "level": 9
+   "level": 12
+  },
+  {
+   "name": "squad_barracks",
+   "x": 40,
+   "y": 40,
+   "level": 6
   },
   {
    "name": "super_wizard_tower",

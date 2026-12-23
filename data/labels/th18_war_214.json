@@ -359,13 +359,13 @@
    "name": "firespitter",
    "x": 19,
    "y": 9,
-   "level": 2
+   "level": 3
   },
   {
    "name": "firespitter",
    "x": 32,
    "y": 22,
-   "level": 2
+   "level": 3
   },
   {
    "name": "giant_bomb",
@@ -641,7 +641,7 @@
    "name": "revenge_tower",
    "x": 21,
    "y": 20,
-   "level": 2
+   "level": 1
   },
   {
    "name": "ricochet_cannon",
@@ -677,25 +677,25 @@
    "name": "seeking_air_mine",
    "x": 8,
    "y": 28,
-   "level": 7
+   "level": 4
   },
   {
    "name": "seeking_air_mine",
    "x": 13,
    "y": 33,
-   "level": 7
+   "level": 4
   },
   {
    "name": "seeking_air_mine",
    "x": 16,
    "y": 19,
-   "level": 7
+   "level": 4
   },
   {
    "name": "seeking_air_mine",
    "x": 18,
    "y": 15,
-   "level": 7
+   "level": 4
   },
   {
    "name": "seeking_air_mine",
@@ -707,25 +707,25 @@
    "name": "seeking_air_mine",
    "x": 28,
    "y": 9,
-   "level": 7
+   "level": 4
   },
   {
    "name": "seeking_air_mine",
    "x": 28,
    "y": 25,
-   "level": 7
+   "level": 4
   },
   {
    "name": "seeking_air_mine",
    "x": 34,
    "y": 15,
-   "level": 7
+   "level": 4
   },
   {
    "name": "seeking_air_mine",
    "x": 35,
    "y": 9,
-   "level": 7
+   "level": 4
   },
   {
    "name": "skeleton_trap",
@@ -773,49 +773,49 @@
    "name": "spring_trap",
    "x": 2,
    "y": 18,
-   "level": 9
+   "level": 12
   },
   {
    "name": "spring_trap",
    "x": 2,
    "y": 19,
-   "level": 9
+   "level": 12
   },
   {
    "name": "spring_trap",
    "x": 10,
    "y": 25,
-   "level": 9
+   "level": 12
   },
   {
    "name": "spring_trap",
    "x": 13,
    "y": 32,
-   "level": 9
+   "level": 12
   },
   {
    "name": "spring_trap",
    "x": 19,
    "y": 21,
-   "level": 9
+   "level": 12
   },
   {
    "name": "spring_trap",
    "x": 22,
    "y": 24,
-   "level": 9
+   "level": 12
   },
   {
    "name": "spring_trap",
    "x": 24,
    "y": 41,
-   "level": 9
+   "level": 12
   },
   {
    "name": "spring_trap",
    "x": 25,
    "y": 41,
-   "level": 9
+   "level": 12
   },
   {
    "name": "squad_barracks",

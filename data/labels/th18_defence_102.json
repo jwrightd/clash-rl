@@ -359,13 +359,13 @@
    "name": "firespitter",
    "x": 15,
    "y": 25,
-   "level": 2
+   "level": 3
   },
   {
    "name": "firespitter",
    "x": 25,
    "y": 15,
-   "level": 2
+   "level": 3
   },
   {
    "name": "giant_bomb",
@@ -629,7 +629,7 @@
    "name": "pet_house",
    "x": 41,
    "y": 14,
-   "level": 11
+   "level": 12
   },
   {
    "name": "revenge_tower",
@@ -767,25 +767,25 @@
    "name": "spring_trap",
    "x": 21,
    "y": 37,
-   "level": 9
+   "level": 12
   },
   {
    "name": "spring_trap",
    "x": 21,
    "y": 38,
-   "level": 9
+   "level": 12
   },
   {
    "name": "spring_trap",
    "x": 21,
    "y": 40,
-   "level": 9
+   "level": 12
   },
   {
    "name": "spring_trap",
    "x": 22,
    "y": 39,
-   "level": 9
+   "level": 12
   },
   {
    "name": "spring_trap",
@@ -809,7 +809,7 @@
    "name": "spring_trap",
    "x": 39,
    "y": 22,
-   "level": 9
+   "level": 12
   },
   {
    "name": "spring_trap",
