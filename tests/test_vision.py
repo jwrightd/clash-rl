@@ -1324,3 +1324,81 @@ def test_the_town_hall_18_labels_give_the_same_art_the_same_level():
     assert {name: next(iter(levels[name])) for name in new} == new
     assert set(levels) == set(two_looks) | set(unchanged) | set(new)
     assert all(level == max_building_level(name, 18) for name, level in new.items())
+
+
+def test_town_hall_guess_with_a_library_whose_top_is_town_hall_18():
+    from clashrl.vision.rules import guess_town_hall, min_town_hall
+    # what is new at Town Hall 18 sets its floor: level 19 walls, the super wizard tower, the revenge tower and
+    # the fourth level of the merged defenses; the Town Hall 17 pieces keep theirs
+    assert [min_town_hall("wall", lv) for lv in (18, 19, 20)] == [17, 18, 19]
+    assert [min_town_hall(n, 1) for n in ("super_wizard_tower", "revenge_tower", "firespitter")] == [18, 18, 17]
+    assert [min_town_hall(n, 4) for n in ("ricochet_cannon", "multi_archer_tower", "giga_bomb")] == [18, 18, 18]
+    assert min_town_hall("revenge_tower", 2) == 18 and min_town_hall("multi_gear_tower", 3) == 18
+    known18 = list(range(3, 19))
+    walls19 = [(x, y, 19, 0.9) for x in range(6, 38) for y in (8, 14, 20, 26, 32)]
+    top18 = [("ricochet_cannon", 3, 10, 10, 4, 0.8), ("multi_archer_tower", 3, 16, 10, 4, 0.8),
+             ("scattershot", 3, 22, 10, 7, 0.8), ("inferno_tower", 2, 28, 10, 12, 0.8),
+             ("firespitter", 3, 32, 2, 3, 0.8), ("multi_gear_tower", 3, 34, 10, 3, 0.8),
+             ("super_wizard_tower", 3, 10, 2, 2, 0.8), ("super_wizard_tower", 3, 16, 2, 2, 0.8),
+             ("revenge_tower", 3, 22, 2, 2, 0.8), ("giga_bomb", 2, 2, 20, 4, 0.8)]
+    # a library that knows TH3 to TH18: such a base is TH18, and "above what the parser knows" now means TH19+
+    th18 = guess_town_hall(_maps(walls19, top18), THR, library_top=18, known=known18)
+    assert th18.level == 18 and th18.at_least == 18 and th18.above == 19
+    assert "TH19 or higher, above TH18" in th18.text() and th18.to_dict()["library_top"] == 18
+    assert "super_wizard_tower level 2 (TH18+)" in th18.text() or "revenge_tower level 2 (TH18+)" in th18.text()
+    result = ParseResult([Placement("revenge_tower", 22, 2, 2)], [0.8], CORNERS, None, th=18, th_guess=th18)
+    assert result.above_library == 19 and result.library_top == 18
+    assert "the base may be TH19 or above" in result.warnings()[0]
+    # the walls alone say it: half of them still the Town Hall 17 wall, as on four of the six labelled bases
+    mixed = [(x, y, 19 if y < 21 else 18, 0.9) for x in range(6, 38) for y in (8, 14, 20, 26, 32)]
+    assert guess_town_hall(_maps(mixed, top18[:4]), THR, library_top=18, known=known18).level == 18
+    # a Town Hall 17 base read by the same library stays TH17 (flagged as maybe above the top, as at every level
+    # within two of it), and one read by a library that stops at TH17 is flagged as TH18 or above
+    walls18 = [(x, y, 18, 0.9) for x in range(6, 38) for y in (8, 14, 20, 26, 32)]
+    top17 = [("ricochet_cannon", 3, 10, 10, 3, 0.8), ("multi_archer_tower", 3, 16, 10, 3, 0.8),
+             ("scattershot", 3, 22, 10, 6, 0.8), ("inferno_tower", 2, 28, 10, 11, 0.8),
+             ("firespitter", 3, 32, 2, 2, 0.8), ("multi_gear_tower", 3, 34, 10, 2, 0.8), ("giga_bomb", 2, 2, 20, 3, 0.8)]
+    under = guess_town_hall(_maps(walls18, top17), THR, library_top=18, known=known18)
+    assert under.level == 17 and under.above == 19
+    assert guess_town_hall(_maps(walls18, top17), THR, library_top=17, known=known18[:-1]).above == 18
+    # ... and a base far below the top is not flagged at all: gold (level 5) walls, three cannons, a wizard tower
+    walls5 = [(x, y, 5, 0.9) for x in range(8, 33) for y in (10, 17, 30)]
+    few = [("cannon", 3, 10, 12, 6, 0.8), ("cannon", 3, 28, 12, 6, 0.8), ("cannon", 3, 19, 12, 6, 0.8),
+           ("wizard_tower", 3, 19, 20, 2, 0.8)]
+    low = guess_town_hall(_maps(walls5, few), THR, library_top=18, known=known18)
+    assert low.level == 5 and low.above is None
+
+
+def test_town_hall_18_rules_bring_the_super_wizard_tower_and_the_revenge_tower():
+    th17, th18 = TownHallRules.for_level(17), TownHallRules.for_level(18)
+    count = lambda rules: [rules.cap(n) for n in ("wizard_tower", "super_wizard_tower", "revenge_tower", "air_bomb")]
+    # two super wizard towers take the place of three wizard towers; one revenge tower; an eighth air bomb
+    assert count(th17) == [5, 0, 0, 7] and count(th18) == [2, 2, 1, 8]
+    assert not th17.allows("super_wizard_tower", 1) and not th17.allows("revenge_tower", 1)
+    assert th18.allows("super_wizard_tower", 2) and not th18.allows("super_wizard_tower", 3)
+    # the revenge tower has two looks, its two levels: both can stand at Town Hall 18
+    assert th18.allows("revenge_tower", 1) and th18.allows("revenge_tower", 2) and not th18.allows("revenge_tower", 3)
+    assert th18.expected("revenge_tower") == 1 and th18.expected("super_wizard_tower") == 2
+    # what Town Hall 17 merged stays merged: no cannon, no eagle, two archer towers, three of each merged defense
+    assert [th18.cap(n) for n in ("cannon", "eagle_artillery", "archer_tower", "ricochet_cannon", "multi_archer_tower",
+                                  "firespitter", "multi_gear_tower", "giga_bomb")] == [0, 0, 2, 3, 3, 2, 1, 1]
+    assert th18.allows("ricochet_cannon", 4) and not th17.allows("ricochet_cannon", 4)
+    assert th18.allows("multi_gear_tower", 3) and not th17.allows("multi_gear_tower", 3)
+    # walls: level 19 is new, and the level 18 wall of Town Hall 17 may still stand beside it
+    assert [r.max_level("wall") for r in (th17, th18)] == [18, 19] and th18.cap("wall") == 325
+    assert th18.allows("wall", 18) and th18.allows("wall", 19) and not th17.allows("wall", 19)
+    catalog = building_catalog()
+    assert [catalog.size(n) for n in ("super_wizard_tower", "revenge_tower")] == [3, 3]
+    # a decode at Town Hall 18 keeps two wizard towers and two super wizard towers, however many match
+    cands = [Candidate(0.9 - 0.01 * i, "wizard_tower", 17, 4 + 4 * i, 10, 3) for i in range(5)]
+    cands += [Candidate(0.8 - 0.01 * i, "super_wizard_tower", 2, 4 + 4 * i, 20, 3) for i in range(3)]
+    cands += [Candidate(0.8, "revenge_tower", 2, 30, 30, 3), Candidate(0.7, "revenge_tower", 1, 36, 30, 3),
+              Candidate(0.9, "cannon", 21, 30, 4, 3)]
+    dec = decode_with_rules(cands, th18, THR)
+    kept = lambda name: sorted((p.x, p.y, p.level) for p in dec.layout if p.name == name)
+    assert kept("wizard_tower") == [(4, 10, 17), (8, 10, 17)]
+    assert kept("super_wizard_tower") == [(4, 20, 2), (8, 20, 2)]
+    assert kept("revenge_tower") == [(30, 30, 2)] and kept("cannon") == []
+    # the same candidates at Town Hall 17: five wizard towers and neither of the new towers
+    old = decode_with_rules(cands, th17, THR)
+    assert sorted({p.name for p in old.layout}) == ["wizard_tower"] and len(old.layout) == 5
