@@ -1111,3 +1111,33 @@ def test_town_hall_guess_stays_within_the_library_and_says_when_the_base_looks_h
     # a town hall sprite is seen by its best match, or by how far that rises above its own background
     assert town_hall_seen({9: (0.65, 0.1)}) and town_hall_seen({8: (0.45, 0.3)})
     assert not town_hall_seen({9: (0.45, 0.1), 10: (0.3, 0.05)}) and not town_hall_seen({})
+
+
+def test_the_town_hall_17_labels_give_the_same_art_the_same_level():
+    labels = [l for l in load_labels(LABEL_DIR, require_image=False)
+              if l.image_name.startswith("th17_")]
+    assert len(labels) >= 6
+    levels: dict[str, set[int]] = {}
+    for label in labels:
+        assert check_layout(label.layout) == [], label.image_name
+        assert sum(p.name == "town_hall" and p.level == 17 for p in label.layout) == 1, label.image_name
+        # these bases build (nearly) all 325 walls; a label far short of that has left runs out
+        assert 310 <= sum(p.name == "wall" for p in label.layout) <= 325, label.image_name
+        for p in label.layout:
+            levels.setdefault(p.name, set()).add(p.level)
+    # two kinds show two looks: the spell factory's blue swirl (9, as in the Town Hall 16 pictures) and green
+    # pool (10); the dark barracks' lava bowl (12, the Town Hall 15 art) and skull disc (13)
+    assert levels.pop("spell_factory") == {9, 10}
+    assert levels.pop("dark_barracks") == {12, 13}
+    assert {name: s for name, s in levels.items() if len(s) > 1} == {}
+    # art unchanged from older labels keeps their level (a spring trap under upgrade, a gold coil in a rope
+    # fence, is still a spring trap at the board's level); new art has the Town Hall 17 top
+    unchanged = {"spring_trap": 9, "gold_mine": 16, "elixir_collector": 16, "dark_elixir_drill": 10, "blacksmith": 6,
+                 "skeleton_trap": 4, "tornado_trap": 3, "archer_tower": 21, "air_sweeper": 7,
+                 "dark_spell_factory": 8, "helper_hut": 1, "crafting_station": 1, "hero_banner": 1, "bob_hut": 1}
+    new = {"workshop": 9, "hero_hall": 11, "barracks": 19, "air_bomb": 12, "seeking_air_mine": 7, "bomb": 13,
+           "giant_bomb": 11, "army_camp": 13, "builder_hut": 7, "pet_house": 11, "laboratory": 15, "monolith": 4,
+           "spell_tower": 4, "wall": 18, "clan_castle": 13, "mortar": 17, "multi_archer_tower": 3,
+           "ricochet_cannon": 3, "firespitter": 2, "multi_gear_tower": 2, "giga_bomb": 3}
+    assert {name: next(iter(levels[name])) for name in unchanged} == unchanged
+    assert {name: next(iter(levels[name])) for name in new} == new
