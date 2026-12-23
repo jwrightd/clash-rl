@@ -29,7 +29,7 @@
    "name": "air_bomb",
    "x": 19,
    "y": 24,
-   "level": 9
+   "level": 8
   },
   {
    "name": "air_bomb",
@@ -47,19 +47,19 @@
    "name": "air_bomb",
    "x": 25,
    "y": 32,
-   "level": 9
+   "level": 8
   },
   {
    "name": "air_bomb",
    "x": 29,
    "y": 30,
-   "level": 9
+   "level": 8
   },
   {
    "name": "air_bomb",
    "x": 32,
    "y": 25,
-   "level": 9
+   "level": 8
   },
   {
    "name": "air_defense",
@@ -389,7 +389,7 @@
    "name": "giant_bomb",
    "x": 13,
    "y": 21,
-   "level": 9
+   "level": 7
   },
   {
    "name": "giant_bomb",
@@ -785,7 +785,7 @@
    "name": "squad_barracks",
    "x": 36,
    "y": 14,
-   "level": 4
+   "level": 3
   },
   {
    "name": "tornado_trap",
@@ -2777,7 +2777,7 @@
    "name": "workshop",
    "x": 40,
    "y": 40,
-   "level": 5
+   "level": 8
   },
   {
    "name": "x_bow",

@@ -23,7 +23,7 @@
    "name": "air_bomb",
    "x": 23,
    "y": 15,
-   "level": 9
+   "level": 8
   },
   {
    "name": "air_bomb",
@@ -35,13 +35,13 @@
    "name": "air_bomb",
    "x": 24,
    "y": 16,
-   "level": 9
+   "level": 8
   },
   {
    "name": "air_bomb",
    "x": 25,
    "y": 15,
-   "level": 9
+   "level": 8
   },
   {
    "name": "air_bomb",
@@ -53,7 +53,7 @@
    "name": "air_bomb",
    "x": 26,
    "y": 15,
-   "level": 9
+   "level": 8
   },
   {
    "name": "air_bomb",
@@ -173,7 +173,7 @@
    "name": "bomb",
    "x": 26,
    "y": 11,
-   "level": 12
+   "level": 9
   },
   {
    "name": "bomb",
@@ -191,7 +191,7 @@
    "name": "bomb",
    "x": 30,
    "y": 11,
-   "level": 12
+   "level": 9
   },
   {
    "name": "bomb",
@@ -275,7 +275,7 @@
    "name": "dark_barracks",
    "x": 10,
    "y": 41,
-   "level": 13
+   "level": 10
   },
   {
    "name": "dark_elixir_drill",
@@ -407,7 +407,7 @@
    "name": "giant_bomb",
    "x": 31,
    "y": 28,
-   "level": 9
+   "level": 7
   },
   {
    "name": "gold_mine",
@@ -2729,7 +2729,7 @@
    "name": "workshop",
    "x": 0,
    "y": 39,
-   "level": 5
+   "level": 8
   },
   {
    "name": "x_bow",
