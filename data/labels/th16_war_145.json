@@ -200,6 +200,18 @@
    "level": 11
   },
   {
+   "name": "bomb",
+   "x": 8,
+   "y": 29,
+   "level": 11
+  },
+  {
+   "name": "bomb",
+   "x": 10,
+   "y": 25,
+   "level": 11
+  },
+  {
    "name": "bomb_tower",
    "x": 13,
    "y": 7,

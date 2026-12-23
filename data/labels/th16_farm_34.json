@@ -279,8 +279,8 @@
   },
   {
    "name": "dark_barracks",
-   "x": 40,
-   "y": 34,
+   "x": 41,
+   "y": 35,
    "level": 11
   },
   {
@@ -2802,6 +2802,18 @@
    "x": 29,
    "y": 23,
    "level": 11
+  },
+  {
+   "name": "seeking_air_mine",
+   "x": 16,
+   "y": 15,
+   "level": 4
+  },
+  {
+   "name": "seeking_air_mine",
+   "x": 38,
+   "y": 34,
+   "level": 4
   }
  ]
 }
