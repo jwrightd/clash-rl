@@ -34,7 +34,9 @@ little off. The report at the end checks all of these either way.
 From a screenshot instead of a layout file: scripts/attack.py. Both take
 their defaults from the solver (clashrl.solve: BUDGET_S, ARMY_S, REFINE_S,
 CHECK_SEEDS, WORKERS). A solve takes about 3 minutes, from town hall 13 on
-5 to 6 (REFINE_LONG_S: harder bases, slower to simulate). Every budget counts time the machine is awake: if a
+about 9 (REFINE_LONG_S: harder bases, slower to simulate; RESTARTS_LONG
+solves side by side where the machine has the cores, then FINISH_S of a
+last stage on their plans). Every budget counts time the machine is awake: if a
 laptop sleeps in the middle, the report says how long, apart.
 
 Writes, into --out (default renders/solve_NAME):
@@ -243,9 +245,16 @@ def print_solver(info: dict) -> None:
               f"none was tuned on ({p['seconds']:.1f}s)")
     if info.get("restarts"):
         r = info["restarts"]
-        print(f"{r['plans']} restarts (armies {', '.join(r['armies'])}): 3 stars in "
-              f"{', '.join(str(n) for n in r['three_star_on'])} of {r['scenarios']} new scenarios, "
-              f"restart {r['chosen'] + 1} kept")
+        how = f", {r['side_by_side']} side by side" if r.get("side_by_side", 1) > 1 else ""
+        print(f"{r['plans']} restarts{how} (armies {', '.join(r['armies'])}): "
+              + (f"3 stars in {', '.join(str(n) for n in r['three_star_on'])} of up to {r['scenarios']} "
+                 "new scenarios, " if r.get("three_star_on") else "")
+              + f"restart {r['chosen'] + 1} kept" + ("" if r.get("three_star_on") else " by the last stage"))
+    if info.get("finish"):
+        f = info["finish"]
+        print(f"last stage, {f['seconds']:.1f}s ({f['attacks_simulated']} attacks simulated): the plan "
+              + (f"changed, 3 stars in {f['three_star_on']}/{f['scenarios']} of the scenarios it was tried on"
+                 if f["changed"] else "stayed as it was"))
     print_robustness(info)
     print(f"total time: {info['seconds']:.1f}s" + stages_text(info))
 
@@ -276,6 +285,7 @@ def run_solve(args, layout, name: str) -> None:
         seed=args.seed, init=args.init, device=args.device, refine_s=args.refine_seconds,
         check_seeds=args.check_seeds, choose_army=army is None, army_s=args.army_seconds,
         castle_troops=parse_castle(args.castle_troops), restarts=args.restarts,
+        finish_s=args.finish_seconds, cleanup=args.cleanup,
         log=print if args.verbose else None, **flags)
 
     info = plan["solver"]
@@ -452,14 +462,24 @@ def main(argv: list[str] | None = None) -> None:
                    help="time limit for finding a 3-star plan")
     p.add_argument("--refine-seconds", type=float, default=None,
                    help=f"after a 3-star is found, spend up to this long (default {S.REFINE_S:g}, "
-                        f"from town hall {S.REFINE_LONG_FROM} on {S.REFINE_LONG_S:g}: a solve then takes 5 to 6 "
+                        f"from town hall {S.REFINE_LONG_FROM} on {S.REFINE_LONG_S:g}: with the last stage a solve then takes about 9 "
                         "minutes instead of about 3) making the plan "
                         "more reliable and faster (0 = keep the first 3-star); it stops "
                         "early when the plan holds up in every scenario it is tried in")
+    p.add_argument("--cleanup", action="store_true",
+                   help="let the plan hold some troops back and drop them later next to whatever "
+                        "still stands, at the edge nearest it")
     p.add_argument("--restarts", type=int, default=None,
                    help="run the whole solve this many times on its own and keep the plan that "
-                        "3-stars most often in new scenarios none of them saw (default: "
-                        f"{S.RESTARTS}); each restart takes as long as a solve")
+                        "3-stars most often in new scenarios none of them saw. Default: "
+                        f"{S.RESTARTS}; from town hall {S.REFINE_LONG_FROM} on up to {S.RESTARTS_LONG}, as many as "
+                        "the machine can run side by side with --workers processes each (cores / "
+                        "workers), which costs no time. More than that run one after the other")
+    p.add_argument("--finish-seconds", type=float, default=None,
+                   help="the last stage: refine the plans the restarts ended with (or the one plan) for "
+                        "this long in one race with all their workers, armies as they are and cleanup "
+                        f"drops allowed, down to one plan (default: {S.FINISH_S:g} from town hall "
+                        f"{S.REFINE_LONG_FROM} on, none below; 0 to skip)")
     p.add_argument("--check-seeds", type=int, default=S.CHECK_SEEDS,
                    help="replay the plan under this many other sim seeds and report the rate: "
                         "as the layout is, and with traps, hidden teslas, castle defenders "
