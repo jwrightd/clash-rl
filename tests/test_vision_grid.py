@@ -19,6 +19,7 @@ from clashrl.vision.grid import (CONTENT_OVERHANG, GridEstimate, _content_move, 
                                  _size_verdict, _work, detect_grid, holds_base)
 from clashrl.vision.labels import load_label
 from clashrl.vision.pipeline import corner_error_tiles
+from clashrl.vision.rules import move_onto_field
 from clashrl.world import MAP_SIZE
 
 N = MAP_SIZE
@@ -196,6 +197,31 @@ def test_a_field_holds_the_base_or_leaves_its_end_outside():
     assert holds_base(image, geom.tile_to_pixel(FIELD + (1.0, -1.0)))
     for move in ((6.0, 0.0), (0.0, -7.0), (-5.0, 4.0), (11.0, 12.0)):
         assert not holds_base(image, geom.tile_to_pixel(FIELD + move))
+
+
+class Sightings:
+    """Stands in for the exemplar library: buildings seen on and off the field, wherever the grid lies."""
+
+    def __init__(self, on, off):
+        self.on, self.off = on, off
+
+    def beyond(self, image, corners):
+        return self.on, self.off
+
+
+def test_buildings_seen_beyond_a_field_that_holds_the_base_do_not_move_it():
+    # Sprites the library does not know are matched wherever something looks
+    # alike (th18_war_216: a grid a third of a tile out was moved 12 tiles
+    # for five such matches). The base says where it ends: a move that would
+    # leave it outside the field is not made.
+    image, corners = drawn_base(tile=42.0, ground=1.2, seed=1)
+    seen = Sightings(on=[(32, 0, 0.9), (32, 41, 0.9), (20, 20, 0.9)], off=[(-9, y, 0.9) for y in (4, 14, 24, 34)])
+    same, note = move_onto_field(seen, image, corners)
+    assert note is None and np.array_equal(same, corners)
+    # the same sightings do move a grid whose field leaves the base outside
+    away = MapGeometry(corners).tile_to_pixel(FIELD + (9.0, 0.0))
+    back, note = move_onto_field(seen, image, away)
+    assert note and corner_error_tiles(back, corners) < 0.05
 
 
 # ------------------------------------------------------------ the whole way
