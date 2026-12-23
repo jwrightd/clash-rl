@@ -1485,3 +1485,33 @@ def test_a_phase_found_far_off_is_taken_at_its_nearest_place():
     assert settle_phase(Library((14, -5)), None, None)[0] == (-2, 7)
     for near in ((3, 6), (0, 0), (-16, 0), (0, 12), (5, -4)):      # at most half a tile each way: left as found
         assert settle_phase(Library(near), None, None)[0] == near
+
+
+def test_a_town_hall_the_voted_offset_misses_is_looked_for_in_place():
+    """th18_war_209, th18_war_211: with only town hall templates to vote, the chance matches of the other levels
+    took the picture off the one real sprite; in place it matched."""
+    from clashrl.vision.exemplar import MatchMaps
+    from clashrl.vision.rules import town_hall_seen, town_hall_sprites
+
+    class Library:
+        def __init__(self, voted, in_place):
+            self.found, self.looks = {True: voted, False: in_place}, []
+
+        def match_groups(self, image, corners, align=True, allowed=None):
+            assert allowed("town_hall", 18) and not allowed("cannon", 5)
+            self.looks.append(align)
+            scores = np.full((44, 44, 2), 0.2, dtype=np.float32)
+            scores[::3, ::3, 0] = 0.45             # a template of another level that matches a little everywhere
+            for g, (best, at) in enumerate(self.found[align]):
+                scores[at[0], at[1], g] = best
+            return MatchMaps(groups={4: [("town_hall", 9), ("town_hall", 18)]}, scores={4: scores})
+
+    lib = Library(voted=[(0.5, (30, 30)), (0.3, (12, 12))], in_place=[(0.4, (30, 30)), (0.66, (12, 12))])
+    sprites = town_hall_sprites(lib, None, None)
+    assert lib.looks == [True, False]
+    assert sprites[18] == pytest.approx((0.66, 0.46)) and sprites[9] == pytest.approx((0.5, 0.05))   # the better of the two
+    assert town_hall_seen(sprites)
+    seen = Library(voted=[(0.3, (30, 30)), (0.8, (12, 12))], in_place=[(0.9, (30, 30)), (0.9, (12, 12))])
+    assert town_hall_sprites(seen, None, None)[18] == pytest.approx((0.8, 0.6)) and seen.looks == [True]
+    unseen = Library(voted=[(0.4, (30, 30)), (0.3, (12, 12))], in_place=[(0.45, (30, 30)), (0.35, (12, 12))])
+    assert not town_hall_seen(town_hall_sprites(unseen, None, None)) and unseen.looks == [True, False]

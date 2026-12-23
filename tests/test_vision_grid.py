@@ -224,6 +224,26 @@ def test_buildings_seen_beyond_a_field_that_holds_the_base_do_not_move_it():
     assert note and corner_error_tiles(back, corners) < 0.05
 
 
+def test_buildings_all_kept_on_the_field_move_it_whatever_stands_past_its_lower_edges(monkeypatch):
+    # th18_defence_101: a base two tiles and one beyond the field's upper edges, 45 buildings matched on the field
+    # and six just outside it; trees along the lower edges were full of strong edges, so the field moved onto the
+    # buildings seemed to leave the base's end outside, and the move was not made.
+    import clashrl.vision.rules as rules
+    image, corners = drawn_base(tile=42.0, ground=1.2, seed=1)
+    found = MapGeometry(corners).tile_to_pixel(FIELD + (2.0, 1.0))
+    monkeypatch.setattr(rules, "holds_base", lambda image, c: bool(np.abs(np.asarray(c) - found).max() < 1.0))
+    on = [(x, y, 0.9) for x in (0, 12, 25, 38) for y in (2, 20, 39)]
+    off = [(-2, 10, 0.9), (-2, 30, 0.9), (10, -1, 0.8), (30, -1, 0.8)]
+    back, note = move_onto_field(Sightings(on, off), image, found)
+    assert note and "(-2, -1)" in note and corner_error_tiles(back, corners) < 0.05
+    # ... not when the move takes a building off the field: the base is not where the others say
+    same, note = move_onto_field(Sightings(on + [(41, 20, 0.9)], off + [(-2, 20, 0.9), (20, -1, 0.9)]), image, found)
+    assert note is None and np.array_equal(same, found)
+    # ... nor when those beyond are as many as those on it: chance matches of sprites the library does not know
+    same, note = move_onto_field(Sightings(on[:4], off), image, found)
+    assert note is None and np.array_equal(same, found)
+
+
 # ------------------------------------------------------------ the whole way
 
 @pytest.mark.parametrize("tile, ground, shift, seed", [
