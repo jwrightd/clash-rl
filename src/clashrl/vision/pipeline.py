@@ -6,6 +6,7 @@
 
     result.th, result.valid, result.problems          # town hall level; does validate_layout accept it
     result.report()                                   # shortfalls, assumed walls and levels, notes
+    result.out_of_view                                # tiles the picture does not show (its edge cuts the map)
 
 The map corners are found automatically (`grid.detect_grid`) unless given.
 Two kinds of parser share the interface `parse(image, corners) -> (layout,
@@ -25,7 +26,7 @@ from PIL import Image
 
 from ..world import MAP_SIZE, Placement
 from .exemplar import ExemplarLibrary
-from .geometry import MapGeometry, shift_corners
+from .geometry import MapGeometry, shift_corners, tiles_in_view
 from .grid import GridEstimate, detect_grid, lattice_support
 from .labels import load_labels
 from .rules import (GRID_DOUBT, GRID_SUPPORT, RESCUE_BETTER, RESCUE_MORE, RESCUE_SHARE, TownHallGuess, check_layout,
@@ -51,6 +52,7 @@ class ParseResult:
     well_matched: tuple[int, int] | None = None   # buildings seen well, of those a complete base has (`Decoded.well_matched`)
     grid_support: float | None = None   # `grid.lattice_support` of the parse's grid; looked at only for a base that
                                         # looks above the library and matches few buildings well
+    in_view: np.ndarray | None = None   # (44, 44) share of each tile's ground inside the picture (`geometry.tiles_in_view`)
 
     @property
     def town_hall_recognised(self) -> bool:
@@ -91,6 +93,34 @@ class ParseResult:
             return False
         looks_above = self.th_guess is not None and self.th_guess.above is not None
         return not (looks_above and self.grid_support is not None and self.grid_support >= GRID_SUPPORT)
+
+    @property
+    def out_of_view(self) -> list[tuple[int, int]]:
+        """Tiles with less than half of their ground inside the picture:
+        nothing standing there could be seen (usually the map's top and
+        bottom corners, which a wide screenshot cuts off)."""
+        if self.in_view is None:
+            return []
+        return [(int(x), int(y)) for x, y in zip(*np.nonzero(self.in_view < 0.5))]
+
+    @property
+    def partly_in_view(self) -> list[tuple[int, int]]:
+        """Tiles the picture's edge cuts, with half or more of their ground still in it."""
+        if self.in_view is None:
+            return []
+        return [(int(x), int(y)) for x, y in zip(*np.nonzero((self.in_view >= 0.5) & (self.in_view < 1.0)))]
+
+    def _cut_off(self) -> str:
+        """Where the tiles outside the picture are, in words."""
+        geometry, parts = MapGeometry(self.corners), []
+        tiles = np.array(self.out_of_view, dtype=np.float64)
+        ys = geometry.tile_to_pixel(tiles + 0.5)[:, 1]
+        middle = geometry.tile_to_pixel(np.array([[MAP_SIZE / 2, MAP_SIZE / 2]]))[0, 1]
+        for name, corner, part in (("top", (0, 0), tiles[ys < middle]), ("bottom", (MAP_SIZE - 1, MAP_SIZE - 1), tiles[ys >= middle])):
+            if len(part):
+                reach = int(np.abs(part - corner).sum(axis=1).max())
+                parts.append(f"{len(part)} around the map's {name} corner {corner} (up to {reach} tiles from it)")
+        return ", ".join(parts)
 
     @property
     def library_top(self) -> int | None:
@@ -147,6 +177,10 @@ class ParseResult:
                        "check the overlay, or pass --corners")
         if not self.layout:
             out.append("nothing was recognised")
+        if self.out_of_view:
+            out.append(f"{len(self.out_of_view)} of the map's {MAP_SIZE * MAP_SIZE} tiles are outside the picture: "
+                       f"{self._cut_off()}. What stands there was not seen: buildings and walls missing from the "
+                       f"counts may be there (--report lists the tiles)")
         for name, (found, want) in sorted(self.shortfalls.items()):
             out.append(f"{name}: {found} found, a complete TH{self.th} base has {want}")
         for problem in self.problems:
@@ -169,6 +203,8 @@ class ParseResult:
             "problems": list(self.problems),
             "not_simulated": layout_to_json(self.unsimulated),
             "shortfalls": {name: {"found": f, "expected": w} for name, (f, w) in sorted(self.shortfalls.items())},
+            "out_of_view": {"tiles": [list(t) for t in self.out_of_view],          # less than half the tile is in the picture
+                            "partly": [list(t) for t in self.partly_in_view]},     # cut by its edge, half or more in it
             "assumed_unseen": layout_to_json(self.assumed),
             "levels_assumed": [{"name": n, "x": x, "y": y, "why": why}
                                for (n, x, y), why in sorted(self.level_flags.items())],
@@ -230,12 +266,14 @@ def parse_image(image: Image.Image, parser, corners=None, th: int | None = None)
         result = ParseResult(dec.layout, dec.scores, dec.corners, grid,
                              th=dec.rules.th, notes=dec.notes, shortfalls=dec.shortfalls, assumed=dec.assumed,
                              level_flags=dec.level_flags, problems=check_layout(dec.layout),
-                             th_guess=dec.th_guess, well_matched=dec.well_matched())
+                             th_guess=dec.th_guess, well_matched=dec.well_matched(),
+                             in_view=tiles_in_view(dec.corners, *image.size))
         if dec.th_guess is not None and dec.th_guess.above is not None:
             result.grid_support = lattice_support(image, dec.corners)
         return result
     layout, scores = parser.parse(image, corners)
-    return ParseResult(layout, scores, corners, grid, problems=check_layout(layout))
+    return ParseResult(layout, scores, corners, grid, problems=check_layout(layout),
+                       in_view=tiles_in_view(corners, *image.size))
 
 
 def _rescue(parser: ExemplarLibrary, image: Image.Image, corners, th: int | None, dec):
