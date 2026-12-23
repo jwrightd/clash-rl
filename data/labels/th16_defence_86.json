@@ -152,12 +152,6 @@
    "level": 17
   },
   {
-   "name": "blacksmith",
-   "x": 10,
-   "y": 41,
-   "level": 9
-  },
-  {
    "name": "bob_hut",
    "x": 8,
    "y": 0,
@@ -276,6 +270,12 @@
    "x": 15,
    "y": 31,
    "level": 1
+  },
+  {
+   "name": "dark_barracks",
+   "x": 10,
+   "y": 41,
+   "level": 13
   },
   {
    "name": "dark_elixir_drill",
