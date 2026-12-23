@@ -1183,3 +1183,89 @@ def test_the_town_hall_17_labels_give_the_same_art_the_same_level():
            "ricochet_cannon": 3, "firespitter": 2, "multi_gear_tower": 2, "giga_bomb": 3}
     assert {name: next(iter(levels[name])) for name in unchanged} == unchanged
     assert {name: next(iter(levels[name])) for name in new} == new
+
+
+def test_town_hall_guess_with_a_library_whose_top_is_town_hall_16_or_17():
+    from clashrl.vision.rules import guess_town_hall, min_town_hall
+    # what is new at each level sets its floor: level 17 walls and the merged defenses at 16; level 18 walls, the
+    # firespitter, the multi-gear tower, the giga bomb and a third merged defense at 17
+    assert [min_town_hall("wall", lv) for lv in (17, 18)] == [16, 17]
+    assert [min_town_hall(n, 1) for n in ("ricochet_cannon", "multi_archer_tower", "firespitter", "multi_gear_tower",
+                                          "giga_bomb")] == [16, 16, 17, 17, 17]
+    assert min_town_hall("ricochet_cannon", 3) == 17 and min_town_hall("multi_archer_tower", 3) == 17
+    walls17 = [(x, y, 17, 0.9) for x in range(6, 38) for y in (8, 14, 20, 26, 32)]
+    top16 = [("ricochet_cannon", 3, 10, 10, 2, 0.8), ("multi_archer_tower", 3, 16, 10, 2, 0.8),
+             ("scattershot", 3, 22, 10, 5, 0.8), ("inferno_tower", 2, 28, 10, 10, 0.8),
+             ("eagle_artillery", 4, 32, 2, 7, 0.8), ("monolith", 3, 34, 10, 3, 0.8)]
+    # a library that knows TH3 to TH16: a base of level 17 walls and TH16 defences is TH16, and "above" means TH17+
+    th16 = guess_town_hall(_maps(walls17, top16), THR, library_top=16, known=list(range(3, 17)))
+    assert th16.level == 16 and th16.at_least == 16 and th16.above == 17
+    assert "TH17 or higher, above TH16" in th16.text() and "ricochet_cannon level 2 (TH16+)" in th16.text()
+    result = ParseResult([Placement("ricochet_cannon", 10, 10, 2)], [0.8], CORNERS, None, th=16, th_guess=th16)
+    assert result.above_library == 17 and result.library_top == 16
+    assert "the base may be TH17 or above" in result.warnings()[0]
+    # the same base read by a library that knows TH3 to TH17 is still TH16; with no town hall in view and the
+    # guess one below the library's top, it is flagged as maybe above that top (TH18+), as at every level
+    known17 = list(range(3, 18))
+    under = guess_town_hall(_maps(walls17, top16), THR, library_top=17, known=known17)
+    assert under.level == 16 and under.above == 18
+    # level 18 walls, a third merged defense of each kind and the Town Hall 17 defenses: TH17, "above" means TH18+
+    walls18 = [(x, y, 18, 0.9) for x in range(6, 38) for y in (8, 14, 20, 26, 32)]
+    top17 = [("ricochet_cannon", 3, 10, 10, 3, 0.8), ("multi_archer_tower", 3, 16, 10, 3, 0.8),
+             ("scattershot", 3, 22, 10, 6, 0.8), ("inferno_tower", 2, 28, 10, 11, 0.8),
+             ("firespitter", 3, 32, 2, 2, 0.8), ("multi_gear_tower", 3, 34, 10, 2, 0.8), ("giga_bomb", 2, 2, 20, 3, 0.8)]
+    th17 = guess_town_hall(_maps(walls18, top17), THR, library_top=17, known=known17)
+    assert th17.level == 17 and th17.at_least == 17 and th17.above == 18
+    assert "TH18 or higher, above TH17" in th17.text() and th17.to_dict()["library_top"] == 17
+    result = ParseResult([Placement("firespitter", 32, 2, 2)], [0.8], CORNERS, None, th=17, th_guess=th17)
+    assert result.above_library == 18 and "the base may be TH18 or above" in result.warnings()[0]
+
+
+def test_town_hall_16_and_17_rules_merge_the_cannons_and_archer_towers_and_drop_the_eagle():
+    th15, th16, th17 = (TownHallRules.for_level(th) for th in (15, 16, 17))
+    count = lambda rules: [rules.cap(n) for n in ("cannon", "archer_tower", "ricochet_cannon", "multi_archer_tower")]
+    # each merged defense takes the place of two plain ones
+    assert count(th15) == [7, 8, 0, 0] and count(th16) == [3, 4, 2, 2] and count(th17) == [0, 2, 3, 3]
+    assert not th15.allows("ricochet_cannon", 1) and th16.allows("ricochet_cannon", 2)
+    assert not th16.allows("multi_archer_tower", 3) and th17.allows("multi_archer_tower", 3)
+    # Town Hall 17 has no cannon and no eagle artillery (the town hall is the weapon), and three new pieces
+    assert not th17.allows("cannon", 21) and not th17.allows("eagle_artillery", 7) and th16.allows("eagle_artillery", 7)
+    assert th17.expected("cannon") == 0 and th17.expected("eagle_artillery") == 0
+    assert [th17.cap(n) for n in ("firespitter", "multi_gear_tower", "giga_bomb")] == [2, 1, 1]
+    assert not any(th16.cap(n) for n in ("firespitter", "multi_gear_tower", "giga_bomb"))
+    assert [r.max_level("wall") for r in (th15, th16, th17)] == [16, 17, 18]
+    # all three are 3x3 in the parser's catalog, the giga bomb a 2x2 trap
+    catalog = building_catalog()
+    assert [catalog.size(n) for n in ("ricochet_cannon", "multi_archer_tower", "firespitter", "multi_gear_tower",
+                                      "giga_bomb")] == [3, 3, 3, 3, 2]
+    # a decode at Town Hall 17 keeps no cannon or eagle, however well one matches
+    cands = [Candidate(0.9, "cannon", 21, 10, 10, 3), Candidate(0.9, "eagle_artillery", 7, 20, 20, 4),
+             Candidate(0.8, "ricochet_cannon", 3, 30, 10, 3), Candidate(0.8, "firespitter", 2, 10, 30, 3)]
+    dec = decode_with_rules(cands, th17, THR)
+    assert sorted(p.name for p in dec.layout) == ["firespitter", "ricochet_cannon"]
+
+
+def test_a_grid_whose_last_rows_lie_on_the_surroundings_is_moved_one_tile_up():
+    from PIL import Image, ImageDraw
+    from clashrl.vision.grid import rim_tiles
+    from clashrl.vision.rules import off_the_surroundings
+    rough = np.random.default_rng(0).integers(40, 200, (720, 1280, 3), dtype=np.uint8)          # scenery
+    image = Image.fromarray(rough)
+    corners = np.array([[640.0, 20.0], [1080.0, 350.0], [640.0, 680.0], [200.0, 350.0]])
+    geometry = MapGeometry(corners)
+    field = np.array([[0, 0], [N, 0], [N, N], [0, N]], dtype=float)
+    draw = ImageDraw.Draw(image)
+    draw.polygon([tuple(c) for c in corners], fill=(120, 170, 60))                               # smooth lawn
+    # the outline fits can take a grid one tile down (th16_defence_87: a ring of walls one tile inside the field's
+    # upper edges, and what stands on it hides the rows outside it); its last rows then lie on the scenery
+    down = geometry.tile_to_pixel(field + 1)
+    assert rim_tiles(image, down) == (-1, -1)
+    back, note = off_the_surroundings(image, down)
+    assert "moved by whole tiles (-1, -1)" in note and corner_error_tiles(back, corners) < 0.01
+    # a grid on the field stays, and so does one that is off along one edge only or the other way
+    same, note = off_the_surroundings(image, corners)
+    assert note is None and np.array_equal(same, corners)
+    for step in ((1, 0), (0, 1), (-1, -1), (2, 2)):
+        assert rim_tiles(image, geometry.tile_to_pixel(field + np.array(step))) == (0, 0)
+    assert rim_tiles(Image.fromarray(rough), corners) == (0, 0)                                  # no field: no move
+    assert off_the_surroundings(np.zeros((3, 4, 4)), corners) == (corners, None)                 # no picture: no move

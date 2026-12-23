@@ -587,6 +587,53 @@ def best_frame(image: Image.Image, corners: np.ndarray, moves: list[tuple[int, i
     return max(moves, key=lambda m: (round(framed(m), 1), -abs(m[0]) - abs(m[1])))
 
 
+RIM_FIELD = (10.0, 5.0)  # a tile row is bare of field when at most this share (percent) of it is lawn / smooth ground ...
+RIM_ALIKE = 15.0         # ... and its mean colour is this close (0..255, the widest channel) to the two rows beyond it
+RIM_STEP = 20.0          # the lawn or the smooth ground must end this sharply (percent) one row further in
+RIM_MARGIN = 4           # tiles left out at both ends of a row (the field's corners)
+RIM_SEEN = 0.3           # share of a row that must be in the picture
+
+
+def rim_tiles(image: Image.Image, corners: np.ndarray) -> tuple[int, int]:
+    """(-1, -1) when a grid stands one tile too low, else (0, 0): the last
+    tile row inside BOTH of its lower edges is bare of field and looks like
+    the rows outside, and the lawn or the smooth ground ends sharply one row
+    further in.
+
+    The outline fits (`_diamond_fit`) compare two-tile bands across all four
+    edges. Along the two upper edges the outermost rows are hidden by
+    whatever stands on the next rows (sprites rise up the picture), so a
+    wall ring one tile inside the field's edge, as bases that fill the whole
+    field have from Town Hall 16 on, makes those edges look a tile further
+    in, and the fit takes the grid one tile down (th16_defence_87: every
+    piece one tile off). Along the lower edges nothing hides the ground: the
+    field ends where the lawn does. On the 77 labelled pictures the last row
+    of a right grid is never bare (smooth share 8 and more on both axes)."""
+    work, sc = _work(image)
+    c = np.asarray(corners, dtype=np.float64) * sc
+    a, b = float(np.ptp(c[:, 0])) / (2 * N), float(np.ptp(c[:, 1])) / (2 * N)
+    hh, ww = work.size[1], work.size[0]
+    yy, xx = np.mgrid[0:hh, 0:ww]
+    px, py = (xx.ravel() + 0.5 - c[0, 0]) / a, (yy.ravel() + 0.5 - c[0, 1]) / b
+    tx, ty = (px + py) / 2, (py - px) / 2                       # tile coordinates of every work pixel
+    rgb = np.asarray(work.filter(ImageFilter.GaussianBlur(1.0)), dtype=np.float32).reshape(-1, 3)
+    lawn, smooth = _lawn(work).ravel(), _smoothness(work).ravel()
+    need = RIM_SEEN * (N - 2 * RIM_MARGIN) * 2 * a * b
+    for along, across in ((tx, ty), (ty, tx)):
+        inside = (across > RIM_MARGIN) & (across < N - RIM_MARGIN)
+        rows = [inside & (along >= k) & (along < k + 1) for k in range(N - 2, N + 2)]      # two rows in, two rows out
+        if min(int(r.sum()) for r in rows) < need:
+            return 0, 0
+        last = rows[1]
+        beyond = (rgb[rows[2]].mean(axis=0) + rgb[rows[3]].mean(axis=0)) / 2
+        bare = (lawn[last].mean() <= RIM_FIELD[0] and smooth[last].mean() <= RIM_FIELD[1]
+                and float(np.abs(rgb[last].mean(axis=0) - beyond).max()) <= RIM_ALIKE)
+        step = max(lawn[rows[0]].mean() - lawn[last].mean(), smooth[rows[0]].mean() - smooth[last].mean())
+        if not (bare and step >= RIM_STEP):
+            return 0, 0
+    return -1, -1
+
+
 # ------------------------------------------------------------ the lawn's colour
 
 LAWN_TOL = 20.0          # a pixel is lawn when every channel is this close to the ground's commonest colour

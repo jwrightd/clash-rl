@@ -46,7 +46,7 @@ from .. import layouts
 from ..world import MAP_SIZE, Placement
 from .catalog import building_catalog
 from .geometry import MapGeometry, shift_corners
-from .grid import best_frame, lattice_grids, lattice_support, lawn_grids, rescue_readings, whole_tiles
+from .grid import best_frame, lattice_grids, lattice_support, lawn_grids, rescue_readings, rim_tiles, whole_tiles
 from .exemplar import (BEYOND, SIZE_BONUS, Candidate, ExemplarLibrary, MatchMaps, colour_signature, extract, ground_colours,
                        sprite_map)
 
@@ -698,6 +698,23 @@ def move_onto_field(library: ExemplarLibrary, image, corners) -> tuple[np.ndarra
         f"{len(xy) - most} do now")
 
 
+def off_the_surroundings(image, corners) -> tuple[np.ndarray, str | None]:
+    """A grid moved one tile up when its last rows inside both lower edges
+    lie on the surroundings (`grid.rim_tiles`). The outline of the field is
+    read a tile too low where a wall ring one tile inside the field's upper
+    edges hides its outermost rows (th16_defence_87: every piece of a base
+    that fills the field, one tile off)."""
+    if not isinstance(image, Image.Image):
+        return corners, None
+    du, dv = rim_tiles(image, corners)
+    if (du, dv) == (0, 0):
+        return corners, None
+    tiles = np.array([[0, 0], [N, 0], [N, N], [0, N]], dtype=np.float64)
+    return MapGeometry(corners).tile_to_pixel(tiles + (du, dv)), (
+        f"grid moved by whole tiles ({du:+d}, {dv:+d}): the last tile row inside both of its lower edges lay on "
+        f"the surroundings, and the field's ground ends one row further in")
+
+
 def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = None,
                      thresholds: dict[int, float] | None = None, find_phase: bool = True,
                      corners_given: bool = False) -> Decoded:
@@ -718,18 +735,20 @@ def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = 
 
     `corners_given`: the corners are the user's (`--corners`, a label's). They are
     refined within a tile (phase, size) but never moved by whole tiles: the
-    whole-tile readings (`grid.whole_tiles`, `move_onto_field`) are for a
-    detected grid, and on a base whose sprites the library lacks they can
-    move a right grid a dozen tiles (th14_war_246, round 11)."""
+    whole-tile readings (`grid.whole_tiles`, `move_onto_field`,
+    `off_the_surroundings`) are for a detected grid, and on a base whose
+    sprites the library lacks they can move a right grid a dozen tiles
+    (th14_war_246, round 11)."""
     thr = library.all_thresholds(thresholds)
     given = th is not None
-    phase, given_corners, fitted, moved_on = (0, 0), np.asarray(corners, dtype=np.float64), None, None
+    phase, given_corners, fitted, moved_on, lifted = (0, 0), np.asarray(corners, dtype=np.float64), None, None, None
     if find_phase:
         phase, totals = settle_phase(library, image, corners, reread=not corners_given)
         corners = shift_corners(corners, phase, library.frame)
         corners, fitted = library.fit_grid(image, corners)
         if not corners_given:
             corners, moved_on = move_onto_field(library, image, corners)
+            corners, lifted = off_the_surroundings(image, corners)
     sprites = {} if given else town_hall_sprites(library, image, corners)
     levels = [th] if given else town_hall_levels(library, image, corners, sprites=sprites)
     maps = library.match_groups(image, corners, allowed=allowed_at(levels))
@@ -776,6 +795,8 @@ def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = 
     if phase != (0, 0):
         dec.notes.insert(0, f"grid moved ({phase[0]:+d}, {phase[1]:+d} px of the frame) before matching: "
                             f"the buildings match better there ({totals[1]:.1f} against {totals[0]:.1f})")
+    if lifted:
+        dec.notes.insert(0, lifted)
     if moved_on:
         dec.notes.insert(0, moved_on)
     judge_levels(dec, maps, library.sizes, library=library)
