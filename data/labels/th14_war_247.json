@@ -602,12 +602,6 @@
    "level": 13
   },
   {
-   "name": "pet_house",
-   "x": 39,
-   "y": 39,
-   "level": 4
-  },
-  {
    "name": "seeking_air_mine",
    "x": 8,
    "y": 29,
@@ -1396,12 +1390,6 @@
   {
    "name": "wall",
    "x": 15,
-   "y": 22,
-   "level": 15
-  },
-  {
-   "name": "wall",
-   "x": 15,
    "y": 23,
    "level": 15
   },
@@ -1463,12 +1451,6 @@
    "name": "wall",
    "x": 16,
    "y": 19,
-   "level": 15
-  },
-  {
-   "name": "wall",
-   "x": 16,
-   "y": 20,
    "level": 15
   },
   {
@@ -2237,12 +2219,6 @@
    "name": "wall",
    "x": 29,
    "y": 24,
-   "level": 15
-  },
-  {
-   "name": "wall",
-   "x": 29,
-   "y": 25,
    "level": 15
   },
   {
@@ -2682,6 +2658,30 @@
    "x": 14,
    "y": 5,
    "level": 15
+  },
+  {
+   "name": "wall",
+   "x": 17,
+   "y": 21,
+   "level": 15
+  },
+  {
+   "name": "wall",
+   "x": 18,
+   "y": 21,
+   "level": 15
+  },
+  {
+   "name": "wall",
+   "x": 30,
+   "y": 26,
+   "level": 15
+  },
+  {
+   "name": "pet_house",
+   "x": 40,
+   "y": 39,
+   "level": 4
   }
  ]
 }
