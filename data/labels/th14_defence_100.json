@@ -314,6 +314,12 @@
    "level": 16
   },
   {
+   "name": "elixir_collector",
+   "x": 41,
+   "y": 35,
+   "level": 16
+  },
+  {
    "name": "builder_hut",
    "x": 16,
    "y": 23,
@@ -371,6 +377,12 @@
    "name": "gold_mine",
    "x": 23,
    "y": 38,
+   "level": 16
+  },
+  {
+   "name": "gold_mine",
+   "x": 35,
+   "y": 41,
    "level": 16
   },
   {
@@ -530,12 +542,6 @@
    "level": 6
   },
   {
-   "name": "dark_spell_factory",
-   "x": 41,
-   "y": 31,
-   "level": 7
-  },
-  {
    "name": "hero_banner",
    "x": 22,
    "y": 26,
@@ -576,18 +582,6 @@
    "x": 37,
    "y": 37,
    "level": 20
-  },
-  {
-   "name": "elixir_collector",
-   "x": 41,
-   "y": 36,
-   "level": 16
-  },
-  {
-   "name": "gold_mine",
-   "x": 36,
-   "y": 41,
-   "level": 16
   },
   {
    "name": "air_bomb",
@@ -2182,18 +2176,6 @@
   {
    "name": "wall",
    "x": 24,
-   "y": 26,
-   "level": 15
-  },
-  {
-   "name": "wall",
-   "x": 24,
-   "y": 27,
-   "level": 15
-  },
-  {
-   "name": "wall",
-   "x": 24,
    "y": 28,
    "level": 15
   },
@@ -2302,12 +2284,6 @@
   {
    "name": "wall",
    "x": 26,
-   "y": 24,
-   "level": 15
-  },
-  {
-   "name": "wall",
-   "x": 26,
    "y": 28,
    "level": 15
   },
@@ -2333,12 +2309,6 @@
    "name": "wall",
    "x": 27,
    "y": 21,
-   "level": 15
-  },
-  {
-   "name": "wall",
-   "x": 27,
-   "y": 24,
    "level": 15
   },
   {
@@ -2772,6 +2742,36 @@
    "x": 36,
    "y": 36,
    "level": 15
+  },
+  {
+   "name": "wall",
+   "x": 2,
+   "y": 4,
+   "level": 15
+  },
+  {
+   "name": "wall",
+   "x": 2,
+   "y": 5,
+   "level": 15
+  },
+  {
+   "name": "wall",
+   "x": 4,
+   "y": 2,
+   "level": 15
+  },
+  {
+   "name": "wall",
+   "x": 5,
+   "y": 2,
+   "level": 15
+  },
+  {
+   "name": "dark_spell_factory",
+   "x": 41,
+   "y": 30,
+   "level": 7
   }
  ]
 }

@@ -620,12 +620,6 @@
    "level": 15
   },
   {
-   "name": "pet_house",
-   "x": 30,
-   "y": 39,
-   "level": 4
-  },
-  {
    "name": "scattershot",
    "x": 14,
    "y": 22,
@@ -2790,6 +2784,12 @@
    "x": 33,
    "y": 34,
    "level": 9
+  },
+  {
+   "name": "pet_house",
+   "x": 31,
+   "y": 40,
+   "level": 4
   }
  ]
 }

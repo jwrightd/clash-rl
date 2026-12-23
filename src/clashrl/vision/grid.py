@@ -2,7 +2,7 @@
 
 `detect_grid(image)` returns the pixel positions of the map's four corners
 (which usually lie outside the picture: layout screenshots are zoomed in on the
-base). It works from the tile grid itself, in four steps:
+base). It works from the tile grid itself, in these steps:
 
 1. Tile size. Walls, the two-tone grass checker and footprint patches all
    repeat along the two tile directions. The picture's autocorrelation along
@@ -30,7 +30,28 @@ base). It works from the tile grid itself, in four steps:
    band of rough grass a few tiles wide, as bright as the lawn, lies
    between the field and the forest. A grid that leaves the smooth outline
    in view unframed is not `confident`.
-5. The corners are tiles (0,0), (44,0), (44,44), (0,44) under that grid.
+5. The lattice's verdict (`_Lattice`, `_size_verdict`, `_place_field`).
+   Steps 1-4 take the size from the comb and from the outlines of bright
+   and smooth ground. From Town Hall 13 on, and in every Town Hall 18
+   scenery, that ground is not the field: an arena's sand runs 1.2 times
+   as wide, a beach and a castle's floor wider still, and a base that
+   fills the field leaves no lawn to see. The comb locks on to twice the
+   tile, the outlines then choose among its fractions, and the result is
+   a grid 5 to 23 tiles out that frames some ground and calls itself
+   confident. So the picture's edges are folded at every tile size, each
+   fold measured against its own background; the size that both the
+   strongest edges and the straight lines along the tile directions make
+   sharpest is the tile the walls and buildings stand on. A grid of
+   another size (the lattice cannot tell a tile from its half or double:
+   there a clear outline of the ground decides, else the grid's own size
+   if it has a line) is laid out again at that size on the lattice's lines:
+   where the ground frames the field plainly, else in the middle of the
+   ground that runs on beyond it, and then where the base ends (a base
+   that fills the field stops at its two lower edges; nothing of it
+   stands beyond them). A grid of the right size is placed again the
+   same way when the base ends elsewhere than its field. A place that
+   only one of these says, or that they disagree on, is not `confident`.
+6. The corners are tiles (0,0), (44,0), (44,44), (0,44) under that grid.
 
 Every step above reads the size near one estimate at a time (the comb's,
 the outline's). `lattice_grids` offers other readings from a scan of all
@@ -103,12 +124,22 @@ class GridEstimate:
 
     @property
     def confident(self) -> bool:
-        checked = self.info.get("smooth", {}).get("fits")
-        if checked is not None:
-            return bool(checked)              # the whole smooth field is in view: does the grid frame it?
-        if self.info.get("whole_field", {}).get("trusted"):
-            return True                       # the whole field's outline was found and fits
-        return self.periodicity > 0.03 and self.sharpness > 0.05 and all(self.anchored)
+        placed = self.info.get("placed")
+        if placed is not None:
+            return bool(placed["sure"])       # the field was placed again (step 6): was that sure?
+        if self.info.get("lattice_size", {}).get("backed") is False:
+            return False                      # no wall or building stands on tiles of this size, and they do on another
+        return _framed(self.info, self.periodicity, self.sharpness, self.anchored)
+
+
+def _framed(info: dict, periodicity: float, sharpness: float, anchored: tuple[bool, bool]) -> bool:
+    """Steps 1-5's own account of a grid: does it frame the field?"""
+    checked = info.get("smooth", {}).get("fits")
+    if checked is not None:
+        return bool(checked)                  # the whole smooth field is in view: does the grid frame it?
+    if info.get("whole_field", {}).get("trusted"):
+        return True                           # the whole field's outline was found and fits
+    return periodicity > 0.03 and sharpness > 0.05 and all(anchored)
 
 
 # ------------------------------------------------------------- 1. tile size
@@ -177,7 +208,7 @@ def _ground_mask(rgb: np.ndarray, tol: float = 60.0) -> np.ndarray:
     return np.linalg.norm(rgb - ref, axis=2) < tol
 
 
-def _line_edges(rgb: np.ndarray, aspect: float, length: float, keep: float = 0.06):
+def _line_edges(rgb: np.ndarray, aspect: float, length: float, keep: float = 0.06, ground_only: bool = True):
     """Points on long straight ground edges that follow each tile direction.
 
     For each of the two directions: the colour derivative across the line,
@@ -187,9 +218,11 @@ def _line_edges(rgb: np.ndarray, aspect: float, length: float, keep: float = 0.0
     the checker squares, which lie exactly on tile lines. (Edges of walls and
     buildings are also periodic, but sit at art-dependent places inside a
     tile.) Returns for each family the pixel coordinates and weights of the
-    strongest `keep` fraction."""
+    strongest `keep` fraction. With `ground_only` off, every straight edge
+    along a tile direction counts, walls and building bases too
+    (`lattice_size` reads the tile size from those)."""
     gy, gx = np.gradient(rgb, axis=(0, 1))
-    ground = _ground_mask(rgb).astype(np.float32)
+    ground = _ground_mask(rgb).astype(np.float32) if ground_only else None
     norm = math.hypot(1.0, aspect)
     yy, xx = np.mgrid[0:rgb.shape[0], 0:rgb.shape[1]]
     out = []
@@ -203,11 +236,12 @@ def _line_edges(rgb: np.ndarray, aspect: float, length: float, keep: float = 0.0
         for sy, sx in shifts:
             acc += np.roll(g, (sy, sx), axis=(0, 1))
         r = np.sqrt(((acc / len(shifts)) ** 2).sum(2))
-        # Ground on both sides, a few pixels across the line (normal = (-ty, tx)).
-        side = max(int(round(length * 0.12)), 3)
-        oy, ox = int(round(side * tx)), int(round(-side * ty))
-        both = np.roll(ground, (oy, ox), axis=(0, 1)) * np.roll(ground, (-oy, -ox), axis=(0, 1))
-        r = r * both
+        if ground_only:
+            # Ground on both sides, a few pixels across the line (normal = (-ty, tx)).
+            side = max(int(round(length * 0.12)), 3)
+            oy, ox = int(round(side * tx)), int(round(-side * ty))
+            both = np.roll(ground, (oy, ox), axis=(0, 1)) * np.roll(ground, (-oy, -ox), axis=(0, 1))
+            r = r * both
         thr = float(np.quantile(r, 1 - keep))
         m = r > max(thr, 1e-6)
         wgt = np.minimum(r[m], 3 * thr) - thr
@@ -364,6 +398,24 @@ def _diamond_fit(lum: np.ndarray, xx: np.ndarray, yy: np.ndarray, a: float, aspe
     `near` (u, v) limits the search to field positions within a tile of it;
     `phase` (u, v) moves the positions tried off whole multiples of 1/sub;
     `reach` (cells, default `sub`: one tile) is how far from `near` to look."""
+    found = _diamond_steps(lum, xx, yy, a, aspect, sub, step, near, phase, reach)
+    if found is None:
+        return -1.0, -1.0, 0.0, 0.0
+    steps, us, vs = found
+    total = steps.mean(axis=0)
+    if not np.isfinite(total).any():
+        return -1.0, -1.0, 0.0, 0.0
+    k = np.unravel_index(int(np.nanargmax(total)), total.shape)
+    return float(total[k]), float(steps[(slice(None),) + k].min()), float(us[k]), float(vs[k])
+
+
+def _diamond_steps(lum: np.ndarray, xx: np.ndarray, yy: np.ndarray, a: float, aspect: float,
+                   sub: int, step: int, near: tuple[float, float] | None = None,
+                   phase: tuple[float, float] = (0.0, 0.0), reach: int | None = None):
+    """`_diamond_fit`'s brightness steps across the four field edges at every
+    field position tried: (steps (4, nu, nv), NaN where an edge is mostly
+    out of the picture; the field's u at each position; its v). None when
+    `near` leaves no position to try."""
     b = a * aspect
     iu = np.floor(((xx / a + yy / b) / 2 - phase[0]) * sub).astype(np.int64)
     iv = np.floor(((-xx / a + yy / b) / 2 - phase[1]) * sub).astype(np.int64)
@@ -390,7 +442,7 @@ def _diamond_fit(lum: np.ndarray, xx: np.ndarray, yy: np.ndarray, a: float, aspe
         lo_u, hi_u = max(lo_u, cu - r), min(hi_u, cu + r + 1)
         lo_v, hi_v = max(lo_v, cv - r), min(hi_v, cv + r + 1)
         if lo_u >= hi_u or lo_v >= hi_v:
-            return -1.0, -1.0, 0.0, 0.0
+            return None
     ou, ov = np.meshgrid(np.arange(lo_u, hi_u), np.arange(lo_v, hi_v), indexing="ij")
     need = 0.4 * band * size * (2 * a * b / step ** 2) / sub ** 2     # samples a band holds when wholly in view
 
@@ -408,13 +460,7 @@ def _diamond_fit(lum: np.ndarray, xx: np.ndarray, yy: np.ndarray, a: float, aspe
         mi, ki = mean(ou, ou + size, inner[0], inner[1])
         mo, ko = mean(ou, ou + size, outer[0], outer[1])
         steps.append(np.where(ki & ko, mi - mo, np.nan))
-    steps = np.stack(steps)
-    total = steps.mean(axis=0)
-    if not np.isfinite(total).any():
-        return -1.0, -1.0, 0.0, 0.0
-    k = np.unravel_index(int(np.nanargmax(total)), total.shape)
-    return (float(total[k]), float(steps[(slice(None),) + k].min()),
-            (ou[k] - pad + u0) / sub + phase[0], (ov[k] - pad + v0) / sub + phase[1])
+    return np.stack(steps), (ou - pad + u0) / sub + phase[0], (ov - pad + v0) / sub + phase[1]
 
 
 def _samples(rgb: np.ndarray, step: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -865,6 +911,439 @@ def lattice_grids(image: Image.Image, corners, aspect: float = 0.75) -> list[np.
     return out
 
 
+# ------------------------------------------------ the tile size the lattice names
+
+LINE_REACH = 14.0        # work pixels along a tile direction an edge must run to count as one of the lattice's lines
+LINE_STEP = 0.002        # relative step of the size scan
+LINE_NEAR = 3            # steps within which a line and its harmonics are looked for
+LINE_BACKGROUND = 60     # steps on each side over which a fold's background (its median) is taken: 12% in size
+LINE_HARMONICS = (1.0, 0.6, 0.4)   # weight of a size's own line, of its half's and of its third's
+LINE_APART = 0.03        # relative size by which two lines differ
+LINE_MIN = 2.5           # strength from which a size is the lattice's ...
+LINE_AGREE = 0.015       # ... when both kinds of edges name it this closely; and how close a grid's size must be to it
+LINE_LOSES = (0.9, 0.7)  # a grid's own size is given up when its line has less than this share of the named
+                         # size's strength with both kinds of edges, and less than this with one
+LINE_RELATED = (2.0, 3.0, 1.5)     # ... unless it is this many times the named size or that part of it (to
+LINE_RELATED_OWN = 0.4   # `LINE_APART`) and has this share of its strength: the lawn's two-tile checker has lines
+                         # at 2/3 of a tile, a small base's walls at half a tile, and either can be the sharpest
+LINE_OCTAVES = (2.0, 0.5, 3.0, 1 / 3)   # the named size times one of these is named instead when that is within
+LINE_OCTAVE = 0.06       # this of the grid's own size and of a ground outline's, and has a line (`LINE_RELATED_OWN`)
+LINE_NONE = 1.2          # strength below which, with both kinds of edges, a size has no line at all: such a grid gives
+LINE_BACKED = 2.0        # way to the strong edges' size (`LINE_MIN` strong) when the lines back that one this strongly
+LINE_SCAN = (310.0, 21.0)          # the scan runs from the picture's width / 310 to width / 21: the sizes a tile can
+                                   # have (`MIN_TILES_ACROSS` to 90 across), their thirds, and the background's range
+
+
+class _Lattice:
+    """The tile lattice as the picture's edges show it, at every tile size.
+
+    Two kinds of edges are folded by one tile along both tile directions
+    (`_lattice_folds`): the strongest 5% of all edges (`_strong_edges`), and
+    the straight edges that run along a tile direction (`_line_edges` without
+    its ground mask). Each fold is divided by its own background, the median
+    over the sizes around: a fold is a Fourier coefficient of the edges'
+    positions, and those of any picture grow with the size, so the largest
+    raw fold is often a size twice the tile or more (three of the six
+    Town Hall 18 pictures). A size's `strength` is what its line stands above
+    the background by, in both directions (their geometric mean), plus its
+    half's and its third's with smaller weights: edges on a lattice fold at
+    every whole fraction of the tile, a scenery's stray line does not.
+
+    What this cannot tell is the tile from its half or its double (or 2/3 of
+    it: a line of the two-tile checker): in a small base with large tiles the
+    half's line is often the sharper. `_size_verdict` leaves those alone."""
+
+    def __init__(self, gray: np.ndarray, rgb: np.ndarray, aspect: float):
+        ww = gray.shape[1]
+        self.aspect = aspect
+        self.sizes = np.exp(np.arange(np.log(ww / LINE_SCAN[0]), np.log(ww / LINE_SCAN[1]), LINE_STEP))
+        self.range = (ww / 90, ww / MIN_TILES_ACROSS)
+        xs, ys, w = _strong_edges(gray)
+        (x0, y0, w0), (x1, y1, w1) = _line_edges(rgb, aspect, LINE_REACH, ground_only=False)
+        # positions along tile x and along tile y, in pixels of the tile's width: u = (x + y / aspect) / tile
+        self.sets = {"strong": (self._bins(xs + ys / aspect, w), self._bins(-xs + ys / aspect, w)),
+                     "lines": (self._bins(x1 + y1 / aspect, w1), self._bins(-x0 + y0 / aspect, w0))}
+        self.strong = (xs, ys)
+        self.lines = {kind: self._strengths(*bins) for kind, bins in self.sets.items()}
+
+    @staticmethod
+    def _bins(p: np.ndarray, w: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Positions gathered in quarter-pixel bins: (bin centres, weights)."""
+        lo = float(p.min())
+        h = np.bincount(np.floor((p - lo) * 4).astype(np.int64), weights=w)
+        keep = h > 0
+        return (lo + (np.arange(len(h)) + 0.5) / 4)[keep], h[keep]
+
+    @staticmethod
+    def _fold(bins: tuple[np.ndarray, np.ndarray], sizes: np.ndarray) -> np.ndarray:
+        pos, h = bins
+        out = np.empty(len(sizes), dtype=np.complex128)
+        for i in range(0, len(sizes), 64):
+            out[i:i + 64] = np.exp(2j * np.pi * pos[None, :] / sizes[i:i + 64, None]) @ h
+        return out
+
+    def _strengths(self, bu, bv) -> np.ndarray:
+        """Per size of the scan: its line's height above the background, with its harmonics'."""
+        def above(bins):
+            fold = np.abs(self._fold(bins, self.sizes))
+            padded = np.concatenate([np.full(LINE_BACKGROUND, np.nan), fold, np.full(LINE_BACKGROUND, np.nan)])
+            windows = np.lib.stride_tricks.sliding_window_view(padded, 2 * LINE_BACKGROUND + 1)
+            return fold / np.maximum(np.nanmedian(windows, axis=1), 1e-12)
+        line = np.sqrt(above(bu) * above(bv))
+        padded = np.concatenate([np.zeros(LINE_NEAR), line, np.zeros(LINE_NEAR)])
+        near = np.lib.stride_tricks.sliding_window_view(padded, 2 * LINE_NEAR + 1).max(axis=1)
+        out = np.zeros(len(self.sizes))
+        for k, weight in enumerate(LINE_HARMONICS):
+            back = int(round(np.log(k + 1) / LINE_STEP))             # the size's (k+1)-th part lies this many steps down
+            part = np.concatenate([np.ones(back), near])[:len(near)]
+            out += weight * np.maximum(part - 1.0, 0.0)
+        out[(self.sizes < self.range[0]) | (self.sizes > self.range[1])] = 0.0
+        return out
+
+    def peaks(self, kind: str, count: int = 3) -> list[tuple[float, float]]:
+        """The strongest sizes of one kind of edges, `LINE_APART` apart: (tile width, strength)."""
+        h = self.lines[kind]
+        tops = [i for i in range(1, len(h) - 1) if h[i] > 0 and h[i] > h[i - 1] and h[i] >= h[i + 1]]
+        out: list[int] = []
+        for i in sorted(tops, key=lambda i: -h[i]):
+            if all(abs(np.log(self.sizes[i] / self.sizes[j])) > LINE_APART for j in out):
+                out.append(i)
+            if len(out) == count:
+                break
+        return [(float(self.sizes[i]), float(h[i])) for i in out]
+
+    def strength(self, tile: float, within: float = 0.01) -> tuple[float, float]:
+        """A tile width's strength with the strong edges and with the lines (the best within 1% of it)."""
+        near = np.abs(np.log(self.sizes / tile)) <= within
+        if not near.any():
+            return 0.0, 0.0
+        return float(self.lines["strong"][near].max()), float(self.lines["lines"][near].max())
+
+    def named(self, floor: float = LINE_MIN) -> tuple[float, tuple[float, float]] | None:
+        """The tile width both kinds of edges name (their strongest sizes
+        agree to `LINE_AGREE`, each `floor` strong), refined, with its two
+        strengths; None when they name none."""
+        tops = [self.peaks(kind, 1) for kind in ("strong", "lines")]
+        if not all(tops):
+            return None
+        (s0, h0), (s1, h1) = tops[0][0], tops[1][0]
+        if abs(np.log(s0 / s1)) > LINE_AGREE or min(h0, h1) < floor:
+            return None
+        return self.refine(math.sqrt(s0 * s1), LINE_AGREE / 2 + 0.002), (h0, h1)
+
+    def refine(self, tile: float, reach: float) -> float:
+        """The size within `reach` of `tile` at which all four folds are sharpest together."""
+        sizes = tile * np.exp(np.arange(-reach, reach + 1e-9, 0.0005))
+        total = np.ones(len(sizes))
+        for bu, bv in self.sets.values():
+            total *= np.abs(self._fold(bu, sizes)) * np.abs(self._fold(bv, sizes))
+        return float(sizes[int(np.argmax(total))])
+
+    def fold(self, tile: float) -> tuple[complex, complex]:
+        """The strong edges' fold at this size along tile x and y. Its angle
+        says where the tile lines lie (walls and buildings stand on their
+        tiles, so their edges gather about the lines), its size how sharply."""
+        bu, bv = self.sets["strong"]
+        size = np.array([tile])
+        return complex(self._fold(bu, size)[0] / bu[1].sum()), complex(self._fold(bv, size)[0] / bv[1].sum())
+
+
+def _size_verdict(lattice: _Lattice, tile: float, outlines=lambda: ()) -> dict:
+    """Does the lattice name another tile size than a grid's (`tile`, work
+    pixels)? {"named": the size it names or None, "strength", "own": the
+    grid's size's strengths, "backed": False when the grid's size has no
+    line at all though another size has a plain one, "replace": True when
+    the grid's size should give way to the named one}.
+
+    The lattice names the size both kinds of edges are sharpest at
+    (`_Lattice.named`); or, for a grid whose own size has no line at all
+    (`LINE_NONE`), the strong edges' sharpest size when the lines back it
+    without making it their first (`LINE_BACKED`: a ring of walls around
+    the base, read as the field's edge, th16_defence_87).
+
+    It cannot tell a tile from its half or its double: edges on tile lines
+    fold at every second line as well, and a small base's walls at half a
+    tile. The ground can: when the named size's double, triple, half or
+    third is about the grid's size (`LINE_OCTAVE`), has a line too, and is
+    the size of a clear outline of the ground (`outlines()`: tile widths),
+    that one is the size named (th4_farm_123: the lattice is sharpest at
+    half a tile, and the grid's tile, the lawn's outline, was 4% small).
+    Without such an outline the named size stands (th13_defence_153: the
+    comb had locked on to twice the tile, and the lawn's outline is at the
+    tile).
+
+    The grid's size gives way when it is `LINE_AGREE` or more from the size
+    named and has clearly the weaker line with both kinds of edges
+    (`LINE_LOSES`), unless it is 3/2 or 2/3 of it and has a line of its own
+    (`LINE_RELATED`: the lawn's two-tile checker)."""
+    own = lattice.strength(tile)
+    first = lattice.peaks("strong", 1)
+    out = {"named": None, "strength": None, "own": own, "replace": False,
+           "backed": not (max(own) < LINE_NONE and bool(first) and first[0][1] >= LINE_MIN)}
+    found = lattice.named()
+    if found is not None:
+        size, strength = found
+    elif out["backed"]:
+        return out
+    else:
+        size, strength = first[0][0], lattice.strength(first[0][0])
+        if strength[1] < LINE_BACKED:
+            return out
+        size = lattice.refine(size, 0.004)
+    for q in LINE_OCTAVES:
+        if LINE_AGREE < abs(np.log(tile / (q * size))) <= LINE_OCTAVE:
+            there = lattice.strength(q * size)
+            if (max(t / max(h, 1e-9) for t, h in zip(there, strength)) >= LINE_RELATED_OWN
+                    and any(abs(np.log(o / (q * size))) <= LINE_OCTAVE for o in outlines())):
+                size, strength = lattice.refine(q * size, 0.004), there
+            break
+    out.update(named=size, strength=strength)
+    if abs(np.log(tile / size)) <= LINE_AGREE:
+        return out
+    shares = [o / max(h, 1e-9) for o, h in zip(own, strength)]
+    related = any(abs(np.log(tile / size / q)) <= LINE_APART or abs(np.log(size / tile / q)) <= LINE_APART
+                  for q in LINE_RELATED)
+    if related and max(shares) >= LINE_RELATED_OWN:
+        return out
+    out["replace"] = max(shares) <= LINE_LOSES[0] and min(shares) <= LINE_LOSES[1]
+    return out
+
+
+# ------------------------------------------- the field's place at a known size
+
+GROUND_WIDER = 1.06      # an outline this much wider than the grid's field is ground that runs on beyond it (an
+                         # arena's sand, a beach, a castle's floor): the field lies in its middle
+FRAME_MARGIN = 1.1       # a place frames the field plainly when the ground answers this much better there than anywhere else
+FRAME_NEAR = 0.75        # the base's end moves a clearly framed field only to where the ground answers this share as well
+CONTENT_EMPTY = 0.08     # a tile-wide strip is empty ground when its share of strong edges is below this share of the
+                         # base's own (0.00-0.06 just outside the field on 19 of 21 labelled pictures, 0.10-1.1 on its last tile)
+CONTENT_OVERHANG = 3     # tiles the base can stand out beyond the field's two upper sides (tall sprites lean over them)
+CONTENT_FAR = 2          # a grid whose field leaves the base's far end this many tiles outside, or more, is placed again
+PIN_AGREE = 1.5          # the base's two ends and the middle of ground that runs on beyond the field agree this near (tiles)
+
+
+def _ground_maps(work: Image.Image, rgb: np.ndarray):
+    """The three maps the field can stand out on: (what, map, the step an outline must show)."""
+    return (("the smooth ground", _smoothness(work), SMOOTH_CONTRAST), ("the lawn's colour", _lawn(work), LAWN_CONTRAST),
+            ("the bright ground", rgb.mean(axis=2), FIELD_CONTRAST))
+
+
+def _content_span(strong, shape, a: float, aspect: float, ux: float, uy: float):
+    """Along tile x and tile y: the tile-wide strips the base stands on,
+    for a grid with tile 0 at (ux, uy). Per axis (first strip, strip after
+    the last, was the ground beyond each end in view), or None when the
+    grid's middle holds no base.
+
+    A strip is one tile wide and as long as the grid's field (and two tiles
+    more at each end); its content is the share of its pixels that are strong
+    edges, against the same share in the field's inner strips. Buildings and
+    walls are full of them; lawn, sand and paving have next to none. From
+    Town Hall 13 on a base fills the field from edge to edge, and on the
+    field's two lower sides nothing of it reaches beyond its last tile (a
+    sprite stands on the lower corner of its footprint), so the content
+    falls from that of a row of buildings to nothing across the field's
+    edge. On the upper sides tall sprites lean out over the edge by a tile
+    or two."""
+    xs, ys = strong
+    b = a * aspect
+    gy, gx = np.mgrid[0:shape[0]:2, 0:shape[1]:2]
+    lo, hi = -N, 2 * N
+    need = 0.25 * (N + 4) * 2 * a * b / 4                      # samples of a quarter of a strip
+    out = []
+    for along in (1, -1):
+        origin, other = (ux, uy) if along == 1 else (uy, ux)
+
+        def strips(x, y):
+            k = np.floor((along * x / a + y / b) / 2 - origin).astype(np.int64)
+            o = (-along * x / a + y / b) / 2 - other
+            keep = (o >= -2) & (o < N + 2) & (k >= lo) & (k < hi)
+            return np.bincount(k[keep] - lo, minlength=hi - lo).astype(np.float64)
+
+        area, hits = strips(gx.ravel(), gy.ravel()), strips(xs, ys)
+        seen = area >= need
+        share = np.where(seen, hits / np.maximum(area, 1.0), np.nan)
+        inner = share[8 - lo:N - 8 - lo]
+        if not np.isfinite(inner).any() or not np.nanmedian(inner) > 0:
+            out.append(None)
+            continue
+        full = seen & (share >= CONTENT_EMPTY * np.nanmedian(inner))
+        k = N // 2 - lo
+        if not (full[k] and full[k - 1]):
+            out.append(None)
+            continue
+        end = k
+        while end < hi - lo and full[end]:
+            end += 1
+        first = k
+        while first > 0 and full[first - 1]:
+            first -= 1
+        out.append((first + lo, end + lo, bool(first > 0 and seen[first - 1]), bool(end < hi - lo and seen[end])))
+    return out
+
+
+def _content_move(span) -> tuple[int, bool]:
+    """How many whole tiles a grid has to move along one axis for its field
+    to hold the base (`_content_span`'s answer for that axis), and whether
+    that pins it. The field ends where the base does when the base is longer
+    than the field by what leans out at its near end (1 to
+    `CONTENT_OVERHANG` tiles): it fills the field then. A base just as long
+    as the field may be one that stops a tile short of the far edge and
+    leans out by one at the near edge (th12_war_209, th15_war_153), and a
+    shorter one only has to lie on the field. A run longer than that is
+    not the base alone (trees and decorations stand around the field) and
+    says nothing."""
+    if span is None:
+        return 0, False
+    first, end, _, end_seen = span
+    if not end_seen:
+        return 0, False
+    if N < end - first <= N + CONTENT_OVERHANG:
+        return end - N, True
+    if end - first <= N and end > N:
+        return end - N, False
+    return 0, False
+
+
+class _Framing:
+    """How the ground frames a grid's field at every whole-tile place, for a
+    grid of known size and phase.
+
+    Over all places, the steps of the three ground maps (`_ground_maps`)
+    across the four edges of the grid's field, each against the step asked
+    of it (the mean step and the weakest edge's, added up over the maps). A
+    map whose own outline, at any size, is clearly wider than the field
+    (`GROUND_WIDER`) does not vote: it shows ground that runs on beyond the
+    field, and a field slid into a corner of it looks framed. Its middle is
+    kept instead (`middle`: where tile 0 of a field centred in the clearest
+    such outline lies, and what it is the outline of)."""
+
+    def __init__(self, work: Image.Image, rgb: np.ndarray, a: float, aspect: float, phase: tuple[float, float]):
+        b = a * aspect
+        self.total = self.plain = self.us = self.vs = None
+        wider = []
+        for what, ground, contrast in _ground_maps(work, rgb):
+            wa, wu, wv, mean, weakest = _whole_field(ground, aspect)
+            if _clear_outline(mean, weakest, contrast) and wa >= GROUND_WIDER * a:
+                org = np.array([wa * (wu - wv), wa * aspect * (wu + wv + N) - N * b])   # tile 0 of a field in its middle
+                wider.append((mean / contrast, (org[0] / a + org[1] / b) / 2, (-org[0] / a + org[1] / b) / 2, what))
+                continue
+            steps, self.us, self.vs = _diamond_steps(*_samples(ground, 2), a, aspect, 1, 2, phase=phase)
+            with np.errstate(invalid="ignore"):
+                mean, weak = steps.mean(axis=0), steps.min(axis=0)
+                seen = np.isfinite(mean)
+                score = np.where(seen, (np.clip(mean, 0, None) + np.clip(weak, 0, None)) / contrast, 0.0)
+                clear = seen & (mean >= contrast) & (weak >= SMOOTH_EVEN * np.minimum(mean, EDGE_PLENTY * contrast))
+            self.total = score if self.total is None else self.total + score
+            self.plain = clear if self.plain is None else self.plain | clear
+        self.middle = None if not wider else max(wider, key=lambda t: t[0])[1:]
+        self.best = None
+        if self.total is not None and self.total.max() > 0:
+            k = np.unravel_index(int(np.argmax(self.total)), self.total.shape)
+            rest = self.total.copy()
+            rest[k] = 0.0
+            # (u, v) of tile 0 at the best place, its answer, the best answer elsewhere, is it framed clearly there
+            self.best = (float(self.us[k]), float(self.vs[k]), float(self.total[k]), float(rest.max()), bool(self.plain[k]))
+
+    @property
+    def framed(self) -> bool:
+        """Does the ground frame the field plainly at its best place?"""
+        return self.best is not None and self.best[4] and self.best[2] >= FRAME_MARGIN * self.best[3]
+
+    def at(self, u: float, v: float) -> tuple[float, bool]:
+        """The ground's answer at one place (0 where it was not tried), and is the field framed clearly there."""
+        if self.total is None:
+            return 0.0, False
+        k = np.unravel_index(int(np.argmin(np.abs(self.us - u) + np.abs(self.vs - v))), self.total.shape)
+        if abs(self.us[k] - u) > 0.01 or abs(self.vs[k] - v) > 0.01:
+            return 0.0, False
+        return float(self.total[k]), bool(self.plain[k])
+
+
+def _place_field(work: Image.Image, rgb: np.ndarray, strong, a: float, aspect: float,
+                 phase: tuple[float, float], guess: tuple[float, float]) -> tuple[float, float, dict]:
+    """Where tile 0 of a grid of known size and phase lies (picture tile
+    coordinates), and how that was decided: {"how", "sure", ...}.
+
+    It starts where the ground frames the field plainly (`_Framing.framed`);
+    failing that in the middle of the clearest ground that runs on beyond
+    the field, or at the best framing, or at `guess`. Then the base says
+    where the field ends (`_content_move`). Against a clear framing the
+    base's end counts only where the ground answers `FRAME_NEAR` as well: the
+    lawn's rough border can frame a field one tile along as well as the
+    field itself (th18_defence_102), and a base can stop a tile short of
+    the field's edge (th13_war_320). A base that ends `CONTENT_FAR` tiles
+    or more outside overrules a framing that is clear but not plain (a
+    clearing in the forest beside the field, th11_defence_135).
+
+    The place is sure when two of these agree: a plain framing the base's
+    end leaves alone; or both far ends pinned by the base, and either the
+    wider ground's middle within `PIN_AGREE` tiles of that place or a clear
+    framing whose best place it is."""
+    pu, pv = phase
+    frame = _Framing(work, rgb, a, aspect, phase)
+    info: dict = {"how": None, "sure": False}
+    snap = lambda u, v: (round(u - pu) + pu, round(v - pv) + pv)
+    held = None                            # the framing's answer the base's end has to come near
+    if frame.best is not None:
+        info["framing"] = frame.best[2:]
+    if frame.best is not None and (frame.framed or frame.middle is None):
+        ux, uy = frame.best[:2]
+        info["how"] = "the ground frames the field" if frame.framed else "the best framing by the ground, which is not plain"
+        held = frame.best[2] if frame.best[4] else None
+    elif frame.middle is not None:
+        ux, uy = snap(*frame.middle[:2])
+        info["how"] = f"the middle of {frame.middle[2]}, which runs on beyond the field"
+    else:
+        ux, uy = snap(*guess)
+        info["how"] = "the grid first found"
+    start = (ux, uy)
+    pinned = [False, False]
+    for _ in range(2):                     # the strips of one axis are as long as the field along the other: twice
+        moves = [_content_move(span) for span in _content_span(strong, rgb.shape[:2], a, aspect, ux, uy)]
+        for axis in (0, 1):
+            du, dv = (moves[0][0], 0) if axis == 0 else (0, moves[1][0])
+            near = frame.framed or abs(du + dv) < CONTENT_FAR      # a base far outside overrules all but a plain framing
+            if held is not None and (du or dv) and near and frame.at(ux + du, uy + dv)[0] < FRAME_NEAR * held:
+                moves[axis] = (0, False)   # the ground answers clearly worse there: the framing stands
+                continue
+            ux, uy = ux + du, uy + dv
+        pinned = [moves[0][1], moves[1][1]]
+        if not (moves[0][0] or moves[1][0]):
+            break
+    info["pinned"] = tuple(pinned)
+    stayed = (ux, uy) == start
+    if not stayed:
+        info["how"] += "; then where the base ends"
+    if frame.framed and held is not None:
+        info["sure"] = stayed
+    elif all(pinned) and frame.middle is not None and held is None:
+        info["middle"] = (float(ux - frame.middle[0]), float(uy - frame.middle[1]))
+        info["sure"] = bool(max(abs(off) for off in info["middle"]) <= PIN_AGREE)
+    elif all(pinned):
+        info["sure"] = bool(held is not None and stayed)
+    return float(ux), float(uy), info
+
+
+def holds_base(image: Image.Image, corners, aspect: float = 0.75) -> bool:
+    """Does this grid's field hold the base? Not when the base (the run of
+    tile-wide strips full of strong edges about the field's middle,
+    `_content_span`) ends `CONTENT_FAR` tiles or more outside the field: beyond
+    its two lower edges, or beyond what sprites lean out over the upper two.
+    A lone building apart from the rest (a hut in a corner) is not part of
+    that run and does not count."""
+    work, sc = _work(image)
+    gray = np.asarray(work.convert("L").filter(ImageFilter.GaussianBlur(1.0)), dtype=np.float32)
+    xs, ys, _ = _strong_edges(gray)
+    c = np.asarray(corners, dtype=np.float64) * sc
+    a = float(c[1, 0] - c[3, 0]) / (2 * N)
+    b = a * aspect
+    ux, uy = (c[0, 0] / a + c[0, 1] / b) / 2, (-c[0, 0] / a + c[0, 1] / b) / 2
+    for span in _content_span((xs, ys), gray.shape, a, aspect, ux, uy):
+        if span is not None and (span[1] - N >= CONTENT_FAR or -span[0] >= CONTENT_OVERHANG + CONTENT_FAR):
+            return False
+    return True
+
+
 # --------------------------------------------------------------- top level
 
 LATTICE_RANGE = (0.84, 1.04)   # tile size relative to the outline's, searched by `_lattice_fold`
@@ -1048,6 +1527,55 @@ def detect_grid(image: Image.Image, aspect: float = 0.75) -> GridEstimate:
     if smooth_info.get("fits"):
         anchored = (True, True)
         zx = zy = complex(max(abs(zx), abs(zy), 1.0))
+
+    # 6. The lattice's verdict on the size, and the base's on the place. The
+    # steps above read the size near the comb's estimate and the outlines';
+    # on scenery whose bright or smooth ground is not the field (an arena's
+    # sand, a beach, a castle's floor, the lawn's rough border) all of them
+    # can agree on a size no wall or building stands on. The picture's edges,
+    # folded at every size, name the tile then (`_Lattice`); the grid is laid
+    # out again at that size, on the lattice's lines, where the ground frames
+    # it or the base ends (`_place_field`).
+    lattice = _Lattice(gray, rgb, aspect)
+    outlines = lambda: [2 * fit[0] for fit, contrast in ((_whole_field(ground, aspect), contrast)
+                                                         for _, ground, contrast in _ground_maps(work, rgb))
+                        if _clear_outline(fit[3], fit[4], contrast)]
+    verdict = _size_verdict(lattice, 2 * a, outlines)
+    info["lattice_size"] = {"named": None if verdict["named"] is None else verdict["named"] / sc,
+                            "strength": verdict["strength"], "own": verdict["own"], "backed": verdict["backed"],
+                            "used": False}
+    size, phase, placed = None, None, None
+    if verdict["replace"]:
+        size = verdict["named"]
+    else:
+        # A grid whose size stands. It is placed again when it does not
+        # frame the field by its own account, or when the base ends
+        # elsewhere than its field: at the size both kinds of edges are
+        # sharpest at, if that is about its own (a tile 1% too small is a
+        # quarter of a tile off at the field's corners, and the whole tiles
+        # were read on that).
+        moves = [_content_move(span) for span in _content_span(lattice.strong, rgb.shape[:2], a, aspect, ux, uy)]
+        off = any(abs(move) >= CONTENT_FAR or (pinned and move) for move, pinned in moves)
+        if off:
+            info["content"] = tuple(move for move, _ in moves)
+        if off or not _framed(info, periodicity, float(min(abs(zx), abs(zy))), anchored):
+            near = lattice.named(floor=0.0)
+            if near is not None and abs(np.log(2 * a / near[0])) <= LINE_AGREE:
+                size = near[0]
+            elif off:
+                size, phase = 2 * a, (ux % 1.0, uy % 1.0)
+    if size is not None:
+        centre = np.array([a * (ux - uy), b * (ux + uy) + N * b])        # the field's middle as found so far
+        info["lattice_size"].update(used=True, instead_of=2 * a / sc, named=size / sc)
+        a = size / 2
+        b = a * aspect
+        if phase is None:
+            zx, zy = lattice.fold(2 * a)
+            phase = (float(np.angle(zx) / (2 * np.pi)) % 1.0, float(np.angle(zy) / (2 * np.pi)) % 1.0)
+        guess = (centre[0] / a + (centre[1] - N * b) / b) / 2, (-centre[0] / a + (centre[1] - N * b) / b) / 2
+        ux, uy, placed = _place_field(work, rgb, lattice.strong, a, aspect, phase, guess)
+        info["placed"] = placed
+        anchored = (placed["sure"], placed["sure"])
 
     # Tile (x, y) -> work pixel: p = origin + x*(a, b) + y*(-a, b).
     origin = np.array([a * (ux - uy), b * (ux + uy)])

@@ -78,6 +78,8 @@ def _loo_one(name: str) -> dict:
         "assumed": len(dec.assumed), "assumed_right": sum(("wall", p.x, p.y) in truth for p in dec.assumed),
         "levels": levels, "flagged": len(flagged), "flagged_right": sum(placed[k] == truth[k] for k in flagged),
         "notes": dec.notes, "seconds": time.time() - start,
+        "layout": [[p.name, p.x, p.y, p.level] for p in dec.layout],      # the parse itself, for a look at its levels
+        "left_out": [[n, x, y, why] for (n, x, y), why in sorted(dec.left_out.items())],   # what the evidence check took out
     }
 
 

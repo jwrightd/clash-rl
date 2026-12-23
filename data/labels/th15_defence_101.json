@@ -2612,6 +2612,24 @@
    "level": 16
   },
   {
+   "name": "wall",
+   "x": 38,
+   "y": 40,
+   "level": 16
+  },
+  {
+   "name": "wall",
+   "x": 39,
+   "y": 39,
+   "level": 16
+  },
+  {
+   "name": "wall",
+   "x": 40,
+   "y": 38,
+   "level": 16
+  },
+  {
    "name": "air_bomb",
    "x": 16,
    "y": 13,

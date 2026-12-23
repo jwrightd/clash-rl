@@ -140,6 +140,12 @@
    "level": 16
   },
   {
+   "name": "elixir_collector",
+   "x": 0,
+   "y": 9,
+   "level": 16
+  },
+  {
    "name": "gold_mine",
    "x": 41,
    "y": 36,

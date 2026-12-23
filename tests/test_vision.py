@@ -1171,10 +1171,13 @@ def test_the_town_hall_17_labels_give_the_same_art_the_same_level():
     # pool (10); the dark barracks' lava bowl (12, the Town Hall 15 art) and skull disc (13)
     assert levels.pop("spell_factory") == {9, 10}
     assert levels.pop("dark_barracks") == {12, 13}
+    # the spring trap's board has a blue-grey frame (9, as in the older labels; a trap under upgrade, a gold
+    # coil in a rope fence, is still a spring trap at the board's level) and, on one trap of one base, the
+    # gold frame that is everywhere in the Town Hall 18 pictures (12, the Town Hall 17 top)
+    assert levels.pop("spring_trap") == {9, 12}
     assert {name: s for name, s in levels.items() if len(s) > 1} == {}
-    # art unchanged from older labels keeps their level (a spring trap under upgrade, a gold coil in a rope
-    # fence, is still a spring trap at the board's level); new art has the Town Hall 17 top
-    unchanged = {"spring_trap": 9, "gold_mine": 16, "elixir_collector": 16, "dark_elixir_drill": 10, "blacksmith": 6,
+    # art unchanged from older labels keeps their level; new art has the Town Hall 17 top
+    unchanged = {"gold_mine": 16, "elixir_collector": 16, "dark_elixir_drill": 10, "blacksmith": 6,
                  "skeleton_trap": 4, "tornado_trap": 3, "archer_tower": 21, "air_sweeper": 7,
                  "dark_spell_factory": 8, "helper_hut": 1, "crafting_station": 1, "hero_banner": 1, "bob_hut": 1}
     new = {"workshop": 9, "hero_hall": 11, "barracks": 19, "air_bomb": 12, "seeking_air_mine": 7, "bomb": 13,
@@ -1269,3 +1272,246 @@ def test_a_grid_whose_last_rows_lie_on_the_surroundings_is_moved_one_tile_up():
         assert rim_tiles(image, geometry.tile_to_pixel(field + np.array(step))) == (0, 0)
     assert rim_tiles(Image.fromarray(rough), corners) == (0, 0)                                  # no field: no move
     assert off_the_surroundings(np.zeros((3, 4, 4)), corners) == (corners, None)                 # no picture: no move
+
+
+def test_the_town_hall_18_labels_give_the_same_art_the_same_level():
+    from clashrl.layouts import max_building_level
+    labels = [l for l in load_labels(LABEL_DIR, require_image=False)
+              if l.image_name.startswith("th18_")]
+    assert len(labels) >= 6
+    levels: dict[str, set[int]] = {}
+    for label in labels:
+        assert check_layout(label.layout) == [], label.image_name
+        assert sum(p.name == "town_hall" and p.level == 18 for p in label.layout) == 1, label.image_name
+        # these bases build (nearly) all 325 walls; a label far short of that has left runs out
+        assert 310 <= sum(p.name == "wall" for p in label.layout) <= 325, label.image_name
+        # the two towers Town Hall 18 brings stand once and twice on every base, beside the tower of Town Hall 17
+        count = {name: sum(p.name == name for p in label.layout)
+                 for name in ("revenge_tower", "multi_gear_tower", "super_wizard_tower")}
+        assert count == {"revenge_tower": 1, "multi_gear_tower": 1, "super_wizard_tower": 2}, label.image_name
+        for p in label.layout:
+            levels.setdefault(p.name, set()).add(p.level)
+    # a kind with two looks has two levels. Four of the six bases still stand on Town Hall 17 art (and older
+    # traps), two are rebuilt: the look an older label shows keeps that label's level, the other is the next.
+    two_looks = {
+        "wall": {18, 19},              # gold dome and gold stripe (the Town Hall 17 wall); dark studded block
+        "mortar": {17, 18},            # dark teal and yellow (Town Hall 17); blue bowl
+        "hidden_tesla": {16, 17},      # stone ball (Town Hall 17); blue ball
+        "bomb_tower": {12, 13},        # dark (Town Hall 17); beige and blue
+        "spell_factory": {9, 10},      # blue swirl; green pool
+        "bomb": {11, 13},              # navy disc with a gold rim (Town Hall 15, 16); scaly dome (Town Hall 17)
+        "giant_bomb": {9, 11},         # orange barrels round a black bomb; red dynamite bundle
+        "air_bomb": {8, 12},           # orange balloons on a wooden box (Town Hall 16); crimson pair
+        "seeking_air_mine": {4, 7},    # wood plank base (Town Hall 15, 16); gold spiked base (Town Hall 17)
+        "skeleton_trap": {4, 5},       # brown coffin with a white skull; dark coffin with a gold emblem
+        "spring_trap": {12, 13},       # wood board in a gold frame (Town Hall 17 top); stone slab with gold trim
+        "revenge_tower": {1, 2},       # low dark dome on bare rock; taller two-tier barrels over a blue glow
+    }
+    assert {name: s for name, s in levels.items() if len(s) > 1} == two_looks
+    # art unchanged from older labels keeps their level
+    unchanged = {"gold_mine": 16, "elixir_collector": 16, "dark_elixir_drill": 10, "blacksmith": 6,
+                 "squad_barracks": 6, "hero_hall": 11, "barracks": 19, "dark_barracks": 13, "workshop": 9,
+                 "dark_spell_factory": 8, "spell_tower": 4, "tornado_trap": 3, "archer_tower": 21,
+                 "wizard_tower": 17, "air_sweeper": 7, "helper_hut": 1, "crafting_station": 1, "hero_banner": 1,
+                 "bob_hut": 1}
+    # new art has the Town Hall 18 top (the three towers above the Town Hall 17 art of the multi-gear tower)
+    new = {"town_hall": 18, "air_defense": 16, "x_bow": 13, "inferno_tower": 12, "scattershot": 7, "monolith": 5,
+           "multi_archer_tower": 4, "ricochet_cannon": 4, "firespitter": 3, "multi_gear_tower": 3,
+           "super_wizard_tower": 2, "giga_bomb": 4, "elixir_storage": 19, "gold_storage": 19,
+           "dark_elixir_storage": 13, "clan_castle": 14, "builder_hut": 8, "army_camp": 14, "pet_house": 12,
+           "laboratory": 16}
+    assert {name: next(iter(levels[name])) for name in unchanged} == unchanged
+    assert {name: next(iter(levels[name])) for name in new} == new
+    assert set(levels) == set(two_looks) | set(unchanged) | set(new)
+    assert all(level == max_building_level(name, 18) for name, level in new.items())
+
+
+def test_town_hall_guess_with_a_library_whose_top_is_town_hall_18():
+    from clashrl.vision.rules import guess_town_hall, min_town_hall
+    # what is new at Town Hall 18 sets its floor: level 19 walls, the super wizard tower, the revenge tower and
+    # the fourth level of the merged defenses; the Town Hall 17 pieces keep theirs
+    assert [min_town_hall("wall", lv) for lv in (18, 19, 20)] == [17, 18, 19]
+    assert [min_town_hall(n, 1) for n in ("super_wizard_tower", "revenge_tower", "firespitter")] == [18, 18, 17]
+    assert [min_town_hall(n, 4) for n in ("ricochet_cannon", "multi_archer_tower", "giga_bomb")] == [18, 18, 18]
+    assert min_town_hall("revenge_tower", 2) == 18 and min_town_hall("multi_gear_tower", 3) == 18
+    known18 = list(range(3, 19))
+    walls19 = [(x, y, 19, 0.9) for x in range(6, 38) for y in (8, 14, 20, 26, 32)]
+    top18 = [("ricochet_cannon", 3, 10, 10, 4, 0.8), ("multi_archer_tower", 3, 16, 10, 4, 0.8),
+             ("scattershot", 3, 22, 10, 7, 0.8), ("inferno_tower", 2, 28, 10, 12, 0.8),
+             ("firespitter", 3, 32, 2, 3, 0.8), ("multi_gear_tower", 3, 34, 10, 3, 0.8),
+             ("super_wizard_tower", 3, 10, 2, 2, 0.8), ("super_wizard_tower", 3, 16, 2, 2, 0.8),
+             ("revenge_tower", 3, 22, 2, 2, 0.8), ("giga_bomb", 2, 2, 20, 4, 0.8)]
+    # a library that knows TH3 to TH18: such a base is TH18, and "above what the parser knows" now means TH19+
+    th18 = guess_town_hall(_maps(walls19, top18), THR, library_top=18, known=known18)
+    assert th18.level == 18 and th18.at_least == 18 and th18.above == 19
+    assert "TH19 or higher, above TH18" in th18.text() and th18.to_dict()["library_top"] == 18
+    assert "super_wizard_tower level 2 (TH18+)" in th18.text() or "revenge_tower level 2 (TH18+)" in th18.text()
+    result = ParseResult([Placement("revenge_tower", 22, 2, 2)], [0.8], CORNERS, None, th=18, th_guess=th18)
+    assert result.above_library == 19 and result.library_top == 18
+    assert "the base may be TH19 or above" in result.warnings()[0]
+    # the walls alone say it: half of them still the Town Hall 17 wall, as on four of the six labelled bases
+    mixed = [(x, y, 19 if y < 21 else 18, 0.9) for x in range(6, 38) for y in (8, 14, 20, 26, 32)]
+    assert guess_town_hall(_maps(mixed, top18[:4]), THR, library_top=18, known=known18).level == 18
+    # a Town Hall 17 base read by the same library stays TH17 (flagged as maybe above the top, as at every level
+    # within two of it), and one read by a library that stops at TH17 is flagged as TH18 or above
+    walls18 = [(x, y, 18, 0.9) for x in range(6, 38) for y in (8, 14, 20, 26, 32)]
+    top17 = [("ricochet_cannon", 3, 10, 10, 3, 0.8), ("multi_archer_tower", 3, 16, 10, 3, 0.8),
+             ("scattershot", 3, 22, 10, 6, 0.8), ("inferno_tower", 2, 28, 10, 11, 0.8),
+             ("firespitter", 3, 32, 2, 2, 0.8), ("multi_gear_tower", 3, 34, 10, 2, 0.8), ("giga_bomb", 2, 2, 20, 3, 0.8)]
+    under = guess_town_hall(_maps(walls18, top17), THR, library_top=18, known=known18)
+    assert under.level == 17 and under.above == 19
+    assert guess_town_hall(_maps(walls18, top17), THR, library_top=17, known=known18[:-1]).above == 18
+    # ... and a base far below the top is not flagged at all: gold (level 5) walls, three cannons, a wizard tower
+    walls5 = [(x, y, 5, 0.9) for x in range(8, 33) for y in (10, 17, 30)]
+    few = [("cannon", 3, 10, 12, 6, 0.8), ("cannon", 3, 28, 12, 6, 0.8), ("cannon", 3, 19, 12, 6, 0.8),
+           ("wizard_tower", 3, 19, 20, 2, 0.8)]
+    low = guess_town_hall(_maps(walls5, few), THR, library_top=18, known=known18)
+    assert low.level == 5 and low.above is None
+
+
+def test_town_hall_18_rules_bring_the_super_wizard_tower_and_the_revenge_tower():
+    th17, th18 = TownHallRules.for_level(17), TownHallRules.for_level(18)
+    count = lambda rules: [rules.cap(n) for n in ("wizard_tower", "super_wizard_tower", "revenge_tower", "air_bomb")]
+    # two super wizard towers take the place of three wizard towers; one revenge tower; an eighth air bomb
+    assert count(th17) == [5, 0, 0, 7] and count(th18) == [2, 2, 1, 8]
+    assert not th17.allows("super_wizard_tower", 1) and not th17.allows("revenge_tower", 1)
+    assert th18.allows("super_wizard_tower", 2) and not th18.allows("super_wizard_tower", 3)
+    # the revenge tower has two looks, its two levels: both can stand at Town Hall 18
+    assert th18.allows("revenge_tower", 1) and th18.allows("revenge_tower", 2) and not th18.allows("revenge_tower", 3)
+    assert th18.expected("revenge_tower") == 1 and th18.expected("super_wizard_tower") == 2
+    # what Town Hall 17 merged stays merged: no cannon, no eagle, two archer towers, three of each merged defense
+    assert [th18.cap(n) for n in ("cannon", "eagle_artillery", "archer_tower", "ricochet_cannon", "multi_archer_tower",
+                                  "firespitter", "multi_gear_tower", "giga_bomb")] == [0, 0, 2, 3, 3, 2, 1, 1]
+    assert th18.allows("ricochet_cannon", 4) and not th17.allows("ricochet_cannon", 4)
+    assert th18.allows("multi_gear_tower", 3) and not th17.allows("multi_gear_tower", 3)
+    # walls: level 19 is new, and the level 18 wall of Town Hall 17 may still stand beside it
+    assert [r.max_level("wall") for r in (th17, th18)] == [18, 19] and th18.cap("wall") == 325
+    assert th18.allows("wall", 18) and th18.allows("wall", 19) and not th17.allows("wall", 19)
+    catalog = building_catalog()
+    assert [catalog.size(n) for n in ("super_wizard_tower", "revenge_tower")] == [3, 3]
+    # a decode at Town Hall 18 keeps two wizard towers and two super wizard towers, however many match
+    cands = [Candidate(0.9 - 0.01 * i, "wizard_tower", 17, 4 + 4 * i, 10, 3) for i in range(5)]
+    cands += [Candidate(0.8 - 0.01 * i, "super_wizard_tower", 2, 4 + 4 * i, 20, 3) for i in range(3)]
+    cands += [Candidate(0.8, "revenge_tower", 2, 30, 30, 3), Candidate(0.7, "revenge_tower", 1, 36, 30, 3),
+              Candidate(0.9, "cannon", 21, 30, 4, 3)]
+    dec = decode_with_rules(cands, th18, THR)
+    kept = lambda name: sorted((p.x, p.y, p.level) for p in dec.layout if p.name == name)
+    assert kept("wizard_tower") == [(4, 10, 17), (8, 10, 17)]
+    assert kept("super_wizard_tower") == [(4, 20, 2), (8, 20, 2)]
+    assert kept("revenge_tower") == [(30, 30, 2)] and kept("cannon") == []
+    # the same candidates at Town Hall 17: five wizard towers and neither of the new towers
+    old = decode_with_rules(cands, th17, THR)
+    assert sorted({p.name for p in old.layout}) == ["wizard_tower"] and len(old.layout) == 5
+
+
+def test_a_base_half_way_through_its_wall_upgrades_keeps_both_wall_levels():
+    from clashrl.vision.exemplar import _anchor_origin, _mask_index, colour_signature
+    from clashrl.vision.rules import Decoded, two_wall_levels
+    frame = IsoFrame(tile_w=16, tile_h=12)
+    gold, dark, lawn = (0.85, 0.65, 0.15), (0.2, 0.2, 0.3), (0.45, 0.65, 0.25)
+    mi, mj = _mask_index(1, frame)
+    tiles = [(x, y) for y in (10, 14, 18, 22, 26) for x in range(8, 36)]
+
+    def picture(colour_at):                    # a lawn with a block of one colour on every wall tile
+        img = torch.tensor(lawn).view(3, 1, 1).repeat(1, frame.height, frame.width)
+        for x, y in tiles:
+            left, upper = _anchor_origin(frame, 1, np.array([x]), np.array([y]))
+            img[:, upper[0] + mi, left[0] + mj] = torch.tensor(colour_at(x, y)).view(3, 1)
+        return img
+
+    class Library:                             # what the level judging asks a library for
+        def colour_signatures(self, name):
+            plain = lambda colour: colour_signature(torch.tensor(colour).view(1, 3, 1).repeat(4, 1, len(mi)),
+                                                    torch.ones(4, len(mi)))
+            return {18: plain(gold), 19: plain(dark)}
+
+        def levels_shown(self, th):
+            return {}
+
+    Library.frame = frame
+    rules = TownHallRules.for_level(18)
+
+    def base(is_gold, looks_gold):
+        """Walls whose templates say level 18 where `is_gold` and 19 elsewhere, drawn gold where `looks_gold`."""
+        maps = _maps([(x, y, lv, 0.9 if (lv == 18) == is_gold(x, y) else 0.7) for x, y in tiles for lv in (18, 19)])
+        maps.frame_img = picture(lambda x, y: gold if looks_gold(x, y) else dark)
+        return Decoded([Placement("wall", x, y, 19) for x, y in tiles], [0.9] * len(tiles), rules), maps
+
+    lower = lambda x, y: y > 20                # two rows of five: 40% of the pieces
+    dec, maps = base(lower, lower)
+    both, weighed = two_wall_levels(dec, maps, Library())
+    assert both == {t: 18 if lower(*t) else 19 for t in tiles}
+    assert weighed["shares"] == {19: pytest.approx(0.6), 18: pytest.approx(0.4)} and weighed["apart"] > 1.0
+    for hidden in (Placement("wall", 20, 23, 19), Placement("wall", 20, 11, 18)):   # not seen: as the pieces beside them
+        dec.layout.append(hidden), dec.scores.append(0.0), dec.assumed.append(hidden)
+    judge_levels(dec, maps, {"wall": 1}, library=Library())
+    assert {p.level for p in dec.layout if lower(p.x, p.y)} == {18}
+    assert {p.level for p in dec.layout if not lower(p.x, p.y)} == {19}
+    assert any(n.startswith("walls: two levels in this picture") and "57 of level 18, 85 of level 19" in n for n in dec.notes)
+    assert check_layout(dec.layout + [Placement("town_hall", 2, 2, 18)]) == []
+    # the sprites alone do not make a second level: pieces that read as another level but show the colours of
+    # the rest (level 9 on the Town Hall 14 and 17 pictures) stay what the picture is
+    dec, maps = base(lower, lambda x, y: False)
+    both, weighed = two_wall_levels(dec, maps, Library())
+    assert both == {} and weighed["shares"][18] == pytest.approx(0.4) and weighed["apart"] < 0.01
+    judge_levels(dec, maps, {"wall": 1}, library=Library())
+    assert {p.level for p in dec.layout} == {19}
+    assert any(n.startswith("walls: level 19 for the whole picture") and "L18 40%" in n for n in dec.notes)
+    # ... nor do a few pieces of another colour (a tenth here): one piece's reading is not sure enough
+    few = lambda x, y: y > 20 and x < 15
+    dec, maps = base(few, few)
+    assert two_wall_levels(dec, maps, Library())[0] == {}
+    # ... and a base of one level stays one
+    dec, maps = base(lambda x, y: False, lambda x, y: False)
+    assert two_wall_levels(dec, maps, Library()) == ({}, {"shares": {19: 1.0}, "apart": 0.0})
+
+
+def test_a_phase_found_far_off_is_taken_at_its_nearest_place():
+    """th18_war_213: the grid found was a third of a tile off along x, the scan of the phase named the same phase
+    two thirds of a tile the other way, the dark war scenery had no outline to read the whole tiles from, and every
+    piece of a base that fills the field came out one tile off."""
+    from clashrl.vision.rules import settle_phase
+
+    class Library:
+        frame = IsoFrame(tile_w=32, tile_h=24)     # one tile along x is (16, 12) px of this frame, along y (-16, 12)
+
+        def __init__(self, phase):
+            self.phase = phase
+
+        def grid_phase(self, image, corners):
+            return self.phase, [0.1, 1.9]
+
+    assert settle_phase(Library((-13, -6)), None, None) == ((3, 6), [0.1, 1.9])
+    assert settle_phase(Library((14, -5)), None, None)[0] == (-2, 7)
+    for near in ((3, 6), (0, 0), (-16, 0), (0, 12), (5, -4)):      # at most half a tile each way: left as found
+        assert settle_phase(Library(near), None, None)[0] == near
+
+
+def test_a_town_hall_the_voted_offset_misses_is_looked_for_in_place():
+    """th18_war_209, th18_war_211: with only town hall templates to vote, the chance matches of the other levels
+    took the picture off the one real sprite; in place it matched."""
+    from clashrl.vision.exemplar import MatchMaps
+    from clashrl.vision.rules import town_hall_seen, town_hall_sprites
+
+    class Library:
+        def __init__(self, voted, in_place):
+            self.found, self.looks = {True: voted, False: in_place}, []
+
+        def match_groups(self, image, corners, align=True, allowed=None):
+            assert allowed("town_hall", 18) and not allowed("cannon", 5)
+            self.looks.append(align)
+            scores = np.full((44, 44, 2), 0.2, dtype=np.float32)
+            scores[::3, ::3, 0] = 0.45             # a template of another level that matches a little everywhere
+            for g, (best, at) in enumerate(self.found[align]):
+                scores[at[0], at[1], g] = best
+            return MatchMaps(groups={4: [("town_hall", 9), ("town_hall", 18)]}, scores={4: scores})
+
+    lib = Library(voted=[(0.5, (30, 30)), (0.3, (12, 12))], in_place=[(0.4, (30, 30)), (0.66, (12, 12))])
+    sprites = town_hall_sprites(lib, None, None)
+    assert lib.looks == [True, False]
+    assert sprites[18] == pytest.approx((0.66, 0.46)) and sprites[9] == pytest.approx((0.5, 0.05))   # the better of the two
+    assert town_hall_seen(sprites)
+    seen = Library(voted=[(0.3, (30, 30)), (0.8, (12, 12))], in_place=[(0.9, (30, 30)), (0.9, (12, 12))])
+    assert town_hall_sprites(seen, None, None)[18] == pytest.approx((0.8, 0.6)) and seen.looks == [True]
+    unseen = Library(voted=[(0.4, (30, 30)), (0.3, (12, 12))], in_place=[(0.45, (30, 30)), (0.35, (12, 12))])
+    assert not town_hall_seen(town_hall_sprites(unseen, None, None)) and unseen.looks == [True, False]

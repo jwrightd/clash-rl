@@ -656,6 +656,12 @@
    "level": 15
   },
   {
+   "name": "mortar",
+   "x": 2,
+   "y": 2,
+   "level": 15
+  },
+  {
    "name": "pet_house",
    "x": 40,
    "y": 11,
@@ -867,12 +873,6 @@
   },
   {
    "name": "wall",
-   "x": 4,
-   "y": 4,
-   "level": 16
-  },
-  {
-   "name": "wall",
    "x": 5,
    "y": 4,
    "level": 16
@@ -2801,6 +2801,12 @@
    "name": "wall",
    "x": 38,
    "y": 39,
+   "level": 16
+  },
+  {
+   "name": "wall",
+   "x": 5,
+   "y": 5,
    "level": 16
   },
   {

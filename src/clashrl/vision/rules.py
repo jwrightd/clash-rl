@@ -25,12 +25,28 @@ fixed threshold. And walls are built as closed runs: a gap of a tile or two
 in a straight run is taken to be wall when a taller sprite stands in front of
 it and hides whatever is there (`Decoded.assumed` lists those pieces).
 
+A match alone does not prove a piece. After the decode every piece is looked
+at again in the picture (`not_seen`, `decode_seen`): one whose match lies on
+bare ground (a sandy template on dry grass, a dark trap on the dark border of
+the map) is left out, so is a one-tile trap "seen" on the sprite of the
+building in front of it, and a wall assumed in a gap that no sprite really
+hides and where nothing like a wall shows. The layout is then decoded again
+without them, so the next-best reading of the place can take it.
+
+The picture's edge: a wide screenshot cuts the map's top and bottom corners
+off. A building it leaves only a part of is matched on that part
+(`MatchMaps.part`) and believed when the part matches very well
+(`PART_SCORE`); tiles outside the picture are reported with the parse
+(`pipeline.ParseResult.out_of_view`).
+
 Levels: where the library knows several levels of a building that the town
 hall allows, the best-matching one is used when it clearly beats the others.
 Where it does not (the sprites of neighbouring levels can differ by a few
 pixels only) or where the library knows a single level, the level is not
-guessed: the town hall's maximum is used and the piece is listed in
-`Decoded.level_flags`.
+guessed: the highest level the library's pictures of that town hall show is
+used (art that does not change at a town hall keeps its old level in the
+labels; the town hall's maximum where they show none) and the piece is
+listed in `Decoded.level_flags`.
 """
 
 from __future__ import annotations
@@ -46,16 +62,20 @@ from .. import layouts
 from ..world import MAP_SIZE, Placement
 from .catalog import building_catalog
 from .geometry import MapGeometry, shift_corners
-from .grid import best_frame, lattice_grids, lattice_support, lawn_grids, rescue_readings, rim_tiles, whole_tiles
-from .exemplar import (BEYOND, SIZE_BONUS, Candidate, ExemplarLibrary, MatchMaps, colour_signature, extract, ground_colours,
+from .grid import (best_frame, holds_base, lattice_grids, lattice_support, lawn_grids, rescue_readings, rim_tiles,
+                   whole_tiles)
+from .exemplar import (BEYOND, MIN_IN_VIEW, Candidate, ExemplarLibrary, MatchMaps, colour_signature, extract, ground_colours,
                        sprite_map)
 
 N = MAP_SIZE
 
 # Types a complete base does not have to show at its cap: most villages own
 # fewer builder huts than the game's limit, traps are often left out of a
-# shared layout, and the hero hall only exists in recent game versions.
-OPTIONAL = frozenset({"builder_hut", "bob_hut", "hero_hall", "helper_hut", "blacksmith", "hero_banner",
+# shared layout, the hero hall only exists in recent game versions, and few
+# layouts show a squad barracks (7 of the 37 labelled pictures of Town Hall 8
+# and up; none at Town Hall 14 and 15): looked for as if it had to be there,
+# it was "found" on a patch of grass in six of them.
+OPTIONAL = frozenset({"builder_hut", "bob_hut", "hero_hall", "helper_hut", "blacksmith", "hero_banner", "squad_barracks",
                       "bomb", "spring_trap", "air_bomb", "giant_bomb", "seeking_air_mine", "skeleton_trap"})
 SECOND_PASS = 0.9        # threshold factor for a type that is short of its cap
 STRONG = 0.10            # margin above the threshold that makes a candidate "strong" evidence
@@ -67,12 +87,42 @@ WALL_SPREAD = 0.3        # a wall piece may score this much below the picture's 
 REACH_OUT = 3            # a weak match, and any wall piece, is only believed this close (tiles) to the buildings found
 RUN_GAP = 2              # longest hidden gap in a straight wall run that is closed
 HALF_HIDDEN = 0.3        # wall score that closes a gap whose piece is hidden only at the foot
+HIDDEN_BEHIND = 0.2      # a wall piece assumed in a gap stays when this share of it lies behind the sprite of a
+                         # building in front (`ExemplarLibrary.evidence`) ...
+HIDDEN_FAINT = 0.35      # ... or something like a wall shows there after all (its best wall match). On the Town Hall
+                         # 11-15 labels 208 of 349 assumed pieces were walls; of the 255 passing this, 201
+ON_GROUND = 0.9          # a building or trap whose match lies this much on the picture's bare ground is not there
+                         # (TH11-15 labels: 10 placed pieces, none of them right: a training yard on dry grass,
+                         # a skeleton trap on the dark border; right ones reach 0.84)
+STANDS_OUT = 0.1         # ... unless it is a one-tile piece that matches this much better than nearly all (`STANDS_OVER`)
+STANDS_OVER = 0.99       # of the picture's free tiles do for its name: there the template does not match this picture's
+                         # ground at all, and what `sprite_map` took for ground is the piece (th18_defence_103: seven
+                         # spring traps of 0.70-0.96, wooden boards on a cream chequered ground that 99% of the free
+                         # tiles match at 0.50 or less; th18_war_214: sixteen "spring traps" of 0.78-0.81 on bare sand
+                         # that 99% of the free tiles match at up to 0.80)
+ON_GROUND_WALL = 0.6     # ... a wall piece (TH11-15 labels: 6 right and 39 wrong at 0.6 or more) ...
+ON_GROUND_OVER = 0.35    # ... when that is also this much above what the picture's wall pieces usually show: where the
+                         # walls have a colour of the ground themselves (dark walls on a war base's dark earth) every
+                         # piece lies half "on ground" (a Town Hall 9 picture: median 0.37, 13 right pieces over 0.6)
+WALL_GROUND_MOST = 0.2   # ... and not when that would take out more than this share of the picture's seen wall pieces at
+                         # once: then it is the ground that looks like the walls, and the check says nothing
+TRAP_BEHIND = 0.5        # a one-tile trap whose sprite lies this much behind a building in front is that building
+                         # (TH11-15 labels: 9 placed, none right)
+SEEN_ROUNDS = 8          # times at most the layout is decoded again without the pieces found not to be there
 TALL = frozenset({"air_bomb"})   # one-tile pieces that hide what stands behind them (balloons)
 EDGE = 1                 # tiles along the map's border where a piece must match well to be placed. Buildings, traps and
                          # walls do stand on the outermost ring, but there trees, stumps and the war base's edge
                          # decorations look like huts, mortars and walls: allowing the ring outright cost more
                          # than it gained ...
 EDGE_SCORE = 0.6         # ... so a piece stands there only when it matches this well
+FOOTPRINT_BONUS = 0.08   # decoding head start per tile of footprint side: a building's match is spread over many
+                         # more pixels than a wall's or a trap's, so the same score says more (0.04, the matcher's
+                         # own `SIZE_BONUS`, left crafting stations and corner buildings to walls and bombs at 0.5-0.66)
+PART_SCORE = 0.74        # a building the picture's edge leaves little of (`MatchMaps.part`) is believed when it matches
+                         # this well (on the labelled pictures such buildings match 0.75-0.95 where they are, bar one
+                         # with a third in view at 0.67; look-alikes on a sliver 0.72 at most. Three placed above it
+                         # are not in the labels: an elixir collector that is plainly there, a collector whose label
+                         # lies one tile off, and a mortar read at 0.94 from the foot of something else)
 WALL_SAMPLE = 0.6        # share of the wall cap: how many of the best wall matches tell the picture's wall levels
 WALL_LEVEL_SHARE = 0.15  # ... a level is one of them when it leads at this share of those
 WALL_OTHER = 0.1         # taken off the score of walls of other levels
@@ -190,6 +240,7 @@ class Decoded:
     th_guess: "TownHallGuess | None" = None                 # set when the town hall was looked for and not recognised
     shortfalls: dict[str, tuple[int, int]] = field(default_factory=dict)   # name -> (found, expected)
     mode_flags: dict[tuple[str, int, int], str] = field(default_factory=dict)  # (name, x, y) -> why its mode is not a reading
+    left_out: dict[tuple[str, int, int], str] = field(default_factory=dict)    # (name, x, y) -> why a matched piece is not in the layout (`decode_seen`)
 
     def count(self, name: str) -> int:
         return sum(p.name == name for p in self.layout)
@@ -242,13 +293,15 @@ def unlikely_levels(maps: MatchMaps, rules: TownHallRules):
 
 
 def decode_with_rules(cands: list[Candidate], rules: TownHallRules, thresholds: dict[int, float],
-                      size_bonus: float = SIZE_BONUS, second_pass: float = SECOND_PASS) -> Decoded:
+                      size_bonus: float = FOOTPRINT_BONUS, second_pass: float = SECOND_PASS,
+                      barred: frozenset = frozenset()) -> Decoded:
     """Greedy decode under a town hall's caps.
 
     `cands` may hold several candidates per anchor (one per building name).
     First pass: best first, above the size's threshold, tiles free, count
     below the cap. Second pass: for every type still short of what a complete
-    base shows, candidates down to `second_pass` x threshold."""
+    base shows, candidates down to `second_pass` x threshold. `barred`: tiles
+    on which no wall is assumed unseen (`decode_seen`)."""
     occ = np.zeros((N, N), dtype=bool)
     counts: dict[str, int] = {}
     out = Decoded([], [], rules)
@@ -261,7 +314,8 @@ def decode_with_rules(cands: list[Candidate], rules: TownHallRules, thresholds: 
 
     order = sorted((c for c in cands if rules.allows(c.name, c.level)
                     and (min(c.x, c.y, N - c.x - c.size, N - c.y - c.size) >= EDGE
-                         or c.score >= EDGE_SCORE)),
+                         or c.score >= EDGE_SCORE)
+                    and (c.part >= MIN_IN_VIEW or c.score >= PART_SCORE)),
                    key=lambda c: -(c.score + size_bonus * c.size))
     if rules.th is not None:                 # a village has exactly one town hall: place the best first
         halls = [c for c in order if c.name == "town_hall"]
@@ -303,7 +357,7 @@ def decode_with_rules(cands: list[Candidate], rules: TownHallRules, thresholds: 
                 take(c)
                 out.notes.append(f"{c.name} at ({c.x}, {c.y}): weak match ({c.score:.2f}) accepted because "
                                  f"TH{rules.th} has {rules.expected(c.name)} and fewer were found")
-    _close_wall_runs(out, order, occ, counts, rules)
+    _close_wall_runs(out, order, occ, counts, rules, barred)
     if rules.th is not None:
         names = set(rules.caps) | {"town_hall"}
         for name in sorted(names):
@@ -314,7 +368,7 @@ def decode_with_rules(cands: list[Candidate], rules: TownHallRules, thresholds: 
 
 
 def _close_wall_runs(out: Decoded, order: list[Candidate], occ: np.ndarray, counts: dict[str, int],
-                     rules: TownHallRules) -> None:
+                     rules: TownHallRules, barred: frozenset = frozenset()) -> None:
     """Wall continuity: a gap of at most `RUN_GAP` tiles in a straight run of
     wall, where a taller sprite in front hides whatever stands there, is
     taken to be wall. (Archer towers and storages stand in the corners of
@@ -351,7 +405,8 @@ def _close_wall_runs(out: Decoded, order: list[Candidate], occ: np.ndarray, coun
                 end = (x + dx * (gap + 1), y + dy * (gap + 1))
                 if end not in real or any(t in walls for t in tiles):
                     continue
-                if not all(0 <= tx < N and 0 <= ty < N and not occ[tx, ty] and hidden(tx, ty) for tx, ty in tiles):
+                if not all(0 <= tx < N and 0 <= ty < N and not occ[tx, ty] and (tx, ty) not in barred and hidden(tx, ty)
+                           for tx, ty in tiles):
                     continue
                 if counts.get("wall", 0) + len(tiles) > rules.cap("wall"):
                     continue
@@ -365,6 +420,117 @@ def _close_wall_runs(out: Decoded, order: list[Candidate], occ: np.ndarray, coun
                     out.assumed.append(piece)
                     out.notes.append(f"wall at ({tx}, {ty}): not seen (hidden behind the sprite in front); "
                                      f"assumed because the run of wall continues on both sides")
+
+
+def not_seen(dec: Decoded, library: ExemplarLibrary, maps: MatchMaps, sprites=None,
+             known: dict | None = None, walls_on_ground: bool = True) -> dict[tuple[str, int, int], str]:
+    """The pieces of a decoded layout that the picture does not really show
+    (`ExemplarLibrary.evidence`), (name, x, y) -> why:
+
+    * a building or trap whose match lies on bare ground (`ON_GROUND`; not a
+      one-tile piece that matches far better than the picture's free tiles
+      do, `STANDS_OUT`), and a wall piece (`ON_GROUND_WALL`, and `ON_GROUND_OVER` more than the
+      picture's wall pieces usually do): the template's colours are close
+      to this picture's ground, so it matched an empty tile;
+    * a one-tile trap seen on the sprite of a building in front (`TRAP_BEHIND`);
+    * a wall piece assumed in a gap of a run that no sprite in front hides
+      (`HIDDEN_BEHIND`) and where nothing like a wall shows (`HIDDEN_FAINT`):
+      the gap is a gap.
+
+    `sprites`: the picture's bare ground (`ExemplarLibrary.bare_ground`);
+    that of `dec.layout` if not given. `known`: see `ExemplarLibrary.evidence`.
+    `walls_on_ground` off: no wall piece is left out for lying on bare ground
+    (`decode_seen` turns it off where the ground has the walls' colour)."""
+    assumed = {(p.x, p.y) for p in dec.assumed}
+    out = {}
+    evidence = library.evidence(maps, dec.layout, sprites=sprites, known=known)
+    walls = [ground for i, (ground, _) in evidence.items()
+             if dec.layout[i].name == "wall" and (dec.layout[i].x, dec.layout[i].y) not in assumed]
+    wall_ground = max(ON_GROUND_WALL, float(np.median(walls)) + ON_GROUND_OVER) if walls else ON_GROUND_WALL
+    taken = np.zeros((N, N), dtype=bool)
+    for p in dec.layout:
+        size = library.sizes.get(p.name, 1)
+        taken[max(p.x, 0):p.x + size, max(p.y, 0):p.y + size] = True
+    usual: dict[str, tuple[np.ndarray, float]] = {}
+
+    def stands_out(p: Placement) -> bool:
+        """A one-tile piece that matches far better than this picture's free tiles do for its name (`STANDS_OUT`)."""
+        if library.sizes.get(p.name, 1) != 1 or 1 not in maps.scores:
+            return False
+        if p.name not in usual:
+            groups = [g for g, (name, level) in enumerate(maps.groups.get(1, [])) if name == p.name and dec.rules.allows(name, level)]
+            best = np.asarray(maps.scores[1])[:, :, groups].max(axis=2) if groups else np.zeros((N, N))
+            free = best[~taken & (best > 0)]
+            usual[p.name] = best, (float(np.quantile(free, STANDS_OVER)) if len(free) >= 100 else 1.0)
+        best, top = usual[p.name]
+        return float(best[p.x, p.y]) >= top + STANDS_OUT
+
+    for i, (ground, behind) in evidence.items():
+        p = dec.layout[i]
+        if p.name == "town_hall":
+            continue
+        why = None
+        if p.name == "wall" and (p.x, p.y) in assumed:
+            faint = max(level_scores(maps, "wall", p.x, p.y, 1, dec.rules.allows).values(), default=0.0)
+            if behind < HIDDEN_BEHIND and faint < HIDDEN_FAINT:
+                why = f"assumed in a gap, but no sprite in front hides it ({behind:.0%} of it) and no wall shows ({faint:.2f})"
+        elif ground >= (wall_ground if p.name == "wall" else ON_GROUND):
+            if (walls_on_ground if p.name == "wall" else not stands_out(p)):
+                why = f"{ground:.0%} of its match is bare ground"
+        elif p.name != "wall" and library.sizes.get(p.name, 1) == 1 and behind >= TRAP_BEHIND:
+            why = f"{behind:.0%} of it lies on the sprite of the building in front"
+        if why:
+            out[(p.name, p.x, p.y)] = why
+    return out
+
+
+def decode_seen(library: ExemplarLibrary, maps: MatchMaps, rules: TownHallRules, thresholds: dict[int, float],
+                floor: float, keep=None) -> Decoded:
+    """`decode_with_rules` on a picture's matches, decoded again (up to
+    `SEEN_ROUNDS` times) without the pieces the picture does not really show
+    (`not_seen`): what they stood on is free for the next-best reading.
+    `keep(candidate)` limits the candidates."""
+    cands = [c for c in maps.candidates(floor, rules.allows, unlikely_levels(maps, rules)) if keep is None or keep(c)]
+    gone: dict[tuple[str, int, int], str] = {}
+
+    def decode() -> Decoded:
+        return decode_with_rules([c for c in cands if (c.name, c.x, c.y) not in gone], rules, thresholds,
+                                 barred=frozenset((x, y) for name, x, y in gone if name == "wall"))
+
+    dec = decode()
+    # the ground is judged once, with the first reading on it: a piece left out must not become ground itself
+    sprites, known = library.bare_ground(maps, dec.layout), {}
+    walls_on_ground, alike = True, None
+    seen = sum(p.name == "wall" for p in dec.layout) - sum(p.name == "wall" for p in dec.assumed)
+    for _ in range(SEEN_ROUNDS if sprites is not None else 0):
+        more = {k: why for k, why in not_seen(dec, library, maps, sprites, known, walls_on_ground).items() if k not in gone}
+        on_ground = [k for k, why in {**gone, **more}.items() if k[0] == "wall" and why.endswith("bare ground")]
+        if walls_on_ground and len(on_ground) > WALL_GROUND_MOST * max(seen, 1):
+            # walls on dark earth of their own colour all lie "on ground" (th18_war_213: 96 of the 325 pieces of the
+            # first reading and 118 over the rounds, 85 of those labelled walls in plain view, while 80 pieces
+            # the label does not have passed)
+            walls_on_ground, alike = False, (len(on_ground), seen)
+            for k in on_ground:
+                gone.pop(k, None), more.pop(k, None)
+            if not more:
+                dec = decode()
+                continue
+        if not more:
+            break
+        gone.update(more)
+        dec = decode()
+    dec.left_out = dict(gone)
+    walls = sum(name == "wall" for name, _, _ in gone)
+    for (name, x, y), why in sorted(gone.items()):
+        if name != "wall":
+            dec.notes.append(f"{name} at ({x}, {y}): matched, but left out: {why}")
+    if walls:
+        dec.notes.append(f"{walls} wall pieces left out: their match is bare ground, or they were assumed in a gap that "
+                         f"nothing hides: " + " ".join(f"{x},{y}" for name, x, y in sorted(gone) if name == "wall"))
+    if alike:
+        dec.notes.append(f"walls: {alike[0]} of the {alike[1]} wall pieces seen match what this picture's ground looks like: "
+                         f"here the ground has the walls' colour, so no wall piece was left out for that")
+    return dec
 
 
 def choose_town_hall(maps: MatchMaps, thresholds: dict[int, float], levels: list[int] | None = None) -> tuple[int | None, dict]:
@@ -535,19 +701,37 @@ def town_hall_sprites(library: ExemplarLibrary, image, corners) -> dict[int, tup
     """Per town hall level the library has a sprite of: its best match in
     the picture and how far that rises above the same template's 99th
     percentile at anchors more than 4 tiles away (a template that matches
-    a little everywhere is not seen just because its best is fair)."""
-    maps = library.match_groups(image, corners, allowed=lambda name, level: name == "town_hall")
-    per: dict[int, tuple[float, float]] = {}
+    a little everywhere is not seen just because its best is fair).
+
+    The picture is matched at the small offset its best matches vote for
+    (`ExemplarLibrary.match_groups`). Here only town hall templates vote:
+    one real sprite at most, among the chance matches of every other
+    level's. Where those outvote it the offset is noise and takes the
+    picture off the sprite (th18_war_209 and th18_war_211: a town hall in
+    plain view, 0.67 and 0.66 in place, below 0.3 at the offset voted for).
+    So when no town hall is seen at that offset, the picture is looked at in
+    place as well, and each level keeps the better of its two matches."""
     xx, yy = np.meshgrid(np.arange(N), np.arange(N), indexing="ij")
-    for size, groups in maps.groups.items():
-        for g, (name, level) in enumerate(groups):
-            s = maps.scores[size][:, :, g]
-            bx, by = np.unravel_index(int(s.argmax()), s.shape)
-            rest = s[((np.abs(xx - bx) > 4) | (np.abs(yy - by) > 4)) & (s > -1)]
-            background = float(np.quantile(rest, 0.99)) if rest.size else 0.0
-            best = float(s.max())
-            if best > per.get(level, (-1.0, 0.0))[0]:
-                per[level] = (best, best - background)
+
+    def look(align: bool) -> dict[int, tuple[float, float]]:
+        maps = library.match_groups(image, corners, align=align, allowed=lambda name, level: name == "town_hall")
+        per: dict[int, tuple[float, float]] = {}
+        for size, groups in maps.groups.items():
+            for g, (name, level) in enumerate(groups):
+                s = maps.scores[size][:, :, g]
+                bx, by = np.unravel_index(int(s.argmax()), s.shape)
+                rest = s[((np.abs(xx - bx) > 4) | (np.abs(yy - by) > 4)) & (s > -1)]
+                background = float(np.quantile(rest, 0.99)) if rest.size else 0.0
+                best = float(s.max())
+                if best > per.get(level, (-1.0, 0.0))[0]:
+                    per[level] = (best, best - background)
+        return per
+
+    per = look(True)
+    if not town_hall_seen(per):
+        for level, found in look(False).items():
+            if found[0] > per.get(level, (-1.0, 0.0))[0]:
+                per[level] = found
     return per
 
 
@@ -580,15 +764,23 @@ def allowed_at(levels: list[int] | None):
 
 
 def settle_phase(library: ExemplarLibrary, image, corners, reread: bool = True) -> tuple[tuple[int, int], list[float]]:
-    """`ExemplarLibrary.grid_phase`, with the whole tiles read again when the
-    grid moves far (unless `reread` is off: then the grid moves by less than
-    a tile). Returns the move (frame pixels) and the totals."""
+    """`ExemplarLibrary.grid_phase`, as the nearest place of that phase (at
+    most half a tile along x and along y), with the whole tiles read again
+    when the grid moves far (unless `reread` is off: then the grid moves by
+    less than a tile). Returns the move (frame pixels) and the totals."""
     phase, totals = library.grid_phase(image, corners)
+    hw, hh = library.frame.tile_w // 2, library.frame.tile_h // 2
+    # The scan names a phase somewhere within one tile, not the nearest place that has it: more than half a tile
+    # along x or y is the same phase as less than half a tile the other way, and the grid found is likelier to be
+    # that near. Where the field's outline then says nothing (dark war scenery, th18_war_213), the far one left
+    # every piece one tile off.
+    x, y = (phase[0] / hw + phase[1] / hh) / 2, (-phase[0] / hw + phase[1] / hh) / 2
+    du, dv = (-round(x) if abs(x) > 0.5 + 1e-6 else 0), (-round(y) if abs(y) > 0.5 + 1e-6 else 0)
+    phase = (phase[0] + hw * (du - dv), phase[1] + hh * (du + dv))
     along = phase[0] / library.frame.tile_w, phase[1] / library.frame.tile_h
     if reread and abs(along[0]) + abs(along[1]) > REREAD and isinstance(image, Image.Image):
         # the grid's whole tiles were read at quite another phase: read them again
         du, dv = whole_tiles(image, shift_corners(corners, phase, library.frame))
-        hw, hh = library.frame.tile_w // 2, library.frame.tile_h // 2
         phase = (phase[0] + hw * (du - dv), phase[1] + hh * (du + dv))
     return phase, totals
 
@@ -693,7 +885,16 @@ def move_onto_field(library: ExemplarLibrary, image, corners) -> tuple[np.ndarra
         return corners, None
     du, dv = best_frame(image, corners, [m for m, n in held.items() if n == most])
     tiles = np.array([[0, 0], [N, 0], [N, N], [0, N]], dtype=np.float64)
-    return MapGeometry(corners).tile_to_pixel(tiles + (du, dv)), (
+    moved = MapGeometry(corners).tile_to_pixel(tiles + (du, dv))
+    here = np.array([k[:2] for k in on]).reshape(-1, 2)
+    kept = int(((here >= (du, dv)) & (here + 3 <= (du + N, dv + N))).all(axis=1).sum())
+    if holds_base(image, corners) and not holds_base(image, moved) and not kept == len(on) > len(off):
+        # The move would leave the base itself outside: those were not its buildings. Unless it takes none of the
+        # buildings on the field off it and they outnumber those beyond: then the buildings show where the base
+        # ends, and what the strong edges found past the moved field's lower edges is scenery (th18_defence_101:
+        # a base two tiles and one beyond the field's upper edges, trees along the lower ones).
+        return corners, None
+    return moved, (
         f"grid moved by whole tiles ({du:+d}, {dv:+d}): {len(off)} buildings stood outside its field, "
         f"{len(xy) - most} do now")
 
@@ -758,7 +959,7 @@ def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = 
         th, report = choose_town_hall(maps, thr, levels)
     if given or levels is not None:
         rules = TownHallRules.for_level(th)
-        dec = decode_with_rules(maps.candidates(floor, rules.allows, unlikely_levels(maps, rules)), rules, thr)
+        dec = decode_seen(library, maps, rules, thr, floor)
     if not given and (levels is None or not dec.count("town_hall")):
         # The town hall sprite is not one the parser knows (a level it has not
         # seen, or out of view): say so, and judge the rest against the level
@@ -773,14 +974,12 @@ def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = 
         weak = sprites.get(guess.level) if guess.level is not None and guess.above is None else None
         if weak is not None and weak[0] >= TH_WEAK and weak[1] >= TH_WEAK_CONTRAST:
             # the rest of the base points to a level whose town hall sprite is there, if faintly: take it
-            dec = decode_with_rules(maps.candidates(floor, rules.allows, unlikely_levels(maps, rules)), rules, thr)
+            dec = decode_seen(library, maps, rules, thr, floor)
             dec.notes.insert(0, f"town hall: its sprite is faint (TH{guess.level} matches {weak[0]:.2f}, "
                                 f"{weak[1]:.2f} above its background); TH{guess.level} because the rest of the "
                                 f"base points there too: {guess.text()}")
         else:
-            dec = decode_with_rules([c for c in maps.candidates(floor, rules.allows, unlikely_levels(maps, rules))
-                                     if c.name != "town_hall"],
-                                    rules, thr)
+            dec = decode_seen(library, maps, rules, thr, floor, keep=lambda c: c.name != "town_hall")
             dec.th_guess = guess
             dec.shortfalls.pop("town_hall", None)
             dec.notes.insert(0, "town hall NOT RECOGNISED; best guess from the rest of the base: " + guess.text())
@@ -869,11 +1068,69 @@ def picture_wall_level(dec: Decoded, maps: MatchMaps, library: ExemplarLibrary) 
     return best, report
 
 
+WALL_SECOND = 0.2        # a picture's walls are of two levels when this share of its pieces read clearly (by
+                         # `LEVEL_MARGIN` over every other level) as the second of them ...
+WALL_SECOND_COLOUR = 0.3 # ... and the two groups' colours are this far apart (L1 of their `colour_signature`s)
+
+
+def two_wall_levels(dec: Decoded, maps: MatchMaps, library: ExemplarLibrary) -> tuple[dict, dict]:
+    """The level of every wall piece in a picture whose walls are of two
+    levels: (x, y) -> level, empty for a base of one level; and what was
+    weighed: "shares", level -> share of the pieces that read clearly as it
+    (the three largest), and "apart", how far apart the colours of the two
+    largest groups are.
+
+    A base half-way through its wall upgrades shows two levels (four of the
+    six Town Hall 18 labels: some 125 gold walls of level 18 among 197 dark
+    ones of level 19; the sprites read 32-34% of the pieces clearly as the
+    one and 54-59% as the other). One piece's sprite does not tell: on
+    labelled pictures of one wall level up to 13% of the pieces read clearly
+    as another (level 9 on Town Hall 14 and 17 pictures). So a second level
+    needs many pieces (`WALL_SECOND` of the picture's), and the two groups
+    must differ in colour as two looks do (0.41-0.64 on those four labels;
+    any fifth of one level's pieces against the rest, or the left half against
+    the right, 0.07-0.25). Each piece then takes whichever of the two levels
+    its sprite matches better; a piece that was not seen (assumed in a gap),
+    the level of the pieces beside it, else the larger group's."""
+    rules = dec.rules
+    assumed = {(p.x, p.y) for p in dec.assumed}
+    walls = [p for p in dec.layout if p.name == "wall" and (p.x, p.y) not in assumed]
+    if len(walls) < WALL_PICTURE_MIN or maps.frame_img is None:
+        return {}, {}
+    scores = [level_scores(maps, "wall", p.x, p.y, 1, rules.allows) for p in walls]
+    clear: dict[int, list[int]] = {}
+    for i, seen in enumerate(scores):
+        ranked = sorted(seen, key=seen.get, reverse=True)
+        if len(ranked) >= 2 and seen[ranked[0]] - seen[ranked[1]] >= LEVEL_MARGIN:
+            clear.setdefault(ranked[0], []).append(i)
+    order = sorted(clear, key=lambda lv: (-len(clear[lv]), -lv))
+    weighed = {"shares": {lv: len(clear[lv]) / len(walls) for lv in order[:3]}, "apart": 0.0}
+    if len(order) < 2 or len(clear[order[1]]) < WALL_SECOND * len(walls):
+        return {}, weighed
+    first, second = order[:2]
+    img = maps.frame_img
+    full = torch.cat([img, sprite_map(img, ground_colours(img, library.frame, dec.layout, building_catalog()))])
+    crops = extract(full, library.frame, 1, [p.x for p in walls], [p.y for p in walls], maps.shift)
+    colours = [colour_signature(crops[clear[lv], :3], crops[clear[lv], 3]) for lv in (first, second)]
+    weighed["apart"] = float((colours[0] - colours[1]).abs().sum())
+    if weighed["apart"] < WALL_SECOND_COLOUR:
+        return {}, weighed
+    levels = {(p.x, p.y): (second if seen.get(second, -1.0) > seen.get(first, -1.0) else first) for p, seen in zip(walls, scores)}
+    for p in dec.layout:                    # the pieces not seen: what the seen pieces beside them are
+        if p.name == "wall" and (p.x, p.y) in assumed:
+            beside = [levels[k] for k in ((p.x - 1, p.y), (p.x + 1, p.y), (p.x, p.y - 1), (p.x, p.y + 1)) if k in levels]
+            levels[(p.x, p.y)] = second if beside and 2 * beside.count(second) > len(beside) else first
+    return levels, weighed
+
+
 def judge_levels(dec: Decoded, maps: MatchMaps, sizes: dict[str, int], margin: float = LEVEL_MARGIN,
                  library: ExemplarLibrary | None = None) -> None:
-    """Replace levels that were not really read by the town hall's maximum
-    and flag them. Walls all take the picture's wall level
-    (`picture_wall_level`) when there are enough of them, else the level
+    """Replace levels that were not really read and flag them: by the highest
+    level the library's pictures of this town hall show of the piece
+    (`ExemplarLibrary.levels_shown`), or by the town hall's maximum where
+    they show none of it (or no library is given). Walls all take the picture's wall level
+    (`picture_wall_level`) when there are enough of them, or each one of the
+    two levels the picture shows (`two_wall_levels`), else the level
     most of the picture's walls show where a piece's own is unclear."""
     rules = dec.rules
     if rules.th is None:
@@ -884,17 +1141,37 @@ def judge_levels(dec: Decoded, maps: MatchMaps, sizes: dict[str, int], margin: f
     picture_level, report = picture_wall_level(dec, maps, library) if library is not None else (None, {})
     if picture_level is not None:
         changed = 0
+        both, weighed = two_wall_levels(dec, maps, library)
         for i, p in enumerate(dec.layout):
-            if p.name == "wall" and p.level != picture_level:
-                dec.layout[i] = Placement(p.name, p.x, p.y, int(picture_level))
+            level = both.get((p.x, p.y), picture_level) if p.name == "wall" else p.level
+            if p.level != level:
+                dec.layout[i] = Placement(p.name, p.x, p.y, int(level))
                 changed += 1
-        dec.notes.append(f"walls: level {picture_level} for the whole picture, from all its pieces' colours and "
-                         f"matches together ({changed} pieces changed); "
-                         + ", ".join(f"L{lv} {v['total']:.2f}" for lv, v in sorted(report.items())))
+        shares = ", ".join(f"L{lv} {share:.0%}" for lv, share in weighed.get("shares", {}).items())
+        if both:
+            count = {lv: list(both.values()).count(lv) for lv in sorted(set(both.values()))}
+            dec.notes.append(
+                "walls: two levels in this picture, each piece the one of them its sprite matches better ("
+                + ", ".join(f"{n} of level {lv}" for lv, n in count.items()) + f"; {changed} pieces changed): "
+                f"pieces that read clearly as one level: {shares}; the colours of the two largest groups are "
+                f"{weighed['apart']:.2f} apart")
+        else:
+            dec.notes.append(f"walls: level {picture_level} for the whole picture, from all its pieces' colours and "
+                             f"matches together ({changed} pieces changed); "
+                             + ", ".join(f"L{lv} {v['total']:.2f}" for lv, v in sorted(report.items()))
+                             + (f"; pieces that read clearly as one level: {shares}" if shares else ""))
+    shown = library.levels_shown(rules.th) if library is not None else {}
+
+    def usual(name: str) -> int:
+        """The level assumed for a piece whose own could not be read: the highest the library's pictures of this
+        town hall show (art that did not change at this town hall keeps its old level there), else the maximum."""
+        levels = [lv for lv in shown.get(name, ()) if rules.allows(name, lv)]
+        return max(levels) if levels else rules.max_level(name)
+
     for i, p in enumerate(dec.layout):
         if p.name == "town_hall" or (p.name == "wall" and picture_level is not None):
             continue
-        fallback = common_wall if p.name == "wall" else rules.max_level(p.name)
+        fallback = common_wall if p.name == "wall" else usual(p.name)
         if p.name == "wall" and (p.x, p.y) in assumed:
             dec.level_flags[(p.name, p.x, p.y)] = "not seen"
             continue
@@ -919,7 +1196,8 @@ def judge_levels(dec: Decoded, maps: MatchMaps, sizes: dict[str, int], margin: f
     for (name, _, _) in dec.level_flags:
         by_name[name] = by_name.get(name, 0) + 1
     if by_name:
-        dec.notes.append("levels not read from the sprite (town hall maximum assumed; walls: the picture's usual wall level): "
+        dec.notes.append("levels not read from the sprite (assumed: the highest level the labelled pictures of this town hall "
+                         "show, else the town hall maximum; walls: the picture's usual wall level): "
                          + ", ".join(f"{n} x{k}" for n, k in sorted(by_name.items())))
 
 
