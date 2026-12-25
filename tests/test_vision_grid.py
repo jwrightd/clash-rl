@@ -187,6 +187,54 @@ def test_only_a_base_longer_than_the_field_pins_it():
     assert _content_move(None) == (0, False)
 
 
+class Ground:
+    """Stands in for `_Framing`: the ground's answer at every whole-tile place, none of them plain, and the middle
+    of ground that runs on beyond the field."""
+
+    def __init__(self, answers: dict, middle):
+        self.answers, self.total, self.framed = answers, np.ones((1, 1)), False
+        (u, v), top = max(answers.items(), key=lambda t: t[1])
+        self.best = (float(u), float(v), top, sorted(answers.values())[-2], False)
+        self.middle = middle + ("the bright ground",)
+
+    def at(self, u, v):
+        return self.answers.get((round(u), round(v)), 0.5), False
+
+
+def place_with(monkeypatch, answers, middle, run_x, run_y):
+    """`_place_field` with the ground's answers and the base's runs of strips along x and y (first, end; as tiles of
+    a field whose tile 0 is at (0, 0)) given."""
+    import clashrl.vision.grid as grid
+    monkeypatch.setattr(grid, "_Framing", lambda *args: Ground(answers, middle))
+    monkeypatch.setattr(grid, "_content_span", lambda strong, shape, a, aspect, ux, uy: [
+        (int(run_x[0] - round(ux)), int(run_x[1] - round(ux)), True, True),
+        (int(run_y[0] - round(uy)), int(run_y[1] - round(uy)), True, True)])
+    return grid._place_field(None, np.zeros((8, 8, 3)), None, 10.0, ASPECT, (0.0, 0.0), (0.0, 0.0))
+
+
+def test_along_an_axis_the_base_does_not_pin_the_ground_chooses_among_the_places_the_base_allows(monkeypatch):
+    # th17_defence_85: the bright ground ran on beyond the field with a beach along one side, and its middle was
+    # one tile along x from the field. Along y the base pinned the field (a run of 45 strips); along x decorations
+    # stood past its far end (a run of 50), and the field stayed where the middle put it, though the lawn framed
+    # it better one tile on.
+    answers = {(-1, 0): 1.15, (0, 0): 1.47, (1, 0): 1.43}
+    ux, uy, how = place_with(monkeypatch, answers, middle=(-1.0, 3.0), run_x=(-2, N + 4), run_y=(-1, N))
+    assert (ux, uy) == (0.0, 0.0) and how["pinned"] == (False, True) and not how["sure"]
+    assert "where the ground frames it best" in how["how"]
+    # ... not where the ground answers hardly better than where the field lies
+    ux, uy, _ = place_with(monkeypatch, {(-1, 0): 1.4, (0, 0): 1.47}, (-1.0, 3.0), (-2, N + 4), (-1, N))
+    assert (ux, uy) == (-1.0, 0.0)
+    # ... nor where the base would stand out further beyond the field's upper side than sprites lean over it
+    ux, uy, _ = place_with(monkeypatch, {(-1, 0): 1.15, (0, 0): 1.2, (2, 0): 1.9}, (-1.0, 3.0), (-2, N + 4), (-1, N))
+    assert (ux, uy) == (-1.0, 0.0)
+    # ... nor where the field would leave the far end of a base shorter than itself outside
+    ux, uy, _ = place_with(monkeypatch, {(4, 0): 1.15, (0, 0): 1.9}, (0.0, 0.0), (6, N + 4), (-1, N))
+    assert (ux, uy) == (4.0, 0.0)
+    # an axis the base pins is left where the base ends, whatever the ground answers beside it
+    ux, uy, _ = place_with(monkeypatch, {(0, 0): 1.0, (0, 1): 1.9, (1, 0): 1.9}, (0.0, 3.0), (-2, N), (-1, N))
+    assert (ux, uy) == (0.0, 0.0)
+
+
 FIELD = np.array([[0, 0], [N, 0], [N, N], [0, N]], dtype=float)
 
 
@@ -242,6 +290,72 @@ def test_buildings_all_kept_on_the_field_move_it_whatever_stands_past_its_lower_
     # ... nor when those beyond are as many as those on it: chance matches of sprites the library does not know
     same, note = move_onto_field(Sightings(on[:4], off), image, found)
     assert note is None and np.array_equal(same, found)
+
+
+def test_one_building_beyond_moves_a_grid_whose_place_was_not_sure_when_no_other_leaves_the_field():
+    # th17_defence_85: a base that fills the field, the grid one tile along x; of the buildings on the last row
+    # one was seen beyond the field. Nothing else in the parse notices a whole-tile move: every piece came out one
+    # tile off. Three buildings are asked of a grid whose place the ground and the base agreed on.
+    image, corners = drawn_base(tile=42.0, ground=1.2, seed=1)
+    found = MapGeometry(corners).tile_to_pixel(FIELD + (-1.0, 0.0))
+    on = [(x, y, 0.9) for x in (1, 12, 25, 38) for y in (0, 20, 41)]
+    seen = Sightings(on, off=[(42, 13, 0.72)])
+    same, note = move_onto_field(seen, image, found)
+    assert note is None and np.array_equal(same, found)
+    back, note = move_onto_field(seen, image, found, sure=False)
+    assert note and "(+1, +0)" in note and corner_error_tiles(back, corners) < 0.05
+    # ... not when the move would take a building off the field: one of the two is not the base's
+    seen = Sightings(on + [(0, 30, 0.9)], off=[(42, 13, 0.72)])
+    same, note = move_onto_field(seen, image, found, sure=False)
+    assert note is None and np.array_equal(same, found)
+    # ... nor for a building too far off for any field to hold it with the rest (scenery that looks like one)
+    seen = Sightings(on, off=[(20, 52, 0.75)])
+    same, note = move_onto_field(seen, image, found, sure=False)
+    assert note is None and np.array_equal(same, found)
+
+
+def test_a_grid_the_grid_stage_was_not_sure_of_is_parsed_as_such(monkeypatch):
+    # `parse_image` hands the grid stage's own doubt on, and `parse_with_rules` hands it to `move_onto_field`.
+    import clashrl.vision.pipeline as pipeline
+    import clashrl.vision.rules as rules
+    from clashrl.vision.exemplar import ExemplarLibrary
+
+    corners = field_corners((640, 480), 10.0)
+    asked = []
+
+    class Parsed(Exception):
+        pass
+
+    def parse(library, image, c, th=None, corners_given=False, sure=True):
+        asked.append((corners_given, sure))
+        raise Parsed
+
+    monkeypatch.setattr(pipeline, "settle_grid", lambda library, image, c: (c, None))
+    monkeypatch.setattr(pipeline, "parse_with_rules", parse)
+    for placed, sure in (({"sure": False}, False), ({"sure": True}, True)):
+        grid = GridEstimate(corners, 10.0, 7.5, 0.5, 0.5, (True, True), {"placed": placed})
+        monkeypatch.setattr(pipeline, "detect_grid", lambda image: grid)
+        with pytest.raises(Parsed):
+            pipeline.parse_image(Image.new("RGB", (640, 480)), ExemplarLibrary())
+        assert asked[-1] == (False, sure)
+    with pytest.raises(Parsed):                    # corners that were given are not doubted
+        pipeline.parse_image(Image.new("RGB", (640, 480)), ExemplarLibrary(), corners=corners)
+    assert asked[-1] == (True, True)
+
+    class Stop(Exception):
+        pass
+
+    def moved(library, image, c, sure=True):
+        asked.append(sure)
+        raise Stop
+
+    library = ExemplarLibrary()
+    monkeypatch.setattr(rules, "settle_phase", lambda library, image, c, reread=True: ((0, 0), [0.0, 0.0]))
+    monkeypatch.setattr(ExemplarLibrary, "fit_grid", lambda self, image, c: (c, None))
+    monkeypatch.setattr(rules, "move_onto_field", moved)
+    with pytest.raises(Stop):
+        rules.parse_with_rules(library, Image.new("RGB", (640, 480)), corners, sure=False)
+    assert asked[-1] is False
 
 
 # ------------------------------------------------------------ the whole way
