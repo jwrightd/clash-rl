@@ -48,9 +48,14 @@ base). It works from the tile grid itself, in these steps:
    where the ground frames the field plainly, else in the middle of the
    ground that runs on beyond it, and then where the base ends (a base
    that fills the field stops at its two lower edges; nothing of it
-   stands beyond them). A grid of the right size is placed again the
-   same way when the base ends elsewhere than its field. A place that
-   only one of these says, or that they disagree on, is not `confident`.
+   stands beyond them). Along an axis the base does not pin (decorations
+   past its far end, or a base shorter than the field) the ground then
+   chooses among the places near by that the base allows. A grid of the
+   right size is placed again the same way when the base ends elsewhere
+   than its field. A place that only one of these says, or that they
+   disagree on, is not `confident`: there the buildings have the last
+   word on the whole tiles (`rules.move_onto_field`), from one building
+   seen beyond the field.
 6. The corners are tiles (0,0), (44,0), (44,44), (0,44) under that grid.
 
 Every step above reads the size near one estimate at a time (the comb's,
@@ -1119,6 +1124,7 @@ CONTENT_EMPTY = 0.08     # a tile-wide strip is empty ground when its share of s
                          # base's own (0.00-0.06 just outside the field on 19 of 21 labelled pictures, 0.10-1.1 on its last tile)
 CONTENT_OVERHANG = 3     # tiles the base can stand out beyond the field's two upper sides (tall sprites lean over them)
 CONTENT_FAR = 2          # a grid whose field leaves the base's far end this many tiles outside, or more, is placed again
+FRAME_REACH = 4          # tiles along an axis the base does not pin within which the ground chooses the field's place
 PIN_AGREE = 1.5          # the base's two ends and the middle of ground that runs on beyond the field agree this near (tiles)
 
 
@@ -1273,7 +1279,11 @@ def _place_field(work: Image.Image, rgb: np.ndarray, strong, a: float, aspect: f
     field itself (th18_defence_102), and a base can stop a tile short of
     the field's edge (th13_war_320). A base that ends `CONTENT_FAR` tiles
     or more outside overrules a framing that is clear but not plain (a
-    clearing in the forest beside the field, th11_defence_135).
+    clearing in the forest beside the field, th11_defence_135). Along an
+    axis the base does not pin, the field then goes where the ground frames
+    it best within `FRAME_REACH` tiles, among the places the base allows
+    (its far end on the field, its near end no more than `CONTENT_OVERHANG`
+    tiles before it), when the ground answers `FRAME_MARGIN` better there.
 
     The place is sure when two of these agree: a plain framing the base's
     end leaves alone; or both far ends pinned by the base, and either the
@@ -1311,9 +1321,31 @@ def _place_field(work: Image.Image, rgb: np.ndarray, strong, a: float, aspect: f
         if not (moves[0][0] or moves[1][0]):
             break
     info["pinned"] = tuple(pinned)
-    stayed = (ux, uy) == start
-    if not stayed:
+    if (ux, uy) != start:
         info["how"] += "; then where the base ends"
+    # An axis the base does not pin (decorations stand beyond its far end, or it is shorter than the field): there
+    # the ground chooses among the places near by that the base allows. The middle of ground that runs on beyond
+    # the field is a rough place for it (a beach along one side, the picture's edge across another), and the
+    # base's end can be all that brought the field near.
+    chosen = (ux, uy)
+    for axis in (0, 1):
+        if pinned[axis] or frame.total is None:
+            continue
+        span = _content_span(strong, rgb.shape[:2], a, aspect, ux, uy)[axis]
+        over = None if span is None or -span[0] > CONTENT_OVERHANG else span[0] + CONTENT_OVERHANG
+        best, to = FRAME_MARGIN * frame.at(ux, uy)[0], 0
+        for d in range(-FRAME_REACH, FRAME_REACH + 1):
+            if d == 0 or (over is not None and d > over):
+                continue                   # the base would stand out beyond the field's upper side further than sprites lean
+            if span is not None and _content_move((span[0] - d, span[1] - d) + span[2:])[0]:
+                continue                   # the field would leave the base's far end outside
+            answer = frame.at(ux + d * (axis == 0), uy + d * (axis == 1))[0]
+            if answer > best:
+                best, to = answer, d
+        ux, uy = ux + to * (axis == 0), uy + to * (axis == 1)
+    if (ux, uy) != chosen:
+        info["how"] += "; then where the ground frames it best among the places the base allows"
+    stayed = (ux, uy) == start
     if frame.framed and held is not None:
         info["sure"] = stayed
     elif all(pinned) and frame.middle is not None and held is None:

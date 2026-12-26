@@ -255,7 +255,10 @@ def parse_image(image: Image.Image, parser, corners=None, th: int | None = None)
         settled = None
         if grid is not None:                      # a grid that was given is not second-guessed
             corners, settled = settle_grid(parser, image, corners)
-        dec = parse_with_rules(parser, image, corners, th=th, corners_given=grid is None)
+        # a grid the grid stage was not sure of has its whole tiles checked against fewer buildings beyond the
+        # field (`rules.move_onto_field`)
+        dec = parse_with_rules(parser, image, corners, th=th, corners_given=grid is None,
+                               sure=grid is None or grid.confident)
         if grid is not None:
             dec = _rescue(parser, image, corners, th, dec)
         if tuple(dec.shift) != (0, 0):
@@ -289,7 +292,7 @@ def _rescue(parser: ExemplarLibrary, image: Image.Image, corners, th: int | None
         return dec
     best, best_good = dec, good
     for answer, c, how in rescue_grid(parser, image, corners):
-        alt = parse_with_rules(parser, image, c, th=th)
+        alt = parse_with_rules(parser, image, c, th=th, sure=False)
         alt_good = alt.well_matched()[0]
         if alt_good >= RESCUE_BETTER * best_good and alt_good >= best_good + RESCUE_MORE:
             alt.notes.insert(0, f"grid read again from {how}: the parse on the grid found matched {good} of {want} "

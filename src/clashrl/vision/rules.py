@@ -140,6 +140,8 @@ STAND_SILENT = 2.0       # below this on every reading the buildings say nothing
                          # sprites the library has none of; 3.4 and more where a reading won on the labelled pictures) ...
 GRID_AGREE = 0.01        # ... and a reading is taken only where the lawn's outline and the lattice agree on the size this closely
 OFF_FIELD = 3            # buildings standing outside the grid's field from which it is moved by whole tiles
+OFF_FIELD_UNSURE = 1     # ... and from which a grid is whose place the grid stage was not sure of, when the move takes none
+                         # of the buildings on the field off it
 WELL_MATCHED = 0.6       # a building is seen well when it scores this ...
 GRID_DOUBT = 0.4         # ... and the parse is in doubt when fewer than this share of those the town hall has are (on
                          # the labelled pictures: 0.76 and more, 0.09 on a wrong grid)
@@ -865,29 +867,42 @@ def rescue_grid(library: ExemplarLibrary, image: Image.Image, corners) -> list[t
     return sorted(found, key=lambda f: -f[0])[:RESCUE_TRIES]
 
 
-def move_onto_field(library: ExemplarLibrary, image, corners) -> tuple[np.ndarray, str | None]:
+def move_onto_field(library: ExemplarLibrary, image, corners, sure: bool = True) -> tuple[np.ndarray, str | None]:
     """A grid moved by whole tiles so that the buildings stand on its field.
     The outline of the smooth ground can take a clearing in the forest for
     part of the field (th13_war_320: the field 9 tiles along, half the base
     outside it, and all four edges plain enough). Buildings settle that:
     when `OFF_FIELD` or more stand outside, the field goes where it holds the
-    most of them, and among such places where the ground frames it best."""
+    most of them, and among such places where the ground frames it best.
+
+    `sure` off: the grid stage was not sure where the field lies
+    (`GridEstimate.confident`: the ground does not frame it plainly, or the
+    base's ends and the ground disagree). A whole-tile move leaves every
+    match as it was, so nothing later in the parse notices; and a base that
+    fills the field puts few of its buildings beyond a field one tile out.
+    There one building beyond (`OFF_FIELD_UNSURE`) moves the grid, when the
+    move takes none of those on the field off it: the map is 44 tiles and
+    the base stands on it (th17_defence_85: one building past a field one
+    tile along; th18_defence_99: two past a field four tiles along)."""
     if not isinstance(image, Image.Image):
         return corners, None
     on, off = library.beyond(image, corners)
-    if len(off) < OFF_FIELD:
+    need = OFF_FIELD if sure else OFF_FIELD_UNSURE
+    if len(off) < need:
         return corners, None
     xy = np.array([k[:2] for k in on + off])
     reach = range(-BEYOND, BEYOND + 1)
     held = {(du, dv): int(((xy >= (du, dv)) & (xy + 3 <= (du + N, dv + N))).all(axis=1).sum()) for du in reach for dv in reach}
     most = max(held.values())
-    if most < len(on) + OFF_FIELD:
+    if most < len(on) + need:
         return corners, None
     du, dv = best_frame(image, corners, [m for m, n in held.items() if n == most])
     tiles = np.array([[0, 0], [N, 0], [N, N], [0, N]], dtype=np.float64)
     moved = MapGeometry(corners).tile_to_pixel(tiles + (du, dv))
     here = np.array([k[:2] for k in on]).reshape(-1, 2)
     kept = int(((here >= (du, dv)) & (here + 3 <= (du + N, dv + N))).all(axis=1).sum())
+    if most < len(on) + OFF_FIELD and kept < len(on):
+        return corners, None               # one or two buildings beyond, and the move would put others off the field
     if holds_base(image, corners) and not holds_base(image, moved) and not kept == len(on) > len(off):
         # The move would leave the base itself outside: those were not its buildings. Unless it takes none of the
         # buildings on the field off it and they outnumber those beyond: then the buildings show where the base
@@ -918,7 +933,7 @@ def off_the_surroundings(image, corners) -> tuple[np.ndarray, str | None]:
 
 def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = None,
                      thresholds: dict[int, float] | None = None, find_phase: bool = True,
-                     corners_given: bool = False) -> Decoded:
+                     corners_given: bool = False, sure: bool = True) -> Decoded:
     """Screenshot + map corners -> layout that respects the town hall's caps.
     `th` fixes the town hall level; by default it is read from the picture.
 
@@ -939,7 +954,8 @@ def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = 
     whole-tile readings (`grid.whole_tiles`, `move_onto_field`,
     `off_the_surroundings`) are for a detected grid, and on a base whose
     sprites the library lacks they can move a right grid a dozen tiles
-    (th14_war_246, round 11)."""
+    (th14_war_246, round 11). `sure` off: the grid stage was not sure of the
+    field's place (see `move_onto_field`)."""
     thr = library.all_thresholds(thresholds)
     given = th is not None
     phase, given_corners, fitted, moved_on, lifted = (0, 0), np.asarray(corners, dtype=np.float64), None, None, None
@@ -948,7 +964,7 @@ def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = 
         corners = shift_corners(corners, phase, library.frame)
         corners, fitted = library.fit_grid(image, corners)
         if not corners_given:
-            corners, moved_on = move_onto_field(library, image, corners)
+            corners, moved_on = move_onto_field(library, image, corners, sure=sure)
             corners, lifted = off_the_surroundings(image, corners)
     sprites = {} if given else town_hall_sprites(library, image, corners)
     levels = [th] if given else town_hall_levels(library, image, corners, sprites=sprites)
