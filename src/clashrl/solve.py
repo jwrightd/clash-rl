@@ -3835,9 +3835,9 @@ FINISH_S, FINISH_ATTEMPT = 150.0, 1000
 # base the electro dragons left the race at 0.70 against a queen walk's 0.70,
 # both solves went on with the queen (51 3-stars in 100 on the true base), and
 # refined alone the dragons got 90. From three such pairs of solves of town
-# hall 16 bases, the last stage run twice each way, 200 replays on the true
-# base: 82.8 % 3 stars on average with the second chance, 72.7 % without (5 of
-# the 6 better). From solves that were reliable already (0.87 and 0.91, one
+# hall 16 bases, the last stage run three times each way, 200 replays on the
+# true base: 80.2 % 3 stars on average with the second chance, 70.6 % without
+# (8 of the 9 better). From solves that were reliable already (0.87 and 0.91, one
 # town hall 17 base) it cost some: 86 % with it, 92 % without. Racing along
 # from the start of the last stage was not enough (the queen kept, 99/200,
 # without the dragons 117/200), nor was sharing the time between the dropped
