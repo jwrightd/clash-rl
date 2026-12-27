@@ -599,7 +599,7 @@ class TownHallGuess:
         if self.above is not None:
             out += (f"; but the base may well be TH{self.above} or higher, above TH{self.library_top}, the "
                     f"highest level the parser has sprites of")
-        elif self.library_top is not None and self.level >= self.library_top:
+        elif self.library_top is not None and self.library_top < layouts.MAX_TH and self.level >= self.library_top:
             out += (f"; the parser has seen nothing above TH{self.library_top}, "
                     f"so the base may well be higher")
         return out + ". Evidence: " + "; ".join(self.evidence)
@@ -634,7 +634,10 @@ def guess_town_hall(maps: MatchMaps, thresholds: dict[int, float], library_top: 
     `library_top` fits the counts better than every known level by
     `ABOVE_MARGIN`, or the best known level is within `ABOVE_NEAR` of `library_top`, the
     guess says the base may be higher than anything the parser knows
-    (`TownHallGuess.above`: that level, or `library_top` + 1)."""
+    (`TownHallGuess.above`: that level, or `library_top` + 1). A library that
+    knows the game's highest town hall (`layouts.MAX_TH`) has nothing above
+    it, so it never says that: a base that fits nothing is then in doubt
+    (`pipeline.ParseResult.in_doubt`)."""
     floor = min(thresholds.values(), default=0.3) * SECOND_PASS
     strong = decode_with_rules([c for c in maps.candidates(floor) if c.name != "town_hall"], TownHallRules(None),
                                {s: t + STRONG for s, t in thresholds.items()})

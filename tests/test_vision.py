@@ -1570,3 +1570,86 @@ def test_the_town_hall_19_labels_give_the_same_art_the_same_level():
     assert all(level == max_building_level(name, 19) for name, level in new.items())
     assert all(max(levels[name]) == max_building_level(name, 19)
                for name in ("wall", "ricochet_cannon", "elixir_collector", "gold_mine"))
+
+
+def _th19_base():
+    """What a Town Hall 19 base shows to `_maps`: walls of both its levels (a sixth of them 20) and its defenses."""
+    walls = [(x, y, 20 if x < 11 else 19, 0.9) for x in range(6, 38) for y in (8, 14, 20, 26, 32)]
+    towers = [("ricochet_cannon", 3, 10, 10, 5, 0.8), ("multi_archer_tower", 3, 16, 10, 5, 0.8),
+              ("spiky_tower", 3, 22, 10, 2, 0.8), ("spiky_tower", 3, 26, 10, 2, 0.8),
+              ("firecracker_tower", 3, 10, 2, 2, 0.8), ("firecracker_tower", 3, 16, 2, 2, 0.8),
+              ("guardian_shrine", 3, 22, 2, 1, 0.8), ("multi_gear_tower", 3, 34, 10, 4, 0.8),
+              ("inferno_tower", 2, 30, 10, 12, 0.8), ("x_bow", 3, 28, 2, 13, 0.8)]
+    return walls, towers
+
+
+def test_town_hall_guess_with_a_library_whose_top_is_the_games_top():
+    from clashrl import layouts
+    from clashrl.vision.rules import guess_town_hall, min_town_hall
+    assert layouts.MAX_TH == 19
+    # what is new at Town Hall 19 sets its floor; the Town Hall 18 pieces that still stand there keep theirs
+    assert [min_town_hall(n, 1) for n in ("firecracker_tower", "spiky_tower", "guardian_shrine")] == [19, 19, 19]
+    assert [min_town_hall(n, 5) for n in ("ricochet_cannon", "multi_archer_tower")] == [19, 19]
+    assert min_town_hall("wall", 20) == 19 and min_town_hall("wall", 19) == 18 and min_town_hall("wall", 21) is None
+    # a library that knows TH3 to TH19: such a base is TH19, and there is nothing above for it to be
+    walls, towers = _th19_base()
+    known = list(range(3, 20))
+    guess = guess_town_hall(_maps(walls, towers), THR, library_top=19, known=known)
+    assert guess.level == 19 and guess.at_least == 19 and guess.above is None
+    assert "higher" not in guess.text().split("Evidence")[0] and guess.to_dict()["above"] is None
+    result = ParseResult([Placement("spiky_tower", 22, 10, 2)], [0.8], CORNERS, None, th=19, th_guess=guess)
+    assert result.above_library is None and "--th 19" in result.warnings()[0]
+    assert not any("ABOVE" in w or "higher" in w.split("Evidence")[0] for w in result.warnings())
+    # the same base read by a library that stops at TH18 is still flagged, as TH19
+    under = guess_town_hall(_maps(walls, towers), THR, library_top=18, known=known[:-1])
+    assert under.level == 18 and under.above == 19 and "TH19 or higher, above TH18" in under.text()
+    # nor is a Town Hall 17 or 18 base flagged by the library that knows all town halls
+    walls19 = [(x, y, 19, 0.9) for x in range(6, 38) for y in (8, 14, 20, 26, 32)]
+    top18 = [("ricochet_cannon", 3, 10, 10, 4, 0.8), ("multi_archer_tower", 3, 16, 10, 4, 0.8),
+             ("scattershot", 3, 22, 10, 7, 0.8), ("scattershot", 3, 26, 10, 7, 0.8),
+             ("archer_tower", 3, 10, 2, 21, 0.8), ("archer_tower", 3, 16, 2, 21, 0.8),
+             ("revenge_tower", 3, 22, 2, 2, 0.8), ("super_wizard_tower", 3, 28, 2, 2, 0.8)]
+    th18 = guess_town_hall(_maps(walls19, top18), THR, library_top=19, known=known)
+    assert th18.level == 18 and th18.above is None
+
+
+def test_a_base_that_fits_nothing_is_in_doubt_with_a_library_that_knows_every_town_hall():
+    from clashrl.vision.rules import guess_town_hall
+    # a library below the game's top lets a base above it pass on the picture's own edges (its new sprites match
+    # nothing); one that knows every town hall has no such excuse: next to nothing matching is a wrong grid
+    walls, towers = _th19_base()
+    layout = [Placement("spiky_tower", 22, 10, 2)]
+    for top, doubt in ((18, False), (19, True)):
+        guess = guess_town_hall(_maps(walls, towers), THR, library_top=top, known=list(range(3, top + 1)))
+        result = ParseResult(layout, [0.8], CORNERS, None, th=guess.level, th_guess=guess, well_matched=(6, 97),
+                             grid_support=0.95)
+        assert result.in_doubt is doubt and result.above_library == (None if doubt else 19)
+    assert result.warnings()[0].startswith("THE PARSE DOES NOT FIT THE PICTURE, AND THE TOWN HALL LEVEL IS UNKNOWN")
+    assert result.report()["town_hall_level_unknown"] is True
+
+
+def test_town_hall_19_rules_replace_the_last_archer_towers_and_the_scattershots():
+    from clashrl.layouts import building_caps, max_building_level
+    th18, th19 = TownHallRules.for_level(18), TownHallRules.for_level(19)
+    count = lambda rules: [rules.cap(n) for n in ("archer_tower", "scattershot", "firecracker_tower", "spiky_tower",
+                                                  "guardian_shrine", "air_defense", "spring_trap", "wall")]
+    assert count(th18) == [2, 2, 0, 0, 0, 4, 9, 325] and count(th19) == [0, 0, 2, 2, 1, 5, 10, 350]
+    assert th19.caps == building_caps(19)
+    assert all(th19.max_level(n) == (max_building_level(n, 19) or 0) for n in th19.caps)
+    # a complete base shows all of the new pieces, and none of what they replaced
+    assert [th19.expected(n) for n in ("firecracker_tower", "spiky_tower", "guardian_shrine", "air_defense")] == [2, 2, 1, 5]
+    assert th19.expected("archer_tower") == 0 and th19.expected("scattershot") == 0
+    assert not th19.allows("archer_tower", 21) and not th19.allows("scattershot", 7) and th18.allows("scattershot", 7)
+    # walls of level 20 beside those of level 19
+    assert th19.allows("wall", 19) and th19.allows("wall", 20) and not th18.allows("wall", 20)
+    assert th19.allows("town_hall", 19) and not th19.allows("town_hall", 18)
+    catalog = building_catalog()
+    assert [catalog.size(n) for n in ("firecracker_tower", "spiky_tower", "guardian_shrine")] == [3, 3, 3]
+    # a decode at Town Hall 19 keeps the new towers, however well an archer tower or a scattershot matches there
+    cands = [Candidate(0.9, "archer_tower", 21, 10, 10, 3), Candidate(0.8, "firecracker_tower", 2, 10, 10, 3),
+             Candidate(0.9, "scattershot", 7, 20, 10, 3), Candidate(0.8, "spiky_tower", 2, 20, 10, 3),
+             Candidate(0.8, "guardian_shrine", 1, 30, 10, 3), Candidate(0.7, "guardian_shrine", 1, 30, 20, 3)]
+    cands += [Candidate(0.8, "air_defense", 16, 4 + 5 * i, 30, 3) for i in range(6)]
+    names = lambda rules: sorted(p.name for p in decode_with_rules(cands, rules, THR).layout)
+    assert names(th19) == ["air_defense"] * 5 + ["firecracker_tower", "guardian_shrine", "spiky_tower"]
+    assert names(th18) == ["air_defense"] * 4 + ["archer_tower", "scattershot"]
