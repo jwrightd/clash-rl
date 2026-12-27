@@ -16,7 +16,7 @@ from clashrl.vision.geometry import IsoFrame, MapGeometry, tiles_in_view
 from clashrl.vision.pipeline import ParseResult, parse_image
 from clashrl.vision.shading import USUAL, edge_shading, fit_ramp, ramp, row_gain, unshaded
 from clashrl.vision.rules import (HIDDEN_BEHIND, HIDDEN_FAINT, ON_GROUND, ON_GROUND_OVER, ON_GROUND_WALL, PART_SCORE, STANDS_OUT, TRAP_BEHIND,
-                                  WALL_GROUND_MOST,
+                                  WALL_GROUND_LEVEL, WALL_GROUND_MOST,
                                   TownHallRules, decode_seen, decode_with_rules, judge_levels, not_seen)
 from clashrl.world import MAP_SIZE, Placement
 
@@ -428,6 +428,19 @@ def test_a_wall_is_assumed_in_a_gap_only_where_a_sprite_hides_it_or_a_wall_shows
     others = [("archer_tower", 3, 16, 11, 4, 0.8), ("archer_tower", 3, 21, 11, 4, 0.8)]     # each in front of a gap
 
     def assumed(shares, faint=()):
+def test_the_walls_of_one_level_may_have_the_grounds_colour_and_the_others_not():
+    rules = TownHallRules.for_level(4)
+    olive = [(x, 26, 4, 0.8) for x in range(13, 13 + WALL_GROUND_LEVEL)]
+    purple = [(x, 20, 3, 0.8) for x in range(13, 28)]
+    maps = _maps(olive + purple, halls=[(30, 30, 4, 0.9)], others=[("cannon", 3, 14, 22, 5, 0.80)])
+    dec = decode_with_rules(maps.candidates(0.405, rules.allows), rules, THR)
+    assert sum(p.name == "wall" for p in dec.layout) == len(olive) + len(purple)
+    # half of every piece of level 4 has the ground's colour: 0.7 of one says nothing there, but does among the level 3
+    half = {("wall", x, 26): (0.5, 0.0) for x, *_ in olive}
+    library = _Library({**half, ("wall", 14, 26): (0.7, 0.0), ("wall", 14, 20): (0.7, 0.0)})
+    assert set(not_seen(dec, library, maps)) == {("wall", 14, 20)}
+
+
         maps = _maps(walls + list(faint), halls=[(30, 30, 4, 0.9)], others=others)
         dec = decode_seen(_Library(shares), maps, rules, THR, 0.405)
         assert {(p.x, p.y) for p in dec.assumed} <= {(p.x, p.y) for p in dec.layout if p.name == "wall"}

@@ -106,6 +106,8 @@ ON_GROUND_OVER = 0.35    # ... when that is also this much above what the pictur
                          # piece lies half "on ground" (a Town Hall 9 picture: median 0.37, 13 right pieces over 0.6)
 WALL_GROUND_MOST = 0.2   # ... and not when that would take out more than this share of the picture's seen wall pieces at
                          # once: then it is the ground that looks like the walls, and the check says nothing
+WALL_GROUND_LEVEL = 8    # ... compared with the pieces of its own level where so many are seen: the olive stone of level 20
+                         # has the colour of a war map's sand, the purple of level 19 beside it has not (th19_war_46)
 TRAP_BEHIND = 0.5        # a one-tile trap whose sprite lies this much behind a building in front is that building
                          # (TH11-15 labels: 9 placed, none right)
 SEEN_ROUNDS = 8          # times at most the layout is decoded again without the pieces found not to be there
@@ -432,7 +434,7 @@ def not_seen(dec: Decoded, library: ExemplarLibrary, maps: MatchMaps, sprites=No
     * a building or trap whose match lies on bare ground (`ON_GROUND`; not a
       one-tile piece that matches far better than the picture's free tiles
       do, `STANDS_OUT`), and a wall piece (`ON_GROUND_WALL`, and `ON_GROUND_OVER` more than the
-      picture's wall pieces usually do): the template's colours are close
+      picture's wall pieces of that level usually do): the template's colours are close
       to this picture's ground, so it matched an empty tile;
     * a one-tile trap seen on the sprite of a building in front (`TRAP_BEHIND`);
     * a wall piece assumed in a gap of a run that no sprite in front hides
@@ -446,9 +448,14 @@ def not_seen(dec: Decoded, library: ExemplarLibrary, maps: MatchMaps, sprites=No
     assumed = {(p.x, p.y) for p in dec.assumed}
     out = {}
     evidence = library.evidence(maps, dec.layout, sprites=sprites, known=known)
-    walls = [ground for i, (ground, _) in evidence.items()
-             if dec.layout[i].name == "wall" and (dec.layout[i].x, dec.layout[i].y) not in assumed]
-    wall_ground = max(ON_GROUND_WALL, float(np.median(walls)) + ON_GROUND_OVER) if walls else ON_GROUND_WALL
+    shares: dict[int | None, list[float]] = {}                  # per wall level, and of all of them (None)
+    for i, (ground, _) in evidence.items():
+        p = dec.layout[i]
+        if p.name == "wall" and (p.x, p.y) not in assumed:
+            shares.setdefault(p.level, []).append(ground)
+            shares.setdefault(None, []).append(ground)
+    wall_ground = {level: max(ON_GROUND_WALL, float(np.median(g)) + ON_GROUND_OVER)
+                   for level, g in shares.items() if level is None or len(g) >= WALL_GROUND_LEVEL}
     taken = np.zeros((N, N), dtype=bool)
     for p in dec.layout:
         size = library.sizes.get(p.name, 1)
@@ -476,7 +483,7 @@ def not_seen(dec: Decoded, library: ExemplarLibrary, maps: MatchMaps, sprites=No
             faint = max(level_scores(maps, "wall", p.x, p.y, 1, dec.rules.allows).values(), default=0.0)
             if behind < HIDDEN_BEHIND and faint < HIDDEN_FAINT:
                 why = f"assumed in a gap, but no sprite in front hides it ({behind:.0%} of it) and no wall shows ({faint:.2f})"
-        elif ground >= (wall_ground if p.name == "wall" else ON_GROUND):
+        elif ground >= (wall_ground.get(p.level, wall_ground.get(None, ON_GROUND_WALL)) if p.name == "wall" else ON_GROUND):
             if (walls_on_ground if p.name == "wall" else not stands_out(p)):
                 why = f"{ground:.0%} of its match is bare ground"
         elif p.name != "wall" and library.sizes.get(p.name, 1) == 1 and behind >= TRAP_BEHIND:
