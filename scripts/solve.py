@@ -255,6 +255,10 @@ def print_solver(info: dict) -> None:
         print(f"last stage, {f['seconds']:.1f}s ({f['attacks_simulated']} attacks simulated): the plan "
               + (f"changed, 3 stars in {f['three_star_on']}/{f['scenarios']} of the scenarios it was tried on"
                  if f["changed"] else "stayed as it was"))
+        if f.get("other_army"):
+            print(f"  every restart had ended on the same army, not reliable yet, so {f['other_army']}, which was "
+                  "close, got half of the last stage alone and then raced their plans"
+                  + (": it won" if f.get("other_kept") else ": they won"))
     print_robustness(info)
     print(f"total time: {info['seconds']:.1f}s" + stages_text(info))
 
