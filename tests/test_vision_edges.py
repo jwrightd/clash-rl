@@ -131,6 +131,24 @@ def test_an_edge_without_lawn_is_shaded_like_the_other_and_a_picture_without_any
     assert edge_shading(np.zeros((20, 30, 3), dtype=np.uint8)) == ((0.0, 0.0), (0.0, 0.0))     # too small to judge
 
 
+def test_a_floor_lighter_under_the_base_than_around_it_still_tells_the_shading():
+    """th19_defence_23 and _21: a wooden floor, yellow-orange in the middle of the picture and a plainer orange around
+    it. The colour of the middle shows near neither edge, so the picture was left dark along both."""
+    from PIL import Image
+    pixels = np.empty((720, 1280, 3), dtype=np.uint8)
+    pixels[:] = (251, 131, 67)                                          # the floor around the base ...
+    y, x = np.mgrid[0:720, 0:1280]
+    pixels[np.abs(x - 640) / 560 + np.abs(y - 360) / 230 < 1] = (254, 172, 83)      # ... and under it
+    floor = Image.fromarray(pixels)
+    assert edge_shading(floor) == ((0.0, 0.0), (0.0, 0.0))
+    assert edge_shading(_shaded(floor)) == (USUAL, USUAL)
+    # that floor says whether the usual shading is there, never a shading of its own
+    assert edge_shading(_shaded(floor, (0.2, 0.12), (0.2, 0.12))) == (USUAL, USUAL)
+    distance = (np.arange(24) + 0.5) / 48
+    odd = ramp(distance, 0.45, 0.25)
+    assert fit_ramp(distance, odd, np.full(24, 1000.0)) != USUAL == fit_ramp(distance, odd, np.full(24, 1000.0), own=False)
+
+
 def test_a_building_in_the_shaded_band_matches_as_well_as_one_in_the_middle():
     near_top, near_bottom = Placement("gold_mine", 4, 8, 6), Placement("gold_mine", 36, 34, 6)
     catalog, layout, size, corners, picture = _lawn_to_the_edges(extra=[near_top, near_bottom])
