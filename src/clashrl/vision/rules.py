@@ -1161,6 +1161,7 @@ def picture_wall_level(dec: Decoded, maps: MatchMaps, library: ExemplarLibrary) 
 
 WALL_SECOND = 0.07       # a picture's walls are of two levels when this share of its pieces read clearly (by
                          # `LEVEL_MARGIN` over every other level) as the second of them ...
+WALL_SECOND_ANY = 0.2    # ... (a smaller share than this only as a level next to the first) ...
 WALL_SECOND_COLOUR = 0.3 # ... and the two groups' colours are this far apart (L1 of their `colour_signature`s)
 
 
@@ -1175,11 +1176,13 @@ def two_wall_levels(dec: Decoded, maps: MatchMaps, library: ExemplarLibrary) -> 
     six Town Hall 18 labels: some 125 gold walls of level 18 among 197 dark
     ones of level 19; the sprites read 32-34% of the pieces clearly as the
     one and 54-59% as the other). One piece's sprite does not tell: on
-    pictures of one wall level up to 5% of the pieces read clearly as another
-    (level 9 on Town Hall 17 pictures), and a base that has just begun shows
-    few of the new one (a sixth on the six Town Hall 19 labels: some 55 of
-    level 20 among 295 of 19, of which 9-15% of all pieces read clearly). So
-    a second level needs 7% of the pieces (`WALL_SECOND`), and the two groups
+    pictures of one wall level up to 7% of the pieces read clearly as another
+    (level 9 on Town Hall 16 and 17 pictures of level 17 and 18), and a base
+    that has just begun shows few of the new one (a sixth on the six Town Hall
+    19 labels: some 55 of level 20 among 295 of 19, of which 9-16% of all
+    pieces read clearly). So a second level needs 7% of the pieces
+    (`WALL_SECOND`) and, below a fifth of them (`WALL_SECOND_ANY`), to be next
+    to the first: walls go up one level at a time. And the two groups
     must differ in colour as two looks do (0.41-0.64 on those four labels;
     any fifth of one level's pieces against the rest, or the left half against
     the right, 0.07-0.25). Each piece then takes whichever of the two levels
@@ -1198,9 +1201,11 @@ def two_wall_levels(dec: Decoded, maps: MatchMaps, library: ExemplarLibrary) -> 
             clear.setdefault(ranked[0], []).append(i)
     order = sorted(clear, key=lambda lv: (-len(clear[lv]), -lv))
     weighed = {"shares": {lv: len(clear[lv]) / len(walls) for lv in order[:3]}, "apart": 0.0}
-    if len(order) < 2 or len(clear[order[1]]) < WALL_SECOND * len(walls):
+    second = next((lv for lv in order[1:] if len(clear[lv]) >= WALL_SECOND * len(walls)
+                   and (abs(lv - order[0]) == 1 or len(clear[lv]) >= WALL_SECOND_ANY * len(walls))), None)
+    if second is None:
         return {}, weighed
-    first, second = order[:2]
+    first = order[0]
     img = maps.frame_img
     full = torch.cat([img, sprite_map(img, ground_colours(img, library.frame, dec.layout, building_catalog()))])
     crops = extract(full, library.frame, 1, [p.x for p in walls], [p.y for p in walls], maps.shift)

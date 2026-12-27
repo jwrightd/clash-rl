@@ -1518,9 +1518,9 @@ def test_a_base_half_way_through_its_wall_upgrades_keeps_both_wall_levels():
     Library.frame = frame
     rules = TownHallRules.for_level(18)
 
-    def base(is_gold, looks_gold):
-        """Walls whose templates say level 18 where `is_gold` and 19 elsewhere, drawn gold where `looks_gold`."""
-        maps = _maps([(x, y, lv, 0.9 if (lv == 18) == is_gold(x, y) else 0.7) for x, y in tiles for lv in (18, 19)])
+    def base(is_gold, looks_gold, low=18):
+        """Walls whose templates say level `low` where `is_gold` and 19 elsewhere, drawn gold where `looks_gold`."""
+        maps = _maps([(x, y, lv, 0.9 if (lv == low) == is_gold(x, y) else 0.7) for x, y in tiles for lv in (low, 19)])
         maps.frame_img = picture(lambda x, y: gold if looks_gold(x, y) else dark)
         return Decoded([Placement("wall", x, y, 19) for x, y in tiles], [0.9] * len(tiles), rules), maps
 
@@ -1548,6 +1548,11 @@ def test_a_base_half_way_through_its_wall_upgrades_keeps_both_wall_levels():
     begun = lambda x, y: x < 13
     dec, maps = base(begun, begun)
     assert two_wall_levels(dec, maps, Library())[0] == {t: 18 if begun(*t) else 19 for t in tiles}
+    # ... of the level next to it: walls go up one level at a time (th17_war_208: 7% of level 18 walls read as level 9)
+    dec, maps = base(begun, begun, low=9)
+    assert two_wall_levels(dec, maps, Library())[0] == {}
+    dec, maps = base(lower, lower, low=9)                                # many of a far level are walls never upgraded
+    assert two_wall_levels(dec, maps, Library())[0] == {t: 9 if lower(*t) else 19 for t in tiles}
     # ... but a handful of another colour (a twentieth here) is no second level: one piece's reading is not sure enough
     few = lambda x, y: y > 20 and x < 12
     dec, maps = base(few, few)
