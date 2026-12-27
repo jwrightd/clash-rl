@@ -50,7 +50,16 @@ base). It works from the tile grid itself, in these steps:
    that fills the field stops at its two lower edges; nothing of it
    stands beyond them). Along an axis the base does not pin (decorations
    past its far end, or a base shorter than the field) the ground then
-   chooses among the places near by that the base allows. A grid of the
+   chooses among the places near by that the base allows. The map is
+   larger than the field: a rim of three rows of tiles that cannot be
+   built on runs round it (`RIM`). Decorations stand there, so a run of
+   strips longer than a base ends where the rim does; a base longer than
+   the map says that the size is wrong; and on a floor that runs on beyond
+   the field without an edge, a rim drawn alike on opposite sides (the
+   carpet of the Town Hall 19 wooden floor) shows the field's place. The
+   lattice's lines are those of the wall art, which stands up to a third
+   of a tile off its tiles, so the ground is asked every quarter of a
+   tile, and the whole-tile place nearest its answer is taken. A grid of the
    right size is placed again the same way when the base ends elsewhere
    than its field. A place that only one of these says, or that they
    disagree on, is not `confident`: there the buildings have the last
@@ -925,6 +934,7 @@ LINE_BACKGROUND = 60     # steps on each side over which a fold's background (it
 LINE_HARMONICS = (1.0, 0.6, 0.4)   # weight of a size's own line, of its half's and of its third's
 LINE_APART = 0.03        # relative size by which two lines differ
 LINE_MIN = 2.5           # strength from which a size is the lattice's ...
+LINE_AGREED = 1.8        # ... or this, when the two kinds of edges, each on its own, are strongest at the same size
 LINE_AGREE = 0.015       # ... when both kinds of edges name it this closely; and how close a grid's size must be to it
 LINE_LOSES = (0.9, 0.7)  # a grid's own size is given up when its line has less than this share of the named
                          # size's strength with both kinds of edges, and less than this with one
@@ -1024,17 +1034,28 @@ class _Lattice:
             return 0.0, 0.0
         return float(self.lines["strong"][near].max()), float(self.lines["lines"][near].max())
 
-    def named(self, floor: float = LINE_MIN) -> tuple[float, tuple[float, float]] | None:
+    def named(self, floor: float = LINE_AGREED, holds=None) -> tuple[float, tuple[float, float]] | None:
         """The tile width both kinds of edges name (their strongest sizes
         agree to `LINE_AGREE`, each `floor` strong), refined, with its two
-        strengths; None when they name none."""
+        strengths; None when they name none.
+
+        The two kinds can disagree between the tile and a simple fraction of
+        it: walls in rows three tiles apart have lines at every whole part of
+        three tiles, 3/4 of a tile among them (th19_defence_24: the strong
+        edges are sharpest there, the straight lines at the tile). `holds`
+        (tile width -> can the map be that small?, `_holds_run`) then
+        decides: when it rules out one of the two sizes, the other is the
+        one named, if both kinds have a plain line there (`LINE_MIN`)."""
         tops = [self.peaks(kind, 1) for kind in ("strong", "lines")]
         if not all(tops):
             return None
         (s0, h0), (s1, h1) = tops[0][0], tops[1][0]
-        if abs(np.log(s0 / s1)) > LINE_AGREE or min(h0, h1) < floor:
+        if abs(np.log(s0 / s1)) <= LINE_AGREE:
+            return (self.refine(math.sqrt(s0 * s1), LINE_AGREE / 2 + 0.002), (h0, h1)) if min(h0, h1) >= floor else None
+        left = [size for size in (s0, s1) if holds is not None and holds(size)]
+        if len(left) != 1 or min(self.strength(left[0])) < LINE_MIN:
             return None
-        return self.refine(math.sqrt(s0 * s1), LINE_AGREE / 2 + 0.002), (h0, h1)
+        return self.refine(left[0], LINE_AGREE / 2 + 0.002), self.strength(left[0])
 
     def refine(self, tile: float, reach: float) -> float:
         """The size within `reach` of `tile` at which all four folds are sharpest together."""
@@ -1053,7 +1074,7 @@ class _Lattice:
         return complex(self._fold(bu, size)[0] / bu[1].sum()), complex(self._fold(bv, size)[0] / bv[1].sum())
 
 
-def _size_verdict(lattice: _Lattice, tile: float, outlines=lambda: ()) -> dict:
+def _size_verdict(lattice: _Lattice, tile: float, outlines=lambda: (), holds=None) -> dict:
     """Does the lattice name another tile size than a grid's (`tile`, work
     pixels)? {"named": the size it names or None, "strength", "own": the
     grid's size's strengths, "backed": False when the grid's size has no
@@ -1061,8 +1082,8 @@ def _size_verdict(lattice: _Lattice, tile: float, outlines=lambda: ()) -> dict:
     the grid's size should give way to the named one}.
 
     The lattice names the size both kinds of edges are sharpest at
-    (`_Lattice.named`); or, for a grid whose own size has no line at all
-    (`LINE_NONE`), the strong edges' sharpest size when the lines back it
+    (`_Lattice.named`, `holds` as there); or, for a grid whose own size has
+    no line at all (`LINE_NONE`), the strong edges' sharpest size when the lines back it
     without making it their first (`LINE_BACKED`: a ring of walls around
     the base, read as the field's edge, th16_defence_87).
 
@@ -1085,7 +1106,7 @@ def _size_verdict(lattice: _Lattice, tile: float, outlines=lambda: ()) -> dict:
     first = lattice.peaks("strong", 1)
     out = {"named": None, "strength": None, "own": own, "replace": False,
            "backed": not (max(own) < LINE_NONE and bool(first) and first[0][1] >= LINE_MIN)}
-    found = lattice.named()
+    found = lattice.named(holds=holds)
     if found is not None:
         size, strength = found
     elif out["backed"]:
@@ -1118,14 +1139,25 @@ def _size_verdict(lattice: _Lattice, tile: float, outlines=lambda: ()) -> dict:
 
 GROUND_WIDER = 1.06      # an outline this much wider than the grid's field is ground that runs on beyond it (an
                          # arena's sand, a beach, a castle's floor): the field lies in its middle
-FRAME_MARGIN = 1.1       # a place frames the field plainly when the ground answers this much better there than anywhere else
+FRAME_MARGIN = 1.13      # a place frames the field plainly when the ground answers this much better there than anywhere else
+FRAME_STEPS = 4          # ... read this many times a tile
+FRAME_LEAN = 0.2         # the ground answers best this far down the axes from the field (-0.25 to 0.5 on the labels, mostly 0.25)
+FRAME_APART = 0.8        # places nearer than this to the best one (tiles) are the same place
 FRAME_NEAR = 0.75        # the base's end moves a clearly framed field only to where the ground answers this share as well
+FRAME_ALMOST = 0.85      # ... a plainly framed one by a single tile only to where it answers this share, if the end pins it ...
+FRAME_TIE = 0.95         # ... and from this share on the ground answers as good as equally: the field lies between two places
 CONTENT_EMPTY = 0.08     # a tile-wide strip is empty ground when its share of strong edges is below this share of the
                          # base's own (0.00-0.06 just outside the field on 19 of 21 labelled pictures, 0.10-1.1 on its last tile)
 CONTENT_OVERHANG = 3     # tiles the base can stand out beyond the field's two upper sides (tall sprites lean over them)
 CONTENT_FAR = 2          # a grid whose field leaves the base's far end this many tiles outside, or more, is placed again
 FRAME_REACH = 4          # tiles along an axis the base does not pin within which the ground chooses the field's place
 PIN_AGREE = 1.5          # the base's two ends and the middle of ground that runs on beyond the field agree this near (tiles)
+RIM = 3                  # rows of tiles round the field that belong to the map but cannot be built on
+RIM_REACH = 8            # whole tiles each way within which the rim is looked for (`_rim_place`)
+RIM_TILES = 12           # tiles of a row that must be in view for its colour to count
+RIM_CAP = 0.4            # a colour change from row to row (in log colour) counts at most this much ...
+RIM_CLEAR = 0.75         # ... and a place needs this much in all (four changes: 1.6 at most) ...
+RIM_ALONE = 1.3          # ... and this many times what the next best place has
 
 
 def _ground_maps(work: Image.Image, rgb: np.ndarray):
@@ -1187,27 +1219,60 @@ def _content_span(strong, shape, a: float, aspect: float, ux: float, uy: float):
     return out
 
 
-def _content_move(span) -> tuple[int, bool]:
-    """How many whole tiles a grid has to move along one axis for its field
-    to hold the base (`_content_span`'s answer for that axis), and whether
-    that pins it. The field ends where the base does when the base is longer
-    than the field by what leans out at its near end (1 to
-    `CONTENT_OVERHANG` tiles): it fills the field then. A base just as long
-    as the field may be one that stops a tile short of the far edge and
-    leans out by one at the near edge (th12_war_209, th15_war_153), and a
-    shorter one only has to lie on the field. A run longer than that is
-    not the base alone (trees and decorations stand around the field) and
-    says nothing."""
-    if span is None:
-        return 0, False
-    first, end, _, end_seen = span
-    if not end_seen:
-        return 0, False
-    if N < end - first <= N + CONTENT_OVERHANG:
-        return end - N, True
-    if end - first <= N and end > N:
-        return end - N, False
-    return 0, False
+def _holds_run(strong, shape, tile: float, aspect: float, middle) -> bool:
+    """Can the map be 44 tiles of this width (work pixels)? Not when the base
+    about `middle` (work pixels, the middle of the grid found so far) is
+    longer than the field, its rim on both sides (`RIM`: decorations stand
+    there) and what sprites lean out, along either axis."""
+    a = tile / 2
+    x, y = middle[0] / a, (middle[1] - N * a * aspect) / (a * aspect)
+    spans = _content_span(strong, shape, a, aspect, (x + y) / 2, (y - x) / 2)
+    return all(span is None or span[1] - span[0] <= N + 2 * RIM + CONTENT_OVERHANG for span in spans)
+
+
+def _rimmed(spans) -> list[bool]:
+    """Per axis: does the run of full strips (`_content_span`) reach over the
+    rim of the map, on decorations? The map is the field and a rim of `RIM`
+    tiles round it that cannot be built on, where decorations (trees, stumps,
+    statues) stand; they join on to a base that fills the field. Such a run
+    is longer than the base with what leans out over its near end, and at
+    most the map's length and the tile a decoration leans out by. Decorations
+    stand all round, so an axis on which the run is just as long as such a
+    base can be (the decorations at its near end stand apart from it) is read
+    the same way when the other axis shows them."""
+    long = [0 if span is None or not span[3] else span[1] - span[0] for span in spans]
+    over = [N + CONTENT_OVERHANG < run <= N + 2 * RIM + 1 for run in long]
+    return [rim or (any(over) and run == N + CONTENT_OVERHANG) for rim, run in zip(over, long)]
+
+
+def _content_moves(spans) -> list[tuple[int, bool]]:
+    """Per axis: how many whole tiles a grid has to move along it for its
+    field to hold the base (`_content_span`'s answer), and whether that pins
+    it. The field ends where the base does when the base is longer than the
+    field by what leans out at its near end (1 to `CONTENT_OVERHANG` tiles):
+    it fills the field then. A base just as long as the field may be one that
+    stops a tile short of the far edge and leans out by one at the near edge
+    (th12_war_209, th15_war_153), and a shorter one only has to lie on the
+    field.
+
+    A run that reaches over the rim (`_rimmed`) ends where the rim does, or
+    shows its edge and ends one tile on (th17_defence_85). That says where
+    the field is to a tile or so but does not pin it (th17_defence_90: no
+    decoration on the rim's last row). A run longer still has scenery in it
+    and says nothing."""
+    moves = []
+    for span, rim in zip(spans, _rimmed(spans)):
+        run = 0 if span is None or not span[3] else span[1] - span[0]
+        if rim:
+            past = span[1] - N - RIM
+            moves.append((0 if past == 1 else past, False))
+        elif N < run <= N + CONTENT_OVERHANG:
+            moves.append((span[1] - N, True))
+        elif 0 < run <= N < span[1]:
+            moves.append((span[1] - N, False))
+        else:
+            moves.append((0, False))
+    return moves
 
 
 class _Framing:
@@ -1221,7 +1286,15 @@ class _Framing:
     (`GROUND_WIDER`) does not vote: it shows ground that runs on beyond the
     field, and a field slid into a corner of it looks framed. Its middle is
     kept instead (`middle`: where tile 0 of a field centred in the clearest
-    such outline lies, and what it is the outline of)."""
+    such outline lies, and what it is the outline of).
+
+    The steps are read every quarter of a tile. The lattice's phase is that
+    of the wall art, up to a third of a tile off the tiles, and then the
+    field lies between two of the grid's whole-tile places: asked only at
+    those, the ground answers about as well at both, and the wrong one can
+    win (th19_war_43, a tile along). Read finely it answers within a quarter
+    of a tile of the field, and the best place is the one nearest to that
+    (`FRAME_LEAN`)."""
 
     def __init__(self, work: Image.Image, rgb: np.ndarray, a: float, aspect: float, phase: tuple[float, float]):
         b = a * aspect
@@ -1233,7 +1306,7 @@ class _Framing:
                 org = np.array([wa * (wu - wv), wa * aspect * (wu + wv + N) - N * b])   # tile 0 of a field in its middle
                 wider.append((mean / contrast, (org[0] / a + org[1] / b) / 2, (-org[0] / a + org[1] / b) / 2, what))
                 continue
-            steps, self.us, self.vs = _diamond_steps(*_samples(ground, 2), a, aspect, 1, 2, phase=phase)
+            steps, self.us, self.vs = _diamond_steps(*_samples(ground, 2), a, aspect, FRAME_STEPS, 2, phase=phase)
             with np.errstate(invalid="ignore"):
                 mean, weak = steps.mean(axis=0), steps.min(axis=0)
                 seen = np.isfinite(mean)
@@ -1245,10 +1318,10 @@ class _Framing:
         self.best = None
         if self.total is not None and self.total.max() > 0:
             k = np.unravel_index(int(np.argmax(self.total)), self.total.shape)
-            rest = self.total.copy()
-            rest[k] = 0.0
+            u, v = (float(round(at[k] - FRAME_LEAN - p) + p) for at, p in ((self.us, phase[0]), (self.vs, phase[1])))
+            apart = (np.abs(self.us - self.us[k]) > FRAME_APART) | (np.abs(self.vs - self.vs[k]) > FRAME_APART)
             # (u, v) of tile 0 at the best place, its answer, the best answer elsewhere, is it framed clearly there
-            self.best = (float(self.us[k]), float(self.vs[k]), float(self.total[k]), float(rest.max()), bool(self.plain[k]))
+            self.best = (u, v, float(self.total[k]), float(self.total[apart].max(initial=0.0)), bool(self.plain[k]))
 
     @property
     def framed(self) -> bool:
@@ -1256,13 +1329,90 @@ class _Framing:
         return self.best is not None and self.best[4] and self.best[2] >= FRAME_MARGIN * self.best[3]
 
     def at(self, u: float, v: float) -> tuple[float, bool]:
-        """The ground's answer at one place (0 where it was not tried), and is the field framed clearly there."""
+        """The ground's answer at one whole-tile place, the best within a step
+        of it either way (0 where it was not tried), and is the field framed
+        clearly there."""
         if self.total is None:
             return 0.0, False
-        k = np.unravel_index(int(np.argmin(np.abs(self.us - u) + np.abs(self.vs - v))), self.total.shape)
-        if abs(self.us[k] - u) > 0.01 or abs(self.vs[k] - v) > 0.01:
+        i = int(np.argmin(np.abs(self.us[:, 0] - u)))
+        j = int(np.argmin(np.abs(self.vs[0] - v)))
+        if abs(self.us[i, 0] - u) > 0.01 or abs(self.vs[0, j] - v) > 0.01:
             return 0.0, False
-        return float(self.total[k]), bool(self.plain[k])
+        near = (slice(max(i - 1, 0), i + 2), slice(max(j - 1, 0), j + 2))
+        k = np.unravel_index(int(np.argmax(self.total[near])), self.total[near].shape)
+        return float(self.total[near][k]), bool(self.plain[near][k])
+
+
+def _rim_steps(rgb: np.ndarray, a: float, aspect: float, ux: float, uy: float) -> tuple[int, list[np.ndarray]]:
+    """(first line, [per line across tile x: the change in log colour across
+    it, from the row of tiles before it to the row after it; the same for
+    tile y]) for a grid with tile 0 at (ux, uy). A row's change is the
+    median over the tiles of the field's length: light and shadow over the
+    picture change slowly, and buildings hide less than half of most rows.
+    NaN where fewer than `RIM_TILES` tiles of both rows are in view."""
+    b = a * aspect
+    lo = -RIM_REACH - RIM - 1
+    n = N - 2 * lo
+    gy, gx = np.mgrid[0:rgb.shape[0], 0:rgb.shape[1]]
+    u, v = (gx / a + gy / b) / 2 - ux, (-gx / a + gy / b) / 2 - uy
+    iu, iv = np.floor(u).astype(np.int64), np.floor(v).astype(np.int64)
+    keep = ((iu >= lo) & (iu < lo + n) & (iv >= lo) & (iv < lo + n)
+            & (np.abs(u - iu - 0.5) < 0.4) & (np.abs(v - iv - 0.5) < 0.4))        # a tile without its border lines
+    index = (iu[keep] - lo) * n + iv[keep] - lo
+    count = np.bincount(index, minlength=n * n)
+    colour = np.stack([np.bincount(index, weights=rgb[..., c][keep], minlength=n * n) for c in range(3)], axis=-1)
+    colour = np.where((count >= 0.5 * 0.64 * 2 * a * b)[:, None], colour / np.maximum(count, 1)[:, None], np.nan)
+    tiles = np.log(np.maximum(colour, 8.0)).reshape(n, n, 3)
+    out = []
+    for rows in (tiles, tiles.transpose(1, 0, 2)):
+        step = np.full((n + 1, 3), np.nan)
+        for i in range(1, n):
+            change = (rows[i] - rows[i - 1])[RIM - lo:N - RIM - lo]
+            change = change[np.isfinite(change[:, 0])]
+            if len(change) >= RIM_TILES:
+                step[i] = np.median(change, axis=0)
+        out.append(step)
+    return lo, out
+
+
+def _rim_place(rgb: np.ndarray, a: float, aspect: float, ux: float, uy: float) -> list[int | None]:
+    """How many whole tiles a grid with tile 0 at (ux, uy) has to move along
+    tile x and along tile y for the rim round its field to look alike at both
+    ends; None for an axis on which no place stands out.
+
+    The game's map is the 44 tiles that can be built on and a rim of `RIM`
+    tiles round them that cannot. A scenery that draws the rim (a red carpet
+    in stripes) draws it alike on every side, so at the field's place the
+    colour changes alike from row to row going outward from the field's
+    first row and from its last: into the rim, along the rim's own rows, and
+    out of it. That does not ask which ground is the brighter, smoother or
+    commoner one, nor how far any of it runs on beyond the rim.
+
+    Two changes that ought to be alike count by the larger's size less the
+    difference between them: fully when they are the same, not at all when
+    one end shows nothing, against the place when they are opposite; each at
+    most `RIM_CAP`. A place stands out when it has `RIM_CLEAR`, which takes
+    two such lines or more (one edge of sand or lawn can match a stray line
+    44 tiles away), and `RIM_ALONE` times what any other has. Places a
+    quarter of a tile either way are tried too: the lattice's phase is that
+    of the wall art, which is up to a third of a tile off the tiles."""
+    scores: list[dict[float, float]] = [{}, {}]
+    for off in (-0.25, 0.0, 0.25):
+        lo, steps = _rim_steps(rgb, a, aspect, ux + off, uy + off)
+        for step, score in zip(steps, scores):
+            for d in range(-RIM_REACH, RIM_REACH + 1):
+                pairs = [(-step[d - k - lo], step[d + N + k - lo]) for k in range(RIM + 1)]
+                alike = [max(np.linalg.norm(p), np.linalg.norm(q)) - np.linalg.norm(p - q) for p, q in pairs
+                         if np.isfinite(p[0]) and np.isfinite(q[0])]
+                if len(alike) >= RIM:
+                    score[d + off] = float(np.clip(alike, -RIM_CAP, RIM_CAP).sum())
+    out: list[int | None] = []
+    for score in scores:
+        best = max(score, key=score.get, default=0.0)
+        others = [value for place, value in score.items() if abs(place - best) > 0.6]
+        clear = bool(others) and score[best] >= RIM_CLEAR and score[best] >= RIM_ALONE * max(others)
+        out.append(int(round(best)) if clear else None)
+    return out
 
 
 def _place_field(work: Image.Image, rgb: np.ndarray, strong, a: float, aspect: float,
@@ -1273,22 +1423,30 @@ def _place_field(work: Image.Image, rgb: np.ndarray, strong, a: float, aspect: f
     It starts where the ground frames the field plainly (`_Framing.framed`);
     failing that in the middle of the clearest ground that runs on beyond
     the field, or at the best framing, or at `guess`. Then the base says
-    where the field ends (`_content_move`). Against a clear framing the
-    base's end counts only where the ground answers `FRAME_NEAR` as well: the
-    lawn's rough border can frame a field one tile along as well as the
-    field itself (th18_defence_102), and a base can stop a tile short of
-    the field's edge (th13_war_320). A base that ends `CONTENT_FAR` tiles
-    or more outside overrules a framing that is clear but not plain (a
-    clearing in the forest beside the field, th11_defence_135). Along an
-    axis the base does not pin, the field then goes where the ground frames
-    it best within `FRAME_REACH` tiles, among the places the base allows
-    (its far end on the field, its near end no more than `CONTENT_OVERHANG`
-    tiles before it), when the ground answers `FRAME_MARGIN` better there.
+    where the field ends (`_content_moves`). Against a clear framing the
+    base's end counts only where the ground answers `FRAME_NEAR` as well: a
+    base can stop a tile short of the field's edge (th13_war_320). Against a
+    plain one it counts for a single tile only where the ground answers
+    nearly as well (`FRAME_ALMOST`; the lawn's rough border framed
+    th18_defence_102 a tile along), or, when the end does not pin the field,
+    as good as equally (`FRAME_TIE`). It does at two places when the field
+    lies between them (th19_war_46: half a tile from either). A base that
+    ends `CONTENT_FAR` tiles or more outside overrules a framing that is
+    clear but not plain (a clearing in the forest beside the field,
+    th11_defence_135). Along an axis the base does not pin, the field then
+    goes where the ground frames it best within `FRAME_REACH` tiles, among
+    the places the base allows (its far end on the field, its near end no
+    more than `CONTENT_OVERHANG` tiles before it), when the ground answers
+    `FRAME_MARGIN` better there. Where decorations on the rim say where the
+    rim ends, any better answer will do between the two places that leaves,
+    and only a much better one (`FRAME_NEAR`) for a rim whose last row is bare.
 
     The place is sure when two of these agree: a plain framing the base's
-    end leaves alone; or both far ends pinned by the base, and either the
-    wider ground's middle within `PIN_AGREE` tiles of that place or a clear
-    framing whose best place it is."""
+    end leaves alone or settles a tie of; or both far ends pinned by the
+    base, and either the wider ground's middle within `PIN_AGREE` tiles of
+    that place or a clear framing whose best place it is. And it is sure where the rim round the
+    field shows it along both axes at once (`_rim_place`), which has the last word
+    unless the ground frames the field plainly."""
     pu, pv = phase
     frame = _Framing(work, rgb, a, aspect, phase)
     info: dict = {"how": None, "sure": False}
@@ -1309,13 +1467,19 @@ def _place_field(work: Image.Image, rgb: np.ndarray, strong, a: float, aspect: f
     start = (ux, uy)
     pinned = [False, False]
     for _ in range(2):                     # the strips of one axis are as long as the field along the other: twice
-        moves = [_content_move(span) for span in _content_span(strong, rgb.shape[:2], a, aspect, ux, uy)]
+        moves = _content_moves(_content_span(strong, rgb.shape[:2], a, aspect, ux, uy))
         for axis in (0, 1):
             du, dv = (moves[0][0], 0) if axis == 0 else (0, moves[1][0])
-            near = frame.framed or abs(du + dv) < CONTENT_FAR      # a base far outside overrules all but a plain framing
-            if held is not None and (du or dv) and near and frame.at(ux + du, uy + dv)[0] < FRAME_NEAR * held:
-                moves[axis] = (0, False)   # the ground answers clearly worse there: the framing stands
-                continue
+            near = abs(du + dv) < CONTENT_FAR                      # a base far outside overrules all but a plain framing
+            if held is not None and (du or dv) and (frame.framed or near):
+                plain = frame.framed and near      # it takes more to overrule a plain framing by one tile
+                need = FRAME_NEAR if not plain else FRAME_ALMOST if moves[axis][1] else FRAME_TIE
+                share = frame.at(ux + du, uy + dv)[0] / held
+                if share < need:
+                    moves[axis] = (0, False)       # the ground answers clearly worse there: the framing stands
+                    continue
+                if plain and share >= FRAME_TIE:
+                    start = (start[0] + du, start[1] + dv)   # the ground lies between two places: the base says which
             ux, uy = ux + du, uy + dv
         pinned = [moves[0][1], moves[1][1]]
         if not (moves[0][0] or moves[1][0]):
@@ -1331,22 +1495,40 @@ def _place_field(work: Image.Image, rgb: np.ndarray, strong, a: float, aspect: f
     for axis in (0, 1):
         if pinned[axis] or frame.total is None:
             continue
-        span = _content_span(strong, rgb.shape[:2], a, aspect, ux, uy)[axis]
+        spans = _content_span(strong, rgb.shape[:2], a, aspect, ux, uy)
+        span = spans[axis]
         over = None if span is None or -span[0] > CONTENT_OVERHANG else span[0] + CONTENT_OVERHANG
-        best, to = FRAME_MARGIN * frame.at(ux, uy)[0], 0
+        best, to = frame.at(ux, uy)[0], 0
         for d in range(-FRAME_REACH, FRAME_REACH + 1):
             if d == 0 or (over is not None and d > over):
                 continue                   # the base would stand out beyond the field's upper side further than sprites lean
-            if span is not None and _content_move((span[0] - d, span[1] - d) + span[2:])[0]:
+            there = [None if span is None else (span[0] - d, span[1] - d) + span[2:], spans[1 - axis]]
+            move, rimmed = _content_moves(there)[0][0], _rimmed(there)[0]
+            if move and not (rimmed and move == -1):
                 continue                   # the field would leave the base's far end outside
-            answer = frame.at(ux + d * (axis == 0), uy + d * (axis == 1))[0]
+            # Between the two places decorations on the rim leave open the ground decides however little it says. That
+            # there is none on the rim's last row takes ground that answers clearly worse here (th17_defence_88).
+            weight = FRAME_NEAR if move else 1.0 if rimmed else 1.0 / FRAME_MARGIN
+            answer = weight * frame.at(ux + d * (axis == 0), uy + d * (axis == 1))[0]
             if answer > best:
                 best, to = answer, d
         ux, uy = ux + to * (axis == 0), uy + to * (axis == 1)
     if (ux, uy) != chosen:
         info["how"] += "; then where the ground frames it best among the places the base allows"
+    # On a floor that runs on under the rim round the field and beyond it no ground frames the field. There the rim
+    # has the last word, where it is plain.
+    rim: list[int | None] = [None, None]
+    for _ in range(0 if frame.framed else 2):                     # a row's length is the field's along the other axis: twice
+        rim = _rim_place(rgb, a, aspect, ux, uy)
+        if None in rim or not any(rim):    # one axis alone can be a chance likeness (th13_defence_152)
+            break
+        ux, uy = ux + rim[0], uy + rim[1]
+        info["how"] += "; then where the rim round the field is alike on both sides"
+    info["rim"] = tuple(r is not None for r in rim)
     stayed = (ux, uy) == start
-    if frame.framed and held is not None:
+    if all(info["rim"]):
+        info["sure"] = not (rim[0] or rim[1])
+    elif frame.framed and held is not None:
         info["sure"] = stayed
     elif all(pinned) and frame.middle is not None and held is None:
         info["middle"] = (float(ux - frame.middle[0]), float(uy - frame.middle[1]))
@@ -1572,7 +1754,9 @@ def detect_grid(image: Image.Image, aspect: float = 0.75) -> GridEstimate:
     outlines = lambda: [2 * fit[0] for fit, contrast in ((_whole_field(ground, aspect), contrast)
                                                          for _, ground, contrast in _ground_maps(work, rgb))
                         if _clear_outline(fit[3], fit[4], contrast)]
-    verdict = _size_verdict(lattice, 2 * a, outlines)
+    middle = np.array([a * (ux - uy), b * (ux + uy) + N * b])            # the field's middle as found so far
+    verdict = _size_verdict(lattice, 2 * a, outlines,
+                            holds=lambda tile: _holds_run(lattice.strong, rgb.shape[:2], tile, aspect, middle))
     info["lattice_size"] = {"named": None if verdict["named"] is None else verdict["named"] / sc,
                             "strength": verdict["strength"], "own": verdict["own"], "backed": verdict["backed"],
                             "used": False}
@@ -1586,7 +1770,7 @@ def detect_grid(image: Image.Image, aspect: float = 0.75) -> GridEstimate:
         # sharpest at, if that is about its own (a tile 1% too small is a
         # quarter of a tile off at the field's corners, and the whole tiles
         # were read on that).
-        moves = [_content_move(span) for span in _content_span(lattice.strong, rgb.shape[:2], a, aspect, ux, uy)]
+        moves = _content_moves(_content_span(lattice.strong, rgb.shape[:2], a, aspect, ux, uy))
         off = any(abs(move) >= CONTENT_FAR or (pinned and move) for move, pinned in moves)
         if off:
             info["content"] = tuple(move for move, _ in moves)
@@ -1597,14 +1781,13 @@ def detect_grid(image: Image.Image, aspect: float = 0.75) -> GridEstimate:
             elif off:
                 size, phase = 2 * a, (ux % 1.0, uy % 1.0)
     if size is not None:
-        centre = np.array([a * (ux - uy), b * (ux + uy) + N * b])        # the field's middle as found so far
         info["lattice_size"].update(used=True, instead_of=2 * a / sc, named=size / sc)
         a = size / 2
         b = a * aspect
         if phase is None:
             zx, zy = lattice.fold(2 * a)
             phase = (float(np.angle(zx) / (2 * np.pi)) % 1.0, float(np.angle(zy) / (2 * np.pi)) % 1.0)
-        guess = (centre[0] / a + (centre[1] - N * b) / b) / 2, (-centre[0] / a + (centre[1] - N * b) / b) / 2
+        guess = (middle[0] / a + (middle[1] - N * b) / b) / 2, (-middle[0] / a + (middle[1] - N * b) / b) / 2
         ux, uy, placed = _place_field(work, rgb, lattice.strong, a, aspect, phase, guess)
         info["placed"] = placed
         anchored = (placed["sure"], placed["sure"])
