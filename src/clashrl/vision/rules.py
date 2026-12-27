@@ -84,6 +84,8 @@ MISSING_BUILDING = 0.25  # cost of one expected building a level would leave mis
 MISSING_WALL = 0.02      # ... and of one wall piece
 WALL_OVER_CAP = 0.25     # weight of a strong wall candidate that only the count cap rejects
 WALL_SPREAD = 0.3        # a wall piece may score this much below the picture's typical wall piece
+TRAP_IN_RUN = 0.8        # ... taking the place of a trap of a level far below the town hall's that matches less well than this
+WALL_JOINED = 0.4        # ... and only this much is asked of a piece that carries on a run of wall already seen
 REACH_OUT = 3            # a weak match, and any wall piece, is only believed this close (tiles) to the buildings found
 RUN_GAP = 2              # longest hidden gap in a straight wall run that is closed
 HALF_HIDDEN = 0.3        # wall score that closes a gap whose piece is hidden only at the foot
@@ -104,10 +106,10 @@ ON_GROUND_WALL = 0.6     # ... a wall piece (TH11-15 labels: 6 right and 39 wron
 ON_GROUND_OVER = 0.35    # ... when that is also this much above what the picture's wall pieces usually show: where the
                          # walls have a colour of the ground themselves (dark walls on a war base's dark earth) every
                          # piece lies half "on ground" (a Town Hall 9 picture: median 0.37, 13 right pieces over 0.6)
-WALL_GROUND_MOST = 0.2   # ... and not when that would take out more than this share of the picture's seen wall pieces at
-                         # once: then it is the ground that looks like the walls, and the check says nothing
 WALL_GROUND_LEVEL = 8    # ... compared with the pieces of its own level where so many are seen: the olive stone of level 20
                          # has the colour of a war map's sand, the purple of level 19 beside it has not (th19_war_46)
+WALL_GROUND_MOST = 0.2   # ... and not when that would take out more than this share of the picture's seen wall pieces at
+                         # once: then it is the ground that looks like the walls, and the check says nothing
 TRAP_BEHIND = 0.5        # a one-tile trap whose sprite lies this much behind a building in front is that building
                          # (TH11-15 labels: 9 placed, none right)
 SEEN_ROUNDS = 8          # times at most the layout is decoded again without the pieces found not to be there
@@ -117,6 +119,11 @@ EDGE = 1                 # tiles along the map's border where a piece must match
                          # decorations look like huts, mortars and walls: allowing the ring outright cost more
                          # than it gained ...
 EDGE_SCORE = 0.6         # ... so a piece stands there only when it matches this well
+EDGE_TRAP = 0.73         # ... a trap this well: the stones around the field pass for skeleton traps (wrong ones on Town
+                         # Hall 10-19 labels: 0.60-0.71, right ones of all traps: 0.74-0.91), and each takes a real one's
+                         # place under the cap
+EDGE_MISSING = 0.5       # ... a building this well when the base is short of its kind,
+PART_MISSING = 0.66      # and this well when the picture's edge leaves little of it
 FOOTPRINT_BONUS = 0.08   # decoding head start per tile of footprint side: a building's match is spread over many
                          # more pixels than a wall's or a trap's, so the same score says more (0.04, the matcher's
                          # own `SIZE_BONUS`, left crafting stations and corner buildings to walls and bombs at 0.5-0.66)
@@ -128,9 +135,9 @@ PART_SCORE = 0.74        # a building the picture's edge leaves little of (`Matc
 WALL_SAMPLE = 0.6        # share of the wall cap: how many of the best wall matches tell the picture's wall levels
 WALL_LEVEL_SHARE = 0.15  # ... a level is one of them when it leads at this share of those
 WALL_OTHER = 0.1         # taken off the score of walls of other levels
-LOW_LEVEL = 0.02         # taken off a building's score per level below the town hall's highest ...
+LOW_LEVEL = 0.03         # taken off a building's score per level below the town hall's highest ...
 LOW_LEVEL_FREE = 2       # ... beyond the first two
-LOW_LEVEL_MOST = 0.1     # ... at most
+LOW_LEVEL_MOST = 0.2     # ... at most
 REREAD = 0.3             # a grid moved by more than this share of a tile has its whole tiles read again
 GRID_GAIN = 1.4          # a second reading of the grid is taken when the buildings answer this much better on it
 GRID_CLEAR = 2.0         # ... at once when they answer this much better
@@ -316,11 +323,21 @@ def decode_with_rules(cands: list[Candidate], rules: TownHallRules, thresholds: 
         out.layout.append(Placement(c.name, c.x, c.y, c.level))
         out.scores.append(c.score)
 
-    order = sorted((c for c in cands if rules.allows(c.name, c.level)
-                    and (min(c.x, c.y, N - c.x - c.size, N - c.y - c.size) >= EDGE
-                         or c.score >= EDGE_SCORE)
-                    and (c.part >= MIN_IN_VIEW or c.score >= PART_SCORE)),
-                   key=lambda c: -(c.score + size_bonus * c.size))
+    walls = [c for c in cands if c.name == "wall" and rules.allows(c.name, c.level) and c.part >= MIN_IN_VIEW]
+
+    def inside(c: Candidate) -> bool:
+        return min(c.x, c.y, N - c.x - c.size, N - c.y - c.size) >= EDGE
+
+    def believed(c: Candidate) -> bool:
+        border = EDGE_TRAP if c.size == 1 and c.name != "wall" else EDGE_SCORE
+        return (inside(c) or c.score >= border) and (c.part >= MIN_IN_VIEW or c.score >= PART_SCORE)
+
+    def for_the_missing(c: Candidate) -> bool:
+        return believed(c) or (c.size > 1 and (inside(c) or c.score >= EDGE_MISSING)
+                               and (c.part >= MIN_IN_VIEW or c.score >= PART_MISSING))
+
+    allowed = sorted((c for c in cands if rules.allows(c.name, c.level)), key=lambda c: -(c.score + size_bonus * c.size))
+    order = [c for c in allowed if believed(c)]
     if rules.th is not None:                 # a village has exactly one town hall: place the best first
         halls = [c for c in order if c.name == "town_hall"]
         if halls:
@@ -341,6 +358,7 @@ def decode_with_rules(cands: list[Candidate], rules: TownHallRules, thresholds: 
         bx0, by0 = min(t[0] for t in spans) - REACH_OUT, min(t[1] for t in spans) - REACH_OUT
         bx1, by1 = max(t[2] for t in spans) + REACH_OUT, max(t[3] for t in spans) + REACH_OUT
         order = [c for c in order if c.name != "wall" or (bx0 <= c.x <= bx1 and by0 <= c.y <= by1)]
+        walls = [c for c in walls if bx0 <= c.x <= bx1 and by0 <= c.y <= by1]
     # the wall pieces of one village look alike: judge each against the typical one
     wall_thr = thresholds.get(1, 0.45)
     sure = [c.score for c in order if c.name == "wall" and c.score >= wall_thr]
@@ -350,11 +368,12 @@ def decode_with_rules(cands: list[Candidate], rules: TownHallRules, thresholds: 
         thr = wall_thr if c.name == "wall" else thresholds.get(c.size, 0.45)
         if c.score >= thr and counts.get(c.name, 0) < rules.cap(c.name) and _free(occ, c):
             take(c)
+    _join_walls(out, walls, occ, counts, rules, take, {c.name for c in order if c.size == 1 and c.name != "wall"})
     if rules.th is not None and second_pass < 1.0 and out.layout:
         xs = [p.x for p in out.layout]
         ys = [p.y for p in out.layout]
         x0, x1, y0, y1 = min(xs) - REACH_OUT, max(xs) + REACH_OUT, min(ys) - REACH_OUT, max(ys) + REACH_OUT
-        for c in order:
+        for c in filter(for_the_missing, allowed):
             thr = thresholds.get(c.size, 0.45)
             if c.name != "wall" and c.score >= second_pass * thr and x0 <= c.x <= x1 and y0 <= c.y <= y1 \
                     and counts.get(c.name, 0) < rules.expected(c.name) and _free(occ, c):
@@ -369,6 +388,52 @@ def decode_with_rules(cands: list[Candidate], rules: TownHallRules, thresholds: 
             if counts.get(name, 0) < want:
                 out.shortfalls[name] = (counts.get(name, 0), want)
     return out
+
+
+def _join_walls(out: Decoded, walls: list[Candidate], occ: np.ndarray, counts: dict[str, int],
+                rules: TownHallRules, take, traps: set[str]) -> None:
+    """Wall pieces that carry on a run of wall already seen: between two
+    pieces, or next to two in a row. For those `WALL_JOINED` is enough, on
+    the map's border too: a piece half behind a tower, or of a level whose
+    template is weak, scores less than one in plain view, and where the run
+    points at it a wall is what is to be expected. (Free tiles matching a
+    wall at 0.4 or more on thirteen labelled Town Hall 10-19 pictures: 139 of
+    the 164 that carry on a run are one, 105 of the 234 with no wall beside
+    them.) Not where it would fill a 2x2 block of wall. Best first, and a
+    piece taken carries the run on for the next.
+
+    One of the `traps` that matches less well than `TRAP_IN_RUN`, of a level
+    far below the town hall's highest, gives way: the small dark templates of
+    low-level bombs and skeleton traps match a wall's shadow, and cut the run
+    in two."""
+    best: dict[tuple[int, int], Candidate] = {}
+    for c in walls:
+        if c.score >= WALL_JOINED and ((c.x, c.y) not in best or c.score > best[(c.x, c.y)].score):
+            best[(c.x, c.y)] = c
+    stand = {(p.x, p.y) for p in out.layout if p.name == "wall"}
+
+    def carries_on(x: int, y: int) -> bool:
+        if any({(x + i, y), (x, y + j), (x + i, y + j)} <= stand for i in (1, -1) for j in (1, -1)):
+            return False                     # beside a run, not on one: what matches is the front of the pieces next to it
+        return any((x + dx, y + dy) in stand and ((x - dx, y - dy) in stand or (x + 2 * dx, y + 2 * dy) in stand)
+                   for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+
+    weak = {(p.x, p.y): p for p, s in zip(out.layout, out.scores)
+            if rules.th is not None and p.name in traps and s < TRAP_IN_RUN
+            and p.level < rules.max_level(p.name) - LOW_LEVEL_FREE}
+    left = sorted(best.values(), key=lambda c: -c.score)
+    while counts.get("wall", 0) < rules.cap("wall"):
+        c = next((c for c in left if (_free(occ, c) or (c.x, c.y) in weak) and carries_on(c.x, c.y)), None)
+        if c is None:
+            return
+        trap = weak.pop((c.x, c.y), None)
+        if trap is not None:
+            i = out.layout.index(trap)
+            del out.layout[i], out.scores[i]
+            counts[trap.name] -= 1
+        take(c)
+        stand.add((c.x, c.y))
+        left.remove(c)
 
 
 def _close_wall_runs(out: Decoded, order: list[Candidate], occ: np.ndarray, counts: dict[str, int],

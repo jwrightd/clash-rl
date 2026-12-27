@@ -15,7 +15,7 @@ from clashrl.vision.exemplar import MIN_IN_VIEW, Candidate, ExemplarLibrary, Mat
 from clashrl.vision.geometry import IsoFrame, MapGeometry, tiles_in_view
 from clashrl.vision.pipeline import ParseResult, parse_image
 from clashrl.vision.shading import USUAL, edge_shading, fit_ramp, ramp, row_gain, unshaded
-from clashrl.vision.rules import (HIDDEN_BEHIND, HIDDEN_FAINT, ON_GROUND, ON_GROUND_OVER, ON_GROUND_WALL, PART_SCORE, STANDS_OUT, TRAP_BEHIND,
+from clashrl.vision.rules import (HIDDEN_BEHIND, HIDDEN_FAINT, ON_GROUND, ON_GROUND_OVER, ON_GROUND_WALL, PART_MISSING, PART_SCORE, STANDS_OUT, TRAP_BEHIND,
                                   WALL_GROUND_LEVEL, WALL_GROUND_MOST,
                                   TownHallRules, decode_seen, decode_with_rules, judge_levels, not_seen)
 from clashrl.world import MAP_SIZE, Placement
@@ -256,12 +256,19 @@ def test_a_match_on_little_of_a_building_must_be_very_good():
     rules = TownHallRules.for_level(9)
     base = [Candidate(0.9, "town_hall", 9, 20, 20, 4)]
     cut = [Candidate(0.9, "gold_mine", 12, 2, 4, 3, part=0.4),           # a third in view, and what shows fits
-           Candidate(0.7, "gold_mine", 12, 8, 2, 3, part=0.4),           # ... fits like many things would
+           Candidate(PART_MISSING - 0.01, "gold_mine", 12, 8, 2, 3, part=0.4),   # ... fits like many things would
            Candidate(0.7, "gold_mine", 12, 2, 12, 3, part=0.8),          # most of it in view: an ordinary match
            Candidate(0.7, "gold_mine", 12, 12, 2, 3)]
     assert 0.7 < PART_SCORE <= 0.9
     dec = decode_with_rules(base + cut, rules, THR)
     assert sorted((p.x, p.y) for p in dec.layout if p.name == "gold_mine") == [(2, 4), (2, 12), (12, 2)]
+    # a mine the base is short of is believed a little below that; one it has no need of is not
+    short = Candidate(0.7, "gold_mine", 12, 8, 2, 3, part=0.4)
+    near = [*base, Candidate(0.8, "cannon", 7, 8, 5, 3)]
+    mines = lambda *more: [(p.x, p.y) for p in decode_with_rules(near + list(more), rules, THR).layout if p.name == "gold_mine"]
+    assert PART_MISSING < 0.7 < PART_SCORE and mines(short) == [(8, 2)]
+    full = [Candidate(0.6, "gold_mine", 12, 30, 5 * i, 3) for i in range(rules.cap("gold_mine"))]
+    assert (8, 2) not in mines(short, *full)
 
 
 def test_a_squad_barracks_is_not_looked_for_as_if_every_base_had_one():
@@ -421,13 +428,6 @@ def test_walls_that_have_a_colour_of_the_ground_are_not_all_taken_for_ground():
     assert set(not_seen(plain, library, maps)) == {("wall", 5, 26), ("wall", 14, 26)}
 
 
-def test_a_wall_is_assumed_in_a_gap_only_where_a_sprite_hides_it_or_a_wall_shows_faintly():
-    rules = TownHallRules.for_level(4)
-    gaps = (15, 20)
-    walls = [(x, 10, 4, 0.8) for x in range(13, 26) if x not in gaps]
-    others = [("archer_tower", 3, 16, 11, 4, 0.8), ("archer_tower", 3, 21, 11, 4, 0.8)]     # each in front of a gap
-
-    def assumed(shares, faint=()):
 def test_the_walls_of_one_level_may_have_the_grounds_colour_and_the_others_not():
     rules = TownHallRules.for_level(4)
     olive = [(x, 26, 4, 0.8) for x in range(13, 13 + WALL_GROUND_LEVEL)]
@@ -441,6 +441,13 @@ def test_the_walls_of_one_level_may_have_the_grounds_colour_and_the_others_not()
     assert set(not_seen(dec, library, maps)) == {("wall", 14, 20)}
 
 
+def test_a_wall_is_assumed_in_a_gap_only_where_a_sprite_hides_it_or_a_wall_shows_faintly():
+    rules = TownHallRules.for_level(4)
+    gaps = (15, 20)
+    walls = [(x, 10, 4, 0.8) for x in range(13, 26) if x not in gaps]
+    others = [("archer_tower", 3, 16, 11, 4, 0.8), ("archer_tower", 3, 21, 11, 4, 0.8)]     # each in front of a gap
+
+    def assumed(shares, faint=()):
         maps = _maps(walls + list(faint), halls=[(30, 30, 4, 0.9)], others=others)
         dec = decode_seen(_Library(shares), maps, rules, THR, 0.405)
         assert {(p.x, p.y) for p in dec.assumed} <= {(p.x, p.y) for p in dec.layout if p.name == "wall"}

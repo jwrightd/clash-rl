@@ -471,7 +471,7 @@ def test_when_the_buildings_say_nothing_the_grid_is_read_again_only_where_two_so
 def test_only_a_good_match_stands_on_the_outermost_ring():
     rules = TownHallRules.for_level(9)
     base = [Candidate(0.9, "town_hall", 9, 20, 20, 4)]
-    ring = [Candidate(0.8, "gold_mine", 12, 0, 10, 3), Candidate(0.5, "gold_mine", 12, 0, 20, 3),
+    ring = [Candidate(0.8, "gold_mine", 12, 0, 10, 3), Candidate(0.48, "gold_mine", 12, 0, 20, 3),
             Candidate(0.9, "bomb", 6, 0, 30, 1), Candidate(0.55, "bomb", 6, 0, 32, 1), Candidate(0.55, "bomb", 6, 1, 34, 1),
             Candidate(0.5, "gold_mine", 12, 1, 25, 3)]
     dec = decode_with_rules(base + ring, rules, THR)
@@ -859,6 +859,63 @@ def test_a_gap_in_a_wall_run_is_closed_only_behind_a_taller_sprite():
     more = [Candidate(0.8, "wall", 4, x, y, 1) for y in (20, 22, 24) for x in range(14, 36) if not (y == 24 and x > 34)]
     capped = decode_with_rules(cands + more, rules, THR)
     assert len(row) + len(more) == 75 and sum(p.name == "wall" for p in capped.layout) == 75 and not capped.assumed
+
+
+def _run_base(*more: Candidate) -> list[Candidate]:
+    """A Town Hall 4 corner: a town hall, a cannon and a run of wall along y = 10 from x = 12 to 17."""
+    return [Candidate(0.9, "town_hall", 4, 14, 12, 4), Candidate(0.8, "cannon", 5, 22, 12, 3),
+            *(Candidate(0.8, "wall", 4, x, 10, 1) for x in range(12, 18)), *more]
+
+
+def test_a_faint_wall_piece_is_believed_where_it_carries_on_a_run():
+    rules = TownHallRules.for_level(4)
+    walls = lambda cands: {(p.x, p.y) for p in decode_with_rules(cands, rules, THR).layout if p.name == "wall"}
+    run = {(x, 10) for x in range(12, 18)}
+    faint = [Candidate(0.42, "wall", 4, x, 10, 1) for x in (18, 19, 21)]
+    assert walls(_run_base(*faint)) == run | {(18, 10), (19, 10)}        # one after the other; (21, 10) touches nothing
+    assert walls(_run_base(Candidate(0.42, "wall", 4, 17, 11, 1))) == run            # one piece beside it is no run
+    assert walls(_run_base(Candidate(0.38, "wall", 4, 18, 10, 1))) == run            # too faint
+    # beside a run and carried on by nothing but pieces of the run next to it: the front of that run, not a second one
+    beside = [Candidate(0.8, "wall", 4, 14, 11, 1), Candidate(0.8, "wall", 4, 15, 11, 1)]
+    assert walls(_run_base(*beside, Candidate(0.42, "wall", 4, 16, 11, 1))) == run | {(14, 11), (15, 11)}
+
+
+def test_a_faint_wall_on_the_maps_border_is_believed_in_a_run():
+    rules = TownHallRules.for_level(4)
+    base = [Candidate(0.9, "town_hall", 4, 4, 14, 4), Candidate(0.8, "cannon", 5, 2, 20, 3)]
+    ring = [Candidate(0.8, "wall", 4, 0, y, 1) for y in (12, 13)]
+    weak = Candidate(0.55, "wall", 4, 0, 14, 1)                          # above the threshold, below what the border asks
+    walls = lambda cands: {(p.x, p.y) for p in decode_with_rules(cands, rules, THR).layout if p.name == "wall"}
+    assert walls(base + [weak]) == set()
+    assert walls(base + ring + [weak]) == {(0, 12), (0, 13), (0, 14)}
+
+
+def test_a_low_level_trap_in_the_middle_of_a_run_gives_way_to_the_wall():
+    rules = TownHallRules.for_level(19)
+    top = rules.max_level("bomb")
+    base = [Candidate(0.9, "town_hall", 19, 14, 13, 4), Candidate(0.8, "bomb_tower", rules.max_level("bomb_tower"), 22, 12, 2)]
+    run = [Candidate(0.8, "wall", 19, x, 10, 1) for x in range(12, 20) if x != 15]
+    wall = Candidate(0.42, "wall", 19, 15, 10, 1)
+    at = lambda bomb: [p.name for p in decode_with_rules(base + run + [wall, bomb], rules, THR).layout if (p.x, p.y) == (15, 10)]
+    assert at(Candidate(0.65, "bomb", 2, 15, 10, 1)) == ["wall"]
+    assert at(Candidate(0.65, "bomb", top, 15, 10, 1)) == ["bomb"]       # the level this base would have
+    assert at(Candidate(0.85, "bomb", 2, 15, 10, 1)) == ["bomb"]         # a clear match
+
+
+def test_the_maps_border_asks_more_of_a_trap_and_less_of_a_missing_building():
+    rules = TownHallRules.for_level(19)
+    base = [Candidate(0.9, "town_hall", 19, 14, 14, 4), Candidate(0.8, "bomb_tower", rules.max_level("bomb_tower"), 3, 20, 2)]
+    level = rules.max_level("skeleton_trap")
+    names = lambda *more: [p.name for p in decode_with_rules(base + list(more), rules, THR).layout
+                             if p.name not in ("town_hall", "bomb_tower")]
+    assert names(Candidate(0.7, "skeleton_trap", level, 0, 20, 1)) == []
+    assert names(Candidate(0.7, "skeleton_trap", level, 2, 20, 1)) == ["skeleton_trap"]
+    assert names(Candidate(0.78, "skeleton_trap", level, 0, 20, 1)) == ["skeleton_trap"]
+    drill = lambda score, x: Candidate(score, "dark_elixir_drill", rules.max_level("dark_elixir_drill"), x, 16, 3)
+    assert names(drill(0.55, 0)) == ["dark_elixir_drill"]                # the base has three, and none was found
+    assert names(drill(0.45, 0)) == []
+    drills = [Candidate(0.9, "dark_elixir_drill", 10, 24, y, 3) for y in (10, 14, 18)]
+    assert names(*drills, drill(0.55, 0)) == ["dark_elixir_drill"] * 3
 
 
 def test_the_wall_threshold_follows_the_pictures_own_walls():
