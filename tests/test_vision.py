@@ -590,18 +590,23 @@ def test_a_wall_of_some_grounds_colour_keeps_its_pixels_from_the_other_pictures(
 
 
 def test_what_keeps_its_colour_on_different_grounds_is_the_walls_own():
-    from clashrl.vision.exemplar import ExemplarKey, build_template
+    from clashrl.vision.exemplar import GROUNDS_DIFFER, ExemplarKey, build_template, grounds_differ
     names = [f"p{i}.png" for i in range(3) for _ in range(2)]
-    ones, seen = torch.ones(6, 20), torch.zeros(6, 20)                   # every picture by itself takes all of it for ground
+    ones, seen = torch.ones(6, 400), torch.zeros(6, 400)                 # every picture by itself takes all of it for ground
     grounds = torch.tensor([[1.0, 0.5, 0.2], [0.5, 0.7, 0.2], [0.6, 0.5, 0.3]]).repeat_interleave(2, dim=0)
-    colours = grounds[:, :, None].repeat(1, 1, 20)
-    colours[:, :, :10] = 0.3                                             # the post: one dark grey on orange, green and sand
-    build = lambda crops, variant=0: build_template(ExemplarKey("wall", 20, variant), crops, seen, ones, ones, names)
-    assert build(colours).pixels.tolist() == list(range(10))
-    assert build(colours, -1).support < 0.01                             # not for the template of every way of joining
-    same = colours.clone()
-    same[:, :, 10:] = grounds[0][None, :, None]                          # one ground everywhere: the same colour proves nothing
-    assert build(same).support < 0.01
+    colours = grounds[:, :, None].repeat(1, 1, 400)
+    colours[:, :, :100] = 0.3                                            # the post: one dark grey on orange, green and sand
+    build = lambda variant, differ: build_template(ExemplarKey("wall", 20, variant), colours, seen, ones, ones, names, differ)
+    assert build(0, True).pixels.tolist() == list(range(100))
+    assert build(5, True).pixels.tolist() == list(range(100))            # the level's lone posts speak for its runs too
+    assert build(0, False).support < 0.01 and build(-1, True).support < 0.01   # not for all ways of joining in one
+    # whether the grounds differ is asked of the pictures' open ground: two of a kind prove nothing
+    assert grounds_differ(colours, seen, names) >= GROUNDS_DIFFER
+    near = colours.clone()                                               # war sand and dry grass
+    near[:, :, 100:] = (0.55 + (grounds - 0.55) * 0.4)[:, :, None]
+    assert grounds_differ(near, seen, names) < GROUNDS_DIFFER
+    assert grounds_differ(colours[:4], seen[:4], names[:4]) == 0.0
+    assert grounds_differ(colours, ones, names) == 0.0                   # no ground in view
 
 
 def test_buildings_off_the_field_move_the_grid_by_whole_tiles():
