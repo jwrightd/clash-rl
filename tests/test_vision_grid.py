@@ -15,8 +15,8 @@ import pytest
 from PIL import Image, ImageDraw, ImageFilter
 
 from clashrl.vision.geometry import MapGeometry
-from clashrl.vision.grid import (CONTENT_OVERHANG, GridEstimate, _content_move, _content_span, _Lattice,
-                                 _size_verdict, _work, detect_grid, holds_base)
+from clashrl.vision.grid import (CONTENT_OVERHANG, GridEstimate, _content_moves, _content_span, _Framing,
+                                 _holds_run, _Lattice, _rim_place, _size_verdict, _work, detect_grid, holds_base)
 from clashrl.vision.labels import load_label
 from clashrl.vision.pipeline import corner_error_tiles
 from clashrl.vision.rules import move_onto_field
@@ -36,7 +36,8 @@ def field_corners(size: tuple[int, int], tile: float, shift: tuple[float, float]
 
 
 def drawn_base(tile: float = 42.0, size: tuple[int, int] = (2600, 1200), ground: float = 1.2,
-               decoy: float | None = None, seed: int = 0, shift: tuple[float, float] = (0.0, 0.0)):
+               decoy: float | None = None, seed: int = 0, shift: tuple[float, float] = (0.0, 0.0),
+               stripes: tuple = ()):
     """A picture of a base that fills the field, and the field's corners.
 
     Rough dark land; on it smooth bright ground of one colour with the
@@ -45,7 +46,8 @@ def drawn_base(tile: float = 42.0, size: tuple[int, int] = (2600, 1200), ground:
     the field walls along its outer tiles and buildings all over it, each a
     dark footprint with a box that stands up from it.
     `decoy` adds rows of posts in the land, `decoy` tiles apart along the
-    tile directions: a lattice at another pitch than the tiles'."""
+    tile directions: a lattice at another pitch than the tiles'. `stripes`
+    colours the rows of tiles round the field, from the field outward."""
     rng = np.random.default_rng(seed)
     w, h = size
     corners = field_corners(size, tile, shift)
@@ -74,6 +76,11 @@ def drawn_base(tile: float = 42.0, size: tuple[int, int] = (2600, 1200), ground:
                                       for t in turn], fill=255)
         img.paste(Image.new("RGB", size, SAND), mask=sand.filter(ImageFilter.GaussianBlur(tile / 4)))
     else:
+        d.polygon(px([(0, 0), (N, 0), (N, N), (0, N)]), fill=SAND)
+
+    for k in reversed(range(len(stripes))):                # the outermost row first, the field's own floor last
+        d.polygon(px([(-k - 1, -k - 1), (N + k + 1, -k - 1), (N + k + 1, N + k + 1), (-k - 1, N + k + 1)]), fill=stripes[k])
+    if stripes:
         d.polygon(px([(0, 0), (N, 0), (N, N), (0, N)]), fill=SAND)
 
     def building(x: int, y: int, s: int, height: float, colour):
@@ -158,6 +165,35 @@ def test_a_grid_near_double_the_tile_keeps_its_octave_where_the_ground_has_that_
     assert verdict["replace"] and abs(verdict["named"] / scale / 42.0 - 1) < 0.01
 
 
+def test_a_size_at_which_the_base_is_longer_than_the_map_is_not_the_tile():
+    # Walls in rows three tiles apart have lines at every whole part of three tiles, 3/4 of a tile among them: the
+    # strong edges of th19_defence_24 are sharpest there, the straight lines at the tile, and the two named none.
+    image, corners = drawn_base(tile=42.0)
+    lattice, scale = lattice_of(image)
+    shape = _work(image)[0].size[::-1]
+    holds = lambda tile: _holds_run(lattice.strong, shape, tile, ASPECT, corners.mean(axis=0) * scale)
+    tile = 42.0 * scale
+    assert holds(tile) and holds(1.2 * tile) and not holds(0.75 * tile)
+
+    class Divided(_Lattice):
+        def __init__(self, plain):
+            self.plain = plain
+
+        def peaks(self, kind, count=3):
+            return [(0.75 * tile, 4.6) if kind == "strong" else (tile, 4.7)]
+
+        def strength(self, size, within=0.01):
+            return (4.3, 4.7) if self.plain and abs(size / tile - 1) < 0.01 else (4.6, 1.0)
+
+        def refine(self, size, reach):
+            return size
+
+    assert Divided(True).named() is None                        # nothing says which of the two it is
+    assert Divided(True).named(holds=holds)[0] == tile
+    assert Divided(False).named(holds=holds) is None            # no line at the size left
+    assert Divided(True).named(holds=lambda size: True) is None
+
+
 # ------------------------------------------------------- where the base ends
 
 def test_the_base_says_where_the_field_ends():
@@ -176,39 +212,54 @@ def test_the_base_says_where_the_field_ends():
 
 
 def test_only_a_base_longer_than_the_field_pins_it():
-    assert _content_move((-2, N, True, True)) == (0, True)
-    assert _content_move((-2, N + 3, True, True)) == (0, False)        # longer than a base with its overhang: not a base
-    assert _content_move((1, N + 3, True, True)) == (3, True)
-    assert _content_move((0, N, True, True)) == (0, False)             # may stop a tile short and lean out by one
-    assert _content_move((-1, N - 1, True, True)) == (0, False)
-    assert _content_move((8, N + 2, True, True)) == (2, False)         # a small base only has to lie on the field
-    assert _content_move((8, N - 6, True, True)) == (0, False)
-    assert _content_move((-2, N, True, False)) == (0, False)           # the end is at the picture's edge: unknown
-    assert _content_move(None) == (0, False)
+    alone = lambda span: _content_moves([span, None])[0]
+    assert alone((-2, N, True, True)) == (0, True)
+    assert alone((1, N + 3, True, True)) == (3, True)
+    assert alone((0, N, True, True)) == (0, False)             # may stop a tile short and lean out by one
+    assert alone((-1, N - 1, True, True)) == (0, False)
+    assert alone((8, N + 2, True, True)) == (2, False)         # a small base only has to lie on the field
+    assert alone((8, N - 6, True, True)) == (0, False)
+    assert alone((-2, N, True, False)) == (0, False)           # the end is at the picture's edge: unknown
+    assert alone(None) == (0, False)
+    assert alone((-6, N + 9, True, True)) == (0, False)        # longer than the map: scenery
+
+
+def test_decorations_on_the_rim_say_where_the_rim_ends():
+    # The map is the field and three tiles round it that cannot be built on; trees and stumps stand there. The run
+    # of strips full of edges then ends three tiles past the field, or shows the rim's edge a tile on.
+    alone = lambda span: _content_moves([span, None])[0]
+    assert alone((-4, N + 3, True, True)) == (0, False)
+    assert alone((-2, N + 5, True, True)) == (2, False)
+    assert alone((-2, N + 4, True, True)) == (0, False)
+    assert alone((-5, N + 1, True, True)) == (-2, False)
+    # a run just as long as a base that leans out over the near end is one, unless the other axis shows decorations
+    filled, rimmed = (0, N + 3, True, True), (-4, N + 3, True, True)
+    assert _content_moves([filled, (-1, N, True, True)]) == [(3, True), (0, True)]
+    assert _content_moves([filled, rimmed]) == [(0, False), (0, False)]
 
 
 class Ground:
-    """Stands in for `_Framing`: the ground's answer at every whole-tile place, none of them plain, and the middle
-    of ground that runs on beyond the field."""
+    """Stands in for `_Framing`: the ground's answer at every whole-tile place, none of them plain unless `framed`,
+    and the middle of ground that runs on beyond the field."""
 
-    def __init__(self, answers: dict, middle):
-        self.answers, self.total, self.framed = answers, np.ones((1, 1)), False
+    def __init__(self, answers: dict, middle, framed: bool = False):
+        self.answers, self.total, self.framed = answers, np.ones((1, 1)), framed
         (u, v), top = max(answers.items(), key=lambda t: t[1])
-        self.best = (float(u), float(v), top, sorted(answers.values())[-2], False)
+        self.best = (float(u), float(v), top, sorted(answers.values())[-2], framed)
         self.middle = middle + ("the bright ground",)
 
     def at(self, u, v):
         return self.answers.get((round(u), round(v)), 0.5), False
 
 
-def place_with(monkeypatch, answers, middle, run_x, run_y):
+def place_with(monkeypatch, answers, middle, run_x, run_y, framed=False):
     """`_place_field` with the ground's answers and the base's runs of strips along x and y (first, end; as tiles of
     a field whose tile 0 is at (0, 0)) given."""
     import clashrl.vision.grid as grid
-    monkeypatch.setattr(grid, "_Framing", lambda *args: Ground(answers, middle))
+    monkeypatch.setattr(grid, "_Framing", lambda *args: Ground(answers, middle, framed))
     monkeypatch.setattr(grid, "_content_span", lambda strong, shape, a, aspect, ux, uy: [
-        (int(run_x[0] - round(ux)), int(run_x[1] - round(ux)), True, True),
-        (int(run_y[0] - round(uy)), int(run_y[1] - round(uy)), True, True)])
+        (int(np.floor(run_x[0] - ux)), int(np.ceil(run_x[1] - ux)), True, True),
+        (int(np.floor(run_y[0] - uy)), int(np.ceil(run_y[1] - uy)), True, True)])
     return grid._place_field(None, np.zeros((8, 8, 3)), None, 10.0, ASPECT, (0.0, 0.0), (0.0, 0.0))
 
 
@@ -222,10 +273,10 @@ def test_along_an_axis_the_base_does_not_pin_the_ground_chooses_among_the_places
     assert (ux, uy) == (0.0, 0.0) and how["pinned"] == (False, True) and not how["sure"]
     assert "where the ground frames it best" in how["how"]
     # ... not where the ground answers hardly better than where the field lies
-    ux, uy, _ = place_with(monkeypatch, {(-1, 0): 1.4, (0, 0): 1.47}, (-1.0, 3.0), (-2, N + 4), (-1, N))
+    ux, uy, _ = place_with(monkeypatch, {(-1, 0): 1.4, (0, 0): 1.47}, (-1.0, 3.0), (1, N - 1), (-1, N))
     assert (ux, uy) == (-1.0, 0.0)
     # ... nor where the base would stand out further beyond the field's upper side than sprites lean over it
-    ux, uy, _ = place_with(monkeypatch, {(-1, 0): 1.15, (0, 0): 1.2, (2, 0): 1.9}, (-1.0, 3.0), (-2, N + 4), (-1, N))
+    ux, uy, _ = place_with(monkeypatch, {(-1, 0): 1.15, (0, 0): 1.2, (3, 0): 1.9}, (-1.0, 3.0), (-1, N - 1), (-1, N))
     assert (ux, uy) == (-1.0, 0.0)
     # ... nor where the field would leave the far end of a base shorter than itself outside
     ux, uy, _ = place_with(monkeypatch, {(4, 0): 1.15, (0, 0): 1.9}, (0.0, 0.0), (6, N + 4), (-1, N))
@@ -235,7 +286,64 @@ def test_along_an_axis_the_base_does_not_pin_the_ground_chooses_among_the_places
     assert (ux, uy) == (0.0, 0.0)
 
 
+def test_the_base_moves_a_plainly_framed_field_only_where_the_ground_answers_nearly_as_well(monkeypatch):
+    def place(there, run_x=(-3, N - 1)):                       # the ground's best place is tile 0, -1 answers `there`
+        ux, _, how = place_with(monkeypatch, {(0, 0): 4.0, (-1, 0): 4.0 * there}, (0.0, 0.0), run_x, (-1, N), framed=True)
+        return ux, how["sure"]
+
+    assert place(0.75) == (0.0, True)                          # a base that stops a tile short (th13_war_320)
+    assert place(0.90) == (-1.0, False)                        # rough grass framed one tile along (th18_defence_102)
+    assert place(0.98) == (-1.0, True)                         # the field between two places (th19_war_46)
+    # an end that is a quarter of a tile past the field is the field's own: the lattice lies that far off (th19_war_43)
+    past = lambda end: place_with(monkeypatch, {(0, 0): 4.0, (1, 0): 3.9}, (0.0, 0.0), (-1, end), (-1, N), framed=True)
+    assert past(N + 0.2)[0] == 0.0 and past(N + 0.2)[2]["sure"]
+    assert past(N + 0.6)[0] == 1.0
+    # decorations that end a row before the rim does do not pin the field: only a tie moves it (th17_defence_90)
+    assert place(0.90, (-3, N + 2)) == (0.0, True)
+    assert place(0.98, (-3, N + 2)) == (-1.0, True)
+
+
+def test_no_decoration_on_the_rims_last_row_takes_a_plain_answer_of_the_ground(monkeypatch):
+    # The run of strips ends with the rim for a field at tile 0; at tile 1 the rim's last row would be bare.
+    place = lambda there: place_with(monkeypatch, {(0, 0): 1.5, (1, 0): 1.5 * there}, (0.0, 0.0), (-2, N + 3), (-1, N))[0]
+    assert place(1.2) == 0.0                                   # th19_defence_22
+    assert place(1.5) == 1.0                                   # th17_defence_88
+
+
+def origin_of(corners: np.ndarray, tile: float) -> tuple[float, float]:
+    """Tile 0 of a grid in the picture's own tile coordinates, as `_place_field` has it."""
+    x, y = corners[0] / (tile / 2)
+    return float((x + y / ASPECT) / 2), float((-x + y / ASPECT) / 2)
+
+
 FIELD = np.array([[0, 0], [N, 0], [N, N], [0, N]], dtype=float)
+CARPET = ((178, 70, 62), (222, 126, 104), (178, 70, 62))
+
+
+def test_the_rim_round_the_field_shows_its_place_on_a_floor_that_runs_on_beyond_it():
+    image, corners = drawn_base(tile=42.0, ground=1.3, stripes=CARPET)
+    work, scale = _work(image)
+    rgb, tile = np.asarray(work, dtype=np.float32), 42.0 * scale
+    u, v = origin_of(corners * scale, tile)
+    for du, dv in ((0, 0), (2, -1), (-3, 4)):
+        for off in (0.0, 0.25):                                # the lattice's phase can be that far off the tiles
+            assert _rim_place(rgb, tile / 2, ASPECT, u + du + off, v + dv - off) == [-du, -dv]
+    plain, _ = drawn_base(tile=42.0, ground=1.3)               # nothing is drawn round the field: nothing is said
+    assert _rim_place(np.asarray(_work(plain)[0], dtype=np.float32), tile / 2, ASPECT, u, v) == [None, None]
+
+
+def test_the_ground_frames_the_field_nearest_to_it_when_the_phase_is_between_two_places():
+    # th19_war_43: the walls' lattice lies a third of a tile off the tiles, and the place on the far side of the
+    # field answered as well as the near one.
+    image, corners = drawn_base(tile=42.0, ground=1.0)
+    work, scale = _work(image)
+    rgb = np.asarray(work.filter(ImageFilter.GaussianBlur(1.2)), dtype=np.float32)
+    tile = 42.0 * scale
+    u, v = origin_of(corners * scale, tile)
+    for off in ((0.3, 0.0), (-0.2, 0.3), (0.0, -0.2)):
+        frame = _Framing(work, rgb, tile / 2, ASPECT, ((u + off[0]) % 1.0, (v + off[1]) % 1.0))
+        assert frame.framed
+        assert abs(frame.best[0] - u - off[0]) < 0.01 and abs(frame.best[1] - v - off[1]) < 0.01
 
 
 def test_a_field_holds_the_base_or_leaves_its_end_outside():
@@ -380,6 +488,13 @@ def test_a_base_beside_a_lattice_at_another_pitch_is_found(tile, ground, seed):
     assert corner_error_tiles(grid.corners, corners) < 0.35, grid.info
 
 
+def test_a_base_on_a_floor_with_a_carpet_round_the_field_is_found():
+    image, corners = drawn_base(tile=38.0, ground=1.3, shift=(20.0, 15.0), seed=2, stripes=CARPET)
+    grid = detect_grid(image)
+    assert corner_error_tiles(grid.corners, corners) < 0.35, grid.info
+    assert grid.confident
+
+
 def test_a_grid_at_a_size_nothing_stands_on_is_not_confident():
     info = {"smooth": {"fits": True}, "lattice_size": {"backed": False}}
     grid = GridEstimate(np.zeros((4, 2)), 40.0, 0.75, 0.5, 0.5, (True, True), info)
@@ -407,9 +522,12 @@ WIDE_GROUND = ["th13_war_320", "th14_defence_100", "th14_defence_103", "th14_war
 # Pictures of the same sceneries it read right: they stay right.
 RIGHT_BEFORE = ["th13_farm_83", "th13_war_321", "th14_farm_55", "th14_war_247", "th15_farm_42", "th15_war_153",
                 "th16_war_144", "th16_war_145", "th17_war_206", "th17_war_207"]
+# Town Hall 19: a wooden floor with a carpet round the field (3 and 17 tiles off), a lawn with walls in rows three
+# tiles apart (the size 13% small), a sandy field among lava and rock.
+NEW_GROUND = ["th19_defence_23", "th19_defence_24", "th19_defence_25", "th19_war_44", "th19_war_45", "th19_war_46"]
 
 
-@pytest.mark.parametrize("name", WIDE_GROUND + RIGHT_BEFORE)
+@pytest.mark.parametrize("name", WIDE_GROUND + RIGHT_BEFORE + NEW_GROUND)
 def test_grid_on_labelled_screenshots_of_big_bases(name):
     path, label = SCREENSHOTS / f"{name}.jpg", LABELS / f"{name}.json"
     if not path.exists() or not label.exists():
