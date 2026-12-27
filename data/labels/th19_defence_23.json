@@ -2,20 +2,20 @@
  "image": "th19_defence_23.jpg",
  "corners": {
   "top": [
-   1306.2,
-   -20.4
+   1304.7,
+   -23.2
   ],
   "right": [
-   2123.6,
-   592.6
+   2122.1,
+   589.8
   ],
   "bottom": [
-   1306.2,
-   1205.6
+   1304.7,
+   1202.8
   ],
   "left": [
-   488.8,
-   592.6
+   487.3,
+   589.8
   ]
  },
  "layout": [
@@ -83,7 +83,7 @@
    "name": "air_defense",
    "x": 25,
    "y": 5,
-   "level": 17
+   "level": 12
   },
   {
    "name": "air_defense",
@@ -293,13 +293,13 @@
    "name": "elixir_collector",
    "x": 0,
    "y": 19,
-   "level": 16
+   "level": 18
   },
   {
    "name": "elixir_collector",
    "x": 16,
    "y": 41,
-   "level": 16
+   "level": 18
   },
   {
    "name": "elixir_collector",
@@ -311,19 +311,19 @@
    "name": "elixir_collector",
    "x": 28,
    "y": 41,
-   "level": 16
+   "level": 18
   },
   {
    "name": "elixir_collector",
    "x": 41,
    "y": 16,
-   "level": 16
+   "level": 18
   },
   {
    "name": "elixir_collector",
    "x": 41,
    "y": 19,
-   "level": 16
+   "level": 18
   },
   {
    "name": "elixir_collector",
@@ -461,7 +461,7 @@
    "name": "gold_mine",
    "x": 26,
    "y": 0,
-   "level": 16
+   "level": 18
   },
   {
    "name": "gold_mine",
@@ -473,7 +473,7 @@
    "name": "gold_mine",
    "x": 37,
    "y": 4,
-   "level": 16
+   "level": 18
   },
   {
    "name": "gold_storage",
@@ -539,7 +539,7 @@
    "name": "hero_hall",
    "x": 7,
    "y": 21,
-   "level": 11
+   "level": 13
   },
   {
    "name": "hidden_tesla",

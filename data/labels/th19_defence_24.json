@@ -92,6 +92,12 @@
    "level": 16
   },
   {
+   "name": "air_defense",
+   "x": 4,
+   "y": 4,
+   "level": 12
+  },
+  {
    "name": "air_sweeper",
    "x": 17,
    "y": 20,

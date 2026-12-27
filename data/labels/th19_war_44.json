@@ -95,7 +95,7 @@
    "name": "air_defense",
    "x": 35,
    "y": 6,
-   "level": 17
+   "level": 12
   },
   {
    "name": "air_sweeper",
@@ -281,7 +281,7 @@
    "name": "elixir_collector",
    "x": 0,
    "y": 29,
-   "level": 16
+   "level": 18
   },
   {
    "name": "elixir_collector",
@@ -299,25 +299,25 @@
    "name": "elixir_collector",
    "x": 3,
    "y": 41,
-   "level": 16
+   "level": 18
   },
   {
    "name": "elixir_collector",
    "x": 26,
    "y": 41,
-   "level": 16
+   "level": 18
   },
   {
    "name": "elixir_collector",
    "x": 37,
    "y": 18,
-   "level": 16
+   "level": 18
   },
   {
    "name": "elixir_collector",
    "x": 41,
    "y": 9,
-   "level": 16
+   "level": 18
   },
   {
    "name": "elixir_storage",
@@ -437,7 +437,7 @@
    "name": "gold_mine",
    "x": 7,
    "y": 41,
-   "level": 16
+   "level": 18
   },
   {
    "name": "gold_mine",
@@ -455,7 +455,7 @@
    "name": "gold_mine",
    "x": 35,
    "y": 0,
-   "level": 16
+   "level": 18
   },
   {
    "name": "gold_mine",
@@ -527,7 +527,7 @@
    "name": "hero_hall",
    "x": 39,
    "y": 28,
-   "level": 11
+   "level": 13
   },
   {
    "name": "hidden_tesla",
@@ -833,7 +833,7 @@
    "name": "spring_trap",
    "x": 39,
    "y": 9,
-   "level": 14
+   "level": 9
   },
   {
    "name": "squad_barracks",
@@ -2495,7 +2495,7 @@
    "name": "wall",
    "x": 33,
    "y": 24,
-   "level": 20
+   "level": 19
   },
   {
    "name": "wall",

@@ -83,7 +83,7 @@
    "name": "air_defense",
    "x": 16,
    "y": 35,
-   "level": 17
+   "level": 12
   },
   {
    "name": "air_defense",
@@ -293,19 +293,19 @@
    "name": "elixir_collector",
    "x": 6,
    "y": 3,
-   "level": 16
+   "level": 18
   },
   {
    "name": "elixir_collector",
    "x": 19,
    "y": 41,
-   "level": 16
+   "level": 18
   },
   {
    "name": "elixir_collector",
    "x": 28,
    "y": 41,
-   "level": 16
+   "level": 18
   },
   {
    "name": "elixir_collector",
@@ -317,13 +317,13 @@
    "name": "elixir_collector",
    "x": 41,
    "y": 19,
-   "level": 16
+   "level": 18
   },
   {
    "name": "elixir_collector",
    "x": 41,
    "y": 28,
-   "level": 16
+   "level": 18
   },
   {
    "name": "elixir_storage",
@@ -443,13 +443,13 @@
    "name": "gold_mine",
    "x": 22,
    "y": 41,
-   "level": 16
+   "level": 18
   },
   {
    "name": "gold_mine",
    "x": 26,
    "y": 0,
-   "level": 16
+   "level": 18
   },
   {
    "name": "gold_mine",
@@ -765,7 +765,7 @@
   },
   {
    "name": "spiky_tower",
-   "x": 17,
+   "x": 16,
    "y": 3,
    "level": 2
   },
@@ -803,7 +803,7 @@
    "name": "spring_trap",
    "x": 24,
    "y": 0,
-   "level": 11
+   "level": 9
   },
   {
    "name": "spring_trap",
