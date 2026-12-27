@@ -1159,7 +1159,7 @@ def picture_wall_level(dec: Decoded, maps: MatchMaps, library: ExemplarLibrary) 
     return best, report
 
 
-WALL_SECOND = 0.1        # a picture's walls are of two levels when this share of its pieces read clearly (by
+WALL_SECOND = 0.07       # a picture's walls are of two levels when this share of its pieces read clearly (by
                          # `LEVEL_MARGIN` over every other level) as the second of them ...
 WALL_SECOND_COLOUR = 0.3 # ... and the two groups' colours are this far apart (L1 of their `colour_signature`s)
 
@@ -1178,8 +1178,8 @@ def two_wall_levels(dec: Decoded, maps: MatchMaps, library: ExemplarLibrary) -> 
     pictures of one wall level up to 5% of the pieces read clearly as another
     (level 9 on Town Hall 17 pictures), and a base that has just begun shows
     few of the new one (a sixth on the six Town Hall 19 labels: some 55 of
-    level 20 among 295 of 19). So a second level needs a tenth of the
-    picture's pieces (`WALL_SECOND`), and the two groups
+    level 20 among 295 of 19, of which 9-15% of all pieces read clearly). So
+    a second level needs 7% of the pieces (`WALL_SECOND`), and the two groups
     must differ in colour as two looks do (0.41-0.64 on those four labels;
     any fifth of one level's pieces against the rest, or the left half against
     the right, 0.07-0.25). Each piece then takes whichever of the two levels
