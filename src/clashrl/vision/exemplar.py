@@ -271,7 +271,8 @@ LOOKS_MOST = 6           # ... and no more than this many of one building
 STAND_IN = 0.2           # good wall templates replace the weak ones of their level when they hold this share of its pieces
                          # (level 9: 21% held, and the parse is 1-5 points better without the weak; level 10: 3%, 30 worse)
 OTHER_GROUND = 0.33      # share of a wall's pictures (two at least) that must show a pixel to be no ground ...
-OTHER_GROUND_PICTURES = 4   # ... when it was seen in this many
+OTHER_GROUND_PICTURES = 3   # ... when it was seen in this many
+GROUNDS_DIFFER = 0.3     # grounds are told apart when a tenth of the pixels differ this much (RGB distance) between pictures
 PER_SOURCE = 8           # sightings kept per (name, level, variant) and picture
 SIZE_BONUS = 0.04        # decoding head start per tile of footprint side
 RESCORE_FLOOR = 0.3      # anchors scoring at least this are re-scored at small shifts
@@ -425,7 +426,10 @@ def build_template(key: ExemplarKey, crops: torch.Tensor, maps: torch.Tensor, un
     the colour of some pictures' ground (the olive stone of level 20 on a war
     map's sand) is taken for ground there, but not in the pictures whose
     ground is another colour. What a share of the pictures (`OTHER_GROUND`)
-    shows to be no ground is the wall's own, if it looks the same in all."""
+    shows to be no ground is the wall's own, if it looks the same in all. And
+    where the pictures' grounds differ (`GROUNDS_DIFFER`), what has one colour
+    in every picture is neither ground nor a shadow on it: the dark body of a
+    lone level 20 post passes for a shadow in each picture by itself."""
     m, _, d = crops.shape
     # What lies outside the picture is black in the crop: that part of the sighting shows nothing.
     inside = (crops.amax(dim=1) > 0.004).float()
@@ -440,13 +444,22 @@ def build_template(key: ExemplarKey, crops: torch.Tensor, maps: torch.Tensor, un
     sprite = _masked_median(maps[:, None, :], use)[0] if m > 2 else (maps * use).sum(0) / use.sum(0)
     pictures = sorted(set(sources)) if sources is not None and key.name == "wall" and m >= MANY else []
     if len(pictures) >= OTHER_GROUND_PICTURES:
-        per = []
+        nan, per, looks = torch.tensor(float("nan")), [], []
         for name in pictures:
             rows = [i for i, s in enumerate(sources) if s == name]
-            shows = use[rows]
-            per.append(torch.nan_to_num(torch.nanmedian(torch.where(shows > 0, maps[rows], torch.tensor(float("nan"))), dim=0).values, nan=0.0))
+            per.append(torch.nan_to_num(torch.nanmedian(torch.where(use[rows] > 0, maps[rows], nan), dim=0).values, nan=0.0))
+            looks.append(torch.nanmedian(torch.where(use[rows][:, None] > 0, crops[rows], nan), dim=0).values)
         ranked = torch.stack(per).sort(dim=0, descending=True).values
         sprite = torch.maximum(sprite, ranked[max(2, round(OTHER_GROUND * len(pictures))) - 1])
+        # the same colour in pictures whose grounds differ is no ground either, nor a shadow on it
+        look = torch.stack(looks)                                          # (pictures, 3, d)
+        seen_in = (~look.isnan().any(dim=1)).sum(0)
+        middle = torch.nanmedian(look, dim=0).values
+        off = torch.nan_to_num(((look - middle[None]) ** 2).sum(1), nan=0.0).amax(dim=0)   # (d,) in the picture it fits worst
+        known = seen_in >= OTHER_GROUND_PICTURES
+        if key.variant >= 0 and bool(known.any()) and float(torch.quantile(off[known], 0.9)) >= GROUNDS_DIFFER ** 2:
+            own = torch.exp(-off / (2 * AGREE_SIGMA ** 2))
+            sprite = torch.maximum(sprite, torch.where(known, own, torch.zeros_like(own)))
     trust = torch.where(n >= min(m, 2), 1.0, torch.where(n >= 1, 0.5, 0.0)) * (inside.sum(0) >= 1)
     if m >= MANY and key.name != "wall":          # (walls do not count as in each other's way: `clear_maps`)
         # What stands around a building is not always random: X-Bows are nearly always walled in, and the ring of walls

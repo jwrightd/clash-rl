@@ -589,6 +589,21 @@ def test_a_wall_of_some_grounds_colour_keeps_its_pixels_from_the_other_pictures(
     assert build("cannon", names).support < 0.01                         # buildings hide too much of each other for this
 
 
+def test_what_keeps_its_colour_on_different_grounds_is_the_walls_own():
+    from clashrl.vision.exemplar import ExemplarKey, build_template
+    names = [f"p{i}.png" for i in range(3) for _ in range(2)]
+    ones, seen = torch.ones(6, 20), torch.zeros(6, 20)                   # every picture by itself takes all of it for ground
+    grounds = torch.tensor([[1.0, 0.5, 0.2], [0.5, 0.7, 0.2], [0.6, 0.5, 0.3]]).repeat_interleave(2, dim=0)
+    colours = grounds[:, :, None].repeat(1, 1, 20)
+    colours[:, :, :10] = 0.3                                             # the post: one dark grey on orange, green and sand
+    build = lambda crops, variant=0: build_template(ExemplarKey("wall", 20, variant), crops, seen, ones, ones, names)
+    assert build(colours).pixels.tolist() == list(range(10))
+    assert build(colours, -1).support < 0.01                             # not for the template of every way of joining
+    same = colours.clone()
+    same[:, :, 10:] = grounds[0][None, :, None]                          # one ground everywhere: the same colour proves nothing
+    assert build(same).support < 0.01
+
+
 def test_buildings_off_the_field_move_the_grid_by_whole_tiles():
     from clashrl.vision.rules import move_onto_field
     catalog = building_catalog()
