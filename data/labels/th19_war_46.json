@@ -29,13 +29,13 @@
    "name": "air_bomb",
    "x": 14,
    "y": 25,
-   "level": 12
+   "level": 14
   },
   {
    "name": "air_bomb",
    "x": 15,
    "y": 16,
-   "level": 12
+   "level": 14
   },
   {
    "name": "air_bomb",
@@ -47,7 +47,7 @@
    "name": "air_bomb",
    "x": 16,
    "y": 16,
-   "level": 12
+   "level": 14
   },
   {
    "name": "air_bomb",
@@ -65,7 +65,7 @@
    "name": "air_bomb",
    "x": 29,
    "y": 16,
-   "level": 12
+   "level": 14
   },
   {
    "name": "air_defense",

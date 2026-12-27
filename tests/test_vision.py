@@ -1537,12 +1537,15 @@ def test_the_town_hall_19_labels_give_the_same_art_the_same_level():
         # one air defense and one ricochet cannon of every base are still in the older look
         assert sum((p.name, p.level) == ("air_defense", 12) for p in label.layout) == 1, label.image_name
         assert sum((p.name, p.level) == ("ricochet_cannon", 4) for p in label.layout) == 1, label.image_name
+        # half of the eight air bombs are upgraded to the new look
+        assert sum((p.name, p.level) == ("air_bomb", 14) for p in label.layout) == 4, label.image_name
         # and one spring trap at most is a wooden one
         assert sum((p.name, p.level) == ("spring_trap", 9) for p in label.layout) <= 1, label.image_name
         for p in label.layout:
             levels.setdefault(p.name, set()).add(p.level)
     # a kind with two looks has two levels: the look an older label shows keeps that label's level
     two_looks = {
+        "air_bomb": {12, 14},          # gold-brown drum, grey-green end boards (Town Hall 17); steel drum, log ends
         "wall": {19, 20},              # dark purple stone (Town Hall 18); grey stone with olive-gold trim and gems
         "air_defense": {12, 16},       # black tips, green collar, dark feet (Town Hall 14); blue striped (18)
         "ricochet_cannon": {4, 5},     # blue horns and gold feet (Town Hall 18); black and gold barrel
@@ -1557,7 +1560,7 @@ def test_the_town_hall_19_labels_give_the_same_art_the_same_level():
                  "wizard_tower": 17, "air_sweeper": 7, "super_wizard_tower": 2, "inferno_tower": 12, "monolith": 5,
                  "spell_tower": 4, "firespitter": 3, "army_camp": 14, "dark_elixir_drill": 10, "pet_house": 12,
                  "blacksmith": 6, "spell_factory": 10, "dark_spell_factory": 8, "barracks": 19, "dark_barracks": 13,
-                 "workshop": 9, "air_bomb": 12, "bomb": 13, "giant_bomb": 11, "seeking_air_mine": 7,
+                 "workshop": 9, "bomb": 13, "giant_bomb": 11, "seeking_air_mine": 7,
                  "skeleton_trap": 5, "tornado_trap": 3, "giga_bomb": 4, "helper_hut": 1, "bob_hut": 1,
                  "crafting_station": 1, "hero_banner": 1}
     # new art has the Town Hall 19 top
@@ -1569,7 +1572,7 @@ def test_the_town_hall_19_labels_give_the_same_art_the_same_level():
     assert set(levels) == set(two_looks) | set(unchanged) | set(new)
     assert all(level == max_building_level(name, 19) for name, level in new.items())
     assert all(max(levels[name]) == max_building_level(name, 19)
-               for name in ("wall", "ricochet_cannon", "elixir_collector", "gold_mine"))
+               for name in ("air_bomb", "wall", "ricochet_cannon", "elixir_collector", "gold_mine"))
 
 
 def _th19_base():

@@ -23,19 +23,19 @@
    "name": "air_bomb",
    "x": 7,
    "y": 10,
-   "level": 12
+   "level": 14
   },
   {
    "name": "air_bomb",
    "x": 10,
    "y": 7,
-   "level": 12
+   "level": 14
   },
   {
    "name": "air_bomb",
    "x": 17,
    "y": 20,
-   "level": 12
+   "level": 14
   },
   {
    "name": "air_bomb",
@@ -53,7 +53,7 @@
    "name": "air_bomb",
    "x": 20,
    "y": 17,
-   "level": 12
+   "level": 14
   },
   {
    "name": "air_bomb",
