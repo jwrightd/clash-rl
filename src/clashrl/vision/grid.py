@@ -1430,7 +1430,9 @@ def _place_field(work: Image.Image, rgb: np.ndarray, strong, a: float, aspect: f
     nearly as well (`FRAME_ALMOST`; the lawn's rough border framed
     th18_defence_102 a tile along), or, when the end does not pin the field,
     as good as equally (`FRAME_TIE`). It does at two places when the field
-    lies between them (th19_war_46: half a tile from either). A base that
+    lies between them (th19_war_46: half a tile from either); and not for
+    an end within a quarter of a tile of the field's, which is how far the
+    lattice can lie off the tiles (th19_war_43). A base that
     ends `CONTENT_FAR` tiles or more outside overrules a framing that is
     clear but not plain (a clearing in the forest beside the field,
     th11_defence_135). Along an axis the base does not pin, the field then
@@ -1478,6 +1480,13 @@ def _place_field(work: Image.Image, rgb: np.ndarray, strong, a: float, aspect: f
                 if share < need:
                     moves[axis] = (0, False)       # the ground answers clearly worse there: the framing stands
                     continue
+                if plain and du + dv == 1:
+                    # The end is known to a strip, and the lattice can lie a third of a tile off: an end a quarter of
+                    # a tile past the field is the field's own (th19_war_43), one further out is not (th19_war_46).
+                    finer = _content_span(strong, rgb.shape[:2], a, aspect, ux + du / 4, uy + dv / 4)[axis]
+                    if finer is not None and finer[1] <= N:
+                        moves[axis] = (0, False)
+                        continue
                 if plain and share >= FRAME_TIE:
                     start = (start[0] + du, start[1] + dv)   # the ground lies between two places: the base says which
             ux, uy = ux + du, uy + dv

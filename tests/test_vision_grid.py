@@ -258,8 +258,8 @@ def place_with(monkeypatch, answers, middle, run_x, run_y, framed=False):
     import clashrl.vision.grid as grid
     monkeypatch.setattr(grid, "_Framing", lambda *args: Ground(answers, middle, framed))
     monkeypatch.setattr(grid, "_content_span", lambda strong, shape, a, aspect, ux, uy: [
-        (int(run_x[0] - round(ux)), int(run_x[1] - round(ux)), True, True),
-        (int(run_y[0] - round(uy)), int(run_y[1] - round(uy)), True, True)])
+        (int(np.floor(run_x[0] - ux)), int(np.ceil(run_x[1] - ux)), True, True),
+        (int(np.floor(run_y[0] - uy)), int(np.ceil(run_y[1] - uy)), True, True)])
     return grid._place_field(None, np.zeros((8, 8, 3)), None, 10.0, ASPECT, (0.0, 0.0), (0.0, 0.0))
 
 
@@ -294,6 +294,10 @@ def test_the_base_moves_a_plainly_framed_field_only_where_the_ground_answers_nea
     assert place(0.75) == (0.0, True)                          # a base that stops a tile short (th13_war_320)
     assert place(0.90) == (-1.0, False)                        # rough grass framed one tile along (th18_defence_102)
     assert place(0.98) == (-1.0, True)                         # the field between two places (th19_war_46)
+    # an end that is a quarter of a tile past the field is the field's own: the lattice lies that far off (th19_war_43)
+    past = lambda end: place_with(monkeypatch, {(0, 0): 4.0, (1, 0): 3.9}, (0.0, 0.0), (-1, end), (-1, N), framed=True)
+    assert past(N + 0.2)[0] == 0.0 and past(N + 0.2)[2]["sure"]
+    assert past(N + 0.6)[0] == 1.0
     # decorations that end a row before the rim does do not pin the field: only a tie moves it (th17_defence_90)
     assert place(0.90, (-3, N + 2)) == (0.0, True)
     assert place(0.98, (-3, N + 2)) == (-1.0, True)
