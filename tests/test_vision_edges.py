@@ -15,8 +15,8 @@ from clashrl.vision.exemplar import MIN_IN_VIEW, Candidate, ExemplarLibrary, Mat
 from clashrl.vision.geometry import IsoFrame, MapGeometry, tiles_in_view
 from clashrl.vision.pipeline import ParseResult, parse_image
 from clashrl.vision.shading import USUAL, edge_shading, fit_ramp, ramp, row_gain, unshaded
-from clashrl.vision.rules import (HIDDEN_BEHIND, HIDDEN_FAINT, ON_GROUND, ON_GROUND_OVER, ON_GROUND_WALL, PART_SCORE, STANDS_OUT, TRAP_BEHIND,
-                                  WALL_GROUND_MOST,
+from clashrl.vision.rules import (HIDDEN_BEHIND, HIDDEN_FAINT, ON_GROUND, ON_GROUND_OVER, ON_GROUND_WALL, PART_MISSING, PART_SCORE, STANDS_OUT, TRAP_BEHIND,
+                                  WALL_GROUND_LEVEL, WALL_GROUND_MOST,
                                   TownHallRules, decode_seen, decode_with_rules, judge_levels, not_seen)
 from clashrl.world import MAP_SIZE, Placement
 
@@ -131,6 +131,24 @@ def test_an_edge_without_lawn_is_shaded_like_the_other_and_a_picture_without_any
     assert edge_shading(np.zeros((20, 30, 3), dtype=np.uint8)) == ((0.0, 0.0), (0.0, 0.0))     # too small to judge
 
 
+def test_a_floor_lighter_under_the_base_than_around_it_still_tells_the_shading():
+    """th19_defence_23 and _21: a wooden floor, yellow-orange in the middle of the picture and a plainer orange around
+    it. The colour of the middle shows near neither edge, so the picture was left dark along both."""
+    from PIL import Image
+    pixels = np.empty((720, 1280, 3), dtype=np.uint8)
+    pixels[:] = (251, 131, 67)                                          # the floor around the base ...
+    y, x = np.mgrid[0:720, 0:1280]
+    pixels[np.abs(x - 640) / 560 + np.abs(y - 360) / 230 < 1] = (254, 172, 83)      # ... and under it
+    floor = Image.fromarray(pixels)
+    assert edge_shading(floor) == ((0.0, 0.0), (0.0, 0.0))
+    assert edge_shading(_shaded(floor)) == (USUAL, USUAL)
+    # that floor says whether the usual shading is there, never a shading of its own
+    assert edge_shading(_shaded(floor, (0.2, 0.12), (0.2, 0.12))) == (USUAL, USUAL)
+    distance = (np.arange(24) + 0.5) / 48
+    odd = ramp(distance, 0.45, 0.25)
+    assert fit_ramp(distance, odd, np.full(24, 1000.0)) != USUAL == fit_ramp(distance, odd, np.full(24, 1000.0), own=False)
+
+
 def test_a_building_in_the_shaded_band_matches_as_well_as_one_in_the_middle():
     near_top, near_bottom = Placement("gold_mine", 4, 8, 6), Placement("gold_mine", 36, 34, 6)
     catalog, layout, size, corners, picture = _lawn_to_the_edges(extra=[near_top, near_bottom])
@@ -238,12 +256,19 @@ def test_a_match_on_little_of_a_building_must_be_very_good():
     rules = TownHallRules.for_level(9)
     base = [Candidate(0.9, "town_hall", 9, 20, 20, 4)]
     cut = [Candidate(0.9, "gold_mine", 12, 2, 4, 3, part=0.4),           # a third in view, and what shows fits
-           Candidate(0.7, "gold_mine", 12, 8, 2, 3, part=0.4),           # ... fits like many things would
+           Candidate(PART_MISSING - 0.01, "gold_mine", 12, 8, 2, 3, part=0.4),   # ... fits like many things would
            Candidate(0.7, "gold_mine", 12, 2, 12, 3, part=0.8),          # most of it in view: an ordinary match
            Candidate(0.7, "gold_mine", 12, 12, 2, 3)]
     assert 0.7 < PART_SCORE <= 0.9
     dec = decode_with_rules(base + cut, rules, THR)
     assert sorted((p.x, p.y) for p in dec.layout if p.name == "gold_mine") == [(2, 4), (2, 12), (12, 2)]
+    # a mine the base is short of is believed a little below that; one it has no need of is not
+    short = Candidate(0.7, "gold_mine", 12, 8, 2, 3, part=0.4)
+    near = [*base, Candidate(0.8, "cannon", 7, 8, 5, 3)]
+    mines = lambda *more: [(p.x, p.y) for p in decode_with_rules(near + list(more), rules, THR).layout if p.name == "gold_mine"]
+    assert PART_MISSING < 0.7 < PART_SCORE and mines(short) == [(8, 2)]
+    full = [Candidate(0.6, "gold_mine", 12, 30, 5 * i, 3) for i in range(rules.cap("gold_mine"))]
+    assert (8, 2) not in mines(short, *full)
 
 
 def test_a_squad_barracks_is_not_looked_for_as_if_every_base_had_one():
@@ -401,6 +426,19 @@ def test_walls_that_have_a_colour_of_the_ground_are_not_all_taken_for_ground():
     # ... where the picture's walls stand clear of its ground, two thirds on ground is ground
     library = _Library({("wall", 14, 26): (0.65, 0.0), ("wall", 5, 26): (0.8, 0.0)})
     assert set(not_seen(plain, library, maps)) == {("wall", 5, 26), ("wall", 14, 26)}
+
+
+def test_the_walls_of_one_level_may_have_the_grounds_colour_and_the_others_not():
+    rules = TownHallRules.for_level(4)
+    olive = [(x, 26, 4, 0.8) for x in range(13, 13 + WALL_GROUND_LEVEL)]
+    purple = [(x, 20, 3, 0.8) for x in range(13, 28)]
+    maps = _maps(olive + purple, halls=[(30, 30, 4, 0.9)], others=[("cannon", 3, 14, 22, 5, 0.80)])
+    dec = decode_with_rules(maps.candidates(0.405, rules.allows), rules, THR)
+    assert sum(p.name == "wall" for p in dec.layout) == len(olive) + len(purple)
+    # half of every piece of level 4 has the ground's colour: 0.7 of one says nothing there, but does among the level 3
+    half = {("wall", x, 26): (0.5, 0.0) for x, *_ in olive}
+    library = _Library({**half, ("wall", 14, 26): (0.7, 0.0), ("wall", 14, 20): (0.7, 0.0)})
+    assert set(not_seen(dec, library, maps)) == {("wall", 14, 20)}
 
 
 def test_a_wall_is_assumed_in_a_gap_only_where_a_sprite_hides_it_or_a_wall_shows_faintly():

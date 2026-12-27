@@ -41,13 +41,19 @@ DARKEST, LIGHTEST = 0.45, 1.25    # ... and its brightness within these factors 
 GROUND_PIXELS = 150      # a band tells the ground's brightness from at least this many pixels (of every 3rd in each direction)
 
 
-def ground_colour(rgb: np.ndarray) -> np.ndarray | None:
+CENTRE = (0.35, 0.65)     # rows whose commonest colour is the ground
+OUTSIDE = ((0.7, 0.82), (0.18, 0.3))   # ... and, where that shows near neither edge, the rows just clear of the usual shading
+                         # below and above (a wooden floor, th19_defence_23, is lighter under the base than around it)
+
+
+def ground_colour(rgb: np.ndarray, rows: tuple[float, float] = CENTRE, columns: tuple[float, float] = (0.3, 0.7)) -> np.ndarray | None:
     """The ground colour (3,) of a picture (H, W, 3 in 0..1): the commonest
     colour of its centre, dark ones apart: the lawn, wherever the village
     leaves it bare. The shading does not reach that far in, so that is the
-    lawn as it really looks."""
+    lawn as it really looks. `rows`, `columns`: the part looked at (shares
+    of the height and width)."""
     h, w, _ = rgb.shape
-    pixels = rgb[int(h * 0.35):int(h * 0.65), int(w * 0.3):int(w * 0.7)].reshape(-1, 3)
+    pixels = rgb[int(h * rows[0]):int(h * rows[1]), int(w * columns[0]):int(w * columns[1])].reshape(-1, 3)
     pixels = pixels[pixels.sum(axis=1) >= DARK]
     if len(pixels) < 100:
         return None
@@ -83,11 +89,12 @@ def ramp(distance: np.ndarray, depth: float, reach: float) -> np.ndarray:
     return 1.0 - depth * np.maximum(0.0, 1.0 - distance / reach) if depth else np.ones_like(distance, dtype=np.float64)
 
 
-def fit_ramp(distance: np.ndarray, gain: np.ndarray, weight: np.ndarray) -> tuple[float, float] | None:
+def fit_ramp(distance: np.ndarray, gain: np.ndarray, weight: np.ndarray, own: bool = True) -> tuple[float, float] | None:
     """(depth, reach) of the shading along one edge, from the ground's
     brightness `gain` at `distance` from it (shares of the picture's
     height): the usual one or none (0, 0), whichever the ground fits
-    better, or the picture's own where that fits far better than either.
+    better, or the picture's own where that fits far better than either
+    (unless `own` is off).
     None when no ground shows near enough to the edge to tell."""
     ok = np.isfinite(gain) & (weight > 0) & (distance < REACH_MOST)
     if not (ok & (distance < NEAR_EDGE)).any():
@@ -98,11 +105,11 @@ def fit_ramp(distance: np.ndarray, gain: np.ndarray, weight: np.ndarray) -> tupl
         return float((w * np.abs(ramp(d, depth, reach) - g)).sum())
 
     none, usual = misfit(0.0, 1.0), misfit(*USUAL)
-    own = min(((misfit(depth, reach), float(depth), float(reach))
-               for reach in np.arange(0.06, REACH_MOST + 1e-9, 0.01)
-               for depth in np.arange(DEPTH_LEAST, DEPTH_MOST + 1e-9, 0.01)), key=lambda t: t[0])
-    if own[0] <= OWN_FIT * min(usual, none):
-        return own[1], own[2]
+    best = min(((misfit(depth, reach), float(depth), float(reach))
+                for reach in np.arange(0.06, REACH_MOST + 1e-9, 0.01)
+                for depth in np.arange(DEPTH_LEAST, DEPTH_MOST + 1e-9, 0.01)), key=lambda t: t[0])
+    if own and best[0] <= OWN_FIT * min(usual, none):
+        return best[1], best[2]
     return USUAL if usual < none else (0.0, 0.0)
 
 
@@ -110,8 +117,10 @@ def edge_shading(image) -> tuple[tuple[float, float], tuple[float, float]]:
     """((depth, reach) at the top edge, at the bottom edge) of a picture
     (PIL image, array or (3, H, W) tensor). An edge whose own ground says
     nothing is taken to be shaded like the other (the game shades both
-    alike); when neither says anything the picture is left as it is (the
-    map's lawn then does not reach into where the shading would be)."""
+    alike). When neither says anything the ground just clear of the shading is
+    asked instead (`OUTSIDE`; it is of less even a colour, so it says only
+    whether the usual shading is there), and when that is silent too the picture is left
+    as it is (the map's lawn then does not reach into where the shading would be)."""
     if isinstance(image, torch.Tensor):
         rgb = image[:3].permute(1, 2, 0).numpy()
     else:
@@ -120,17 +129,18 @@ def edge_shading(image) -> tuple[tuple[float, float], tuple[float, float]]:
     if rgb is None or rgb.shape[0] < 2 * BANDS:
         return (0.0, 0.0), (0.0, 0.0)
     rgb = np.ascontiguousarray(rgb[::3, ::3])
-    colour = ground_colour(rgb)
-    if colour is None:
-        return (0.0, 0.0), (0.0, 0.0)
-    gain, seen = ground_brightness(rgb, colour)
     centre = (np.arange(BANDS) + 0.5) / BANDS
     half = BANDS // 2
-    top = fit_ramp(centre[:half], gain[:half], seen[:half])
-    bottom = fit_ramp(1.0 - centre[half:], gain[half:], seen[half:])
-    if top is None and bottom is None:
-        return (0.0, 0.0), (0.0, 0.0)
-    return (top if top is not None else bottom), (bottom if bottom is not None else top)
+    for rows, columns in ((CENTRE, (0.3, 0.7)), *((rows, (0.2, 0.8)) for rows in OUTSIDE)):
+        colour = ground_colour(rgb, rows, columns)
+        if colour is None:
+            continue
+        gain, seen = ground_brightness(rgb, colour)
+        top = fit_ramp(centre[:half], gain[:half], seen[:half], own=rows == CENTRE)
+        bottom = fit_ramp(1.0 - centre[half:], gain[half:], seen[half:], own=rows == CENTRE)
+        if top is not None or bottom is not None:
+            return (top if top is not None else bottom), (bottom if bottom is not None else top)
+    return (0.0, 0.0), (0.0, 0.0)
 
 
 def row_gain(image) -> np.ndarray | None:
