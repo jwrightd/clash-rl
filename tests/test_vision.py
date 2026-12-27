@@ -1457,8 +1457,12 @@ def test_a_base_half_way_through_its_wall_upgrades_keeps_both_wall_levels():
     judge_levels(dec, maps, {"wall": 1}, library=Library())
     assert {p.level for p in dec.layout} == {19}
     assert any(n.startswith("walls: level 19 for the whole picture") and "L18 40%" in n for n in dec.notes)
-    # ... nor do a few pieces of another colour (a tenth here): one piece's reading is not sure enough
-    few = lambda x, y: y > 20 and x < 15
+    # a base that has just begun its upgrade shows few pieces of the other level (a sixth at Town Hall 19)
+    begun = lambda x, y: x < 13
+    dec, maps = base(begun, begun)
+    assert two_wall_levels(dec, maps, Library())[0] == {t: 18 if begun(*t) else 19 for t in tiles}
+    # ... but a handful of another colour (a twentieth here) is no second level: one piece's reading is not sure enough
+    few = lambda x, y: y > 20 and x < 12
     dec, maps = base(few, few)
     assert two_wall_levels(dec, maps, Library())[0] == {}
     # ... and a base of one level stays one
