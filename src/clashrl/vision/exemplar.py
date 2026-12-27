@@ -270,6 +270,8 @@ LOOK_SAME = 0.6          # ... which is one when they match a template of their 
 LOOKS_MOST = 6           # ... and no more than this many of one building
 STAND_IN = 0.2           # good wall templates replace the weak ones of their level when they hold this share of its pieces
                          # (level 9: 21% held, and the parse is 1-5 points better without the weak; level 10: 3%, 30 worse)
+OTHER_GROUND = 0.33      # share of a wall's pictures (two at least) that must show a pixel to be no ground ...
+OTHER_GROUND_PICTURES = 4   # ... when it was seen in this many
 PER_SOURCE = 8           # sightings kept per (name, level, variant) and picture
 SIZE_BONUS = 0.04        # decoding head start per tile of footprint side
 RESCORE_FLOOR = 0.3      # anchors scoring at least this are re-scored at small shifts
@@ -406,7 +408,7 @@ def _masked_median(values: torch.Tensor, use: torch.Tensor) -> torch.Tensor:
 
 
 def build_template(key: ExemplarKey, crops: torch.Tensor, maps: torch.Tensor, unhidden: torch.Tensor,
-                   clear: torch.Tensor) -> Template:
+                   clear: torch.Tensor, sources: list[str] | None = None) -> Template:
     """Merge the sightings of one key: crops (m, 3, d), sprite maps (m, d),
     and the two clear maps (m, d) of `clear_maps`.
 
@@ -417,7 +419,13 @@ def build_template(key: ExemplarKey, crops: torch.Tensor, maps: torch.Tensor, un
     and loses by disagreement. With a few, a pixel is "shown" when nothing in
     front could hide it. With one or two, agreement proves little (a wall
     ring behind a cannon can look the same twice), so only pixels that no
-    other sprite could reach at all count."""
+    other sprite could reach at all count.
+
+    `sources` (which picture each sighting is from; walls): a wall that has
+    the colour of some pictures' ground (the olive stone of level 20 on a war
+    map's sand) is taken for ground there, but not in the pictures whose
+    ground is another colour. What a share of the pictures (`OTHER_GROUND`)
+    shows to be no ground is the wall's own, if it looks the same in all."""
     m, _, d = crops.shape
     # What lies outside the picture is black in the crop: that part of the sighting shows nothing.
     inside = (crops.amax(dim=1) > 0.004).float()
@@ -430,6 +438,15 @@ def build_template(key: ExemplarKey, crops: torch.Tensor, maps: torch.Tensor, un
     dev2 = ((crops - colour[None]) ** 2).sum(1)                            # (m, d)
     agree = (torch.exp(-dev2 / (2 * AGREE_SIGMA ** 2)) * use).sum(0) / use.sum(0)
     sprite = _masked_median(maps[:, None, :], use)[0] if m > 2 else (maps * use).sum(0) / use.sum(0)
+    pictures = sorted(set(sources)) if sources is not None and key.name == "wall" and m >= MANY else []
+    if len(pictures) >= OTHER_GROUND_PICTURES:
+        per = []
+        for name in pictures:
+            rows = [i for i, s in enumerate(sources) if s == name]
+            shows = use[rows]
+            per.append(torch.nan_to_num(torch.nanmedian(torch.where(shows > 0, maps[rows], torch.tensor(float("nan"))), dim=0).values, nan=0.0))
+        ranked = torch.stack(per).sort(dim=0, descending=True).values
+        sprite = torch.maximum(sprite, ranked[max(2, round(OTHER_GROUND * len(pictures))) - 1])
     trust = torch.where(n >= min(m, 2), 1.0, torch.where(n >= 1, 0.5, 0.0)) * (inside.sum(0) >= 1)
     if m >= MANY and key.name != "wall":          # (walls do not count as in each other's way: `clear_maps`)
         # What stands around a building is not always random: X-Bows are nearly always walled in, and the ring of walls
@@ -832,7 +849,7 @@ class ExemplarLibrary:
                 if size == 1:
                     groups.setdefault(ExemplarKey(key.name, key.level, -1), []).append(i)
             built = [build_template(key, self.crops[size][idx], self.maps[size][idx], self.unhidden[size][idx],
-                                    self.clear[size][idx])
+                                    self.clear[size][idx], [self.sources[size][i] for i in idx])
                      for key, idx in sorted(groups.items(), key=lambda t: (t[0].name, t[0].level, t[0].variant))]
             looks = []           # beside the main template, never in its place
             for t in built:      # a second look (a geared-up tower, an X-Bow facing the other way) gets its own template

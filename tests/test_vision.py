@@ -277,6 +277,7 @@ def test_one_sound_way_of_joining_does_not_displace_the_other_wall_templates(mon
         lib.keys[1] = [exemplar.ExemplarKey("wall", 10, v) for v in supports if v >= 0]
         for store in (lib.crops, lib.maps, lib.unhidden, lib.clear):
             store[1] = torch.zeros(len(lib.keys[1]), 1)
+        lib.sources[1] = ["a.png"] * len(lib.keys[1])
         monkeypatch.setattr(exemplar, "build_template", lambda key, *_: exemplar.Template(
             key, torch.arange(8), torch.zeros(3, 8), torch.ones(8), sightings, supports[key.variant]))
         return {t.key.variant for t in lib.templates(1)}
@@ -572,6 +573,20 @@ def test_what_lies_outside_the_picture_is_not_part_of_a_template():
     template = build_template(ExemplarKey("cannon", 5, 0), colours, ones, ones, ones)
     assert template.pixels.tolist() == list(range(30))
     assert torch.allclose(template.colour, torch.tensor(0.5))
+
+
+def test_a_wall_of_some_grounds_colour_keeps_its_pixels_from_the_other_pictures():
+    from clashrl.vision.exemplar import ExemplarKey, build_template
+    names = [f"p{i}.png" for i in range(6) for _ in range(2)]            # six pictures, two sightings each
+    colours, ones = torch.full((12, 3, 20), 0.5), torch.ones(12, 20)
+    seen = torch.zeros(12, 20)                                           # on four grounds the wall passes for ground ...
+    seen[:4, :10] = 1.0                                                  # ... on two its first half stands out
+    build = lambda name, sources: build_template(ExemplarKey(name, 20, 5), colours, seen, ones, ones, sources)
+    assert build("wall", names).pixels.tolist() == list(range(10))
+    assert build("wall", None).support < 0.01                            # by the sightings' median all of it is ground
+    one = ["p0.png"] * 4 + names[4:]                                     # one picture alone proves nothing
+    assert build("wall", one).support < 0.01
+    assert build("cannon", names).support < 0.01                         # buildings hide too much of each other for this
 
 
 def test_buildings_off_the_field_move_the_grid_by_whole_tiles():
