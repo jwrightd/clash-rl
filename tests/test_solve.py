@@ -1840,6 +1840,48 @@ def test_the_last_stage_races_the_plans_the_restarts_ended_with():
     assert S.result_dict(S.replay_plan(layout, better, strict=False)) == better["result"]
 
 
+def test_an_army_that_dropped_out_close_gets_a_second_chance_in_the_last_stage():
+    def keep(label, rate, other=None, other_rate=0.0):
+        out = {"plans": [{"label": label, "rate": rate}]}
+        return {**out, "other": [{"label": other, "rate": other_rate}]} if other else out
+
+    # Both solves of a town hall 16 base ended on a queen walk; the electro
+    # dragons had dropped out level with it.
+    queens = [keep("queen", 0.58, "yeti", 0.45), keep("queen +1", 0.73, "edrag +1", 0.70)]
+    assert S._other_army(queens) == (1, queens[1]["other"])
+    # Not when their plans are reliable already, when it was far behind, when the solves ended on two armies (the last
+    # stage has both), or when there is one solve or nothing dropped out.
+    assert S._other_army([keep("edrag +2", 0.91, "queen", 0.88), keep("edrag", 0.80, "queen", 0.80)]) is None
+    assert S._other_army([keep("queen", 0.75, "edrag", 0.55), keep("queen", 0.70, "yeti", 0.59)]) is None
+    assert S._other_army([keep("edrag", 0.70, "queen", 0.70), keep("queen", 0.70, "edrag", 0.70)]) is None
+    assert S._other_army(queens[1:]) is None and S._other_army([{}, queens[1]]) is None
+    assert S._other_army([keep("queen", 0.6), keep("queen", 0.6)]) is None
+
+
+def test_the_last_stage_says_which_army_it_took_in(monkeypatch):
+    # Two solves that ended on a plan that cannot win, and an army that dropped
+    # out of one of them with plans that do: the last stage takes it in, keeps
+    # it and reports it with its own army.
+    layout, said = fixture("th3_turtle"), []
+    kw = _restart_kw(log=said.append)
+    (plan, keep), = S._solves(layout, 1, _restart_kw(), 1)
+    weak = [{**p, "groups": p["groups"][:1], "events": p["events"][:1], "label": "weak", "rate": 0.5}
+            for p in keep["plans"][:1]]
+    strong = [{**p, "label": "strong +1", "rate": 0.45} for p in keep["plans"]]
+    solved = [(json.loads(json.dumps(plan)), {"plans": weak}),
+              (json.loads(json.dumps(plan)), {"plans": weak, "other": strong})]
+    for p, _ in solved:
+        p["solver"]["army"] = "weak"
+    monkeypatch.setattr(S, "_solves", lambda *a: solved)
+    out = S._restarted(layout, 2, kw, 0, 2.0)
+    info = out["solver"]
+    assert info["finish"]["other_army"] == "strong +1" and info["finish"]["other_kept"] is True
+    assert info["army"] == "strong +1" and info["restarts"]["armies"] == ["weak", "weak"]
+    assert info["restarts"]["chosen"] == 1                       # the one it dropped out of
+    assert any("is refined alone first" in line for line in said)
+    assert S.result_dict(S.replay_plan(layout, out, strict=False)) == out["result"]
+
+
 def test_a_solve_with_a_last_stage_reports_it():
     layout = fixture("th3_turtle")
     one = S.solve(layout, method="search", budget_s=2, refine_s=1, workers=1, restarts=1, check_seeds=2,

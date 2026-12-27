@@ -3825,6 +3825,26 @@ SELECT_FROM, SELECT, SELECT_CLOSE = 5000, (100, 100), 0.1
 # is left is the parse: on the one base still unsteady (56 to 96) the plans
 # 3-star the parsed layout 80 to 94 times in 100.
 FINISH_S, FINISH_ATTEMPT = 150.0, 1000
+# When all restarts end on the same army with plans that are not reliable (the
+# best below the first number in 3-star rate, `_Plan.rate`), the last stage
+# gives the best other army that dropped out of their refining a second chance
+# if its best plan was within the second number of theirs: the third number's
+# share of the time it is refined alone, then it races their plans. Armies
+# improve at different speeds and share the attacks of a race, so a slow
+# starter can be out before it has shown what it can become: on a town hall 16
+# base the electro dragons left the race at 0.70 against a queen walk's 0.70,
+# both solves went on with the queen (51 3-stars in 100 on the true base), and
+# refined alone the dragons got 90. From three such pairs of solves of town
+# hall 16 bases, the last stage run three times each way, 200 replays on the
+# true base: 80.2 % 3 stars on average with the second chance, 70.6 % without
+# (8 of the 9 better). From solves that were reliable already (0.87 and 0.91, one
+# town hall 17 base) it cost some: 86 % with it, 92 % without. Racing along
+# from the start of the last stage was not enough (the queen kept, 99/200,
+# without the dragons 117/200), nor was sharing the time between the dropped
+# armies of both solves (73 %). Giving the two solves an army each from the
+# start, when their trials do not tell the best two apart, did not help
+# either: 88.6 % with it, 92.1 % without (eight pairs of solves of five bases).
+OTHER_BELOW, OTHER_ARMY, OTHER_SHARE = 0.85, 0.15, 0.5
 # Each restart's scenario numbers are this far from the last one's.
 ATTEMPT_SPAN = 100000
 
@@ -3929,6 +3949,7 @@ class _Race:
         self.next = first                  # the next scenario nobody has run in
         self.families: dict[int, list[_Plan]] = {}
         self.dropped: list[_Plan] = []     # the best plan of each family that is out
+        self.out: list[list[_Plan]] = []   # and all the plans it had, best first
         self.seen: set = set()
         self.evals = 0
 
@@ -4010,7 +4031,8 @@ class _Race:
             left = next(n for share, n in self.FAMILIES if spent() < share)
             alive = sorted((f for f in self.families if self.ranked(f)),
                            key=lambda f: self.ranked(f)[0].rate, reverse=True)[:left]
-            self.dropped += [self.ranked(f)[0] for f in self.families if f not in alive and self.ranked(f)]
+            self.out += [self.ranked(f) for f in self.families if f not in alive and self.ranked(f)]
+            self.dropped = [plans[0] for plans in self.out]
             self.families = {f: self.families[f] for f in alive}
             kids: list[_Plan] = []
             for i in range(4 * self.KIDS):
@@ -4037,6 +4059,15 @@ class _Race:
                 self.families[f] += [k for k in kids if k.family == f and len(k.outs) > self.STEPS[0][1]]
                 self.families[f] = self.ranked(f)[:self.KEEP] or self.families[f]
         return self.ranked()[0] if self.ranked() else top
+
+
+def _kept(plans: Iterable[_Plan]) -> list[dict]:
+    """Plans of a race written down for whoever goes on from them (`_finish`)."""
+    return [{"groups": list(p.groups), "events": tuple(p.events), "army": dict(p.tr.army),
+             "levels": p.tr.levels, "castle": [list(c) for c in p.tr.castle],
+             "pets": p.tr.pets, "wins": p.wins,
+             "label": p.tr.label + (f" +{p.tr.changes}" if p.tr.changes else ""),
+             "runs": len(p.outs), "rate": p.rate} for p in plans]
 
 
 def _final_checks(layout: list[Placement], plan: dict, th: int | None, missing: bool, check_seeds: int,
@@ -4201,23 +4232,42 @@ def _select(layout: list[Placement], plans: list[dict], kw: dict, ev: _Evaluator
     return best, [sum(o.stars == 3 for o in os_) for os_ in outs], done
 
 
+def _other_army(keeps: list[dict]) -> tuple[int, list[dict]] | None:
+    """The army that gets a second chance in the last stage: `keeps` is what
+    `_keep` held for each restart. Only when there are several, all ended on
+    the same army (small changes to it aside) and none of them reliable
+    (`OTHER_BELOW`): the best plans of the best army that dropped out in any
+    of them, if it was close (`OTHER_ARMY`). Returns (the restart it dropped
+    out of, its plans), or None."""
+    ended = [keep["plans"][0] for keep in keeps if keep.get("plans")]
+    if len(ended) < 2 or len({p["label"].split(" +")[0] for p in ended}) > 1:
+        return None
+    out = [(k, keep["other"]) for k, keep in enumerate(keeps) if keep.get("plans") and keep.get("other")]
+    if not out:
+        return None
+    k, plans = max(out, key=lambda o: o[1][0]["rate"])
+    best = max(p["rate"] for p in ended)
+    return (k, plans) if best < OTHER_BELOW and plans[0]["rate"] > best - OTHER_ARMY else None
+
+
 def _finish(layout: list[Placement], starts: list[list[dict]], kw: dict, seconds: float,
-            cleanup: bool = True) -> tuple[dict, dict]:
+            cleanup: bool = True, attempt: int = FINISH_ATTEMPT) -> tuple[dict, dict]:
     """The last stage of a solve: the plans its restarts ended with refined
     on for `seconds`, their armies as they are. One race (`_Race`) in which
     every restart is a family that starts from the plans its pick ended with
     (`starts`: what `_keep` held for each, the kept plan first), in
     scenarios none of them has seen; the families drop out as in any race
     until one is left, and a pick like a solve's ends it, with the plan the
-    last family started from in it. With `cleanup`, changes may hold troops
-    back for a cleanup drop (`Group.cleanup`). Returns the plan it ends with
-    and its `_keep`, whose "family" says which restart it came from."""
+    last family started from in it. An army the restarts dropped may be a
+    family more (`_other_army`). `attempt` numbers its scenarios. With
+    `cleanup`, changes may hold troops back for a cleanup drop
+    (`Group.cleanup`). Returns the plan it ends with and its `_keep`, whose "family" says which restart it came from."""
     keep: dict = {}
     first = starts[0][0]
     out = solve(layout, **{**kw, "army": first["army"], "troop_level": first["levels"],
                            "castle_troops": first["castle"], "choose_army": False, "refine_s": seconds,
                            "cleanup": cleanup},
-                check_seeds=0, restarts=1, finish_s=0, _attempt=FINISH_ATTEMPT, _keep=keep, _start=starts)
+                check_seeds=0, restarts=1, finish_s=0, _attempt=attempt, _keep=keep, _start=starts)
     return out, keep
 
 
@@ -4235,20 +4285,30 @@ def _restarted(layout: list[Placement], restarts: int, kw: dict, check_seeds: in
     side_by_side = max(min(restarts, _cores() // workers), 1)
     done = _solves(layout, restarts, kw, side_by_side)
     plans = [plan for plan, _ in done]
+    ended = [plan["solver"]["army"] for plan in plans]      # the army each restart ended with
     t_solved = _now()
     missing = bool(kw["missing_pieces"] and missing_caps(layout, th))
     starts = [(k, keep["plans"]) for k, (_, keep) in enumerate(done) if keep.get("plans")]
     best, won, seen, finish = 0, None, None, None
     if finish_s > 0 and starts and kw["refine_seeds"] > 0:
-        better, kept = _finish(layout, [plans_ for _, plans_ in starts],
-                               {**kw, "workers": workers * side_by_side}, finish_s)
+        all_workers = {**kw, "workers": workers * side_by_side}
+        other, alone_s, alone_evals = _other_army([keep for _, keep in done]), 0.0, 0
+        if other is not None:
+            k, plans_ = other
+            say(f"last stage: every restart ended on {starts[0][1][0]['label'].split(' +')[0]}, not reliable yet; "
+                f"{plans_[0]['label']}, which was close, is refined alone first")
+            alone_s = OTHER_SHARE * finish_s
+            alone, own = _finish(layout, [plans_], all_workers, alone_s, attempt=FINISH_ATTEMPT + 1)
+            alone_evals = alone["solver"]["refine"]["attacks_simulated"]
+            starts.append((k, own.get("plans") or plans_))
+        better, kept = _finish(layout, [plans_ for _, plans_ in starts], all_workers, finish_s - alone_s)
         best = starts[kept.get("family", 0)][0]
         f = better["solver"]
         finish = {"seconds": _now() - t_solved,
                   "changed": any(better.get(name) != plans[best].get(name)
                                  for name in ("deploys", "abilities", "castle_release")),
                   "workers": workers * side_by_side,
-                  "attacks_simulated": f["refine"]["attacks_simulated"],
+                  "attacks_simulated": alone_evals + f["refine"]["attacks_simulated"],
                   "three_star_on": f["refine"]["three_star_on"],
                   "scenarios": len(f["refine"]["sim_seeds"]), "pick": f["pick"]}
         say(f"last stage: {finish['attacks_simulated']} attacks more"
@@ -4256,6 +4316,10 @@ def _restarted(layout: list[Placement], restarts: int, kw: dict, check_seeds: in
             + ("changed" if finish["changed"] else "stayed as it was"))
         info = plans[best]["solver"]
         info["cleanup"], info["solved"] = f["cleanup"], better["result"]["stars"] == 3
+        if other is not None:
+            finish["other_army"] = other[1][0]["label"]
+            finish["other_kept"] = kept.get("family", 0) == len(starts) - 1
+            info["army"] = f["army"]
         better["solver"] = info
         plans[best] = better
     elif len(plans) > 1:
@@ -4271,7 +4335,7 @@ def _restarted(layout: list[Placement], restarts: int, kw: dict, check_seeds: in
     if len(plans) > 1:
         info["restarts"] = {"plans": len(plans), "scenarios": seen, "three_star_on": won, "chosen": best,
                             "side_by_side": side_by_side,
-                            "armies": [p["solver"]["army"] for p in plans],
+                            "armies": ended,
                             "found_3_star": [p["solver"]["found_3_star"] for p in plans],
                             "seconds": [round(p["solver"]["seconds"], 1) for p in plans]}
         info["attempts"] = [a for p in plans for a in p["solver"]["attempts"]]
@@ -4392,6 +4456,9 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
              ended with (or its own, without restarts) are refined on in
              one race with the workers of all of them, their armies as they
              are and cleanup drops allowed, down to one plan (`_finish`).
+             When all restarts ended on the same army and it is not reliable,
+             another one that was close when it dropped out is refined alone
+             for half of that time first, then races along (`OTHER_ARMY`).
              Default: `finish_time` (150 s from town hall 13 on, none
              below). 0 to skip. Search only, and not with `max_evals`.
 
@@ -4735,11 +4802,11 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
                     # groups the search works on, for whoever goes on from here (`_restarted`).
                     order = [top] + sorted((p for p in cands if p is not top), key=lambda p: p.rate, reverse=True)
                     _keep["family"] = top.family
-                    _keep["plans"] = [{"groups": list(p.groups), "events": tuple(p.events), "army": dict(p.tr.army),
-                                       "levels": p.tr.levels, "castle": [list(c) for c in p.tr.castle],
-                                       "pets": p.tr.pets, "wins": p.wins,
-                                       "label": p.tr.label + (f" +{p.tr.changes}" if p.tr.changes else ""),
-                                       "runs": len(p.outs), "rate": p.rate} for p in order]
+                    _keep["plans"] = _kept(order)
+                    # The best family of another army that dropped out on the way (`_other_army`).
+                    others = [ps for ps in race.out if ps[0].tr.label != top.tr.label]
+                    if others:
+                        _keep["other"] = _kept(max(others, key=lambda ps: ps[0].rate)[:max(pick_plans, 1)])
             ran = [scenario(i) for i in top.on]
             refine = {"seconds": t_pick - t_refine, "sim_seeds": [sc.sim_seed for sc in ran],
                       "trap_seeds": [sc.traps for sc in ran] if hidden_traps else None,
