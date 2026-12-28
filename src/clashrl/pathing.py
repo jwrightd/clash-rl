@@ -35,6 +35,8 @@ from __future__ import annotations
 import heapq
 import math
 
+from .core import core
+
 FREE = 0
 WALL = 1
 BLOCKED = 2
@@ -225,6 +227,66 @@ def settle(field: Field, extra: list[float], s: int, q: int) -> float:
     return dist[q]
 
 
+def trace(field: Field, extra: list[float], terr: list[int], occ: list[int], s: int, q: int, r: float,
+          pad: int, sub: int, x0: float, x1: float, y0: float, y1: float) -> tuple | None:
+    """The walk from cell `q` to the field's building, or None if there is
+    none: (tiles walked, wall pieces crossed, id of the first of them or -1,
+    the cells up to that wall or to the building).
+
+    A troop with a range `r` of more than a step stops where it can shoot
+    from: at the first cell whose center is nearer than `r` to the core
+    [x0, x1] x [y0, y1]. `terr` and `occ` say what is in each cell and which
+    building; cell 0 of the map is `pad` cells in, a tile is `sub` cells."""
+    d = settle(field, extra, s, q)
+    if d == INF or d < 0.0:
+        return None
+    ranged = r > STEP
+    dist, parent = field.dist, field.parent
+    length = 0.0
+    walls = 0
+    last = first = -1
+    path = []
+    r2 = r * r
+    i = q
+    while True:
+        j = parent[i]
+        if j < 0:
+            break
+        off = j - i
+        length += STEP if off in (1, -1, s, -s) else DIAG
+        if dist[j] == 0.0:
+            break                   # the next step is the building itself
+        if terr[j] == WALL:
+            wid = occ[j]
+            if wid != last:
+                walls += 1
+                last = wid
+                if first < 0:
+                    first = wid
+        else:
+            last = -1
+            if first < 0:
+                path.append(j)
+            if ranged:
+                # Center of cell j: can the troop shoot from there?
+                cx = (j // s - pad + 0.5) / sub
+                cy = (j % s - pad + 0.5) / sub
+                dx = x0 - cx
+                if dx < 0.0:
+                    dx = cx - x1
+                    if dx < 0.0:
+                        dx = 0.0
+                dy = y0 - cy
+                if dy < 0.0:
+                    dy = cy - y1
+                    if dy < 0.0:
+                        dy = 0.0
+                if dx * dx + dy * dy < r2:
+                    break
+        i = j
+    return length, walls, first, path
+
+
 OPENED = 0    # change log: cells that were blocked can now be walked through
 CHEAPER = 1   # change log: wall cells that cost less than before (or nothing)
 
@@ -299,3 +361,10 @@ def line_clear(terr: list[int], s: int, x0: float, y0: float, x1: float, y1: flo
         if terr[i]:
             return False
     return True
+
+
+# The same in C where it could be compiled (see core.py); the Python versions
+# above say what it does.
+python = {"Field": Field, "settle": settle, "catch_up": catch_up, "trace": trace, "line_clear": line_clear}
+if core is not None:
+    Field, settle, catch_up, trace, line_clear = core.Field, core.settle, core.catch_up, core.trace, core.line_clear

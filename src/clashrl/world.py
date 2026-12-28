@@ -26,11 +26,12 @@ from __future__ import annotations
 import math
 import operator
 import random
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
 from . import pathing, stats
+from .core import core
 from .stats import BuildingStats, Mechanics, SpellStats, TroopStats
 
 MAP_SIZE = 44          # the real village is 44x44 tiles
@@ -125,8 +126,26 @@ def _countdown(start: float, stop_at_eps: bool) -> list[float]:
             raise ValueError(f"timer {start!r} does not run out")
 
 
-@dataclass(eq=False)
-class Building:
+# Which rule of _core.c plays a defense's quiet ticks (its numbers there).
+_OTHER, _PLAIN, _BEAM, _BEAMS, _ARCHERS, _VOLLEY, _SWEEPER, _EAGLE, _TOWER, _HIDER, _SPIKY = range(11)
+
+
+class _BuildingState:
+    """The rest of a Building's attributes, set in `Building.__post_init__`
+    and `World`. Slots: faster to read than a dictionary of eighty."""
+    __slots__ = (
+        "watchers", "garrison", "release_at", "sweeper", "facing", "aimed", "hidden", "guards", "is_wall",
+        "quakes", "jumped", "chill", "chill_until", "beam", "ramp_at", "beams", "eagle", "shells", "aim",
+        "weapon", "awake", "grown_until", "tower", "ready_at", "dwell_from", "raged_until", "rage_boost",
+        "cloaked_until", "archers", "volley", "arc", "stage", "guardian", "spiky", "spiky_from",
+        "release_group", "carry", "cx", "cy", "x1", "y1", "kx0", "ky0", "kx1", "ky1",
+        "cells",                             # path cells of its core
+        "pools", "reach2", "min_reach2",     # defenses: the unit lists it can hit, its reach squared
+        "kind", "most", "judged")            # for _core.c: see `_defense_kind`; the stats they are for
+
+
+@dataclass(eq=False, slots=True)
+class Building(_BuildingState):
     id: int
     stats: BuildingStats
     x: int
@@ -219,6 +238,31 @@ class Building:
         self.ky0 = self.y + inset
         self.kx1 = self.x1 - inset
         self.ky1 = self.y1 - inset
+        self.kind, self.most = self._defense_kind()
+        self.judged = self.stats
+
+    def _defense_kind(self) -> tuple[int, float]:
+        """(which of `_core.c`'s rules for quiet ticks fits this building,
+        targets it takes at most or what wakes an eagle artillery), in the
+        order `World._update_defense` tells them apart."""
+        st = self.stats
+        if self.spiky:
+            return _SPIKY, 0
+        if self.beam:
+            return (_BEAMS, st.max_targets) if st.multi else (_BEAM, 1)
+        if self.tower:
+            if st.mode == "invisibility":
+                return _HIDER, 0
+            return (_TOWER if st.hits_ground and st.hits_air and not st.min_range else _OTHER), 0
+        if self.sweeper:
+            return (_SWEEPER if st.hits_air and not st.hits_ground else _OTHER), 1
+        if self.eagle:
+            return _EAGLE, st.activation
+        if self.archers:
+            return _ARCHERS, st.archers
+        if self.volley:
+            return _VOLLEY, 1
+        return (_OTHER if self.arc else _PLAIN), 1
 
     @property
     def size(self) -> int:
@@ -253,7 +297,29 @@ class Building:
         return min(max(px, self.x), self.x1), min(max(py, self.y), self.y1)
 
 
-@dataclass(eq=False)
+# What _core.c has to know about a kind of unit, by id() of its stats (which
+# the entry keeps alive). `flags` are its numbers there.
+_MOLDS: dict[int, object] = {}
+
+
+def _mold(st: TroopStats):
+    m = _MOLDS.get(id(st))
+    if m is None:
+        fights = not (st.boogers or st.rubble_summons or st.barrels)
+        # Walks or flies to a building and hits it, with no rule of its own
+        # in `World._update_troop` before that.
+        goes = fights and not (st.spawns or st.heal or st.heal_chain or st.pet_rule == "heal_hero"
+                               or (st.siege and (st.log_range or st.targets == "town_hall")))
+        flags = sum(1 << k for k, on in enumerate((
+            st.flying, goes, fights, st.pet, st.targets == "walls", st.burrows, st.triggers_traps, st.jumps,
+            st.targets == "heroes", st.hits_air, st.hits_ground, st.hero or st.guardian, st.siege)) if on)
+        if len(_MOLDS) >= 1024:
+            _MOLDS.clear()                  # units on the map keep theirs
+        m = _MOLDS[id(st)] = core.Mold(st, flags, st.trap_housing, st.range, st.speed, st.hp)
+    return m
+
+
+@dataclass(eq=False, slots=True)
 class Troop:
     id: int
     stats: TroopStats
@@ -378,6 +444,11 @@ class Troop:
     rejoin: bool = False
     burn: float = 0.0
     heroic_until: int = 0
+    mold: object = None      # its stats for _core.c (`_mold`)
+
+    def __post_init__(self):
+        if core is not None:
+            self.mold = _mold(self.stats)
 
     def _ticks_played(self) -> int:
         if self.hp <= 0:
@@ -417,7 +488,7 @@ class Troop:
         return v * (1.0 - self.chill) if self.chill else v
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, slots=True)
 class Trap:
     """A hidden trap. Not a building: it has no hit points, blocks nothing,
     makes no red zone and does not count toward destruction."""
@@ -433,8 +504,12 @@ class Trap:
     py: float = 0.0
     air: bool = False   # skeleton trap: set to air mode
     left: int = 0       # skeleton trap: skeletons still to come out
+    cx: float = field(init=False)
+    cy: float = field(init=False)
+    radius: float = field(init=False)     # its trigger radius
 
     def __post_init__(self):
+        self.radius = self.stats.trigger_radius
         half = self.stats.size / 2     # a giant bomb is 2x2: (x, y) is its top-left tile
         self.cx = self.x + half
         self.cy = self.y + half
@@ -474,7 +549,7 @@ class Builder:
     busy: bool = False        # at `target` and repairing it
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, slots=True)
 class Projectile:
     """A shot in flight (DEF-4). `x, y` is where it is now, `target_x,
     target_y` where it is heading: the target's current position for a shot
@@ -553,6 +628,23 @@ class AttackResult:
     troops_lost: int
 
 
+def _twin(o):
+    """A copy of a building or trap that shares its values."""
+    new = object.__new__(type(o))
+    for name in _SLOTS[type(o)]:
+        if hasattr(o, name):
+            setattr(new, name, getattr(o, name))
+    return new
+
+
+_SLOTS = {cls: tuple(name for c in cls.__mro__ for name in getattr(c, "__slots__", ()))
+          for cls in (Building, Trap)}
+
+if core is not None:
+    core.bind(Troop, Building, Trap, Projectile, ARMED, TICK, _EPS, RING, _SUB, _PAD, _CS, _TS)
+    _twin = core.twin
+
+
 _BUILDING_ID = operator.attrgetter("id")
 
 # How many layouts keep a blueprint (0 = build every world the slow way).
@@ -588,17 +680,15 @@ class _Blueprint:
         self.no_deploy = w.no_deploy.copy()
         self.buildings = []
         for b in w.buildings:
-            model = object.__new__(Building)
-            model.__dict__.update(b.__dict__)
+            model = _twin(b)
             model.watchers = []
             model.garrison = list(b.garrison)
-            model.__dict__.pop("pools", None)     # a defense's pools belong to its World
+            if hasattr(model, "pools"):
+                del model.pools                   # a defense's pools belong to its World
             self.buildings.append(model)
         self.traps = []
         for t in w.traps:
-            model = object.__new__(Trap)
-            model.__dict__.update(t.__dict__)
-            self.traps.append(model)
+            self.traps.append(_twin(t))
         self.banners = list(w.banners)      # never written to after the setup
         self.occ = w._occ
         self.cell_occ = w._cell_occ
@@ -744,6 +834,8 @@ class World:
         self._titans: list[Troop] = []             # electro titans on the field (MISC-12)
         self._flingers: list[Troop] = []           # flame flingers on the field (MISC-14)
         self._shells: list[list] = []              # flame flinger shots to land: [tick, x, y, damage, flinger stats]
+        self._burn: dict[int, float] = {}          # building id -> damage per second from the fires in `_burn_of`
+        self._burn_of: list[list] = []
         self._fires: list[list] = []               # fires burning: [end tick, x, y, radius, dps, buildings in reach]
         self._pets_out: dict[str, Troop] = {}      # hero name -> his pet on the field
         # Town hall 15. Rage spell towers in force: [end tick, x, y, r^2, boost]
@@ -1003,6 +1095,12 @@ class World:
         self._fields: dict[int, pathing.Field] = {}
         self._path_log: list[tuple[int, list[int]]] = []
         self._terrain_version = 0   # counts destroyed walls
+        # What _core.c needs to play the quiet ticks (`_busy`; None: no _core.c).
+        self._kit = None
+        if core is not None:
+            self._kit = core.Kit(self._ground, self._air, self._terr, self._jterr, self._ground_trap_grid,
+                                 self._air_trap_grid, self._unit_bonus, self._air_bonus, self._forget_time,
+                                 self._search_interval)
         # HERO-3: the heroes that defend stand at their hero hall from the start.
         base_th = next((b.stats.level for b in self._scored if b.stats.category == "town_hall"), 0)
         for b in self._scored:
@@ -1064,19 +1162,15 @@ class World:
         self.occupant = bp.occupant.copy()
         self.terrain = bp.terrain.copy()
         self.no_deploy = bp.no_deploy.copy()
-        make = object.__new__
         buildings = self.buildings
         for model in bp.buildings:
-            b = make(Building)
-            b.__dict__.update(model.__dict__)
+            b = _twin(model)
             b.watchers = []
             b.garrison = list(model.garrison)
             buildings.append(b)
         traps = self.traps
         for model in bp.traps:
-            t = make(Trap)
-            t.__dict__.update(model.__dict__)
-            traps.append(t)
+            traps.append(_twin(model))
         self.banners = list(bp.banners)
         self._occ = bp.occ              # never written after the setup: shared
         self._cell_occ = bp.cell_occ    # the same
@@ -1666,16 +1760,31 @@ class World:
         if self._titans:
             self._titan_aura(tick)
         update = self._update_troop
-        for t in self._live:
-            # A troop that is only waiting is skipped until its `wake` tick.
-            if t.wake <= tick and t.hp > 0:
+        kit = self._kit
+        if kit is not None:
+            for t in self._busy(core.troops, self._live, tick, self.time):
                 update(t, tick)
+        else:
+            for t in self._live:
+                # A troop that is only waiting is skipped until its `wake` tick.
+                if t.wake <= tick and t.hp > 0:
+                    update(t, tick)
         if self._hidden and tick % self._reveal_ticks == 0:
             self._look_from_hidden()
         update = self._update_defense
-        for b in tuple(self._defenses):   # a crashing balloon can destroy one mid-loop
-            if b.hp > 0:
-                update(b)
+        defenses = tuple(self._defenses)  # a crashing balloon can destroy one mid-loop
+        if kit is not None:
+            # Whether anyone is alive can change with every shot: asked again after each.
+            i = 0
+            quiet = core.defenses
+            while (i := quiet(kit, defenses, i, tick, self.time, self._alive, self._totems,
+                              self._deployed_weight)) >= 0:
+                update(defenses[i])
+                i += 1
+        else:
+            for b in defenses:
+                if b.hp > 0:
+                    update(b)
         if self._cloaked:
             # DEF-28: defenses an invisibility tower hid keep shooting.
             for b in tuple(self._cloaked):
@@ -1703,9 +1812,13 @@ class World:
             if self._out_dirty:
                 self._out[:] = [d for d in self._out if d.hp > 0]
                 self._out_dirty = False
-            for d in self._out:
-                if d.hp > 0:
+            if kit is not None:
+                for d in self._busy(core.defenders, self._out, tick, self.time):
                     self._update_defender(d, tick)
+            else:
+                for d in self._out:
+                    if d.hp > 0:
+                        self._update_defender(d, tick)
         if self._summons:
             # Troops summoned in the middle of the tick (a hero's ability going
             # off as he falls) appear at its end.
@@ -1751,6 +1864,18 @@ class World:
             self._raise_knights(tick)
         self._tick = tick + 1
         self.time = round(self.time + TICK, 6)
+
+    def _busy(self, quiet, units: list[Troop], tick: int, now: float):
+        """The units of a list, one after the other, that do something this
+        tick other than wait or move on: `quiet` (of _core.c) plays the
+        others' ticks on the way. It leaves a unit alone when in doubt, so
+        the update methods hold all the rules, and without _core.c they play
+        every tick."""
+        kit = self._kit
+        i = quiet(kit, units, 0, tick, now)
+        while i >= 0:
+            yield units[i]
+            i = quiet(kit, units, i + 1, tick, now)
 
     def _countdowns(self, st) -> tuple[list[float], list[float]]:
         """(cooldown, wind-up) countdown tables of a unit, see `_countdown`."""
@@ -1802,6 +1927,8 @@ class World:
     @staticmethod
     def _nearest(pool: list[Building], px: float, py: float) -> Building | None:
         """The building whose center is nearest (TGT-3, for air troops)."""
+        if core is not None:
+            return core.nearest(pool, px, py)
         best, best_d = None, math.inf
         for b in pool:
             dx, dy = b.cx - px, b.cy - py
@@ -1858,24 +1985,27 @@ class World:
         # TGT-4: the few nearest candidates, nearest first (ties: built first).
         # TGT-3: for a ground troop "near" is the distance to the solid core.
         px, py = t.x, t.y
-        ranked = []
-        for kx0, kx1, ky0, ky1, bid, b in self._boxes(pool):
-            dx = kx0 - px
-            if dx < 0.0:
-                dx = px - kx1
+        if core is not None:
+            ranked = core.ranked(self._boxes(pool), px, py, self._list_size)
+        else:
+            ranked = []
+            for kx0, kx1, ky0, ky1, bid, b in self._boxes(pool):
+                dx = kx0 - px
                 if dx < 0.0:
-                    dx = 0.0
-            dy = ky0 - py
-            if dy < 0.0:
-                dy = py - ky1
+                    dx = px - kx1
+                    if dx < 0.0:
+                        dx = 0.0
+                dy = ky0 - py
                 if dy < 0.0:
-                    dy = 0.0
-            ranked.append((dx * dx + dy * dy, bid, b))
+                    dy = py - ky1
+                    if dy < 0.0:
+                        dy = 0.0
+                ranked.append((dx * dx + dy * dy, bid, b))
+            ranked.sort()
+            del ranked[self._list_size:]
         if not ranked:
             t.target = None
             return
-        ranked.sort()
-        del ranked[self._list_size:]
         # One that is already in range wins, without moving.
         r2 = st.range * st.range
         for d2, _, b in ranked:
@@ -1934,17 +2064,22 @@ class World:
         # PATH-1: with nothing solid on the straight line there is nothing to
         # search. `path` None means "walk straight at it".
         px, py = t.x, t.y
-        lo, hi = b.kx0, b.kx1
-        gx = lo if px < lo else hi if px > hi else px
-        lo, hi = b.ky0, b.ky1
-        gy = lo if py < lo else hi if py > hi else py
-        d = math.sqrt((gx - px) ** 2 + (gy - py) ** 2)
         # PATH-10: to a unit that jumps walls they are open ground; it walks
         # round buildings like everyone else.
         heroic = t.heroic_until > self._tick        # SPELL-20: so does a heroic spell
         terr = self._jterr if t.stats.jumps or heroic else self._terr
-        if self._line_clear(px, py, gx, gy, d, t.stats.range, terr):
-            return (d, None, None)
+        if core is not None:
+            d = core.straight(terr or self._terr, px, py, b, t.stats.range)
+            if d is not None:
+                return (d, None, None)
+        else:
+            lo, hi = b.kx0, b.kx1
+            gx = lo if px < lo else hi if px > hi else px
+            lo, hi = b.ky0, b.ky1
+            gy = lo if py < lo else hi if py > hi else py
+            d = math.sqrt((gx - px) ** 2 + (gy - py) ** 2)
+            if self._line_clear(px, py, gx, gy, d, t.stats.range, terr):
+                return (d, None, None)
         cls = self._jump_class if heroic else self._cost_class.get(t.stats.name, 0)
         fkey = b.id * 8 + cls
         field = self._fields.get(fkey)
@@ -1961,56 +2096,13 @@ class World:
         plan = field.plans.get(key)
         if plan is not None:
             return plan
-        d = pathing.settle(field, self._extras[cls], _CS, q)
-        if d == _INF or d < 0.0:
+        way = pathing.trace(field, self._extras[cls], terr, self._cell_occ, _CS, q, r, _PAD, _SUB,
+                            b.kx0, b.kx1, b.ky0, b.ky1)
+        if way is None:
             plan = (_INF, None, None)
         else:
-            dist, parent = field.dist, field.parent
-            occ = self._cell_occ
-            length = 0.0
-            walls = 0
-            last_wall = -1
-            first = None
-            path = []
-            r2 = r * r
-            i = q
-            while True:
-                j = parent[i]
-                if j < 0:
-                    break
-                off = j - i
-                length += _STEP if off in (1, -1, _CS, -_CS) else _DIAG
-                if dist[j] == 0.0:
-                    break                   # the next step is the building itself
-                if terr[j] == 1:
-                    wid = occ[j]
-                    if wid != last_wall:
-                        walls += 1
-                        last_wall = wid
-                        if first is None:
-                            first = self.buildings[wid]
-                else:
-                    last_wall = -1
-                    if first is None:
-                        path.append(j)
-                    if ranged:
-                        # Center of cell j: can the troop shoot from there?
-                        cx = (j // _CS - _PAD + 0.5) / _SUB
-                        cy = (j % _CS - _PAD + 0.5) / _SUB
-                        dx = b.kx0 - cx
-                        if dx < 0.0:
-                            dx = cx - b.kx1
-                            if dx < 0.0:
-                                dx = 0.0
-                        dy = b.ky0 - cy
-                        if dy < 0.0:
-                            dy = cy - b.ky1
-                            if dy < 0.0:
-                                dy = 0.0
-                        if dx * dx + dy * dy < r2:
-                            break
-                i = j
-            plan = (length + self._wall_path_penalty * walls, first, path)
+            length, walls, first, path = way
+            plan = (length + self._wall_path_penalty * walls, self.buildings[first] if first >= 0 else None, path)
         field.plans[key] = plan
         return plan
 
@@ -2397,6 +2489,8 @@ class World:
 
     def _buildings_near(self, px: float, py: float, r: float) -> list[Building]:
         """Live buildings and walls whose footprint is within r of a point."""
+        if core is not None:
+            return core.footprints(self._occ, _S, MAP_SIZE, self.buildings, px, py, r)
         occ = self._occ
         out = []
         seen = set()
@@ -2584,7 +2678,8 @@ class World:
         for b in tuple(self._hidden):
             cx, cy, r2 = b.cx, b.cy, b.stats.trigger_radius ** 2
             for pool in (self._ground, self._air):
-                if any(t.hp > 0 and (t.x - cx) ** 2 + (t.y - cy) ** 2 <= r2 for t in pool):
+                if core.near(pool, cx, cy, r2) if core is not None else \
+                        any(t.hp > 0 and (t.x - cx) ** 2 + (t.y - cy) ** 2 <= r2 for t in pool):
                     self._reveal(b)
                     break
 
@@ -2832,6 +2927,14 @@ class World:
                     if u.hp > 0 and (u.x - w.x) ** 2 + (u.y - w.y) ** 2 <= r2:
                         u.immune = max(u.immune, until, end if u is w else 0)
             self._tomes = keep
+        if self._kit is not None and len(self._wardens) == 1:
+            w, ab = self._wardens[0]
+            if w.hp > 0 and ab.aura_hp_percent > 0.0:
+                gemmed = core.gems(self._live, self._gemmed, w, w.stats.aura_radius ** 2,
+                                   ab.aura_housing or 1 << 30, ab.aura_hp_percent, ab.aura_hp_cap)
+                if gemmed is not None:
+                    self._gemmed = gemmed
+                    return
         inside: set = set()
         for w, ab in self._wardens:
             if w.hp <= 0:
@@ -2879,10 +2982,14 @@ class World:
                 continue
             cx, cy, r2 = b.cx, b.cy, b.stats.trigger_radius ** 2
             # CC-1: summoned skeletons do not bring them out.
-            ground = any(t.hp > 0 and (t.x - cx) ** 2 + (t.y - cy) ** 2 <= r2 and t.stats.triggers_traps
-                         for t in self._ground)
-            air = any(t.hp > 0 and (t.x - cx) ** 2 + (t.y - cy) ** 2 <= r2 and t.stats.triggers_traps
-                      for t in self._air)
+            if core is not None:
+                ground = any(t.stats.triggers_traps for t in core.near(self._ground, cx, cy, r2))
+                air = any(t.stats.triggers_traps for t in core.near(self._air, cx, cy, r2))
+            else:
+                ground = any(t.hp > 0 and (t.x - cx) ** 2 + (t.y - cy) ** 2 <= r2 and t.stats.triggers_traps
+                             for t in self._ground)
+                air = any(t.hp > 0 and (t.x - cx) ** 2 + (t.y - cy) ** 2 <= r2 and t.stats.triggers_traps
+                          for t in self._air)
             if not (ground or air):
                 continue
             left = b.release_group      # DEF-39: a town hall lets out a group at a time
@@ -3081,7 +3188,10 @@ class World:
                     best, best_d = d, dd
         if best is None or not self._can_fight(t, best, best_d):
             return False
-        if st.flying:
+        if core is not None:
+            if core.closer(self._scored, px, py, best_d, st.flying):
+                return False
+        elif st.flying:
             for b in self._scored:
                 if (b.cx - px) ** 2 + (b.cy - py) ** 2 <= best_d:
                     return False
@@ -3109,7 +3219,7 @@ class World:
         m = self.mechanics
         r2, u2 = m.alert_radius ** 2, m.alert_unit_radius ** 2
         vx, vy = victim.x, victim.y
-        for u in self._live:
+        for u in self._live if core is None else core.near(self._live, vx, vy, r2):
             if (u.hp > 0 and u.foe is None and (u.stats.targets == "any" or u.stats.fights_units) and u.stats.dps > 0
                     and (u.x - vx) ** 2 + (u.y - vy) ** 2 <= r2):
                 best, best_d = None, u2
@@ -3310,6 +3420,9 @@ class World:
         tick = self._tick
         units = [t for pool in b.pools for t in pool if t.hp > 0 and not t.under]
         r2 = b.stats.shock_radius ** 2
+        if core is not None:
+            best = core.thickest(units, cx, cy, rmin, rmax, tick, r2)
+            return None if best is None else (best.x, best.y, best)
         best, best_score = None, -1.0
         for t in units:
             d = (t.x - cx) ** 2 + (t.y - cy) ** 2
@@ -3629,7 +3742,7 @@ class World:
 
     def _update_projectiles(self) -> None:
         landed = False
-        for p in self.projectiles:
+        for p in self.projectiles if self._kit is None else self._arriving():
             tgt = p.target
             if p.homing or p.splash <= 0.0:
                 if tgt.hp > 0:
@@ -3651,6 +3764,14 @@ class World:
                 p.y += dy * f
         if landed:
             self.projectiles[:] = [p for p in self.projectiles if not p.spent]
+
+    def _arriving(self):
+        """The shots that land or are wasted this tick; _core.c moves the others on."""
+        shots, fly = self.projectiles, core.shots
+        i = fly(shots, 0)
+        while i >= 0:
+            yield shots[i]
+            i = fly(shots, i + 1)
 
     def _impact(self, p: Projectile) -> None:
         """A shot arrives: single-target shots hit their target, splash hits
@@ -4577,6 +4698,15 @@ class World:
         with a life gem the larger bonus of the two (ASSUMPTION: modelled as
         an apprentice pool of what it gives beyond the life gem's, used up
         after it). The extra hit points are gone when the unit leaves."""
+        if self._kit is not None:
+            self._apprentices = [w for w in self._apprentices if w.hp > 0]
+            warded = core.wards(
+                self._live, self._warded,
+                [(w, w.stats.aura_radius ** 2, w.stats.aura_hp) for w in self._apprentices],
+                [(w, ab.aura_hp_percent, ab.aura_hp_cap) for w, ab in self._wardens])
+            if warded is not None:
+                self._warded = warded
+                return
         gems = {w.id: ab for w, ab in self._wardens}
         pct: dict = {}
         live = []
@@ -5380,20 +5510,28 @@ class World:
         if not self._fires:
             return
         self._fires = [f for f in self._fires if f[0] > tick]
-        burn: dict[int, float] = {}
+        burn = self._burn
+        if self._burn_of != self._fires:
+            # Which buildings burn, and how fast, changes with the fires only.
+            self._burn_of = list(self._fires)
+            burn = self._burn = {}
+            for _, _, _, _, dps, near in self._fires:
+                for b in near:
+                    if burn.get(b.id, 0.0) < dps:
+                        burn[b.id] = dps
         hurt: dict[int, float] = {}         # id() of a defending unit -> dps
-        for _, x, y, r, dps, near in self._fires:
-            for b in near:
-                if b.hp > 0 and burn.get(b.id, 0.0) < dps:
-                    burn[b.id] = dps
-            if self._out:
+        if self._out:
+            for _, x, y, r, dps, _ in self._fires:
                 r2 = r * r
                 for d in self._out:
                     if (d.hp > 0 and not d.stats.flying and (d.x - x) ** 2 + (d.y - y) ** 2 <= r2
                             and hurt.get(id(d), 0.0) < dps):
                         hurt[id(d)] = dps
+        buildings = self.buildings
         for bid, dps in burn.items():
-            self._damage_building(self.buildings[bid], dps * TICK)
+            b = buildings[bid]
+            if b.hp > 0:
+                self._damage_building(b, dps * TICK)
         if hurt:
             for d in tuple(self._out):
                 if id(d) in hurt and d.hp > 0:
@@ -6341,6 +6479,8 @@ class World:
                 b.pools = ((self._ground,) if st.hits_ground else ()) + ((self._air,) if st.hits_air else ())
                 b.reach2 = (st.range + self.mechanics.defense_range_bonus) ** 2
                 b.min_reach2 = st.min_range ** 2
+                b.kind, b.most = b._defense_kind()
+                b.judged = st
                 per = st.attack_speed / TICK
                 b.carry = per > 0 and abs(per - round(per)) > 1e-6
                 if b.search_at < self.time:
