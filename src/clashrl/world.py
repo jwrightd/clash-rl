@@ -312,7 +312,8 @@ def _mold(st: TroopStats):
                                or (st.siege and (st.log_range or st.targets == "town_hall")))
         flags = sum(1 << k for k, on in enumerate((
             st.flying, goes, fights, st.pet, st.targets == "walls", st.burrows, st.triggers_traps, st.jumps,
-            st.targets == "heroes", st.hits_air, st.hits_ground, st.hero or st.guardian, st.siege)) if on)
+            st.targets == "heroes", st.hits_air, st.hits_ground, st.hero or st.guardian, st.siege,
+            st.hero)) if on)
         if len(_MOLDS) >= 1024:
             _MOLDS.clear()                  # units on the map keep theirs
         m = _MOLDS[id(st)] = core.Mold(st, flags, st.trap_housing, st.range, st.speed, st.hp)
@@ -1095,7 +1096,7 @@ class World:
         self._fields: dict[int, pathing.Field] = {}
         self._path_log: list[tuple[int, list[int]]] = []
         self._terrain_version = 0   # counts destroyed walls
-        # What _core.c needs to play the quiet ticks (`_busy`; None: no _core.c).
+        # What _core.c needs to play the quiet ticks (`step`; None: no _core.c).
         self._kit = None
         if core is not None:
             self._kit = core.Kit(self._ground, self._air, self._terr, self._jterr, self._ground_trap_grid,
@@ -1762,8 +1763,15 @@ class World:
         update = self._update_troop
         kit = self._kit
         if kit is not None:
-            for t in self._busy(core.troops, self._live, tick, self.time):
-                update(t, tick)
+            # _core.c plays the ticks on which a unit only waits or moves on.
+            # It leaves alone, and returns the place of, the next one that
+            # does more or that it is not sure about: all the rules are in the
+            # update methods, which without it play every tick.
+            live, quiet, now = self._live, core.troops, self.time
+            i = quiet(kit, live, 0, tick, now)
+            while i >= 0:
+                update(live[i], tick)
+                i = quiet(kit, live, i + 1, tick, now)
         else:
             for t in self._live:
                 # A troop that is only waiting is skipped until its `wake` tick.
@@ -1813,8 +1821,11 @@ class World:
                 self._out[:] = [d for d in self._out if d.hp > 0]
                 self._out_dirty = False
             if kit is not None:
-                for d in self._busy(core.defenders, self._out, tick, self.time):
-                    self._update_defender(d, tick)
+                out, quiet, now = self._out, core.defenders, self.time
+                i = quiet(kit, out, 0, tick, now)
+                while i >= 0:
+                    self._update_defender(out[i], tick)
+                    i = quiet(kit, out, i + 1, tick, now)
             else:
                 for d in self._out:
                     if d.hp > 0:
@@ -1864,18 +1875,6 @@ class World:
             self._raise_knights(tick)
         self._tick = tick + 1
         self.time = round(self.time + TICK, 6)
-
-    def _busy(self, quiet, units: list[Troop], tick: int, now: float):
-        """The units of a list, one after the other, that do something this
-        tick other than wait or move on: `quiet` (of _core.c) plays the
-        others' ticks on the way. It leaves a unit alone when in doubt, so
-        the update methods hold all the rules, and without _core.c they play
-        every tick."""
-        kit = self._kit
-        i = quiet(kit, units, 0, tick, now)
-        while i >= 0:
-            yield units[i]
-            i = quiet(kit, units, i + 1, tick, now)
 
     def _countdowns(self, st) -> tuple[list[float], list[float]]:
         """(cooldown, wind-up) countdown tables of a unit, see `_countdown`."""
@@ -2923,7 +2922,7 @@ class World:
                 keep.append((end, w, linger))
                 r2 = w.stats.aura_radius ** 2
                 until = min(tick + linger, end) if linger else end
-                for u in self._live:
+                for u in self._live if core is None else core.near(self._live, w.x, w.y, r2):
                     if u.hp > 0 and (u.x - w.x) ** 2 + (u.y - w.y) ** 2 <= r2:
                         u.immune = max(u.immune, until, end if u is w else 0)
             self._tomes = keep
@@ -3029,14 +3028,17 @@ class World:
         if foe is None:
             if self.time + _EPS >= d.search_at:
                 d.search_at = self.time + self._search_interval
-                best = _INF
-                pools = ((self._ground,) if st.hits_ground else ()) + ((self._air,) if st.hits_air else ())
-                for pool in pools:
-                    for t in pool:
-                        if t.hp > 0:
-                            dd = (t.x - d.x) ** 2 + (t.y - d.y) ** 2
-                            if dd < best and t.cloak <= tick and self._in_reach(d, t):
-                                best, foe = dd, t
+                if self._kit is not None and d.mold.stats is st:
+                    foe = core.foe(self._kit, d, tick)
+                else:
+                    best = _INF
+                    pools = ((self._ground,) if st.hits_ground else ()) + ((self._air,) if st.hits_air else ())
+                    for pool in pools:
+                        for t in pool:
+                            if t.hp > 0:
+                                dd = (t.x - d.x) ** 2 + (t.y - d.y) ** 2
+                                if dd < best and t.cloak <= tick and self._in_reach(d, t):
+                                    best, foe = dd, t
                 d.foe = foe
             if foe is None:
                 # Back home (a hero goes back to where his hall stood); a
@@ -3219,11 +3221,15 @@ class World:
         m = self.mechanics
         r2, u2 = m.alert_radius ** 2, m.alert_unit_radius ** 2
         vx, vy = victim.x, victim.y
+        fast = self._kit is not None and all(d.mold.stats is d.stats for d in self._out)
         for u in self._live if core is None else core.near(self._live, vx, vy, r2):
             if (u.hp > 0 and u.foe is None and (u.stats.targets == "any" or u.stats.fights_units) and u.stats.dps > 0
                     and (u.x - vx) ** 2 + (u.y - vy) ** 2 <= r2):
                 best, best_d = None, u2
-                for d in self._out:
+                known = fast and u.mold.stats is u.stats
+                if known:
+                    best = core.rival(self._kit, u, self._out, u2)
+                for d in self._out if not known else ():
                     if d.hp > 0:
                         dd = (d.x - u.x) ** 2 + (d.y - u.y) ** 2
                         if dd <= best_d and self._can_fight(u, d, dd):
@@ -3331,7 +3337,10 @@ class World:
             best = math.inf
             tick = self._tick
             arc = b.arc
-            for pool in b.pools:
+            fast = core is not None and not arc and not self._totems
+            if fast:
+                tgt = core.target(b, tick)
+            for pool in b.pools if not fast else ():
                 for t in pool:
                     if t.hp > 0:
                         dx, dy = t.x - cx, t.y - cy
@@ -3490,7 +3499,10 @@ class World:
                     return
                 b.search_at = now + self._search_interval
                 best = math.inf
-                for pool in (*b.pools, self._totems) if self._totems else b.pools:
+                fast = core is not None and not self._totems
+                if fast:
+                    tgt = core.target(b, tick)
+                for pool in () if fast else (*b.pools, self._totems):
                     for t in pool:
                         if t.hp > 0 and t.cloak <= tick:
                             d = (t.x - cx) ** 2 + (t.y - cy) ** 2
@@ -5523,7 +5535,7 @@ class World:
         if self._out:
             for _, x, y, r, dps, _ in self._fires:
                 r2 = r * r
-                for d in self._out:
+                for d in self._out if core is None else core.near(self._out, x, y, r2):
                     if (d.hp > 0 and not d.stats.flying and (d.x - x) ** 2 + (d.y - y) ** 2 <= r2
                             and hurt.get(id(d), 0.0) < dps):
                         hurt[id(d)] = dps

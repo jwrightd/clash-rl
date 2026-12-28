@@ -420,7 +420,7 @@ static int RING, SUB, PAD, CS, TS;
 static PyObject *ARMED, *py_hypot;
 static PyTypeObject *TroopT, *BuildingT, *TrapT, *ShotT;
 
-#define TROOP_SLOTS(X) X(hp) X(x) X(y) X(target) X(engaged) X(search_at) X(last_search) X(blocking_wall) \
+#define TROOP_SLOTS(X) X(id) X(hp) X(x) X(y) X(target) X(engaged) X(search_at) X(last_search) X(blocking_wall) \
     X(waypoint) X(path) X(path_i) X(wake) X(fire_tick) X(speed_add) X(haste_add) X(chill) X(foe) X(foe_close) \
     X(home) X(leash2) X(sight2) X(cloak) X(frozen) X(under) X(egg) X(rejoin) X(owner) X(aim) X(heroic_until) \
     X(gem) X(shield) X(ward) X(ward_max) X(stats) X(mold)
@@ -515,7 +515,7 @@ typedef struct {
 } Mold;
 
 enum { FLIES = 1, GOES = 2, FIGHTS = 4, PET = 8, WALLS = 16, BURROWS = 32, TRIPS = 64, JUMPS = 128, HUNTS = 256,
-       HITS_AIR = 512, HITS_GROUND = 1024, RETURNS = 2048, SIEGE = 4096 };
+       HITS_AIR = 512, HITS_GROUND = 1024, RETURNS = 2048, SIEGE = 4096, HERO = 8192 };
 
 static int Mold_init(Mold *m, PyObject *args, PyObject *kw)
 {
@@ -614,6 +614,8 @@ static inline Mold *mold(PyObject *t)
     /* A unit given other stats since: world.py plays its ticks. */
     return m && Py_IS_TYPE(m, &MoldType) && ((Mold *)m)->stats == AT(t, T.stats) ? (Mold *)m : NULL;
 }
+
+static inline double dist2(PyObject *u, double x, double y) { return sq(NUM(u, T.x) - x) + sq(NUM(u, T.y) - y); }
 
 /* math.hypot, which is not the C library's to the last bit. */
 static double hypot2(double a, double b)
@@ -973,6 +975,52 @@ static int anyone(PyObject *b, int kind, long long tick, PyObject *beams)
     return 0;
 }
 
+/* target(building, tick): the unit a plain or single-beam defense takes, the
+   nearest in reach and the first of equals (World._update_defense), or None */
+static PyObject *py_target(PyObject *_, PyObject *const *a, Py_ssize_t nargs)
+{
+    if (nargs != 2 || !Py_IS_TYPE(a[0], BuildingT)) return PyErr_Format(PyExc_TypeError, "target(building, tick)");
+    PyObject *b = a[0], *pools = AT(b, B.pools), *best = Py_None;
+    long long tick = PyLong_AsLongLong(a[1]);
+    int plain = PyLong_AsLong(AT(b, B.kind)) != BEAM;
+    double cx = NUM(b, B.cx), cy = NUM(b, B.cy), rmax = NUM(b, B.reach2), least = INF;
+    double rmin = plain ? NUM(b, B.min_reach2) : 0.0;
+    for (Py_ssize_t p = 0; p < PyTuple_GET_SIZE(pools); p++) {
+        PyObject *pool = PyTuple_GET_ITEM(pools, p);
+        for (Py_ssize_t i = 0; i < PyList_GET_SIZE(pool); i++) {
+            PyObject *t = PyList_GET_ITEM(pool, i);
+            if (!(NUM(t, T.hp) > 0)) continue;
+            double dx = NUM(t, T.x) - cx, dy = NUM(t, T.y) - cy;
+            double d = plain ? dx * dx + dy * dy : sq(dx) + sq(dy);
+            if (d < least && rmin <= d && d <= rmax && INT(t, T.cloak) <= tick) { best = t; least = d; }
+        }
+    }
+    return PyErr_Occurred() ? NULL : Py_NewRef(best);
+}
+
+/* foe(kit, defender, tick): the unit World._update_defender goes for, or None */
+static PyObject *py_foe(PyObject *_, PyObject *const *a, Py_ssize_t nargs)
+{
+    if (nargs != 3 || !Py_IS_TYPE(a[0], &KitType) || !Py_IS_TYPE(a[1], TroopT))
+        return PyErr_Format(PyExc_TypeError, "foe(kit, defender, tick)");
+    PyObject *d = a[1], *best = Py_None, *stats = AT(d, T.stats);
+    Mold *m = mold(d);
+    if (!m) return PyErr_Format(PyExc_ValueError, "no mold of %R", stats);
+    long long tick = PyLong_AsLongLong(a[2]);
+    double x = NUM(d, T.x), y = NUM(d, T.y), least = INF;
+    for (int air = 0; air < 2; air++) {
+        if (!(m->flags & (air ? HITS_AIR : HITS_GROUND))) continue;
+        PyObject *pool = air ? ((Kit *)a[0])->air : ((Kit *)a[0])->ground;
+        for (Py_ssize_t i = 0; i < PyList_GET_SIZE(pool); i++) {
+            PyObject *t = PyList_GET_ITEM(pool, i);
+            if (!(NUM(t, T.hp) > 0)) continue;
+            double q = dist2(t, x, y);
+            if (q < least && INT(t, T.cloak) <= tick && in_reach(d, t)) { best = t; least = q; }
+        }
+    }
+    return PyErr_Occurred() ? NULL : Py_NewRef(best);
+}
+
 /* The quiet part of World._update_defense */
 static int quiet_defense(Kit *k, PyObject *b, long long tick, double now, int alive, int totems, double weight)
 {
@@ -1103,36 +1151,57 @@ static PyObject *py_shots(PyObject *_, PyObject *const *a, Py_ssize_t nargs)
 
    The same loops stand in world.py for a World without this module. */
 
-static inline double dist2(PyObject *u, double x, double y) { return sq(NUM(u, T.x) - x) + sq(NUM(u, T.y) - y); }
+/* A unit in an aura that has room for so much housing space: the biggest
+   first, of equals the one deployed first. */
+typedef struct { PyObject *u; long housing, id; int in; } Guest;
+
+static int by_size(const void *p, const void *q)
+{
+    const Guest *a = p, *b = q;
+    if (a->housing != b->housing) return a->housing > b->housing ? -1 : 1;
+    return a->id < b->id ? -1 : a->id > b->id;
+}
 
 /* gems(live, gemmed, warden, radius^2, room, percent, cap): World._warden_aura
-   for one Warden, when there is room for everyone near him: the units with
-   his life gem from now on (None, and nothing done, when there is not). */
+   for one Warden: the units with his life gem from now on (None, and nothing
+   done, if one of them has no Mold of its stats). */
 static PyObject *py_gems(PyObject *_, PyObject *args)
 {
     PyObject *live, *gemmed, *w;
     double r2, pct, cap;
-    long room;
+    long room, need = 0;
     if (!PyArg_ParseTuple(args, "O!O!O!dldd", &PyList_Type, &live, &PyList_Type, &gemmed, TroopT, &w, &r2, &room,
                           &pct, &cap)) return NULL;
     double x = NUM(w, T.x), y = NUM(w, T.y);
-    Py_ssize_t near = 0, had = 0, n = PyList_GET_SIZE(live);
-    for (Py_ssize_t i = 0; i < n; i++) {
+    Py_ssize_t n = 0, inside = 0, had = 0, old = PyList_GET_SIZE(gemmed);
+    Guest *near = PyMem_Malloc((PyList_GET_SIZE(live) + 1) * sizeof(Guest));
+    if (!near) return PyErr_NoMemory();
+    PyObject *keep = NULL;
+    for (Py_ssize_t i = 0; i < PyList_GET_SIZE(live); i++) {
         PyObject *u = PyList_GET_ITEM(live, i);
         if (u == w || !(NUM(u, T.hp) > 0) || !(dist2(u, x, y) <= r2)) continue;
         Mold *m = mold(u);
-        if (!m || (room -= m->housing) < 0) Py_RETURN_NONE;
-        near++;
-        had += AT(u, T.gem) != Py_None;
+        if (!m) { PyMem_Free(near); Py_RETURN_NONE; }
+        near[n++] = (Guest){u, m->housing, PyLong_AsLong(AT(u, T.id)), 1};
+        need += m->housing;
     }
-    if (PyErr_Occurred()) return NULL;
+    if (PyErr_Occurred()) goto done;
+    if (need > room) qsort(near, n, sizeof(Guest), by_size);
+    for (Py_ssize_t i = 0; i < n; i++) {
+        if ((near[i].in = near[i].housing <= room)) {
+            room -= near[i].housing;
+            inside++;
+            had += AT(near[i].u, T.gem) != Py_None;
+        }
+    }
     /* A unit has a gem if and only if it is in `gemmed`. */
-    if (near == had && had == PyList_GET_SIZE(gemmed)) return Py_NewRef(gemmed);
-    PyObject *keep = PyList_New(0);
-    if (!keep) return NULL;
-    for (Py_ssize_t i = 0; i < PyList_GET_SIZE(gemmed); i++) {
+    if (inside == had && had == old) { keep = Py_NewRef(gemmed); goto done; }
+    if (!(keep = PyList_New(0))) goto done;
+    for (Py_ssize_t i = 0; i < old; i++) {
         PyObject *u = PyList_GET_ITEM(gemmed, i);
-        if (u != w && NUM(u, T.hp) > 0 && dist2(u, x, y) <= r2) {
+        int in = 0;
+        for (Py_ssize_t j = 0; j < n && !in; j++) in = near[j].in && near[j].u == u;
+        if (in) {
             if (PyList_Append(keep, u) < 0) goto fail;
         } else {
             put(u, T.gem, Py_NewRef(Py_None));
@@ -1140,18 +1209,19 @@ static PyObject *py_gems(PyObject *_, PyObject *args)
         }
     }
     for (Py_ssize_t i = 0; i < n; i++) {
-        PyObject *u = PyList_GET_ITEM(live, i);
-        double hp = NUM(u, T.hp);
-        if (u == w || !(hp > 0) || AT(u, T.gem) != Py_None || !(dist2(u, x, y) <= r2)) continue;
-        double more = hp * pct / 100.0;
+        PyObject *u = near[i].u;
+        if (!near[i].in || AT(u, T.gem) != Py_None) continue;
+        double more = NUM(u, T.hp) * pct / 100.0;
         if (cap < more) more = cap;
         put(u, T.gem, Py_NewRef(w));
         if (put_num(u, T.shield, more) < 0 || PyList_Append(keep, u) < 0) goto fail;
     }
-    if (!PyErr_Occurred()) return keep;
+    if (!PyErr_Occurred()) goto done;
 fail:
-    Py_DECREF(keep);
-    return NULL;
+    Py_CLEAR(keep);
+done:
+    PyMem_Free(near);
+    return keep;
 }
 
 /* wards(live, warded, [(apprentice, radius^2, percent)], [(warden, percent, cap)]):
@@ -1226,6 +1296,40 @@ static PyObject *py_near(PyObject *_, PyObject *args)
     }
     if (out && PyErr_Occurred()) Py_CLEAR(out);
     return out;
+}
+
+/* World._can_fight. -1: the line leaves the grid */
+static int can_fight(Kit *k, PyObject *t, Mold *m, PyObject *d, Mold *dm, double d2)
+{
+    if ((dm->flags & FLIES) && !(m->flags & HITS_AIR)) return 0;
+    if ((m->flags & HUNTS) && (dm->flags & HERO)) return 1;
+    double r = m->range + k->unit_bonus;
+    if ((m->flags & FLIES) || d2 <= r * r) return 1;
+    return clear_line(k->terr, CS, (NUM(t, T.x) + RING) * SUB, (NUM(t, T.y) + RING) * SUB,
+                      (NUM(d, T.x) + RING) * SUB, (NUM(d, T.y) + RING) * SUB);
+}
+
+/* rival(kit, unit, out, limit): the defending unit World._alert turns it on:
+   the nearest within `limit` (squared) it can fight, the last of equals */
+static PyObject *py_rival(PyObject *_, PyObject *const *a, Py_ssize_t nargs)
+{
+    if (nargs != 4 || !Py_IS_TYPE(a[0], &KitType) || !Py_IS_TYPE(a[1], TroopT) || !PyList_CheckExact(a[2]))
+        return PyErr_Format(PyExc_TypeError, "rival(kit, unit, out, limit)");
+    PyObject *u = a[1], *out = a[2], *best = Py_None;
+    Mold *m = mold(u), *dm;
+    double x = NUM(u, T.x), y = NUM(u, T.y), least = num(a[3]);
+    if (!m) return PyErr_Format(PyExc_ValueError, "a unit without a mold of its stats");
+    for (Py_ssize_t i = 0; i < PyList_GET_SIZE(out); i++) {
+        PyObject *d = PyList_GET_ITEM(out, i);
+        if (!(NUM(d, T.hp) > 0)) continue;
+        double q = dist2(d, x, y);
+        if (!(q <= least)) continue;
+        if (!(dm = mold(d))) return PyErr_Format(PyExc_ValueError, "a unit without a mold of its stats");
+        int ok = can_fight((Kit *)a[0], u, m, d, dm, q);
+        if (ok < 0) return PyErr_Format(PyExc_IndexError, "list index out of range");
+        if (ok) { best = d; least = q; }
+    }
+    return PyErr_Occurred() ? NULL : Py_NewRef(best);
 }
 
 /* thickest(units, x, y, min^2, max^2, tick, radius^2): World._eagle_aim's choice */
@@ -1393,7 +1497,7 @@ static PyMethodDef methods[] = {
     FAST(line_clear), FAST(troops), FAST(defenders), FAST(defenses), FAST(shots),
     {"bind", py_bind, METH_VARARGS, NULL},
     {"twin", py_twin, METH_O, NULL},
-    FAST(straight),
+    FAST(straight), FAST(target), FAST(foe), FAST(rival),
 #define ARGS(name) {#name, py_##name, METH_VARARGS, NULL}
     ARGS(gems), ARGS(wards), ARGS(near), ARGS(thickest), ARGS(nearest), ARGS(closer), ARGS(footprints),
     {"ranked", py_ranked, METH_VARARGS, NULL},

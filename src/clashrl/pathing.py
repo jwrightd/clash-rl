@@ -237,7 +237,7 @@ def trace(field: Field, extra: list[float], terr: list[int], occ: list[int], s: 
     from: at the first cell whose center is nearer than `r` to the core
     [x0, x1] x [y0, y1]. `terr` and `occ` say what is in each cell and which
     building; cell 0 of the map is `pad` cells in, a tile is `sub` cells."""
-    d = settle(field, extra, s, q)
+    d = python["settle"](field, extra, s, q)
     if d == INF or d < 0.0:
         return None
     ranged = r > STEP
@@ -364,7 +364,7 @@ def line_clear(terr: list[int], s: int, x0: float, y0: float, x1: float, y1: flo
 
 
 # The same in C where it could be compiled (see core.py); the Python versions
-# above say what it does.
+# above say what it does. A field belongs to the functions of its own kind.
 python = {"Field": Field, "settle": settle, "catch_up": catch_up, "trace": trace, "line_clear": line_clear}
 if core is not None:
     Field, settle, catch_up, trace, line_clear = core.Field, core.settle, core.catch_up, core.trace, core.line_clear

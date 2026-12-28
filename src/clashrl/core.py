@@ -54,6 +54,9 @@ def _build(target: Path) -> bool:
         if done.returncode:
             return False
         os.replace(part, target)
+        for old in target.parent.glob(f"_core-*{sysconfig.get_config_var('EXT_SUFFIX')}"):
+            if old != target:
+                old.unlink(missing_ok=True)         # of an earlier source
         return True
     finally:
         part.unlink(missing_ok=True)
