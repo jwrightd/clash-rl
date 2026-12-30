@@ -3845,6 +3845,16 @@ FINISH_S, FINISH_ATTEMPT = 150.0, 1000
 # start, when their trials do not tell the best two apart, did not help
 # either: 88.6 % with it, 92.1 % without (eight pairs of solves of five bases).
 OTHER_BELOW, OTHER_ARMY, OTHER_SHARE = 0.85, 0.15, 0.5
+# Going on (`_persist`): from the town hall where refining runs long, a solve
+# whose plan is not reliable after the last stage goes on in rounds until it is
+# or `CAP_S` seconds have gone by in all. Reliable: 3 stars in `RELIABLE` of
+# the scenarios of an exam, `EXAM[0]` new ones the plan was neither tuned nor
+# chosen on. A round (`ROUND_S`) refines one army alone with all the workers;
+# its plan replaces the one at hand only if it 3-stars more often in new
+# scenarios, the same for both (`EXAM`: so many, and so many more when they are
+# within `SELECT_CLOSE`).
+CAP_S, ROUND_S, RELIABLE, EXAM = 1620.0, 150.0, 0.95, (200, 200)
+EXAM_FROM = 20000000        # scenario numbers of the exams, beyond those of every restart and round
 # Each restart's scenario numbers are this far from the last one's.
 ATTEMPT_SPAN = 100000
 
@@ -4189,12 +4199,22 @@ def _solves(layout: list[Placement], restarts: int, kw: dict, side_by_side: int)
     return out
 
 
-def _select(layout: list[Placement], plans: list[dict], kw: dict, ev: _Evaluator) -> tuple[int, list[int], int]:
+def cap_time(th_level: int | None) -> float:
+    """Seconds after which a solve starts no more rounds by default
+    (`_persist`): `CAP_S` from the town hall where refining runs long, none
+    below."""
+    return CAP_S if th_level is not None and th_level >= REFINE_LONG_FROM else 0.0
+
+
+def _select(layout: list[Placement], plans: list[dict], kw: dict, ev: _Evaluator,
+            first: int | None = None, counts: tuple | None = None) -> tuple[int, list[int], int]:
     """Which of the plans (one of each restart) 3-stars most often in new
     scenarios none of them was tuned or picked on: every plan in the first
     `SELECT[0]`, then those still within reach of the best (`SELECT_CLOSE`)
     in `SELECT[1]` more. Returns (the best, 3-star runs of each, the most
-    scenarios a plan ran in)."""
+    scenarios a plan ran in). `first` and `counts` stand in for `SELECT_FROM`
+    and `SELECT`."""
+    first, counts = SELECT_FROM if first is None else first, counts or SELECT
     th = th_level_of(layout)
     hide = bool(kw["hidden_teslas"] and th is not None and hidden_caps(th))
     missing = bool(kw["missing_pieces"] and missing_caps(layout, th))
@@ -4214,13 +4234,13 @@ def _select(layout: list[Placement], plans: list[dict], kw: dict, ev: _Evaluator
 
     outs: list[list[Outcome]] = [[] for _ in plans]
     alive, done = list(range(len(plans))), 0
-    for n in SELECT:
+    for n in counts:
         if done:
             # Whoever is this far behind the best after the first round stays behind.
             alive = [k for k in alive if rate(k) >= max(map(rate, alive)) - SELECT_CLOSE]
             if len(alive) < 2:
                 break
-        on = [scenario(SELECT_FROM + done + j) for j in range(n)]
+        on = [scenario(first + done + j) for j in range(n)]
         tasks = [(tuple(_plan_events(plans[k])), (sc,), False,
                   _army_key(plans[k]["army"], plans[k]["troop_level"], plans[k].get("hero_modes"),
                             plans[k].get("castle_troops"), plans[k].get("pets")))
@@ -4807,6 +4827,9 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
                     others = [ps for ps in race.out if ps[0].tr.label != top.tr.label]
                     if others:
                         _keep["other"] = _kept(max(others, key=lambda ps: ps[0].rate)[:max(pick_plans, 1)])
+                        # And of every army that did, best first (`_persist`).
+                        by = {ps[0].tr.label: ps for ps in sorted(others, key=lambda ps: ps[0].rate)}
+                        _keep["dropped"] = [_kept(ps[:TRIAL[0][1]]) for ps in reversed(by.values())]
             ran = [scenario(i) for i in top.on]
             refine = {"seconds": t_pick - t_refine, "sim_seeds": [sc.sim_seed for sc in ran],
                       "trap_seeds": [sc.traps for sc in ran] if hidden_traps else None,
