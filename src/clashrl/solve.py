@@ -4153,8 +4153,10 @@ def _restart_main(conn, layout: list[Placement], kw: dict, k: int, talk: bool) -
         conn.close()
 
 
-def _solves(layout: list[Placement], restarts: int, kw: dict, side_by_side: int) -> list[tuple[dict, dict]]:
-    """The restarts of a solve (`_one`): (plan, what `_keep` held) of each.
+def _solves(layout: list[Placement], restarts: int, kw: dict, side_by_side: int,
+            first: int = 0) -> list[tuple[dict, dict]]:
+    """The restarts of a solve (`_one`): (plan, what `_keep` held) of each,
+    numbered from `first` on (seeds and scenarios go by the number).
     Up to `side_by_side` run at a time, each in a process of its own with
     its own workers; one at a time they run here."""
     say = kw.get("log") or (lambda msg: None)
@@ -4163,7 +4165,7 @@ def _solves(layout: list[Placement], restarts: int, kw: dict, side_by_side: int)
         for k in range(restarts):
             if restarts > 1:
                 say(f"restart {k + 1} of {restarts}")
-            out[k] = _one(layout, kw, k)
+            out[k] = _one(layout, kw, first + k)
         return out
     ctx = mp.get_context("spawn")
     todo, live = list(range(restarts)), {}
@@ -4173,7 +4175,7 @@ def _solves(layout: list[Placement], restarts: int, kw: dict, side_by_side: int)
                 k = todo.pop(0)
                 here, there = ctx.Pipe(duplex=False)
                 proc = ctx.Process(target=_restart_main,
-                                   args=(there, layout, {**kw, "log": None}, k, kw.get("log") is not None))
+                                   args=(there, layout, {**kw, "log": None}, first + k, kw.get("log") is not None))
                 proc.start()
                 there.close()
                 live[here] = (k, proc)
@@ -4289,6 +4291,69 @@ def _finish(layout: list[Placement], starts: list[list[dict]], kw: dict, seconds
                            "cleanup": cleanup},
                 check_seeds=0, restarts=1, finish_s=0, _attempt=attempt, _keep=keep, _start=starts)
     return out, keep
+
+
+def _armies_left(keeps: list[dict], tried: Iterable[str]) -> list[list[dict]]:
+    """The armies a solve could still refine alone (`_persist`), best first:
+    the best plans of every army any of the restarts ended on or dropped
+    (`keeps`: what `_keep` held for each), but for the ones in `tried`."""
+    best: dict[str, list[dict]] = {}
+    for keep in keeps:
+        for plans in [keep.get("plans") or [], *(keep.get("dropped") or [])]:
+            if plans:
+                name = plans[0]["label"].split(" +")[0]
+                if name not in best or plans[0]["rate"] > best[name][0]["rate"]:
+                    best[name] = plans
+    return sorted((ps for name, ps in best.items() if name not in tried), key=lambda ps: ps[0]["rate"], reverse=True)
+
+
+def _persist(layout: list[Placement], plan: dict, plans: list[dict], keeps: list[dict], kw: dict,
+             until: float, round_s: float, tried: Iterable[str] = ()) -> tuple[dict, dict]:
+    """Going on with a solve until its plan is reliable or the time is up
+    (`until`, a `_now()` time; a round that would not fit is not started).
+    `plan` is the plan so far and `plans` its race's best, as `_keep` holds
+    them; `keeps` what `_keep` held for each restart, `tried` the armies that
+    had their second chance already. Every turn starts with the plan's record
+    in scenarios it was neither tuned nor chosen on (an exam); short of
+    `RELIABLE`, one army is refined alone for `round_s`: the best one not
+    refined alone yet, and when there is none left the plan's own. What comes
+    of it meets the plan in new scenarios, the same for both, and takes its
+    place only if it 3-stars more of them; then it has an exam of its own.
+    Returns the plan and a report."""
+    say = kw.get("log") or (lambda msg: None)
+    t0, name = _now(), lambda ps: ps[0]["label"].split(" +")[0]
+    tried, at, attacks = {*tried, name(plans)}, EXAM_FROM, 0
+    won, runs, rounds = 0, 0, []
+    with _Evaluator(layout, kw["workers"]) as ev:
+        while True:
+            if not runs:
+                _, (won,), runs = _select(layout, [plan], kw, ev, at, EXAM[:1])
+                at, attacks = at + runs, attacks + runs
+            reliable = won >= RELIABLE * runs
+            text = f"{plans[0]['label']} 3-stars {won} of {runs} scenarios it was not tuned on"
+            if reliable or _now() + round_s > until:
+                say(f"going on: {text}: " + ("reliable, done" if reliable else "not reliable yet, but the time is up"))
+                break
+            left = _armies_left(keeps, tried)
+            start = left[0] if left else plans
+            say(f"going on: {text}, short of {RELIABLE:.0%}; "
+                + (f"{start[0]['label']} is refined alone" if left else "it is refined further")
+                + f" for {round_s:.0f}s ({max(until - _now(), 0) / 60:.0f} min left)")
+            tried.add(name(start))
+            new, own = _finish(layout, [start], {**kw, "seed": kw["seed"] + 104729 * (len(rounds) + 1)}, round_s,
+                               attempt=FINISH_ATTEMPT + 2 + len(rounds))
+            best, both, n = _select(layout, [plan, new], kw, ev, at, EXAM)
+            at, attacks = at + n, attacks + 2 * n + new["solver"]["refine"]["attacks_simulated"]
+            rounds.append({"army": new["solver"]["army"], "further": not left, "three_star_on": both,
+                           "scenarios": n, "kept": best == 1})
+            say(f"going on: {new['solver']['army']} 3-stars {both[1]} of {n} new scenarios, the plan so far {both[0]}: "
+                + ("it takes over" if best == 1 else "the plan stays"))
+            if best == 1:
+                plan, plans, won, runs = new, own.get("plans") or start, 0, 0
+            else:
+                won, runs = won + both[0], runs + n
+    return plan, {"seconds": _now() - t0, "attacks_simulated": attacks, "rounds": rounds, "three_star_on": won,
+                  "scenarios": runs, "reliable": reliable}
 
 
 def _restarted(layout: list[Placement], restarts: int, kw: dict, check_seeds: int, finish_s: float) -> dict:
