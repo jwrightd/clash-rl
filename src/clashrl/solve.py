@@ -3845,15 +3845,16 @@ FINISH_S, FINISH_ATTEMPT = 150.0, 1000
 # start, when their trials do not tell the best two apart, did not help
 # either: 88.6 % with it, 92.1 % without (eight pairs of solves of five bases).
 OTHER_BELOW, OTHER_ARMY, OTHER_SHARE = 0.85, 0.15, 0.5
-# Going on (`_persist`): from the town hall where refining runs long, a solve
-# whose plan is not reliable after the last stage goes on in rounds until it is
-# or `CAP_S` seconds have gone by in all. Reliable: 3 stars in `RELIABLE` of
-# the scenarios of an exam, `EXAM[0]` new ones the plan was neither tuned nor
-# chosen on. A round (`ROUND_S`) refines one army alone with all the workers;
-# its plan replaces the one at hand only if it 3-stars more often in new
-# scenarios, the same for both (`EXAM`: so many, and so many more when they are
-# within `SELECT_CLOSE`).
-CAP_S, ROUND_S, RELIABLE, EXAM = 1620.0, 150.0, 0.95, (200, 200)
+# Exams: what a plan is worth is asked in new scenarios it was neither tuned
+# nor chosen on (`_exam`), the same for all plans asked at once, `EXAM[0]` of
+# them and `EXAM[1]` more when two are within `SELECT_CLOSE`.
+# The restarts' plans have one before the last stage, and with 3 stars in
+# `SURE` of its scenarios the best is kept as it is and there is no last stage.
+# After it, its plan has to 3-star at least as many new ones as the best
+# restart's. Short of `RELIABLE` the solve goes on in rounds (`_persist`)
+# until it is reliable or `CAP_S` seconds have gone by in all.
+EXAM, SURE, RELIABLE = (200, 200), 0.97, 0.95
+CAP_S, ROUND_S = 1620.0, 150.0
 EXAM_FROM = 20000000        # scenario numbers of the exams, beyond those of every restart and round
 # Each restart's scenario numbers are this far from the last one's.
 ATTEMPT_SPAN = 100000
@@ -4293,6 +4294,14 @@ def _finish(layout: list[Placement], starts: list[list[dict]], kw: dict, seconds
     return out, keep
 
 
+def _exam(layout: list[Placement], plans: list[dict], kw: dict, at: int,
+          counts: tuple | None = None) -> tuple[int, list[int], int]:
+    """`_select` in the scenarios from `at` on, `EXAM` of them, with the
+    workers of `kw`."""
+    with _Evaluator(layout, kw["workers"]) as ev:
+        return _select(layout, plans, kw, ev, at, counts or EXAM)
+
+
 def _armies_left(keeps: list[dict], tried: Iterable[str]) -> list[list[dict]]:
     """The armies a solve could still refine alone (`_persist`), best first:
     the best plans of every army any of the restarts ended on or dropped
@@ -4308,61 +4317,62 @@ def _armies_left(keeps: list[dict], tried: Iterable[str]) -> list[list[dict]]:
 
 
 def _persist(layout: list[Placement], plan: dict, plans: list[dict], keeps: list[dict], kw: dict,
-             until: float, round_s: float, tried: Iterable[str] = ()) -> tuple[dict, dict]:
+             until: float, at: int, record: tuple[int, int] = (0, 0),
+             tried: Iterable[str] = ()) -> tuple[dict, dict]:
     """Going on with a solve until its plan is reliable or the time is up
     (`until`, a `_now()` time; a round that would not fit is not started).
-    `plan` is the plan so far and `plans` its race's best, as `_keep` holds
-    them; `keeps` what `_keep` held for each restart, `tried` the armies that
-    had their second chance already. Every turn starts with the plan's record
-    in scenarios it was neither tuned nor chosen on (an exam); short of
-    `RELIABLE`, one army is refined alone for `round_s`: the best one not
-    refined alone yet, and when there is none left the plan's own. What comes
-    of it meets the plan in new scenarios, the same for both, and takes its
-    place only if it 3-stars more of them; then it has an exam of its own.
+    `plan` is the plan so far, `plans` its race's best as `_keep` holds them,
+    `record` its 3-star runs and runs in exams; `keeps` is what `_keep` held
+    for each restart, `tried` the armies refined alone already, `at` the next
+    exam's first scenario. Short of `RELIABLE`, a round refines one army alone
+    for `ROUND_S`: the best one that has not been, and when there is none left
+    the plan's own. What comes of it takes the plan's place only if it 3-stars
+    more of the same new scenarios; its record then starts over, in others.
     Returns the plan and a report."""
     say = kw.get("log") or (lambda msg: None)
     t0, name = _now(), lambda ps: ps[0]["label"].split(" +")[0]
-    tried, at, attacks = {*tried, name(plans)}, EXAM_FROM, 0
-    won, runs, rounds = 0, 0, []
-    with _Evaluator(layout, kw["workers"]) as ev:
-        while True:
-            if not runs:
-                _, (won,), runs = _select(layout, [plan], kw, ev, at, EXAM[:1])
-                at, attacks = at + runs, attacks + runs
-            reliable = won >= RELIABLE * runs
-            text = f"{plans[0]['label']} 3-stars {won} of {runs} scenarios it was not tuned on"
-            if reliable or _now() + round_s > until:
-                say(f"going on: {text}: " + ("reliable, done" if reliable else "not reliable yet, but the time is up"))
-                break
-            left = _armies_left(keeps, tried)
-            start = left[0] if left else plans
-            say(f"going on: {text}, short of {RELIABLE:.0%}; "
-                + (f"{start[0]['label']} is refined alone" if left else "it is refined further")
-                + f" for {round_s:.0f}s ({max(until - _now(), 0) / 60:.0f} min left)")
-            tried.add(name(start))
-            new, own = _finish(layout, [start], {**kw, "seed": kw["seed"] + 104729 * (len(rounds) + 1)}, round_s,
-                               attempt=FINISH_ATTEMPT + 2 + len(rounds))
-            best, both, n = _select(layout, [plan, new], kw, ev, at, EXAM)
-            at, attacks = at + n, attacks + 2 * n + new["solver"]["refine"]["attacks_simulated"]
-            rounds.append({"army": new["solver"]["army"], "further": not left, "three_star_on": both,
-                           "scenarios": n, "kept": best == 1})
-            say(f"going on: {new['solver']['army']} 3-stars {both[1]} of {n} new scenarios, the plan so far {both[0]}: "
-                + ("it takes over" if best == 1 else "the plan stays"))
-            if best == 1:
-                plan, plans, won, runs = new, own.get("plans") or start, 0, 0
-            else:
-                won, runs = won + both[0], runs + n
+    tried, attacks, (won, runs), rounds = {*tried, name(plans)}, 0, record, []
+    while True:
+        if not runs:
+            _, (won,), runs = _exam(layout, [plan], kw, at, EXAM[:1])
+            at, attacks = at + runs, attacks + runs
+        reliable = won >= RELIABLE * runs
+        text = f"{plans[0]['label']} 3-stars {won} of {runs} scenarios it was not tuned on"
+        if reliable or _now() + ROUND_S > until:
+            say(f"going on: {text}: " + ("reliable, done" if reliable else "not reliable, but the time is up"))
+            break
+        left = _armies_left(keeps, tried)
+        start = left[0] if left else plans
+        say(f"going on: {text}, short of {RELIABLE:.0%}; {start[0]['label']} is refined "
+            + ("alone" if left else "further") + f" for {ROUND_S:.0f}s ({(until - _now()) / 60:.0f} min left)")
+        tried.add(name(start))
+        new, own = _finish(layout, [start], {**kw, "seed": kw["seed"] + 104729 * (len(rounds) + 1)}, ROUND_S,
+                           attempt=FINISH_ATTEMPT + 2 + len(rounds))
+        best, both, n = _exam(layout, [plan, new], kw, at)
+        at, attacks = at + n, attacks + 2 * n + new["solver"]["refine"]["attacks_simulated"]
+        rounds.append({"army": new["solver"]["army"], "further": not left, "three_star_on": both,
+                       "scenarios": n, "kept": best == 1})
+        say(f"going on: {new['solver']['army']} 3-stars {both[1]} of {n} new scenarios, the plan so far {both[0]}: "
+            + ("it takes over" if best == 1 else "the plan stays"))
+        if best == 1:
+            plan, plans, won, runs = new, own.get("plans") or start, 0, 0
+        else:
+            won, runs = won + both[0], runs + n
     return plan, {"seconds": _now() - t0, "attacks_simulated": attacks, "rounds": rounds, "three_star_on": won,
                   "scenarios": runs, "reliable": reliable}
 
 
-def _restarted(layout: list[Placement], restarts: int, kw: dict, check_seeds: int, finish_s: float) -> dict:
+def _restarted(layout: list[Placement], restarts: int, kw: dict, check_seeds: int, finish_s: float,
+               cap_s: float = 0.0) -> dict:
     """A solve with restarts or a last stage: `restarts` solves (`_solves`,
     side by side where the machine has the cores), each with a seed and
     scenarios of its own; then the last stage (`_finish`), which refines
-    their plans on in one race with all the workers and keeps one; without
-    it, the plan kept that 3-stars most often in scenarios none of them was
-    tuned or picked on (`_select`); then the usual checks."""
+    their plans on in one race with all the workers and keeps one, unless the
+    best of them passes an exam as it is (`SURE`), and which is followed by
+    more rounds while its plan is not reliable and fewer than `cap_s` seconds
+    have gone by (`_persist`); without a last stage, the plan kept that
+    3-stars most often in scenarios none of them was tuned or picked on
+    (`_select`); then the usual checks."""
     say = kw.get("log") or (lambda msg: None)
     t0, wall0 = _now(), time.time()
     th = th_level_of(layout)
@@ -4374,9 +4384,16 @@ def _restarted(layout: list[Placement], restarts: int, kw: dict, check_seeds: in
     t_solved = _now()
     missing = bool(kw["missing_pieces"] and missing_caps(layout, th))
     starts = [(k, keep["plans"]) for k, (_, keep) in enumerate(done) if keep.get("plans")]
-    best, won, seen, finish = 0, None, None, None
-    if finish_s > 0 and starts and kw["refine_seeds"] > 0:
-        all_workers = {**kw, "workers": workers * side_by_side}
+    best, won, seen, finish, going, at = 0, None, None, None, None, EXAM_FROM
+    all_workers = {**kw, "workers": workers * side_by_side}
+    last = finish_s > 0 and bool(starts) and kw["refine_seeds"] > 0
+    if last:
+        best, won, seen = _exam(layout, plans, all_workers, at)
+        at, last = at + seen, won[best] < SURE * seen
+        say(f"exam: 3 stars in {' and '.join(map(str, won))} of up to {seen} new scenarios"
+            + ("" if last else f", at least {SURE:.0%}: no last stage"))
+    if last:
+        first, ended_on = best, plans[best]
         other, alone_s, alone_evals = _other_army([keep for _, keep in done]), 0.0, 0
         if other is not None:
             k, plans_ = other
@@ -4389,6 +4406,9 @@ def _restarted(layout: list[Placement], restarts: int, kw: dict, check_seeds: in
         better, kept = _finish(layout, [plans_ for _, plans_ in starts], all_workers, finish_s - alone_s)
         best = starts[kept.get("family", 0)][0]
         f = better["solver"]
+        # The plan it started from stays if it does better in new scenarios.
+        stay, both, n = _exam(layout, [better, ended_on], all_workers, at)
+        at, won, seen = at + n, None, None
         finish = {"seconds": _now() - t_solved,
                   "changed": any(better.get(name) != plans[best].get(name)
                                  for name in ("deploys", "abilities", "castle_release")),
@@ -4399,15 +4419,32 @@ def _restarted(layout: list[Placement], restarts: int, kw: dict, check_seeds: in
         say(f"last stage: {finish['attacks_simulated']} attacks more"
             + (f", restart {best + 1} kept" if len(plans) > 1 else "") + ", the plan "
             + ("changed" if finish["changed"] else "stayed as it was"))
-        info = plans[best]["solver"]
-        info["cleanup"], info["solved"] = f["cleanup"], better["result"]["stars"] == 3
         if other is not None:
             finish["other_army"] = other[1][0]["label"]
-            finish["other_kept"] = kept.get("family", 0) == len(starts) - 1
-            info["army"] = f["army"]
-        better["solver"] = info
-        plans[best] = better
-    elif len(plans) > 1:
+            finish["other_kept"] = not stay and kept.get("family", 0) == len(starts) - 1
+        finish["exam"] = {"three_star_on": both, "scenarios": n}
+        if stay:
+            say(f"last stage: its plan 3-stars {both[0]} of {n} new scenarios, the one of restart {first + 1} "
+                f"{both[1]}: that one stays")
+            best, finish["changed"] = first, False
+            held = done[first][1].get("plans") or kept.get("plans") or starts[0][1]
+        else:
+            info = plans[best]["solver"]
+            info["cleanup"], info["solved"] = f["cleanup"], better["result"]["stars"] == 3
+            if other is not None:
+                info["army"] = f["army"]
+            better["solver"] = info
+            plans[best], held = better, kept.get("plans") or starts[kept.get("family", 0)][1]
+        if cap_s > 0:
+            tried = [other[1][0]["label"].split(" +")[0]] if other is not None else []
+            plan, going = _persist(layout, plans[best], held, [keep for _, keep in done], all_workers, t0 + cap_s,
+                                   at, (both[int(stay)], n), tried)
+            if plan is not plans[best]:
+                info, r = plans[best]["solver"], plan["solver"]
+                info["army"], info["cleanup"], info["solved"] = r["army"], r["cleanup"], plan["result"]["stars"] == 3
+                plan["solver"] = info
+                plans[best] = plan
+    elif won is None and len(plans) > 1:
         with _Evaluator(layout, workers * side_by_side) as ev:
             best, won, seen = _select(layout, plans, kw, ev)
         say(f"restarts: 3 stars in {won} of up to {seen} new scenarios, restart {best + 1} kept")
@@ -4429,9 +4466,14 @@ def _restarted(layout: list[Placement], restarts: int, kw: dict, check_seeds: in
         info["stages"] = {"solves": round(t_solved - t0, 2)}
     if finish is not None:
         info["finish"] = finish
+    if going is not None:
+        info["going_on"] = going
     checked = info["stages"].pop("checks", 0.0)        # the checks come last, after the last stage
     if finish is not None or len(plans) > 1:
-        info["stages"]["finish" if finish is not None else "restarts"] = round(t_checks - t_solved, 2)
+        more = going["seconds"] if going is not None else 0.0
+        info["stages"]["finish" if finish is not None else "restarts"] = round(t_checks - t_solved - more, 2)
+        if going is not None:
+            info["stages"]["going on"] = round(more, 2)
     info["stages"]["checks"] = round(checked + _now() - t_checks, 2)
     info["seconds"] = _now() - t0
     info["slept_s"] = round(max(time.time() - wall0 - (_now() - t0), 0.0), 1)
@@ -4447,7 +4489,7 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
           army_s: float = ARMY_S, max_evals: int | None = None,
           castle_troops: list | str | None = "auto", pick_plans: int = 6, pick_seeds: int = 30,
           missing_pieces: bool = False, restarts: int | None = None, cleanup: bool = False,
-          finish_s: float | None = None,
+          finish_s: float | None = None, cap_s: float | None = None,
           log: Callable[[str], None] | None = None, _attempt: int = 0,
           _keep: dict | None = None, _start: list[list[dict]] | None = None) -> dict:
     """Find a plan that 3-stars `layout`. Returns a plan dict.
@@ -4544,8 +4586,16 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
              When all restarts ended on the same army and it is not reliable,
              another one that was close when it dropped out is refined alone
              for half of that time first, then races along (`OTHER_ARMY`).
-             Default: `finish_time` (150 s from town hall 13 on, none
-             below). 0 to skip. Search only, and not with `max_evals`.
+             Left out when the best plan of the restarts already 3-stars
+             nearly all of an exam's new scenarios (`SURE`). Default:
+             `finish_time` (150 s from town hall 13 on, none below). 0 to
+             skip. Search only, and not with `max_evals`.
+    cap_s    after a last stage whose plan is not reliable in new scenarios
+             (`RELIABLE`), go on in rounds until it is or this many seconds
+             have gone by since the start (`_persist`; `log` says what is
+             done and why, the "going_on" entry what came of it). Default:
+             `cap_time` (27 minutes from town hall 13 on, none below). 0 to
+             stop after the last stage.
 
     The returned plan always carries the result of replaying it on `layout`
     with `replay_plan`; check `plan["result"]["stars"]` to see whether it
@@ -4558,6 +4608,8 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
         restarts = restarts_for(th, workers)
     if finish_s is None:
         finish_s = finish_time(th)
+    if cap_s is None:
+        cap_s = cap_time(th)
     if ((restarts > 1 or finish_s > 0) and method == "search" and max_evals is None and _attempt == 0
             and _start is None):
         return _restarted(layout, restarts, dict(
@@ -4566,7 +4618,7 @@ def solve(layout: list[Placement], army: dict[str, int] | None = None,
             refine_seeds=refine_seeds, hidden_traps=hidden_traps, hidden_teslas=hidden_teslas,
             unknown_castle=unknown_castle, tap_error=tap_error, choose_army=choose_army, army_s=army_s,
             castle_troops=castle_troops, pick_plans=pick_plans, pick_seeds=pick_seeds,
-            missing_pieces=missing_pieces, cleanup=cleanup, log=log), check_seeds, finish_s)
+            missing_pieces=missing_pieces, cleanup=cleanup, log=log), check_seeds, finish_s, cap_s)
     if refine_s is None:
         refine_s = refine_time(th)
     if army is not None:
