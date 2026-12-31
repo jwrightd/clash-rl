@@ -2687,6 +2687,19 @@ def test_attackers_turn_on_the_king_when_he_hits_one():
 
 # ------------------------------------------------------ layout blueprints
 
+def _attributes(value):
+    """The attributes of an object, from its dictionary or its slots."""
+    if hasattr(value, "__dict__"):
+        return vars(value)
+    names = [n for c in type(value).__mro__ for n in getattr(c, "__slots__", ())]
+    return {n: getattr(value, n) for n in names if hasattr(value, n)}
+
+
+def _has_attributes(value):
+    return hasattr(value, "__dict__") or isinstance(
+        value, (world_module.Building, world_module.Trap, world_module.Troop, world_module.Projectile))
+
+
 def _plain(value, seen):
     """A world attribute as plain data, to compare two worlds field by field."""
     if isinstance(value, np.ndarray):
@@ -2695,11 +2708,12 @@ def _plain(value, seen):
         return [_plain(v, seen) for v in value]
     if isinstance(value, dict):
         return {repr(k): _plain(v, seen) for k, v in value.items()}
-    if hasattr(value, "__dict__") and not isinstance(value, type):
+    if _has_attributes(value) and not isinstance(value, type):
         if id(value) in seen:
             return f"<{type(value).__name__} {getattr(value, 'id', '')}>"
         seen.add(id(value))
-        return {k: _plain(v, seen) for k, v in vars(value).items() if k not in ("rng", "_rnd", "mechanics")}
+        return {k: _plain(v, seen) for k, v in _attributes(value).items()
+                if k not in ("rng", "_rnd", "mechanics", "mold", "_kit")}
     return value
 
 
@@ -2715,7 +2729,7 @@ def _mutable_parts(value, out, seen):
         for v in value.values():
             _mutable_parts(v, out, seen)
     elif hasattr(value, "__dict__") and not dataclasses.is_dataclass(value) or isinstance(value, (world_module.Building, world_module.Trap)):
-        for v in vars(value).values():
+        for v in _attributes(value).values():
             _mutable_parts(v, out, seen)
     if isinstance(value, (list, dict, np.ndarray, World, world_module.Building, world_module.Trap)):
         out[id(value)] = value
