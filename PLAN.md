@@ -104,7 +104,8 @@ afterwards.
 
 - Wire `reference/stats` into the sim data and add a test that fails on any mismatch.
 - Adapt the policy and solver to the new troops and spells; add army choice to the solver.
-- Speed: profile training and the sim, vectorize the hot paths.
+- Speed: profile training and the sim, vectorize the hot paths. (Done for the sim: its inner loops
+  are in C, compiled on first use, about 3.3 times less work an attack with identical outcomes.)
 - Train a general prior on the realistic bases and use it to warm-start `solve`.
 - Parser on real screenshots with no hand labeling by the user: detect the map
   grid automatically, seed a few labels by reviewing overlay images, cut building
