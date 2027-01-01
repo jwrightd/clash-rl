@@ -36,7 +36,8 @@ their defaults from the solver (clashrl.solve: BUDGET_S, ARMY_S, REFINE_S,
 CHECK_SEEDS, WORKERS). A solve takes about 3 minutes, from town hall 13 on
 about 9 (REFINE_LONG_S: harder bases, slower to simulate; RESTARTS_LONG
 solves side by side where the machine has the cores, then FINISH_S of a
-last stage on their plans). Every budget counts time the machine is awake: if a
+last stage on their plans), and up to 27 when the plan is still not reliable
+(CAP_S, --max-minutes). Every budget counts time the machine is awake: if a
 laptop sleeps in the middle, the report says how long, apart.
 
 Writes, into --out (default renders/solve_NAME):

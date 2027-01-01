@@ -3853,6 +3853,21 @@ OTHER_BELOW, OTHER_ARMY, OTHER_SHARE = 0.85, 0.15, 0.5
 # After it, its plan has to 3-star at least as many new ones as the best
 # restart's. Short of `RELIABLE` the solve goes on in rounds (`_persist`)
 # until it is reliable or `CAP_S` seconds have gone by in all.
+# Measured on 22 solves of ten true layouts of town hall 15 to 19, races of a
+# fixed number of attacks, 600 replays of each plan in other scenarios. The
+# exam kept a restart's plan 8 times, which saves 1 to 2.5 minutes each (six
+# of them against the last stage they would have had: +0.8 points, one +5.0,
+# the others -0.7 to +1.2). Three bases that were weak (town hall 16 and 19),
+# ten solves: 93.4 % with a last stage and nothing else, 95.3 % with these
+# rules (+1.9, standard error 0.6), the worst 86.8 and 90.5; ten solves of
+# seven steadier ones 97.5 % both ways and no time more. Four of the 22 went
+# on: 89.9 -> 93.1 %, for 11 minutes twice and up to the cap twice; the last
+# two were still at 92 and 90 % and said so. Of the 20 called reliable, 17
+# had 95 % in the 600 replays and the other three 94.3 to 94.8.
+# What a round should be, from four plans at 90 to 94 %: 150 s of refining
+# further gave +1.9 points, 450 s +3.5, new restarts and a race with them
+# (about as long as that) +4.0. Refining an army alone that the restarts had
+# dropped gave +1 twice, and 25 and 48 points less than the plan twice.
 EXAM, SURE, RELIABLE = (200, 200), 0.97, 0.95
 CAP_S, ROUND_S = 1620.0, 150.0
 EXAM_FROM = 20000000        # scenario numbers of the exams, beyond those of every restart and round
