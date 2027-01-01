@@ -117,7 +117,8 @@ STANDS_SCORE = 0.35      # ... and it matches at least this well, this many tile
 STANDS_DEEP = 10
 STANDS_SCORE_EDGE = 0.6  # ... or this well nearer to it, where trees and decorations stand too (TH14-19 labels, each picture's
                          # own sprites left out: 9 such places right, none wrong; with 0.25 everywhere 11 right, 9 wrong,
-                         # 7 of those within 4 tiles of the edge)
+                         # 7 of those within 4 tiles of the edge. On 64 TH14-19 pictures no limit was set on:
+                         # 14 right, 3 wrong, 1 too hidden to tell)
 TRAP_BEHIND = 0.5        # a one-tile trap whose sprite lies this much behind a building in front is that building
                          # (TH11-15 labels: 9 placed, none right)
 SEEN_ROUNDS = 8          # times at most the layout is decoded again without the pieces found not to be there
@@ -602,7 +603,7 @@ def decode_seen(library: ExemplarLibrary, maps: MatchMaps, rules: TownHallRules,
         gone.update(more)
         dec = decode()
     dec.left_out = dict(gone)
-    find_missing(dec, library, maps)
+    find_missing(dec, library, maps, sprites)
     walls = sum(name == "wall" for name, _, _ in gone)
     for (name, x, y), why in sorted(gone.items()):
         if name != "wall":
@@ -616,7 +617,7 @@ def decode_seen(library: ExemplarLibrary, maps: MatchMaps, rules: TownHallRules,
     return dec
 
 
-def find_missing(dec: Decoded, library: ExemplarLibrary, maps: MatchMaps) -> None:
+def find_missing(dec: Decoded, library: ExemplarLibrary, maps: MatchMaps, sprites: torch.Tensor | None) -> None:
     """Place the defenses a base is still short of where something stands that
     nothing placed explains. A base has all its defenses (on the labels 25 of
     31 a parse lacked were there, of other buildings 31 of 110), and one half
@@ -627,12 +628,12 @@ def find_missing(dec: Decoded, library: ExemplarLibrary, maps: MatchMaps) -> Non
     picture shows more than bare ground (`STANDS_THERE`), hardly any wall
     (`STANDS_WALLS`; a piece there gives way) and some likeness
     (`STANDS_SCORE`; `STANDS_SCORE_EDGE` near the map's edge), one after
-    the other."""
+    the other. `sprites`: the ground as `decode_seen` judged it, None
+    without the picture."""
     short = [name for name, (have, want) in dec.shortfalls.items() if name not in OPTIONAL and name in _simulator_names()
              and library.sizes.get(name, 1) > 1 and stats.building(name).is_defense
              and not stats.building(name).hidden]
-    sprites = library.bare_ground(maps, dec.layout) if short else None
-    if sprites is None:
+    if sprites is None or not short:
         return
     solid, walls = np.zeros((N, N), dtype=bool), np.zeros((N, N), dtype=bool)
     for p in dec.layout:

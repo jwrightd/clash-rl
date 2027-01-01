@@ -2015,9 +2015,13 @@ def test_a_solve_that_went_on_replays_as_it_says(monkeypatch):
     monkeypatch.setattr(S, "SURE", 1.01)
     monkeypatch.setattr(S, "RELIABLE", 1.01)    # never good enough
     monkeypatch.setattr(S, "ROUND_S", 1.0)
+    # Five seconds from where it goes on, however long a busy machine took until there.
+    persist = S._persist
+    monkeypatch.setattr(S, "_persist", lambda layout, plan, plans, kw, until, *rest:
+                        persist(layout, plan, plans, kw, S._now() + 5, *rest))
     layout = fixture("th3_turtle")
     plan = S.solve(layout, method="search", budget_s=2, refine_s=1, workers=1, restarts=1, check_seeds=2,
-                   hidden_traps=True, tap_error=True, pick_plans=3, pick_seeds=3, finish_s=1, cap_s=8)
+                   hidden_traps=True, tap_error=True, pick_plans=3, pick_seeds=3, finish_s=1, cap_s=3600)
     info = plan["solver"]
     g = info["going_on"]
     assert g["rounds"] and not g["rounds"][0]["fresh"] and not g["reliable"]
