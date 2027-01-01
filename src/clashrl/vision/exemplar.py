@@ -507,6 +507,9 @@ def build_template(key: ExemplarKey, crops: torch.Tensor, maps: torch.Tensor, un
 MODES: dict[str, tuple[str, ...]] = {
     "x_bow": ("ground", "ground_and_air"),
     "inferno_tower": ("single", "multi"),
+    # A tall tower, or a low one with a wide gun. Merged into one template the two looks left the low one unfound:
+    # all three of level 3 (TH18) were missed with their own picture left out, two are found now and the mode read.
+    "multi_gear_tower": ("long_range", "fast_attack"),
 }
 MODE_MARGIN = 0.03       # a mode is read when its best template beats the other modes' by this much
 

@@ -58,7 +58,7 @@ import numpy as np
 import torch
 from PIL import Image
 
-from .. import layouts
+from .. import layouts, stats
 from ..world import MAP_SIZE, Placement
 from .catalog import building_catalog
 from .geometry import MapGeometry, shift_corners
@@ -110,6 +110,14 @@ WALL_GROUND_LEVEL = 8    # ... compared with the pieces of its own level where s
                          # has the colour of a war map's sand, the purple of level 19 beside it has not (th19_war_46)
 WALL_GROUND_MOST = 0.2   # ... and not when that would take out more than this share of the picture's seen wall pieces at
                          # once: then it is the ground that looks like the walls, and the check says nothing
+STANDS_THERE = 0.6       # a defense the base is short of is taken from a weaker match (`find_missing`) where this much of its
+                         # crop is not bare ground and nothing placed explains it ...
+STANDS_WALLS = 1         # ... no more of its tiles than this read as walls ...
+STANDS_SCORE = 0.35      # ... and it matches at least this well, this many tiles or more from the map's edge ...
+STANDS_DEEP = 10
+STANDS_SCORE_EDGE = 0.6  # ... or this well nearer to it, where trees and decorations stand too (TH14-19 labels, each picture's
+                         # own sprites left out: 9 such places right, none wrong; with 0.25 everywhere 11 right, 9 wrong,
+                         # 7 of those within 4 tiles of the edge)
 TRAP_BEHIND = 0.5        # a one-tile trap whose sprite lies this much behind a building in front is that building
                          # (TH11-15 labels: 9 placed, none right)
 SEEN_ROUNDS = 8          # times at most the layout is decoded again without the pieces found not to be there
@@ -594,6 +602,7 @@ def decode_seen(library: ExemplarLibrary, maps: MatchMaps, rules: TownHallRules,
         gone.update(more)
         dec = decode()
     dec.left_out = dict(gone)
+    find_missing(dec, library, maps)
     walls = sum(name == "wall" for name, _, _ in gone)
     for (name, x, y), why in sorted(gone.items()):
         if name != "wall":
@@ -605,6 +614,67 @@ def decode_seen(library: ExemplarLibrary, maps: MatchMaps, rules: TownHallRules,
         dec.notes.append(f"walls: {alike[0]} of the {alike[1]} wall pieces seen match what this picture's ground looks like: "
                          f"here the ground has the walls' colour, so no wall piece was left out for that")
     return dec
+
+
+def find_missing(dec: Decoded, library: ExemplarLibrary, maps: MatchMaps) -> None:
+    """Place the defenses a base is still short of where something stands that
+    nothing placed explains. A base has all its defenses (on the labels 25 of
+    31 a parse lacked were there, of other buildings 31 of 110), and one half
+    hidden behind what stands in front matches too little for the thresholds
+    while nothing else in the picture matches better: a spell tower of
+    th16_defence_87 at 0.447 for 0.45, the only free place for one. So for
+    every kind short of its cap the best free place is taken where the
+    picture shows more than bare ground (`STANDS_THERE`), hardly any wall
+    (`STANDS_WALLS`; a piece there gives way) and some likeness
+    (`STANDS_SCORE`; `STANDS_SCORE_EDGE` near the map's edge), one after
+    the other."""
+    short = [name for name, (have, want) in dec.shortfalls.items() if name not in OPTIONAL and name in _simulator_names()
+             and library.sizes.get(name, 1) > 1 and stats.building(name).is_defense
+             and not stats.building(name).hidden]
+    sprites = library.bare_ground(maps, dec.layout) if short else None
+    if sprites is None:
+        return
+    solid, walls = np.zeros((N, N), dtype=bool), np.zeros((N, N), dtype=bool)
+    for p in dec.layout:
+        size = library.sizes.get(p.name, 1)
+        if size > 1 or p.name == "wall":
+            (walls if p.name == "wall" else solid)[p.x:p.x + size, p.y:p.y + size] = True
+    found = []
+    for name in short:
+        size, groups = library.sizes[name], maps.groups.get(library.sizes[name], [])
+        of = [g for g, (other, level) in enumerate(groups) if other == name and dec.rules.allows(name, level)]
+        if not of:
+            continue
+        scores = np.asarray(maps.scores[size])[:, :, of]
+        best = scores.max(axis=2)
+        for x, y in np.argwhere(best >= STANDS_SCORE):
+            x, y = int(x), int(y)
+            if x + size > N or y + size > N or walls[x:x + size, y:y + size].sum() > STANDS_WALLS:
+                continue
+            if min(x, y, N - x - size, N - y - size) < STANDS_DEEP and best[x, y] < STANDS_SCORE_EDGE:
+                continue
+            found.append((float(best[x, y]), name, x, y, groups[of[int(scores[x, y].argmax())]][1]))
+    for score, name, x, y, level in sorted(found, reverse=True):
+        size = library.sizes[name]
+        have, want = dec.shortfalls.get(name, (0, 0))
+        if have >= want or solid[x:x + size, y:y + size].any():
+            continue
+        stands = float(extract(sprites, library.frame, size, [x], [y], maps.shift).mean())
+        if stands < STANDS_THERE:
+            continue
+        solid[x:x + size, y:y + size] = True
+        under = [i for i, p in enumerate(dec.layout) if library.sizes.get(p.name, 1) == 1
+                 and x <= p.x < x + size and y <= p.y < y + size]
+        for i in reversed(under):
+            del dec.layout[i], dec.scores[i]
+        dec.assumed = [p for p in dec.assumed if not (x <= p.x < x + size and y <= p.y < y + size)]
+        dec.layout.append(Placement(name, x, y, level))
+        dec.scores.append(score)
+        dec.shortfalls[name] = (have + 1, want)
+        if have + 1 >= want:
+            del dec.shortfalls[name]
+        dec.notes.append(f"{name} at ({x}, {y}): weak match ({score:.2f}) accepted because TH{dec.rules.th} has {want}, "
+                         f"something stands there ({stands:.0%} of it) and nothing placed explains it")
 
 
 def choose_town_hall(maps: MatchMaps, thresholds: dict[int, float], levels: list[int] | None = None) -> tuple[int | None, dict]:
@@ -1099,7 +1169,7 @@ def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = 
 
 
 def read_modes(dec: Decoded, library: ExemplarLibrary, maps: MatchMaps) -> None:
-    """Set the mode of every X-Bow and inferno tower whose sprite shows it
+    """Set the mode of every building with modes (`exemplar.MODES`) whose sprite shows it
     (`ExemplarLibrary.read_modes`); the others keep None (the simulator's
     default) and are listed in `Decoded.mode_flags`."""
     for i, (mode, why) in library.read_modes(maps, dec.layout).items():

@@ -5,8 +5,8 @@
      "layout": [{"name": "town_hall", "x": 20, "y": 20, "level": 3}, ...]}
 
 A layout entry may carry a "mode" key where the sprite shows one: the X-Bow
-("ground" or "ground_and_air") and the inferno tower ("single" or "multi"),
-as `Placement.mode` has it. Entries without it (every label before Town Hall
+("ground" or "ground_and_air"), the inferno tower ("single" or "multi") and
+the multi-gear tower ("long_range" or "fast_attack"), as `Placement.mode` has it. Entries without it (every label before Town Hall
 9) mean the simulator's default.
 
 `image` is a bare file name. The picture is looked up next to the label file

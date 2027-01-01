@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 import torch
 
+from clashrl import stats
 from clashrl.vision import synth
 from clashrl.vision.catalog import building_catalog
 from clashrl.vision.dataset import (Augment, InputSpec, collate, decode_targets, encode_targets, make_example,
@@ -866,6 +867,49 @@ def test_a_weak_match_is_accepted_only_for_a_type_that_is_short_and_only_near_th
     assert sum(p.name == "cannon" for p in full.layout) == 2 and (16, 23) not in {(p.x, p.y) for p in full.layout}
 
 
+def test_a_defense_the_base_is_short_of_is_found_where_something_unexplained_stands():
+    from types import SimpleNamespace
+    from clashrl.vision.exemplar import extract
+    from clashrl.vision.rules import find_missing
+    rules, frame = TownHallRules.for_level(9), IsoFrame(tile_w=16, tile_h=12)
+    places = {"mortar": (10, 10), "wizard_tower": (20, 10), "air_defense": (10, 20), "gold_mine": (20, 20), "cannon": (30, 10)}
+    groups = [(name, 1) for name in places]
+    picture = torch.zeros(3, frame.height, frame.width)
+    pixels = torch.arange(frame.height * frame.width, dtype=torch.float64).reshape(1, frame.height, frame.width)
+
+    def found(stands=tuple(places), score=0.4, walls=(), have=3, want=4, places=places):
+        scores = np.zeros((MAP_SIZE, MAP_SIZE, len(groups)))
+        for g, (x, y) in enumerate(places.values()):
+            scores[x, y, g] = score
+        sprites = torch.zeros(1, frame.height, frame.width)                # 1: something stands there
+        for name in stands:
+            x, y = places[name]
+            sprites.view(-1)[extract(pixels, frame, 3, [x], [y]).long().ravel()] = 1.0
+        library = SimpleNamespace(sizes={**dict.fromkeys(places, 3), "wall": 1}, frame=frame, bare_ground=lambda maps, layout: sprites)
+        maps = SimpleNamespace(groups={3: groups}, scores={3: scores}, shift=(0, 0), frame_img=picture)
+        layout = [Placement("wall", x, y, 5) for x, y in walls]
+        dec = decode_with_rules([], rules, THR)
+        dec.layout, dec.scores = layout, [0.8] * len(layout)
+        dec.shortfalls = {name: (have, want) for name in places}
+        find_missing(dec, library, maps)
+        assert len(dec.layout) == len(dec.scores)
+        return dec
+
+    dec = found(stands=("mortar", "wizard_tower", "gold_mine"), walls=[(20, 10), (21, 10), (10, 12)])
+    assert Placement("mortar", 10, 10, 1) in dec.layout and "mortar" not in dec.shortfalls
+    assert Placement("wall", 10, 12, 5) not in dec.layout                  # one piece under it gives way ...
+    names = {p.name for p in dec.layout}
+    assert "wizard_tower" not in names                                     # ... two are a wall that was seen
+    assert "air_defense" not in names and "cannon" not in names            # bare ground
+    assert "gold_mine" not in names and dec.shortfalls["gold_mine"] == (3, 4)   # a base often lacks other buildings
+    assert any("mortar at (10, 10): weak match" in note for note in dec.notes)
+    assert not found(score=0.3).layout                                     # nothing like it
+    edge = {**places, "mortar": (2, 10)}                                   # trees and decorations stand near the edge
+    assert not any(p.name == "mortar" for p in found(places=edge).layout)
+    assert Placement("mortar", 2, 10, 1) in found(places=edge, score=0.65).layout
+    assert not found(have=4).layout                                        # none lacking
+
+
 def test_a_gap_in_a_wall_run_is_closed_only_behind_a_taller_sprite():
     rules = TownHallRules.for_level(4)
     row = [Candidate(0.8, "wall", 4, x, 10, 1) for x in range(13, 25) if x not in (15, 19)]
@@ -1140,6 +1184,16 @@ def test_the_hero_hall_stands_on_4x4_and_the_dark_barracks_on_3x3():
         rules = TownHallRules.for_level(th)
         for p in label.layout:
             assert p.level <= rules.max_level(p.name), (path.name, p)
+
+
+def test_the_two_looks_of_a_multi_gear_tower_are_kept_apart_and_every_label_names_one():
+    from clashrl.vision.exemplar import MODES, mode_variant
+    assert set(MODES["multi_gear_tower"]) == set(stats.building("multi_gear_tower", 3).modes)
+    assert mode_variant("multi_gear_tower", "long_range") != mode_variant("multi_gear_tower", "fast_attack")
+    seen = {p.mode for path in (Path(__file__).parents[1] / "data/labels").glob("th1[789]_*.json") for p in load_label(path, []).layout
+            if p.name == "multi_gear_tower"}
+    # None: th19_war_46, where the picture's edge cuts the gun off.
+    assert seen == {"long_range", "fast_attack", None}
 
 
 def test_x_bow_and_inferno_modes_round_trip_and_are_read_from_their_own_templates(tmp_path):

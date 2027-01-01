@@ -641,7 +641,8 @@
    "name": "multi_gear_tower",
    "x": 13,
    "y": 20,
-   "level": 4
+   "level": 4,
+   "mode": "long_range"
   },
   {
    "name": "pet_house",
