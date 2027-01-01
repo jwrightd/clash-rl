@@ -330,7 +330,14 @@ def main(argv: list[str] | None = None) -> int:
                    help="the last stage: refine the plans the restarts ended with (or the one plan) for "
                         "this long in one race with all their workers, armies as they are and cleanup "
                         f"drops allowed, down to one plan (default: {S.FINISH_S:g} from town hall "
-                        f"{S.REFINE_LONG_FROM} on, none below; 0 to skip)")
+                        f"{S.REFINE_LONG_FROM} on, none below; 0 to skip). Left out when a plan already "
+                        f"3-stars {S.SURE:.0%}% of new scenarios")
+    p.add_argument("--max-minutes", type=float, default=None,
+                   help="when the plan after the last stage 3-stars under "
+                        f"{S.RELIABLE:.0%}% of new scenarios, go on, refining it further and with new restarts, "
+                        "until it does or the solve has taken this long in all (default: "
+                        f"{S.CAP_S / 60:g} from town hall {S.REFINE_LONG_FROM} on; 0 to stop after the last stage; "
+                        "--verbose says what it is doing and why)")
     p.add_argument("--check-seeds", type=int, default=S.CHECK_SEEDS,
                    help="replay the plan under this many other sim seeds and report the rate "
                         "(and a 90%% interval for it)")
@@ -489,7 +496,8 @@ def main(argv: list[str] | None = None) -> int:
                    unknown_castle=guess_castle, tap_error=not args.exact_taps,
                    choose_army=army is None, army_s=args.army_seconds,
                    castle_troops=cli.parse_castle(args.castle_troops), missing_pieces=bool(lacks),
-                   restarts=args.restarts, finish_s=args.finish_seconds, cleanup=args.cleanup,
+                   restarts=args.restarts, finish_s=args.finish_seconds,
+                   cap_s=args.max_minutes * 60 if args.max_minutes is not None else None, cleanup=args.cleanup,
                    log=print if args.verbose else None)
 
     # 4. The report.
