@@ -1948,29 +1948,23 @@ def test_the_last_stages_plan_has_to_do_as_well_as_the_one_it_started_from(monke
     assert "going_on" not in out["solver"]      # no cap was given
 
 
-def test_the_armies_left_to_refine_are_the_best_of_each_not_tried_yet():
-    def ps(label, rate):
-        return [{"label": label, "rate": rate}]
-    keeps = [{"plans": ps("yeti +2", 0.8), "dropped": [ps("queen", 0.6), ps("edrag", 0.3)]},
-             {"plans": ps("titan", 0.7), "dropped": [ps("queen +1", 0.65), ps("yeti", 0.5)]}, {}]
-    assert [p[0]["label"] for p in S._armies_left(keeps, {"yeti"})] == ["titan", "queen +1", "edrag"]
-    assert S._armies_left(keeps, {"yeti", "titan", "queen", "edrag"}) == []
-
-
 def test_a_solve_goes_on_until_its_plan_is_reliable_or_the_time_is_up(monkeypatch):
-    def ps(label, rate):
-        return [{"label": label, "rate": rate}]
-
     def made(label):
         return {"solver": {"army": label, "refine": {"attacks_simulated": 1000}}}
-    keeps = [{"plans": ps("yeti", 0.8), "dropped": [ps("queen", 0.6), ps("edrag", 0.5)]}]
-    started, at, said = [], [], []
+
+    def ps(label):
+        return [{"label": label, "rate": 0.8}]
+    started, at, said, pairs = [], [], [], []
 
     def finish(layout, starts, kw, seconds, attempt):
-        assert len(starts) == 1 and seconds == S.ROUND_S and attempt > S.FINISH_ATTEMPT + 1
-        started.append((starts[0][0]["label"], attempt, kw["seed"]))
-        return made(starts[0][0]["label"]), {"plans": starts[0]}
+        assert seconds == S.ROUND_S and attempt > S.FINISH_ATTEMPT + 1
+        started.append(([p[0]["label"] for p in starts], attempt, kw["seed"]))
+        return made(starts[-1][0]["label"]), {"plans": starts[-1]}
     monkeypatch.setattr(S, "_finish", finish)
+
+    def fresh(number):
+        pairs.append(number)
+        return [(made("queen"), {"plans": ps("queen")}), (made("none"), {}), (made("edrag"), {"plans": ps("edrag")})]
 
     def exams(*results):
         left = iter(results)
@@ -1982,33 +1976,33 @@ def test_a_solve_goes_on_until_its_plan_is_reliable_or_the_time_is_up(monkeypatc
             return best, won, n
         monkeypatch.setattr(S, "_exam", exam)
 
-    kw, plan = _restart_kw(log=said.append), made("yeti")
+    kw, plan, hours = _restart_kw(log=said.append), made("yeti"), S._now() + 1e6
     # Reliable as it is: nothing more is done.
     exams()
-    out, report = S._persist(None, plan, ps("yeti", 0.8), keeps, kw, S._now() + 1e6, 7, (190, 200))
+    out, report = S._persist(None, plan, ps("yeti"), kw, hours, 7, fresh, 300.0, (190, 200))
     assert out is plan and report["reliable"] and report["rounds"] == [] and not started
-    # The queen does worse; the electro dragons win, and are asked again in
-    # new scenarios before that counts: not reliable, and no army is left, so
-    # they are refined further.
+    # Refined further it does no better and stays; then new restarts race it,
+    # and the plan that wins is asked again in new scenarios before it counts.
     exams((0, [180, 170], 200), (1, [180, 199], 200), (0, [180], 200), (1, [180, 198], 200), (0, [196], 200))
-    out, report = S._persist(None, plan, ps("yeti", 0.8), keeps, kw, S._now() + 1e6, 0, (170, 200))
-    assert [label for label, *_ in started] == ["queen", "edrag", "edrag"]
+    out, report = S._persist(None, plan, ps("yeti"), kw, hours, 0, fresh, 300.0, (170, 200))
+    assert [labels for labels, *_ in started] == [["yeti"], ["yeti", "queen", "edrag"], ["edrag"]] and pairs == [1]
     assert len({a for _, a, _ in started}) == len({seed for *_, seed in started}) == 3
-    assert [(r["army"], r["further"], r["kept"]) for r in report["rounds"]] == [
-        ("queen", False, False), ("edrag", False, True), ("edrag", True, True)]
+    assert [(r["fresh"], r["kept"]) for r in report["rounds"]] == [(False, False), (True, True), (False, True)]
     assert out["solver"]["army"] == "edrag" and report["reliable"]
     assert (report["three_star_on"], report["scenarios"]) == (196, 200)     # the last exam's alone
     assert at == [0, 200, 400, 600, 800]                                    # never the same scenarios twice
-    assert report["attacks_simulated"] == 3 * 1000 + 8 * 200
-    # An army that had its second chance is not taken again, and no round is
-    # started that would not fit in the time.
+    assert report["attacks_simulated"] == 3 * 1000 + 3 * 1000 + 8 * 200
+    # A plan that stays keeps its record, and new restarts that would not fit
+    # in the time are left out.
     started.clear()
-    exams((1, [180, 199], 200), (0, [196], 200))
-    S._persist(None, plan, ps("yeti", 0.8), keeps, kw, S._now() + 1.5 * S.ROUND_S, 0, (170, 200), ["queen"])
-    assert started[0][0] == "edrag"
+    exams((0, [180, 170], 200), (1, [180, 199], 200), (0, [196], 200))
+    out, report = S._persist(None, plan, ps("yeti"), kw, S._now() + 1.5 * S.ROUND_S, 0, fresh, 300.0, (170, 200))
+    assert [labels for labels, *_ in started] == [["yeti"], ["yeti"]] and pairs == [1]
+    assert any("3-stars 350 of 400" in line for line in said)
+    # Nor is a round.
     started.clear()
     exams()
-    out, report = S._persist(None, plan, ps("yeti", 0.8), keeps, kw, S._now() + 0.5 * S.ROUND_S, 0, (170, 200))
+    out, report = S._persist(None, plan, ps("yeti"), kw, S._now() + 0.5 * S.ROUND_S, 0, fresh, 300.0, (170, 200))
     assert out is plan and not started and not report["reliable"] and "the time is up" in said[-1]
 
 
@@ -2026,7 +2020,7 @@ def test_a_solve_that_went_on_replays_as_it_says(monkeypatch):
                    hidden_traps=True, tap_error=True, pick_plans=3, pick_seeds=3, finish_s=1, cap_s=8)
     info = plan["solver"]
     g = info["going_on"]
-    assert g["rounds"] and all(r["further"] for r in g["rounds"]) and not g["reliable"]
+    assert g["rounds"] and not g["rounds"][0]["fresh"] and not g["reliable"]
     assert list(info["stages"]) == ["start", "search", "refine", "pick", "finish", "going on", "checks"]
     assert sum(info["stages"].values()) <= info["seconds"] + 0.5
     assert S.result_dict(S.replay_plan(layout, plan, strict=False)) == plan["result"]

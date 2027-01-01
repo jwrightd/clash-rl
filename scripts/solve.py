@@ -265,9 +265,9 @@ def print_solver(info: dict) -> None:
     if info.get("going_on"):
         g = info["going_on"]
         for r in g["rounds"]:
-            print(f"went on with {r['army']}" + (" further" if r["further"] else " alone")
-                  + f": 3 stars in {r['three_star_on'][1]} of {r['scenarios']} new scenarios, the plan so far in "
-                  f"{r['three_star_on'][0]}: " + ("it took over" if r["kept"] else "the plan stayed"))
+            print("went on with " + ("new restarts" if r["fresh"] else "more refining")
+                  + f" ({r['army']}): 3 stars in {r['three_star_on'][1]} of {r['scenarios']} new scenarios, the plan "
+                  f"so far in {r['three_star_on'][0]}: " + ("it took over" if r["kept"] else "that one stayed"))
         print(f"in {g['scenarios']} scenarios it was neither tuned nor chosen on the plan 3-stars {g['three_star_on']}: "
               + ("reliable" if g["reliable"] else f"not reliable (under {S.RELIABLE:.0%}) when the time was up")
               + f" ({g['seconds']:.1f}s, {g['attacks_simulated']} attacks simulated)")
@@ -500,7 +500,7 @@ def main(argv: list[str] | None = None) -> None:
                         f"3-stars {S.SURE:.0%}% of new scenarios")
     p.add_argument("--max-minutes", type=float, default=None,
                    help="when the plan after the last stage 3-stars under "
-                        f"{S.RELIABLE:.0%}% of new scenarios, go on refining other armies and the plan itself "
+                        f"{S.RELIABLE:.0%}% of new scenarios, go on, refining it further and with new restarts, "
                         "until it does or the solve has taken this long in all (default: "
                         f"{S.CAP_S / 60:g} from town hall {S.REFINE_LONG_FROM} on; 0 to stop after the last stage; "
                         "--verbose says what it is doing and why)")

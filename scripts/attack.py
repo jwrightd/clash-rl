@@ -334,7 +334,7 @@ def main(argv: list[str] | None = None) -> int:
                         f"3-stars {S.SURE:.0%}% of new scenarios")
     p.add_argument("--max-minutes", type=float, default=None,
                    help="when the plan after the last stage 3-stars under "
-                        f"{S.RELIABLE:.0%}% of new scenarios, go on refining other armies and the plan itself "
+                        f"{S.RELIABLE:.0%}% of new scenarios, go on, refining it further and with new restarts, "
                         "until it does or the solve has taken this long in all (default: "
                         f"{S.CAP_S / 60:g} from town hall {S.REFINE_LONG_FROM} on; 0 to stop after the last stage; "
                         "--verbose says what it is doing and why)")
