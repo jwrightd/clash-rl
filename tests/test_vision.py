@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 import torch
 
+from clashrl import stats
 from clashrl.vision import synth
 from clashrl.vision.catalog import building_catalog
 from clashrl.vision.dataset import (Augment, InputSpec, collate, decode_targets, encode_targets, make_example,
@@ -1140,6 +1141,16 @@ def test_the_hero_hall_stands_on_4x4_and_the_dark_barracks_on_3x3():
         rules = TownHallRules.for_level(th)
         for p in label.layout:
             assert p.level <= rules.max_level(p.name), (path.name, p)
+
+
+def test_the_two_looks_of_a_multi_gear_tower_are_kept_apart_and_every_label_names_one():
+    from clashrl.vision.exemplar import MODES, mode_variant
+    assert set(MODES["multi_gear_tower"]) == set(stats.building("multi_gear_tower", 3).modes)
+    assert mode_variant("multi_gear_tower", "long_range") != mode_variant("multi_gear_tower", "fast_attack")
+    seen = {p.mode for path in (Path(__file__).parents[1] / "data/labels").glob("th1[789]_*.json") for p in load_label(path, []).layout
+            if p.name == "multi_gear_tower"}
+    # None: th19_war_46, where the picture's edge cuts the gun off.
+    assert seen == {"long_range", "fast_attack", None}
 
 
 def test_x_bow_and_inferno_modes_round_trip_and_are_read_from_their_own_templates(tmp_path):

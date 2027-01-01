@@ -1099,7 +1099,7 @@ def parse_with_rules(library: ExemplarLibrary, image, corners, th: int | None = 
 
 
 def read_modes(dec: Decoded, library: ExemplarLibrary, maps: MatchMaps) -> None:
-    """Set the mode of every X-Bow and inferno tower whose sprite shows it
+    """Set the mode of every building with modes (`exemplar.MODES`) whose sprite shows it
     (`ExemplarLibrary.read_modes`); the others keep None (the simulator's
     default) and are listed in `Decoded.mode_flags`."""
     for i, (mode, why) in library.read_modes(maps, dec.layout).items():

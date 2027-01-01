@@ -647,7 +647,8 @@
    "name": "multi_gear_tower",
    "x": 17,
    "y": 11,
-   "level": 4
+   "level": 4,
+   "mode": "fast_attack"
   },
   {
    "name": "pet_house",
