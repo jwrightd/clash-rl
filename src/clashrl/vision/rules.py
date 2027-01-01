@@ -117,7 +117,8 @@ STANDS_SCORE = 0.35      # ... and it matches at least this well, this many tile
 STANDS_DEEP = 10
 STANDS_SCORE_EDGE = 0.6  # ... or this well nearer to it, where trees and decorations stand too (TH14-19 labels, each picture's
                          # own sprites left out: 9 such places right, none wrong; with 0.25 everywhere 11 right, 9 wrong,
-                         # 7 of those within 4 tiles of the edge)
+                         # 7 of those within 4 tiles of the edge. On 64 TH14-19 pictures no limit was set on:
+                         # 14 right, 3 wrong, 1 too hidden to tell)
 TRAP_BEHIND = 0.5        # a one-tile trap whose sprite lies this much behind a building in front is that building
                          # (TH11-15 labels: 9 placed, none right)
 SEEN_ROUNDS = 8          # times at most the layout is decoded again without the pieces found not to be there
