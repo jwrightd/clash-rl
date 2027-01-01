@@ -1307,6 +1307,7 @@ def test_scripts_share_the_solver_defaults():
         assert seen["check_seeds"] == S.CHECK_SEEDS
         assert seen["workers"] == S.WORKERS
         assert seen["restarts"] is None             # the solver's own (`restarts_for`)
+        assert seen["max_minutes"] is None          # and `cap_time`
         assert seen["method"] == "search"
 
 
@@ -1873,6 +1874,9 @@ def test_the_last_stage_says_which_army_it_took_in(monkeypatch):
     for p, _ in solved:
         p["solver"]["army"] = "weak"
     monkeypatch.setattr(S, "_solves", lambda *a: solved)
+    monkeypatch.setattr(S, "EXAM", (20, 20))
+    monkeypatch.setattr(S, "SURE", 1.01)                         # the stand-in restarts' plans are the good one
+    monkeypatch.setattr(S, "_exam", lambda *a: (0, [20] * len(a[1]), 20))
     out = S._restarted(layout, 2, kw, 0, 2.0)
     info = out["solver"]
     assert info["finish"]["other_army"] == "strong +1" and info["finish"]["other_kept"] is True
@@ -1882,7 +1886,9 @@ def test_the_last_stage_says_which_army_it_took_in(monkeypatch):
     assert S.result_dict(S.replay_plan(layout, out, strict=False)) == out["result"]
 
 
-def test_a_solve_with_a_last_stage_reports_it():
+def test_a_solve_with_a_last_stage_reports_it(monkeypatch):
+    monkeypatch.setattr(S, "EXAM", (10, 10))
+    monkeypatch.setattr(S, "SURE", 1.01)        # a last stage whatever the exam says
     layout = fixture("th3_turtle")
     one = S.solve(layout, method="search", budget_s=2, refine_s=1, workers=1, restarts=1, check_seeds=2,
                   hidden_traps=True, tap_error=True, pick_plans=3, pick_seeds=3, finish_s=1)
@@ -1903,6 +1909,122 @@ def test_a_solve_with_a_last_stage_reports_it():
     assert r["plans"] == 2 and r["chosen"] in (0, 1) and r["three_star_on"] is None
     assert list(info["stages"]) == ["solves", "finish", "checks"]
     assert S.result_dict(S.replay_plan(layout, two, strict=False)) == two["result"]
+
+
+def test_there_is_no_last_stage_when_a_restarts_plan_passes_the_exam(monkeypatch):
+    layout, said = fixture("th3_turtle"), []
+    solved = S._solves(layout, 2, _restart_kw(), 1)
+    was = [json.loads(json.dumps(p["deploys"])) for p, _ in solved]
+    monkeypatch.setattr(S, "_solves", lambda *a: solved)
+    monkeypatch.setattr(S, "_finish", lambda *a, **k: pytest.fail("a last stage"))
+    asked = []
+
+    def exam(layout, plans, kw, at, counts=None):
+        asked.append((len(plans), at))
+        return 1, [150, 194], 200
+    monkeypatch.setattr(S, "_exam", exam)
+    out = S._restarted(layout, 2, _restart_kw(log=said.append), 0, 2.0, 100.0)
+    info = out["solver"]
+    assert asked == [(2, S.EXAM_FROM)] and out["deploys"] == was[1]
+    assert "finish" not in info and "going_on" not in info
+    assert info["restarts"]["three_star_on"] == [150, 194] and info["restarts"]["chosen"] == 1
+    assert list(info["stages"]) == ["solves", "restarts", "checks"]
+    assert any("no last stage" in line for line in said)
+
+
+def test_the_last_stages_plan_has_to_do_as_well_as_the_one_it_started_from(monkeypatch):
+    layout = fixture("th3_turtle")
+    solved = S._solves(layout, 2, _restart_kw(), 1)
+    was = json.loads(json.dumps(solved[1][0]["deploys"]))
+    new = {**json.loads(json.dumps(solved[0][0])), "deploys": solved[0][0]["deploys"][:1]}
+    monkeypatch.setattr(S, "_solves", lambda *a: solved)
+    monkeypatch.setattr(S, "_finish", lambda *a, **k: (new, {"family": 0, "plans": solved[0][1]["plans"]}))
+    exams = iter([(1, [100, 180], 200), (1, [150, 170], 200)])
+    monkeypatch.setattr(S, "_exam", lambda *a: next(exams))
+    out = S._restarted(layout, 2, _restart_kw(), 0, 2.0)
+    f = out["solver"]["finish"]
+    assert out["deploys"] == was and out["solver"]["restarts"]["chosen"] == 1
+    assert f["changed"] is False and f["exam"] == {"three_star_on": [150, 170], "scenarios": 200}
+    assert "going_on" not in out["solver"]      # no cap was given
+
+
+def test_a_solve_goes_on_until_its_plan_is_reliable_or_the_time_is_up(monkeypatch):
+    def made(label):
+        return {"solver": {"army": label, "refine": {"attacks_simulated": 1000}}}
+
+    def ps(label):
+        return [{"label": label, "rate": 0.8}]
+    started, at, said, pairs = [], [], [], []
+
+    def finish(layout, starts, kw, seconds, attempt):
+        assert seconds == S.ROUND_S and attempt > S.FINISH_ATTEMPT + 1
+        started.append(([p[0]["label"] for p in starts], attempt, kw["seed"]))
+        return made(starts[-1][0]["label"]), {"plans": starts[-1]}
+    monkeypatch.setattr(S, "_finish", finish)
+
+    def fresh(number):
+        pairs.append(number)
+        return [(made("queen"), {"plans": ps("queen")}), (made("none"), {}), (made("edrag"), {"plans": ps("edrag")})]
+
+    def exams(*results):
+        left = iter(results)
+
+        def exam(layout, plans, kw, first, counts=None):
+            at.append(first)
+            best, won, n = next(left)
+            assert len(plans) == len(won)
+            return best, won, n
+        monkeypatch.setattr(S, "_exam", exam)
+
+    kw, plan, hours = _restart_kw(log=said.append), made("yeti"), S._now() + 1e6
+    # Reliable as it is: nothing more is done.
+    exams()
+    out, report = S._persist(None, plan, ps("yeti"), kw, hours, 7, fresh, 300.0, (190, 200))
+    assert out is plan and report["reliable"] and report["rounds"] == [] and not started
+    # Refined further it does no better and stays; then new restarts race it,
+    # and the plan that wins is asked again in new scenarios before it counts.
+    exams((0, [180, 170], 200), (1, [180, 199], 200), (0, [180], 200), (1, [180, 198], 200), (0, [196], 200))
+    out, report = S._persist(None, plan, ps("yeti"), kw, hours, 0, fresh, 300.0, (170, 200))
+    assert [labels for labels, *_ in started] == [["yeti"], ["yeti", "queen", "edrag"], ["edrag"]] and pairs == [1]
+    assert len({a for _, a, _ in started}) == len({seed for *_, seed in started}) == 3
+    assert [(r["fresh"], r["kept"]) for r in report["rounds"]] == [(False, False), (True, True), (False, True)]
+    assert out["solver"]["army"] == "edrag" and report["reliable"]
+    assert (report["three_star_on"], report["scenarios"]) == (196, 200)     # the last exam's alone
+    assert at == [0, 200, 400, 600, 800]                                    # never the same scenarios twice
+    assert report["attacks_simulated"] == 3 * 1000 + 3 * 1000 + 8 * 200
+    # A plan that stays keeps its record, and new restarts that would not fit
+    # in the time are left out.
+    started.clear()
+    exams((0, [180, 170], 200), (1, [180, 199], 200), (0, [196], 200))
+    out, report = S._persist(None, plan, ps("yeti"), kw, S._now() + 1.5 * S.ROUND_S, 0, fresh, 300.0, (170, 200))
+    assert [labels for labels, *_ in started] == [["yeti"], ["yeti"]] and pairs == [1]
+    assert any("3-stars 350 of 400" in line for line in said)
+    # Nor is a round.
+    started.clear()
+    exams()
+    out, report = S._persist(None, plan, ps("yeti"), kw, S._now() + 0.5 * S.ROUND_S, 0, fresh, 300.0, (170, 200))
+    assert out is plan and not started and not report["reliable"] and "the time is up" in said[-1]
+
+
+def test_a_solve_goes_on_by_default_only_where_refining_runs_long():
+    assert S.cap_time(12) == S.cap_time(None) == 0 and S.cap_time(S.REFINE_LONG_FROM) == S.cap_time(19) == S.CAP_S
+
+
+def test_a_solve_that_went_on_replays_as_it_says(monkeypatch):
+    monkeypatch.setattr(S, "EXAM", (10, 10))
+    monkeypatch.setattr(S, "SURE", 1.01)
+    monkeypatch.setattr(S, "RELIABLE", 1.01)    # never good enough
+    monkeypatch.setattr(S, "ROUND_S", 1.0)
+    layout = fixture("th3_turtle")
+    plan = S.solve(layout, method="search", budget_s=2, refine_s=1, workers=1, restarts=1, check_seeds=2,
+                   hidden_traps=True, tap_error=True, pick_plans=3, pick_seeds=3, finish_s=1, cap_s=8)
+    info = plan["solver"]
+    g = info["going_on"]
+    assert g["rounds"] and not g["rounds"][0]["fresh"] and not g["reliable"]
+    assert list(info["stages"]) == ["start", "search", "refine", "pick", "finish", "going on", "checks"]
+    assert sum(info["stages"].values()) <= info["seconds"] + 0.5
+    assert S.result_dict(S.replay_plan(layout, plan, strict=False)) == plan["result"]
+    load_script("solve").print_solver(info)
 
 
 def test_a_cleanup_drop_goes_next_to_what_still_stands():

@@ -36,7 +36,8 @@ their defaults from the solver (clashrl.solve: BUDGET_S, ARMY_S, REFINE_S,
 CHECK_SEEDS, WORKERS). A solve takes about 3 minutes, from town hall 13 on
 about 9 (REFINE_LONG_S: harder bases, slower to simulate; RESTARTS_LONG
 solves side by side where the machine has the cores, then FINISH_S of a
-last stage on their plans). Every budget counts time the machine is awake: if a
+last stage on their plans), and up to 27 when the plan is still not reliable
+(CAP_S, --max-minutes). Every budget counts time the machine is awake: if a
 laptop sleeps in the middle, the report says how long, apart.
 
 Writes, into --out (default renders/solve_NAME):
@@ -259,6 +260,18 @@ def print_solver(info: dict) -> None:
             print(f"  every restart had ended on the same army, not reliable yet, so {f['other_army']}, which was "
                   "close, got half of the last stage alone and then raced their plans"
                   + (": it won" if f.get("other_kept") else ": they won"))
+        if f.get("exam") and not f["changed"]:
+            a, b = f["exam"]["three_star_on"]
+            print(f"  in {f['exam']['scenarios']} new scenarios its plan 3-starred {a} times and the one it started from {b}")
+    if info.get("going_on"):
+        g = info["going_on"]
+        for r in g["rounds"]:
+            print("went on with " + ("new restarts" if r["fresh"] else "more refining")
+                  + f" ({r['army']}): 3 stars in {r['three_star_on'][1]} of {r['scenarios']} new scenarios, the plan "
+                  f"so far in {r['three_star_on'][0]}: " + ("it took over" if r["kept"] else "that one stayed"))
+        print(f"in {g['scenarios']} scenarios it was neither tuned nor chosen on the plan 3-stars {g['three_star_on']}: "
+              + ("reliable" if g["reliable"] else f"not reliable (under {S.RELIABLE:.0%}) when the time was up")
+              + f" ({g['seconds']:.1f}s, {g['attacks_simulated']} attacks simulated)")
     print_robustness(info)
     print(f"total time: {info['seconds']:.1f}s" + stages_text(info))
 
@@ -289,7 +302,8 @@ def run_solve(args, layout, name: str) -> None:
         seed=args.seed, init=args.init, device=args.device, refine_s=args.refine_seconds,
         check_seeds=args.check_seeds, choose_army=army is None, army_s=args.army_seconds,
         castle_troops=parse_castle(args.castle_troops), restarts=args.restarts,
-        finish_s=args.finish_seconds, cleanup=args.cleanup,
+        finish_s=args.finish_seconds, cap_s=args.max_minutes * 60 if args.max_minutes is not None else None,
+        cleanup=args.cleanup,
         log=print if args.verbose else None, **flags)
 
     info = plan["solver"]
@@ -483,7 +497,14 @@ def main(argv: list[str] | None = None) -> None:
                    help="the last stage: refine the plans the restarts ended with (or the one plan) for "
                         "this long in one race with all their workers, armies as they are and cleanup "
                         f"drops allowed, down to one plan (default: {S.FINISH_S:g} from town hall "
-                        f"{S.REFINE_LONG_FROM} on, none below; 0 to skip)")
+                        f"{S.REFINE_LONG_FROM} on, none below; 0 to skip). Left out when a plan already "
+                        f"3-stars {S.SURE:.0%}% of new scenarios")
+    p.add_argument("--max-minutes", type=float, default=None,
+                   help="when the plan after the last stage 3-stars under "
+                        f"{S.RELIABLE:.0%}% of new scenarios, go on, refining it further and with new restarts, "
+                        "until it does or the solve has taken this long in all (default: "
+                        f"{S.CAP_S / 60:g} from town hall {S.REFINE_LONG_FROM} on; 0 to stop after the last stage; "
+                        "--verbose says what it is doing and why)")
     p.add_argument("--check-seeds", type=int, default=S.CHECK_SEEDS,
                    help="replay the plan under this many other sim seeds and report the rate: "
                         "as the layout is, and with traps, hidden teslas, castle defenders "
