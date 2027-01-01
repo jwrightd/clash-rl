@@ -885,13 +885,13 @@ def test_a_defense_the_base_is_short_of_is_found_where_something_unexplained_sta
         for name in stands:
             x, y = places[name]
             sprites.view(-1)[extract(pixels, frame, 3, [x], [y]).long().ravel()] = 1.0
-        library = SimpleNamespace(sizes={**dict.fromkeys(places, 3), "wall": 1}, frame=frame, bare_ground=lambda maps, layout: sprites)
+        library = SimpleNamespace(sizes={**dict.fromkeys(places, 3), "wall": 1}, frame=frame)
         maps = SimpleNamespace(groups={3: groups}, scores={3: scores}, shift=(0, 0), frame_img=picture)
         layout = [Placement("wall", x, y, 5) for x, y in walls]
         dec = decode_with_rules([], rules, THR)
         dec.layout, dec.scores = layout, [0.8] * len(layout)
         dec.shortfalls = {name: (have, want) for name in places}
-        find_missing(dec, library, maps)
+        find_missing(dec, library, maps, sprites)
         assert len(dec.layout) == len(dec.scores)
         return dec
 
